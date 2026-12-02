@@ -8,7 +8,7 @@ require (
 	github.com/cplieger/go/health/v2 v2.0.0
 	github.com/cplieger/go/httpcache v1.1.0
 	github.com/cplieger/go/httpclient v1.2.0
-	github.com/cplieger/go/jsonx v1.1.0
+	github.com/cplieger/go/jsonx v1.2.0-dev.1
 	github.com/cplieger/go/scheduler/v2 v2.0.0
 	github.com/cplieger/go/slogx v1.1.0
 	github.com/cplieger/go/ssrf v1.1.0
