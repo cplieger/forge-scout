@@ -25,9 +25,9 @@ import (
 	"github.com/cplieger/forge-scout/internal/ghquota"
 	"github.com/cplieger/forge-scout/internal/urlsafe"
 	"github.com/cplieger/go/httpcache"
-	"github.com/cplieger/go/httpclient"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/jsonx"
-	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/go/ssrf/v2"
 )
 
 const (
