@@ -229,7 +229,7 @@ func TestScan_a_refused_github_only_redirect_names_its_connection(t *testing.T) 
 			attrs[a.Key] = a.Value.String()
 			return true
 		})
-		if attrs["forge"] != "github" || attrs["connection"] != "hub" || !strings.Contains(attrs["error"], "refusing redirect to http://127.0.0.1:9") {
+		if attrs["forge"] != "github" || attrs["connection"] != "hub" || !strings.Contains(attrs["error"], "refusing redirect to a target not allowed") {
 			t.Errorf("code scanning unreadable carries forge %q, connection %q and error %q, want github, hub and the redirect refusal",
 				attrs["forge"], attrs["connection"], attrs["error"])
 		}

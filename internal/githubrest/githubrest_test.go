@@ -20,8 +20,8 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/ghquota"
 	"github.com/cplieger/forge-scout/internal/spend"
-	"github.com/cplieger/go/httpclient"
-	"github.com/cplieger/go/ssrf"
+	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/ssrf/v2"
 )
 
 const testVersion = "2026-03-10"
