@@ -622,9 +622,10 @@ func TestBudget_a_followed_redirect_is_admitted_and_charged(t *testing.T) {
 
 func TestNew_leaves_the_callers_client_unchanged(t *testing.T) {
 	hc := httpclient.New(5 * time.Second)
+	before := hc.Transport
 	New(hc, "https://api.example.test", "test-token", testVersion, armed(), slog.New(slog.DiscardHandler))
-	if hc.Transport != nil {
-		t.Errorf("New replaced the caller's transport with %T, want it untouched", hc.Transport)
+	if hc.Transport != before {
+		t.Errorf("New replaced the caller's transport %T with %T, want it untouched", before, hc.Transport)
 	}
 }
 
