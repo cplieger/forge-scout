@@ -1,10 +1,1 @@
-{
-  "extends": ["github>cplieger/.github:two-branch"],
-  "packageRules": [
-    {
-      "description": "Hold forgeapi/v3 below v3.0.0-dev.17. That tag rebuilds the API on the same module path and removes the families and per-forge packages this app imports. Lift this with the rebuild that moves the app onto the new API.",
-      "matchPackageNames": ["github.com/cplieger/forgeapi/v3"],
-      "allowedVersions": "<3.0.0-dev.17"
-    }
-  ]
-}
+{ "extends": ["github>cplieger/.github:two-branch"] }
