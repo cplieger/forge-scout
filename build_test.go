@@ -194,7 +194,7 @@ func TestAssembleReadyz(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	ctx, cancel := context.WithCancel(t.Context())
-	a, refused := assemble(ctx, &inputs{env: &e, store: st, policy: policy, logger: logger, hosts: server.Hosts(nil)})
+	a, refused := assemble(ctx, &inputs{env: &e, store: st, policy: policy, logger: logger})
 	if refused != nil {
 		t.Fatalf("assemble refused at %s: %v", refused.stage, refused.err)
 	}
@@ -225,18 +225,23 @@ func TestServeHostCheck(t *testing.T) {
 	vars := localVars(t, t.TempDir())
 	vars["ALLOWED_HOSTS"] = " scout.example, ,forge-scout "
 	d := start(t, vars)
-	listeners := map[string]struct{ addr, path string }{"product": {d.plain, "/"}, "ops": {d.ops, "/healthz"}}
+	listeners := map[string]struct {
+		addr, path string
+		admitted   int
+	}{"product": {d.plain, "/", http.StatusNotFound}, "ops": {d.ops, "/healthz", http.StatusOK}}
 	for name, l := range listeners {
-		t.Run(name+" refuses", func(t *testing.T) {
-			status, body := get(t, l.addr, "evil.example", l.path)
-			if status != http.StatusForbidden || envelopeCode(t, body) != "host_not_allowed" {
-				t.Errorf("Host evil.example = %d %s, want 403 host_not_allowed", status, body)
-			}
-		})
-		for _, host := range []string{"localhost:29242", "scout.example", "forge-scout:29241"} {
+		for _, host := range []string{"evil.example", "evil.example:29241", "scout.example.evil"} {
+			t.Run(name+" refuses "+host, func(t *testing.T) {
+				status, body := get(t, l.addr, host, l.path)
+				if status != http.StatusForbidden || envelopeCode(t, body) != "host_not_allowed" {
+					t.Errorf("Host %s = %d %s, want 403 host_not_allowed", host, status, body)
+				}
+			})
+		}
+		for _, host := range []string{"localhost:29242", "scout.example", "forge-scout:29241", "192.0.2.10", "192.0.2.10:29241", "[2001:db8::1]:29242"} {
 			t.Run(name+" admits "+host, func(t *testing.T) {
-				if status, _ := get(t, l.addr, host, l.path); status == http.StatusForbidden {
-					t.Errorf("Host %s refused", host)
+				if status, body := get(t, l.addr, host, l.path); status != l.admitted {
+					t.Errorf("Host %s = %d %s, want %d", host, status, body, l.admitted)
 				}
 			})
 		}

@@ -64,7 +64,7 @@ func Hosts(allowed []string) []string {
 // error echoes: enough to tell the entry, never a pasted blob whole.
 const maxShownHost = 64
 
-// HostPolicy builds the product listener's host check over hosts, with a
+// HostPolicy builds the host check every listener applies over hosts, with a
 // request from this host's own network stack admitted, and any IP-literal
 // Host admitted too, since a LAN browser reaches the container by its address
 // and a rebinding attack needs a name. Any entry

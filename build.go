@@ -41,8 +41,7 @@ func serve(ctx context.Context, p *proc) int {
 		startFailed(logger, &startRefusal{stage: stageListenCheck, err: err})
 		return 1
 	}
-	hosts := server.Hosts(e.hosts)
-	policy, err := server.HostPolicy(hosts, logger)
+	policy, err := server.HostPolicy(server.Hosts(e.hosts), logger)
 	if err != nil {
 		startFailed(logger, &startRefusal{stage: stageConfig, setting: envHosts, err: err})
 		return 1
@@ -63,7 +62,7 @@ func serve(ctx context.Context, p *proc) int {
 		}
 	})
 	defer closeStore()
-	a, refused := assemble(ctx, &inputs{env: &e, store: st, hosts: hosts, policy: policy, logger: logger})
+	a, refused := assemble(ctx, &inputs{env: &e, store: st, policy: policy, logger: logger})
 	if refused != nil {
 		startFailed(logger, refused)
 		return 1
@@ -157,9 +156,6 @@ type inputs struct {
 	store  *store.Store
 	policy *httpserver.HostPolicy
 	logger *slog.Logger
-	// hosts is the list policy was built from, which the ops listener
-	// parses again.
-	hosts []string
 }
 
 // assembly is every bound listener and its server, in the start order.
@@ -197,13 +193,13 @@ func assemble(ctx context.Context, in *inputs) (*assembly, *startRefusal) {
 	}
 	checks := healthChecks(a.status, st)
 	a.ops, err = httpserver.ListenOps(ctx, httpserver.OpsConfig{
-		Metrics: o.Handler(),
-		Healthz: health.CheckHandler(checks...),
-		Readyz:  health.CheckHandler(checks...),
-		Logger:  logger,
-		Setting: string(envOps),
-		Addr:    in.env.ops,
-		Hosts:   in.hosts,
+		Metrics:    o.Handler(),
+		Healthz:    health.CheckHandler(checks...),
+		Readyz:     health.CheckHandler(checks...),
+		HostPolicy: func() *httpserver.HostPolicy { return in.policy },
+		Logger:     logger,
+		Setting:    string(envOps),
+		Addr:       in.env.ops,
 	})
 	if err != nil {
 		_ = a.product.Close()

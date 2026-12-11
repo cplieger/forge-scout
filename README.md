@@ -21,7 +21,7 @@ forge-scout listens on two ports:
 | `29242` | `PLAIN_LISTEN_ADDR` | the web page and its API over plain HTTP; until they land, every path answers `404` with the code `not_found` |
 | `29241` | `OPS_LISTEN_ADDR` | `GET /healthz`, `GET /readyz` and `GET /metrics` only, for the container healthcheck, a readiness probe and a Prometheus scraper |
 
-Both ports answer only a request whose `Host` is `localhost` or a name in `ALLOWED_HOSTS`, or one sent from inside the container over loopback; any other host gets `403` with the code `host_not_allowed`. Neither port asks for a sign-in yet, so publish them only to a network you trust.
+Both ports answer only a request whose `Host` is an IP address, `localhost` or a name in `ALLOWED_HOSTS`, or one sent from inside the container over loopback; any other host gets `403` with the code `host_not_allowed`. Neither port asks for a sign-in yet, so publish them only to a network you trust.
 
 | Variable | Default | Format |
 | --- | --- | --- |
