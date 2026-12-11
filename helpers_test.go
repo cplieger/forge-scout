@@ -7,6 +7,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -66,9 +67,14 @@ type daemon struct {
 	listen, ops string
 }
 
-// localVars are the variables of a daemon on free loopback ports in dir.
-func localVars(dir string) map[string]string {
-	return map[string]string{"DATA_DIR": dir, "LISTEN_ADDR": "127.0.0.1:0", "OPS_LISTEN_ADDR": "127.0.0.1:0"}
+// localVars are the variables of a daemon on free loopback ports in dir,
+// with its admin socket in a temporary directory outside dir.
+func localVars(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	return map[string]string{
+		"DATA_DIR": dir, "LISTEN_ADDR": "127.0.0.1:0", "OPS_LISTEN_ADDR": "127.0.0.1:0",
+		"ADMIN_SOCKET": filepath.Join(t.TempDir(), "run", "admin.sock"),
+	}
 }
 
 // start runs serve over vars and waits for its start line; it stops the

@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/cplieger/bolttable v1.3.0-dev.3
 	github.com/cplieger/go/envx v1.1.0
+	github.com/cplieger/go/filesafe v1.3.0-dev.3
 	github.com/cplieger/go/health/v2 v2.1.0-dev.5
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.18
 	github.com/cplieger/go/measure/v2 v2.2.0-dev.4
@@ -15,7 +16,6 @@ require (
 
 require (
 	github.com/cplieger/go/errcode v1.0.0-dev.5 // indirect
-	github.com/cplieger/go/filesafe v1.3.0-dev.3 // indirect
 	github.com/cplieger/go/jsonx v1.2.0-dev.4 // indirect
 	github.com/cplieger/go/pathinside v1.1.0 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.8 // indirect

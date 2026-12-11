@@ -16,7 +16,8 @@ func TestReadEnvDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.listen != ":7466" || e.ops != ":7467" || e.dataDir != dir || e.hosts != nil || e.level != slog.LevelInfo || e.levelUnknown {
+	if e.listen != ":7466" || e.ops != ":7467" || e.dataDir != dir || e.adminSocket != "/run/forge-scout/admin.sock" ||
+		e.hosts != nil || e.level != slog.LevelInfo || e.levelUnknown {
 		t.Errorf("readEnv = %+v, want the defaults", e)
 	}
 }
@@ -42,6 +43,7 @@ func TestReadEnvValues(t *testing.T) {
 		"OPS_LISTEN_ADDR": " :9000 ",
 		"ALLOWED_HOSTS":   " a.example, ,b ,",
 		"LOG_LEVEL":       "warning",
+		"ADMIN_SOCKET":    "/run/other/admin.sock",
 	}))
 	if err != nil {
 		t.Fatal(err)
@@ -51,6 +53,9 @@ func TestReadEnvValues(t *testing.T) {
 	}
 	if e.ops != ":9000" {
 		t.Errorf("ops = %q", e.ops)
+	}
+	if e.adminSocket != "/run/other/admin.sock" {
+		t.Errorf("adminSocket = %q", e.adminSocket)
 	}
 	if want := []string{"a.example", "b"}; !slices.Equal(e.hosts, want) {
 		t.Errorf("hosts = %q, want %q", e.hosts, want)

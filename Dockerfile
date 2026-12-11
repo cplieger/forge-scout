@@ -12,7 +12,7 @@ COPY internal/ internal/
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${BUILD_VERSION}" -o /forge-scout . \
-    && mkdir -p /out/data
+    && mkdir -p /out/data /out/run/forge-scout
 COPY LICENSE NOTICE ./
 COPY scripts/collect-licenses.sh scripts/
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -22,6 +22,9 @@ FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11
 
 COPY --chmod=755 --from=builder /forge-scout /forge-scout
 COPY --chown=65532:65532 --from=builder /out/data /data
+# ownersock binds only in a directory of mode 0700 its uid owns, only root
+# can create one under /run, and COPY makes a directory 0755 unless told.
+COPY --chown=65532:65532 --chmod=700 --from=builder /out/run/forge-scout /run/forge-scout
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 USER 65532:65532
 EXPOSE 7466 7467

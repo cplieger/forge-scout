@@ -2,6 +2,8 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
@@ -12,6 +14,8 @@ import (
 	"github.com/cplieger/forge-scout/internal/obs"
 	"github.com/cplieger/forge-scout/internal/server"
 	"github.com/cplieger/forge-scout/internal/store"
+	"github.com/cplieger/go/envx"
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 )
@@ -23,7 +27,7 @@ func serve(ctx context.Context, p *proc) int {
 	logger := p.logger
 	e, err := readEnv(p.getenv)
 	if err != nil {
-		logger.Error("forge-scout cannot start", "error", err)
+		startFailed(logger, &startRefusal{stage: stageConfig, setting: envDataDir, err: err})
 		return 1
 	}
 	p.level.Set(e.level)
@@ -34,23 +38,23 @@ func serve(ctx context.Context, p *proc) int {
 		httpserver.ListenSetting{Name: string(envListen), Addr: e.listen},
 		httpserver.ListenSetting{Name: string(envOps), Addr: e.ops},
 	); err != nil {
-		logger.Error("forge-scout cannot start", "error", err)
+		startFailed(logger, &startRefusal{stage: stageListenCheck, err: err})
 		return 1
 	}
 	hosts := server.Hosts(e.hosts)
 	policy, err := server.HostPolicy(hosts, logger)
 	if err != nil {
-		logger.Error("forge-scout cannot start", "setting", string(envHosts), "error", err)
+		startFailed(logger, &startRefusal{stage: stageConfig, setting: envHosts, err: err})
 		return 1
 	}
 	schema, err := store.NewSchema()
 	if err != nil {
-		logger.Error("forge-scout cannot start", "error", err)
+		startFailed(logger, &startRefusal{stage: stageConfig, err: err})
 		return 1
 	}
 	st, err := store.Open(e.dataDir, schema, logger)
 	if err != nil {
-		logger.Error("forge-scout cannot start", "error", err)
+		startFailed(logger, &startRefusal{stage: stageStoreLock, setting: envDataDir, file: "product", err: err})
 		return 1
 	}
 	closeStore := sync.OnceFunc(func() {
@@ -59,9 +63,9 @@ func serve(ctx context.Context, p *proc) int {
 		}
 	})
 	defer closeStore()
-	a, err := assemble(ctx, &inputs{env: &e, store: st, hosts: hosts, policy: policy, logger: logger})
-	if err != nil {
-		logger.Error("forge-scout cannot start", "error", err)
+	a, refused := assemble(ctx, &inputs{env: &e, store: st, hosts: hosts, policy: policy, logger: logger})
+	if refused != nil {
+		startFailed(logger, refused)
 		return 1
 	}
 	a.status.Set(true)
@@ -98,6 +102,54 @@ func serve(ctx context.Context, p *proc) int {
 	return 0
 }
 
+// startRefusal is a refused start: the step that stopped it, the variable
+// at fault where one is, and the store file for a store refusal.
+type startRefusal struct {
+	err     error
+	stage   string
+	setting envx.Key
+	file    string
+}
+
+// The stage values of app.server.start_failed.
+const (
+	stageConfig      = "config"
+	stageListenCheck = "listen_check"
+	stageStoreLock   = "store_lock"
+	stageAdminSocket = "admin_socket"
+	stageListen      = "listen"
+	stageOpsListen   = "ops_listen"
+)
+
+// startFailed logs a refused start as its one app.server.start_failed
+// event. A directory or file open to group or other has its own code.
+func startFailed(logger *slog.Logger, se *startRefusal) {
+	attrs := []any{"stage", se.stage}
+	if errors.Is(se.err, filesafe.ErrModeTooOpen) {
+		attrs = append(attrs, "code", "mode_too_open")
+	}
+	if se.setting != "" {
+		attrs = append(attrs, "setting", string(se.setting))
+	}
+	if se.file != "" {
+		attrs = append(attrs, "file", se.file)
+	}
+	attrs = append(attrs, "error_type", errorType(se.err), "error", se.err)
+	logger.Error("app.server.start_failed", attrs...)
+}
+
+// errorType is the Go type of err's innermost error, which a wrapping
+// fmt.Errorf would otherwise hide.
+func errorType(err error) string {
+	for {
+		inner := errors.Unwrap(err)
+		if inner == nil {
+			return fmt.Sprintf("%T", err)
+		}
+		err = inner
+	}
+}
+
 // inputs is what assemble wires: the environment, the open store and the
 // host check both listeners apply.
 type inputs struct {
@@ -122,26 +174,26 @@ type assembly struct {
 
 // assemble builds the series, the health checks and the servers, and
 // binds the admin socket, then the product listener, then the ops
-// listener. On an error it closes every listener it bound.
-func assemble(ctx context.Context, in *inputs) (*assembly, error) {
+// listener. On a refusal it closes every listener it bound.
+func assemble(ctx context.Context, in *inputs) (*assembly, *startRefusal) {
 	st, logger := in.store, in.logger
 	storeFailed := func() bool { _, failed := st.Failure(); return failed }
 	o, err := obs.New(obs.Deps{StoreOpenFailed: storeFailed, Version: version})
 	if err != nil {
-		return nil, err
+		return nil, &startRefusal{stage: stageConfig, err: err}
 	}
 	a := &assembly{status: health.NewStatus(health.WithLogger(logger)), adminSrv: admin.Server(logger)}
 	handler, err := server.Handler(&server.Config{UI: httpserver.NotFound(nil), Hosts: in.policy, Record: o.RecordHTTP, Logger: logger})
 	if err != nil {
-		return nil, err
+		return nil, &startRefusal{stage: stageConfig, err: err}
 	}
 	a.productSrv = httpserver.New(handler, httpserver.WithSlogErrorLog(slog.LevelWarn))
-	if a.admin, err = admin.Listen(in.env.dataDir, logger); err != nil {
-		return nil, err
+	if a.admin, err = admin.Listen(in.env.adminSocket, logger); err != nil {
+		return nil, &startRefusal{stage: stageAdminSocket, setting: envAdminSocket, err: err}
 	}
 	if a.product, err = httpserver.Listen(ctx, httpserver.ListenSetting{Name: string(envListen), Addr: in.env.listen}); err != nil {
 		_ = a.admin.Close()
-		return nil, err
+		return nil, &startRefusal{stage: stageListen, setting: envListen, err: err}
 	}
 	checks := healthChecks(a.status, st)
 	a.ops, err = httpserver.ListenOps(ctx, httpserver.OpsConfig{
@@ -156,7 +208,7 @@ func assemble(ctx context.Context, in *inputs) (*assembly, error) {
 	if err != nil {
 		_ = a.product.Close()
 		_ = a.admin.Close()
-		return nil, err
+		return nil, &startRefusal{stage: stageOpsListen, setting: envOps, err: err}
 	}
 	return a, nil
 }

@@ -20,6 +20,11 @@ services:
       - "7467:7467"
 
     volumes:
-      # forge-scout's data file and its admin socket. Run "mkdir -p data && sudo chown 1000:1000 data"
+      # forge-scout's data file. Run "mkdir -p data && sudo chown 1000:1000 data"
       # before the first start. If .env sets PUID and PGID, use those numbers.
       - "./data:/data"
+
+    tmpfs:
+      # The admin socket's directory, owned by the user above with mode 0700. The image's own
+      # /run/forge-scout belongs to uid 65532, so a container run as another user needs this mount.
+      - "/run/forge-scout:size=1m,mode=0700,uid=${PUID:-1000},gid=${PGID:-1000}"

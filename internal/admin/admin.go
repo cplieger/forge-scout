@@ -1,28 +1,22 @@
-// Package admin is the admin socket: HTTP over a unix socket in the data
-// directory that only processes of forge-scout's own user can reach.
+// Package admin is the admin socket: HTTP over a unix socket that only
+// processes of forge-scout's own user can reach.
 package admin
 
 import (
 	"log/slog"
 	"net"
 	"net/http"
-	"path/filepath"
 
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
 )
 
-// Path is the socket's path under dataDir, in a directory of its own as
-// ownersock requires.
-func Path(dataDir string) string {
-	return filepath.Join(dataDir, "run", "admin.sock")
-}
-
-// Listen binds the socket at Path(dataDir), creating its directory at
-// 0700. A socket another live process answers on refuses the start.
-// Closing the listener removes the socket.
-func Listen(dataDir string, logger *slog.Logger) (net.Listener, error) {
-	return ownersock.Listen(ownersock.Config{Path: Path(dataDir), Logger: logger})
+// Listen binds the socket at path, in a directory of its own that it
+// creates at 0700 when missing. A directory open to group or other fails
+// with filesafe.ErrModeTooOpen, and a socket another live process answers
+// on refuses the start. Closing the listener removes the socket.
+func Listen(path string, logger *slog.Logger) (net.Listener, error) {
+	return ownersock.Listen(ownersock.Config{Path: path, Logger: logger})
 }
 
 // Server is the socket's server. It answers every request not_found until

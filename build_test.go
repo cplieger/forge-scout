@@ -14,7 +14,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cplieger/forge-scout/internal/admin"
 	"github.com/cplieger/forge-scout/internal/server"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/go/httpserver/v3"
@@ -24,7 +23,9 @@ import (
 func TestServeStartsAndStops(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
-	d := start(t, localVars(dir))
+	vars := localVars(t, dir)
+	socket := vars["ADMIN_SOCKET"]
+	d := start(t, vars)
 
 	t.Run("start line", func(t *testing.T) {
 		line, _ := d.logs.find("forge-scout started")
@@ -81,12 +82,23 @@ func TestServeStartsAndStops(t *testing.T) {
 			t.Errorf("data file: %v", err)
 		}
 	})
+	t.Run("data dir holds the store alone", func(t *testing.T) {
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range entries {
+			if !strings.Contains(e.Name(), store.FileName) {
+				t.Errorf("DATA_DIR holds %s, want the store's files alone", e.Name())
+			}
+		}
+	})
 	t.Run("admin socket", func(t *testing.T) {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://admin/", http.NoBody)
 		if err != nil {
 			t.Fatal(err)
 		}
-		resp, err := ownersock.Client(admin.Path(dir)).Do(req)
+		resp, err := ownersock.Client(socket).Do(req)
 		if err != nil {
 			t.Fatalf("admin request: %v", err)
 		}
@@ -109,7 +121,7 @@ func TestServeStartsAndStops(t *testing.T) {
 	if code := d.stop(t); code != 0 {
 		t.Fatalf("serve = %d after cancel, want 0:\n%s", code, d.logs)
 	}
-	if _, err := os.Lstat(admin.Path(dir)); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(socket); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("admin socket after stop: %v, want it removed", err)
 	}
 	schema, err := store.NewSchema()
@@ -134,7 +146,7 @@ func TestServeDataFileOutage(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(dir, store.FileName), []byte("not a bolt file"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	d := start(t, localVars(dir))
+	d := start(t, localVars(t, dir))
 
 	line, _ := d.logs.find("forge-scout started")
 	if line["store"] != "damaged" {
@@ -163,7 +175,7 @@ func TestServeDataFileOutage(t *testing.T) {
 // before the start sets the status and after the drain begins.
 func TestAssembleReadyz(t *testing.T) {
 	t.Parallel()
-	e, err := readEnv(getenv(localVars(t.TempDir())))
+	e, err := readEnv(getenv(localVars(t, t.TempDir())))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -182,9 +194,9 @@ func TestAssembleReadyz(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	ctx, cancel := context.WithCancel(t.Context())
-	a, err := assemble(ctx, &inputs{env: &e, store: st, policy: policy, logger: logger, hosts: server.Hosts(nil)})
-	if err != nil {
-		t.Fatal(err)
+	a, refused := assemble(ctx, &inputs{env: &e, store: st, policy: policy, logger: logger, hosts: server.Hosts(nil)})
+	if refused != nil {
+		t.Fatalf("assemble refused at %s: %v", refused.stage, refused.err)
 	}
 	t.Cleanup(func() { _ = a.product.Close(); _ = a.admin.Close() })
 	served := make(chan error, 1)
@@ -210,7 +222,7 @@ func TestAssembleReadyz(t *testing.T) {
 
 func TestServeHostCheck(t *testing.T) {
 	t.Parallel()
-	vars := localVars(t.TempDir())
+	vars := localVars(t, t.TempDir())
 	vars["ALLOWED_HOSTS"] = " scout.example, ,forge-scout "
 	d := start(t, vars)
 	listeners := map[string]struct{ addr, path string }{"product": {d.listen, "/"}, "ops": {d.ops, "/healthz"}}
@@ -235,7 +247,7 @@ func TestServeLogLevel(t *testing.T) {
 	t.Parallel()
 	t.Run("set", func(t *testing.T) {
 		t.Parallel()
-		vars := localVars(t.TempDir())
+		vars := localVars(t, t.TempDir())
 		vars["LOG_LEVEL"] = "DEBUG"
 		d := start(t, vars)
 		if got := d.level.Level(); got != slog.LevelDebug {
@@ -244,7 +256,7 @@ func TestServeLogLevel(t *testing.T) {
 	})
 	t.Run("unknown", func(t *testing.T) {
 		t.Parallel()
-		vars := localVars(t.TempDir())
+		vars := localVars(t, t.TempDir())
 		vars["LOG_LEVEL"] = "loud"
 		d := start(t, vars)
 		if got := d.level.Level(); got != slog.LevelInfo {
@@ -267,29 +279,30 @@ func TestServeRefusesStart(t *testing.T) {
 		t.Fatal(err)
 	}
 	cases := map[string]struct {
-		set  map[string]string
-		want []string
+		set   map[string]string
+		stage string
+		want  []string
 	}{
-		"same port":        {map[string]string{"LISTEN_ADDR": "127.0.0.1:17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, []string{"LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
-		"unspecified host": {map[string]string{"LISTEN_ADDR": ":17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, []string{"LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
-		"bad host":         {map[string]string{"ALLOWED_HOSTS": "ok.example,bad host"}, []string{"ALLOWED_HOSTS", `bad host`}},
-		"relative dir":     {map[string]string{"DATA_DIR": "data"}, []string{"DATA_DIR", "not an absolute path"}},
-		"missing dir":      {map[string]string{"DATA_DIR": "/nonexistent-forge-scout"}, []string{"DATA_DIR", "/nonexistent-forge-scout"}},
-		"dir is a file":    {map[string]string{"DATA_DIR": notDir}, []string{"DATA_DIR", "not a directory"}},
+		"same port":        {map[string]string{"LISTEN_ADDR": "127.0.0.1:17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "listen_check", []string{"LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
+		"unspecified host": {map[string]string{"LISTEN_ADDR": ":17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "listen_check", []string{"LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
+		"bad host":         {map[string]string{"ALLOWED_HOSTS": "ok.example,bad host"}, "config", []string{"ALLOWED_HOSTS", `bad host`}},
+		"relative dir":     {map[string]string{"DATA_DIR": "data"}, "config", []string{"DATA_DIR", "not an absolute path"}},
+		"missing dir":      {map[string]string{"DATA_DIR": "/nonexistent-forge-scout"}, "config", []string{"DATA_DIR", "/nonexistent-forge-scout"}},
+		"dir is a file":    {map[string]string{"DATA_DIR": notDir}, "config", []string{"DATA_DIR", "not a directory"}},
 	}
 	for name, c := range cases {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			dir := t.TempDir()
-			vars := localVars(dir)
+			vars := localVars(t, dir)
 			maps.Copy(vars, c.set)
 			p, logs, _ := newProc(vars)
 			if code := run(t.Context(), p); code != 1 {
 				t.Errorf("serve = %d, want 1", code)
 			}
-			line, ok := logs.find("forge-scout cannot start")
-			if !ok || line["level"] != "ERROR" {
-				t.Fatalf("no ERROR start refusal:\n%s", logs)
+			line, ok := logs.find("app.server.start_failed")
+			if !ok || line["level"] != "ERROR" || line["stage"] != c.stage {
+				t.Fatalf("no ERROR app.server.start_failed with stage %s:\n%s", c.stage, logs)
 			}
 			for _, want := range c.want {
 				if !strings.Contains(logs.String(), want) {
@@ -315,14 +328,19 @@ func TestServeRefusesHeldDataFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = st.Close() })
-	p, logs, _ := newProc(localVars(dir))
+	vars := localVars(t, dir)
+	p, logs, _ := newProc(vars)
 	if code := run(t.Context(), p); code != 1 {
 		t.Errorf("serve = %d, want 1", code)
+	}
+	line, ok := logs.find("app.server.start_failed")
+	if !ok || line["stage"] != "store_lock" || line["file"] != "product" || line["setting"] != "DATA_DIR" {
+		t.Errorf("refusal = %v, want stage store_lock, file product, setting DATA_DIR", line)
 	}
 	if !strings.Contains(logs.String(), filepath.Join(dir, store.FileName)) {
 		t.Errorf("refusal does not name the file:\n%s", logs)
 	}
-	if _, err := os.Lstat(admin.Path(dir)); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Lstat(vars["ADMIN_SOCKET"]); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("admin socket: %v, want none", err)
 	}
 }
@@ -331,7 +349,7 @@ func TestServeRefusesHeldDataFile(t *testing.T) {
 // bind fails after the ones before it bound.
 func TestServeClosesOnBindFailure(t *testing.T) {
 	t.Parallel()
-	for _, setting := range []string{"LISTEN_ADDR", "OPS_LISTEN_ADDR"} {
+	for setting, stage := range map[string]string{"LISTEN_ADDR": "listen", "OPS_LISTEN_ADDR": "ops_listen"} {
 		t.Run(setting, func(t *testing.T) {
 			t.Parallel()
 			taken, err := net.Listen("tcp", "127.0.0.1:0")
@@ -340,16 +358,17 @@ func TestServeClosesOnBindFailure(t *testing.T) {
 			}
 			t.Cleanup(func() { _ = taken.Close() })
 			dir := t.TempDir()
-			vars := localVars(dir)
+			vars := localVars(t, dir)
 			vars[setting] = taken.Addr().String()
 			p, logs, _ := newProc(vars)
 			if code := run(t.Context(), p); code != 1 {
 				t.Errorf("serve = %d, want 1", code)
 			}
-			if !strings.Contains(logs.String(), setting) {
-				t.Errorf("refusal does not name %s:\n%s", setting, logs)
+			line, ok := logs.find("app.server.start_failed")
+			if !ok || line["stage"] != stage || line["setting"] != setting {
+				t.Errorf("refusal = %v, want stage %s naming %s", line, stage, setting)
 			}
-			if _, err := os.Lstat(admin.Path(dir)); !errors.Is(err, fs.ErrNotExist) {
+			if _, err := os.Lstat(vars["ADMIN_SOCKET"]); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("admin socket: %v, want it closed", err)
 			}
 			schema, err := store.NewSchema()
@@ -362,5 +381,45 @@ func TestServeClosesOnBindFailure(t *testing.T) {
 			}
 			_ = st.Close()
 		})
+	}
+}
+
+// TestServeRefusesOpenSocketDir gives the admin socket a directory open to
+// group and other, which refuses the start before any listener serves.
+func TestServeRefusesOpenSocketDir(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	vars := localVars(t, dir)
+	socketDir := filepath.Dir(vars["ADMIN_SOCKET"])
+	if err := os.Mkdir(socketDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(socketDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p, logs, _ := newProc(vars)
+	if code := run(t.Context(), p); code != 1 {
+		t.Errorf("serve = %d, want 1", code)
+	}
+	var refusals []map[string]any
+	for line := range strings.Lines(logs.String()) {
+		var m map[string]any
+		if json.Unmarshal([]byte(line), &m) == nil && m["msg"] == "app.server.start_failed" {
+			refusals = append(refusals, m)
+		}
+	}
+	if len(refusals) != 1 {
+		t.Fatalf("%d app.server.start_failed records, want 1:\n%s", len(refusals), logs)
+	}
+	for k, want := range map[string]string{"level": "ERROR", "stage": "admin_socket", "setting": "ADMIN_SOCKET", "code": "mode_too_open"} {
+		if refusals[0][k] != want {
+			t.Errorf("refusal %s = %v, want %q", k, refusals[0][k], want)
+		}
+	}
+	if _, ok := logs.find("forge-scout started"); ok {
+		t.Error("the start line was logged")
+	}
+	if _, err := os.Lstat(vars["ADMIN_SOCKET"]); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("admin socket: %v, want none", err)
 	}
 }

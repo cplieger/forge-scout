@@ -27,7 +27,8 @@ Both ports answer only a request whose `Host` is `localhost` or a name in `ALLOW
 | --- | --- | --- |
 | `LISTEN_ADDR` | `:7466` | a listen address, `host:port` or `:port`; spaces at either end are ignored |
 | `OPS_LISTEN_ADDR` | `:7467` | the same; it may not bind the socket `LISTEN_ADDR` binds, and the start fails naming both if it would |
-| `DATA_DIR` | `/data` | an absolute path to an existing directory, which holds `forge-scout.db` and the admin socket `run/admin.sock` |
+| `DATA_DIR` | `/data` | an absolute path to an existing directory, which holds `forge-scout.db` |
+| `ADMIN_SOCKET` | `/run/forge-scout/admin.sock` | an absolute path to the admin socket, in a directory of its own owned by the user forge-scout runs as with mode `0700`; the start fails naming `ADMIN_SOCKET` if that directory is open to group or other |
 | `ALLOWED_HOSTS` | empty | host names separated by commas, such as `forge-scout,scout.example.com`; the start fails naming any entry that is not a host name |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; any other value logs at `info` with a warning |
 

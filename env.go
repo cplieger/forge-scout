@@ -17,15 +17,18 @@ import (
 
 // The variables the process reads, with their defaults.
 const (
-	envListen   envx.Key = "LISTEN_ADDR"
-	envOps      envx.Key = "OPS_LISTEN_ADDR"
-	envDataDir  envx.Key = "DATA_DIR"
-	envHosts    envx.Key = "ALLOWED_HOSTS"
-	envLogLevel envx.Key = "LOG_LEVEL"
+	envListen      envx.Key = "LISTEN_ADDR"
+	envOps         envx.Key = "OPS_LISTEN_ADDR"
+	envDataDir     envx.Key = "DATA_DIR"
+	envAdminSocket envx.Key = "ADMIN_SOCKET"
+	envHosts       envx.Key = "ALLOWED_HOSTS"
+	envLogLevel    envx.Key = "LOG_LEVEL"
 
 	defaultListen  = ":7466"
 	defaultOps     = ":7467"
 	defaultDataDir = "/data"
+	// defaultAdminSocket's directory is the one the image creates at 0700.
+	defaultAdminSocket = "/run/forge-scout/admin.sock"
 )
 
 // env is the environment as the process uses it.
@@ -33,6 +36,8 @@ type env struct {
 	listen  string
 	ops     string
 	dataDir string
+	// adminSocket is the admin socket's path, which ownersock validates.
+	adminSocket string
 	// hosts are ALLOWED_HOSTS's entries, blank ones dropped; the host
 	// check refuses the start on one it cannot use.
 	hosts []string
@@ -46,9 +51,10 @@ type env struct {
 func readEnv(get func(string) string) (env, error) {
 	src := envx.Source{Get: get}
 	e := env{
-		listen:  httpserver.ListenAddr(src.String(envListen), defaultListen),
-		ops:     readOpsAddr(get),
-		dataDir: cmp.Or(src.String(envDataDir), defaultDataDir),
+		listen:      httpserver.ListenAddr(src.String(envListen), defaultListen),
+		ops:         readOpsAddr(get),
+		dataDir:     cmp.Or(src.String(envDataDir), defaultDataDir),
+		adminSocket: cmp.Or(src.String(envAdminSocket), defaultAdminSocket),
 	}
 	for h := range strings.SplitSeq(src.String(envHosts), ",") {
 		if h = strings.TrimSpace(h); h != "" {

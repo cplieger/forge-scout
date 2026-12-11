@@ -7,25 +7,35 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/admin"
+	"github.com/cplieger/go/filesafe"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
 )
 
-func TestPath(t *testing.T) {
+func TestListenRefusesAnOpenDirectory(t *testing.T) {
 	t.Parallel()
-	if got, want := admin.Path("/data"), "/data/run/admin.sock"; got != want {
-		t.Errorf("Path = %q, want %q", got, want)
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	ln, err := admin.Listen(filepath.Join(dir, "admin.sock"), slog.New(slog.DiscardHandler))
+	if !errors.Is(err, filesafe.ErrModeTooOpen) {
+		if ln != nil {
+			_ = ln.Close()
+		}
+		t.Fatalf("Listen = %v, want filesafe.ErrModeTooOpen", err)
 	}
 }
 
 func TestSocketAnswersNotFound(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
+	path := filepath.Join(t.TempDir(), "run", "admin.sock")
 	logger := slog.New(slog.DiscardHandler)
-	ln, err := admin.Listen(dir, logger)
+	ln, err := admin.Listen(path, logger)
 	if err != nil {
 		t.Fatalf("Listen: %v", err)
 	}
@@ -33,9 +43,8 @@ func TestSocketAnswersNotFound(t *testing.T) {
 	served := make(chan error, 1)
 	go func() { served <- srv.Serve(ln) }()
 
-	path := admin.Path(dir)
 	if _, err := os.Stat(path); err != nil {
-		t.Fatalf("no socket at Path: %v", err)
+		t.Fatalf("no socket at the path: %v", err)
 	}
 	t.Run("not found", func(t *testing.T) {
 		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://admin/refresh", http.NoBody)
