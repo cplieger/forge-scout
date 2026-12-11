@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/textsafe"
 )
 
@@ -75,8 +75,8 @@ func HostPolicy(hosts []string, logger *slog.Logger) (*httpserver.HostPolicy, er
 		httpserver.WithLoopbackExempt(true), httpserver.WithIPLiteralHosts(true), httpserver.WithHostAllowlistLogger(logger))
 	if len(invalid) > 0 {
 		quoted := make([]string, len(invalid))
-		for i, v := range invalid {
-			quoted[i] = strconv.Quote(textsafe.SanitizeSingleLineBounded(v, maxShownHost))
+		for i, at := range invalid {
+			quoted[i] = strconv.Quote(textsafe.SanitizeSingleLineBounded(hosts[at], maxShownHost))
 		}
 		return nil, fmt.Errorf("server: not a host name: %s", strings.Join(quoted, ", "))
 	}

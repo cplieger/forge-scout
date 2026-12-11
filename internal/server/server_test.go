@@ -12,7 +12,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/server"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 )
 
 // recorder keeps every metric the handler records.

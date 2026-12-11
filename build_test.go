@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io/fs"
@@ -14,7 +15,9 @@ import (
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/admin"
+	"github.com/cplieger/forge-scout/internal/server"
 	"github.com/cplieger/forge-scout/internal/store"
+	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/ownersock"
 )
 
@@ -35,6 +38,12 @@ func TestServeStartsAndStops(t *testing.T) {
 		status, body := get(t, d.ops, "", "/healthz")
 		if status != http.StatusOK || !strings.Contains(body, `"ok"`) {
 			t.Errorf("/healthz = %d %s, want 200 ok", status, body)
+		}
+	})
+	t.Run("readyz", func(t *testing.T) {
+		status, body := get(t, d.ops, "", "/readyz")
+		if status != http.StatusOK || !strings.Contains(body, `"ok"`) {
+			t.Errorf("/readyz = %d %s, want 200 ok", status, body)
 		}
 	})
 	t.Run("metrics", func(t *testing.T) {
@@ -135,6 +144,9 @@ func TestServeDataFileOutage(t *testing.T) {
 	if status != http.StatusServiceUnavailable || !strings.Contains(body, "the data file forge-scout.db cannot be opened: damaged") {
 		t.Errorf("/healthz = %d %s, want 503 naming the file and damaged", status, body)
 	}
+	if status, _ := get(t, d.ops, "", "/readyz"); status != http.StatusServiceUnavailable {
+		t.Errorf("/readyz = %d, want 503", status)
+	}
 	_, metrics := get(t, d.ops, "", "/metrics")
 	if want := `forge_scout_store_open_failed{file="data"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("/metrics lacks %s", want)
@@ -144,6 +156,55 @@ func TestServeDataFileOutage(t *testing.T) {
 	}
 	if code := d.stop(t); code != 0 {
 		t.Errorf("serve = %d after cancel, want 0", code)
+	}
+}
+
+// TestAssembleReadyz serves the ops listener alone, so /readyz is read
+// before the start sets the status and after the drain begins.
+func TestAssembleReadyz(t *testing.T) {
+	t.Parallel()
+	e, err := readEnv(getenv(localVars(t.TempDir())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	logger := slog.New(slog.DiscardHandler)
+	policy, err := server.HostPolicy(server.Hosts(nil), logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	schema, err := store.NewSchema()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := store.Open(e.dataDir, schema, logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	ctx, cancel := context.WithCancel(t.Context())
+	a, err := assemble(ctx, &inputs{env: &e, store: st, policy: policy, logger: logger, hosts: server.Hosts(nil)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = a.product.Close(); _ = a.admin.Close() })
+	served := make(chan error, 1)
+	go func() { served <- httpserver.RunWithOps(ctx, a.ops) }()
+	t.Cleanup(func() { cancel(); <-served })
+	addr := a.ops.Addr().String()
+
+	for _, step := range []struct {
+		name  string
+		apply func()
+		want  int
+	}{
+		{"before the start", func() {}, http.StatusServiceUnavailable},
+		{"started", func() { a.status.Set(true) }, http.StatusOK},
+		{"draining", a.status.BeginDrain, http.StatusServiceUnavailable},
+	} {
+		step.apply()
+		if status, body := get(t, addr, "", "/readyz"); status != step.want {
+			t.Errorf("%s: /readyz = %d %s, want %d", step.name, status, body, step.want)
+		}
 	}
 }
 

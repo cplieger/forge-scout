@@ -61,10 +61,5 @@ func run(ctx context.Context, p *proc) int {
 // probeHealth asks the ops listener's /healthz on loopback: 0 when it
 // answers 2xx, 1 otherwise, the reason on stderr.
 func probeHealth(p *proc) int {
-	u, err := probe.LocalURL(readOpsAddr(p.getenv), "/healthz")
-	if err != nil {
-		fmt.Fprintf(p.stderr, "forge-scout health: %s: %v\n", envOps, err)
-		return 1
-	}
-	return probe.Check(p.stderr, probeTimeout, u)
+	return probe.CheckSetting(p.stderr, probeTimeout, string(envOps), readOpsAddr(p.getenv), "/healthz")
 }

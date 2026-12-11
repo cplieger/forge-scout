@@ -13,7 +13,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/server"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v2"
+	"github.com/cplieger/go/httpserver/v3"
 )
 
 // serve runs the daemon until ctx is done: 0 after a clean stop, 1 when
@@ -143,9 +143,11 @@ func assemble(ctx context.Context, in *inputs) (*assembly, error) {
 		_ = a.admin.Close()
 		return nil, err
 	}
+	checks := healthChecks(a.status, st)
 	a.ops, err = httpserver.ListenOps(ctx, httpserver.OpsConfig{
 		Metrics: o.Handler(),
-		Healthz: health.CheckHandler(healthChecks(a.status, st)...),
+		Healthz: health.CheckHandler(checks...),
+		Readyz:  health.CheckHandler(checks...),
 		Logger:  logger,
 		Setting: string(envOps),
 		Addr:    in.env.ops,
@@ -159,8 +161,9 @@ func assemble(ctx context.Context, in *inputs) (*assembly, error) {
 	return a, nil
 }
 
-// healthChecks are /healthz's checks. A reason carries at most a class
-// word, never error text: /healthz answers without sign-in.
+// healthChecks are the checks /healthz and /readyz both answer. A reason
+// carries at most a class word, never error text: both answer without
+// sign-in.
 func healthChecks(status *health.Status, st *store.Store) []health.Check {
 	// The class is the start's, exact while nothing swaps the file: a
 	// Swap that can change it must rebuild this reason.

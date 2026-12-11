@@ -19,7 +19,7 @@ forge-scout listens on two ports:
 | Port | Setting | Serves |
 | --- | --- | --- |
 | `7466` | `LISTEN_ADDR` | the web page and its API; until they land, every path answers `404` with the code `not_found` |
-| `7467` | `OPS_LISTEN_ADDR` | `GET /healthz` and `GET /metrics` only, for the container healthcheck and a Prometheus scraper |
+| `7467` | `OPS_LISTEN_ADDR` | `GET /healthz`, `GET /readyz` and `GET /metrics` only, for the container healthcheck, a readiness probe and a Prometheus scraper |
 
 Both ports answer only a request whose `Host` is `localhost` or a name in `ALLOWED_HOSTS`, or one sent from inside the container over loopback; any other host gets `403` with the code `host_not_allowed`. Neither port asks for a sign-in yet, so publish them only to a network you trust.
 
@@ -33,11 +33,7 @@ Both ports answer only a request whose `Host` is `localhost` or a name in `ALLOW
 
 An empty variable is the same as an unset one. forge-scout logs JSON lines to standard output.
 
-`forge-scout health` asks `/healthz` on the ops port over loopback and exits 0 when it answers `200`, which the image's `HEALTHCHECK` runs. `/healthz` answers `503` while forge-scout starts or stops, and when `forge-scout.db` cannot be opened; its `reasons` say which. A data file that cannot be opened does not stop the start: both ports serve, and `/healthz` names the file and why (`damaged`, `format`, `newer`, `unreadable` or `unwritable`). A data file another forge-scout process holds does: the start waits 5 seconds for it, then exits 1 naming the file.
-
-## Credits
-
-forge-scout reads every forge through [forgeapi](https://github.com/cplieger/forgeapi), a Go library for GitHub, GitLab, Gitea and Forgejo, and GitHub code scanning and workflows through the [GitHub REST API](https://docs.github.com/en/rest). The way that GitHub client authenticates, sets the API version and pages through results follows two Prometheus exporters for GitHub, [githubexporter/github-exporter](https://github.com/githubexporter/github-exporter) and [xrstf/github_exporter](https://github.com/xrstf/github_exporter).
+`forge-scout health` asks `/healthz` on the ops port over loopback and exits 0 when it answers `200`, which the image's `HEALTHCHECK` runs. `/healthz` answers `503` while forge-scout starts or stops, and when `forge-scout.db` cannot be opened; its `reasons` say which, and `/readyz` answers the same checks. A data file that cannot be opened does not stop the start: both ports serve, and `/healthz` names the file and why (`damaged`, `format`, `newer`, `unreadable` or `unwritable`). A data file another forge-scout process holds does: the start waits 5 seconds for it, then exits 1 naming the file.
 
 ## Contributing
 
@@ -52,5 +48,3 @@ This project was built with AI assistance. The human maintainer defines architec
 ## License
 
 GPL-3.0-or-later. See [LICENSE](LICENSE). The image carries the license text of every bundled component under `/usr/share/licenses/`.
-
-Third-party attributions are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

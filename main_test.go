@@ -39,8 +39,8 @@ func TestHealthWithNoServer(t *testing.T) {
 	if code := run(t.Context(), p); code != 1 {
 		t.Errorf("health = %d, want 1", code)
 	}
-	if !strings.Contains(stderr.String(), addr) {
-		t.Errorf("stderr = %q, want the probed address", stderr)
+	if !strings.Contains(stderr.String(), "OPS_LISTEN_ADDR") {
+		t.Errorf("stderr = %q, want OPS_LISTEN_ADDR named", stderr)
 	}
 }
 
