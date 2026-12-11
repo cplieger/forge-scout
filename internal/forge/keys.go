@@ -1,24 +1,106 @@
 package forge
 
-// RepoKey names one repository of one connection. Repo is the forge
-// library's repository id, which it derives from the repository's path
-// without case: a rename or a transfer changes it, and reads of the old id
-// answer the error code repo_ref_stale.
-type RepoKey struct {
-	Connection string
-	Repo       string
+import (
+	"crypto/sha256"
+	"encoding/base32"
+	"encoding/binary"
+	"errors"
+	"net/url"
+	"strings"
+)
+
+// idEncoding writes a stored key as a wire id: lowercase base32 with no
+// padding, so an id holds only [a-z2-7] and never a dot or a slash.
+var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding)
+
+// forgeKeyLen is how many characters of the digest a forge key keeps.
+const forgeKeyLen = 10
+
+// Key is a forge key, naming one forge instance by its host, port and mount
+// path, so two forges mounted under one host are two forges. Its zero value
+// names none.
+type Key struct{ s string }
+
+// NewKey answers the key of the forge at webBase, the canonical web base
+// the forge library answers for a connection (scheme, lowercase host, a port
+// other than the scheme's default, the mount path). The key is the first 10
+// lowercase base32 characters of SHA-256 over the host, the port and the
+// mount path without trailing slashes; the scheme takes no part. It refuses
+// a base that is not an http or https URL with a host and nothing else.
+func NewKey(webBase string) (Key, error) {
+	u, err := url.Parse(webBase)
+	switch {
+	case err != nil:
+		return Key{}, errors.New("forge: the web base does not parse")
+	case u.Scheme != "http" && u.Scheme != "https", u.Host == "":
+		return Key{}, errors.New("forge: the web base is not an http or https URL with a host")
+	case u.User != nil, u.RawQuery != "", u.Fragment != "", u.Opaque != "":
+		return Key{}, errors.New("forge: the web base carries more than a host and a path")
+	}
+	sum := sha256.Sum256([]byte(u.Host + strings.TrimRight(u.EscapedPath(), "/")))
+	return Key{s: idEncoding.EncodeToString(sum[:])[:forgeKeyLen]}, nil
 }
 
-// ItemKey names one pull request or one issue of a repository. Pull requests
-// and issues are kept apart by Kind, since GitLab numbers them separately.
+// String is the key's 10 characters, empty for the zero key.
+func (k Key) String() string { return k.s }
+
+// RepoKey names one repository: its forge and the forge's own numeric id of
+// it, which a rename and a transfer keep, so neither changes the key.
+type RepoKey struct {
+	Forge   Key
+	ForgeID int64
+}
+
+// ID is the repository's wire id.
+func (k RepoKey) ID() string { return idEncoding.EncodeToString(k.appendKey(nil)) }
+
+// appendKey appends the stored key: the forge key, then the forge id as a
+// varint. A varint is self-delimiting, so a repository's key is never a
+// prefix of another repository's, and its items' keys extend it.
+func (k RepoKey) appendKey(b []byte) []byte {
+	return binary.AppendVarint(append(b, k.Forge.s...), k.ForgeID)
+}
+
+// ItemKey names one pull request or one issue: its repository, its kind,
+// since GitLab numbers pull requests and issues separately, and its number,
+// which a transfer keeps.
 type ItemKey struct {
-	Connection string
-	Repo       string
-	Number     int
+	Forge   Key
+	Kind    Kind
+	ForgeID int64
+	Number  int
 }
 
 // RepoKey is the key of the repository k belongs to.
-func (k ItemKey) RepoKey() RepoKey { return RepoKey{Connection: k.Connection, Repo: k.Repo} }
+func (k ItemKey) RepoKey() RepoKey { return RepoKey{Forge: k.Forge, ForgeID: k.ForgeID} }
+
+// ID is the item's wire id.
+func (k ItemKey) ID() string {
+	b := k.RepoKey().appendKey(nil)
+	b = binary.AppendVarint(b, int64(len(k.Kind)))
+	b = append(b, k.Kind...)
+	return idEncoding.EncodeToString(binary.AppendVarint(b, int64(k.Number)))
+}
+
+// OwnerKey names one owner: its forge and the forge's own id of it, or, for
+// an owner that never resolved (ForgeID 0), its login without case.
+type OwnerKey struct {
+	Forge   Key
+	Login   string
+	ForgeID int64
+}
+
+// ID is the owner's wire id. A resolved owner's is the forge key and the
+// forge id as a varint, whose first byte is zero only for id 0;
+// an unresolved owner's is the forge key, a zero byte and the lowercased
+// login, so the two forms never collide.
+func (k OwnerKey) ID() string {
+	b := []byte(k.Forge.s)
+	if k.ForgeID != 0 {
+		return idEncoding.EncodeToString(binary.AppendVarint(b, k.ForgeID))
+	}
+	return idEncoding.EncodeToString(append(append(b, 0), strings.ToLower(k.Login)...))
+}
 
 // Kind is what an item is. Its value is the kind label a metric carries.
 type Kind string
