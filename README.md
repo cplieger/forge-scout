@@ -36,6 +36,8 @@ An empty variable is the same as an unset one. forge-scout logs JSON lines to st
 
 `forge-scout health` asks `/healthz` on the ops port over loopback and exits 0 when it answers `200`, which the image's `HEALTHCHECK` runs. `/healthz` answers `503` while forge-scout starts or stops, and when `forge-scout.db` cannot be opened; its `reasons` say which, and `/readyz` answers the same checks. A data file that cannot be opened does not stop the start: both ports serve, and `/healthz` names the file and why (`damaged`, `format`, `newer`, `unreadable` or `unwritable`). A data file another forge-scout process holds does: the start waits 5 seconds for it, then exits 1 naming the file.
 
+`forge-scout version` prints the version and `forge-scout help` lists the commands, with `forge-scout help <command>` giving one command's arguments and exit codes; neither reads a variable or needs a running server.
+
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md).

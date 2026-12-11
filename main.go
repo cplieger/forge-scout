@@ -11,7 +11,6 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
-	"strings"
 	"syscall"
 	"time"
 
@@ -29,6 +28,7 @@ const probeTimeout = 4 * time.Second
 // proc is what run reads from the process.
 type proc struct {
 	getenv func(string) string
+	stdout io.Writer
 	stderr io.Writer
 	logger *slog.Logger
 	// level is the logger's level, which LOG_LEVEL sets.
@@ -39,23 +39,114 @@ type proc struct {
 func main() {
 	level := slogx.Setup(slogx.Options{Format: slogx.JSON, Output: os.Stdout})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, &proc{args: os.Args[1:], getenv: os.Getenv, stderr: os.Stderr, logger: slog.Default(), level: level})
+	code := run(ctx, &proc{args: os.Args[1:], getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level})
 	stop()
 	os.Exit(code)
 }
 
+// command is a verb of the command line: maxArgs is how many arguments it
+// takes, and detail is the text help <verb> prints.
+type command struct {
+	name, args, summary, detail string
+	maxArgs                     int
+}
+
+var commands = []command{
+	{
+		name: "health", summary: "probe the running server's ops listener",
+		detail: fmt.Sprintf(`Asks GET /healthz on the ops listener over loopback, at the port
+OPS_LISTEN_ADDR names (default %s), and writes the reason to standard error
+when it fails or takes over %s. The image's HEALTHCHECK runs it.
+
+Exit codes: 0 when /healthz answers 2xx, 1 otherwise, 2 on a usage error.`, defaultOps, probeTimeout),
+	},
+	{
+		name: "version", summary: "print the build's version",
+		detail: `Prints the build's version to standard output, the version label of
+forge_scout_build_info. It reads no variable and needs no running server.
+
+Exit codes: 0, or 2 on a usage error.`,
+	},
+	{
+		name: "help", args: "[command]", summary: "list the commands, or explain one", maxArgs: 1,
+		detail: `With no command, lists the commands; with one, explains its arguments and
+exit codes. It reads no variable and needs no running server.
+
+Exit codes: 0, or 2 when it names an unknown command or more than one.`,
+	},
+}
+
 // run dispatches the command in p.args and returns the process exit code:
-// no command serves until ctx is done, health probes a running server, and
-// anything else is a usage error, exit 2.
+// no command serves until ctx is done, and a command of commands runs once.
+// A usage error is exit 2 with its reason on stderr; only serve and health
+// read the environment.
 func run(ctx context.Context, p *proc) int {
-	switch {
-	case len(p.args) == 0:
+	if len(p.args) == 0 {
 		return serve(ctx, p)
-	case len(p.args) == 1 && p.args[0] == "health":
-		return probeHealth(p)
 	}
-	fmt.Fprintf(p.stderr, "forge-scout: unknown command %q; run it with no command to serve, or with health to probe a running server\n", strings.Join(p.args, " "))
+	name, rest := p.args[0], p.args[1:]
+	c, ok := lookup(name)
+	if !ok {
+		return usageError(p, fmt.Sprintf("unknown command %q; forge-scout help lists the commands", name))
+	}
+	if len(rest) > c.maxArgs {
+		return usageError(p, fmt.Sprintf("unexpected argument %q after %s; forge-scout help %s explains its arguments", rest[c.maxArgs], name, name))
+	}
+	switch name {
+	case "health":
+		return probeHealth(p)
+	case "version":
+		fmt.Fprintln(p.stdout, version)
+		return 0
+	}
+	return help(p, rest)
+}
+
+func lookup(name string) (command, bool) {
+	for _, c := range commands {
+		if c.name == name {
+			return c, true
+		}
+	}
+	return command{}, false
+}
+
+func usageError(p *proc, reason string) int {
+	fmt.Fprintln(p.stderr, "forge-scout: "+reason)
 	return 2
+}
+
+// help prints the command list with no topic, or the topic's usage and
+// detail; an unknown topic is a usage error.
+func help(p *proc, topic []string) int {
+	if len(topic) == 0 {
+		fmt.Fprint(p.stdout, `Usage: forge-scout [command]
+
+With no command, forge-scout runs the server until it gets SIGTERM or
+SIGINT. It exits 0 after a clean stop, and 1 when the start or a listener
+fails.
+
+Commands:
+`)
+		for _, c := range commands {
+			fmt.Fprintf(p.stdout, "  %-16s %s\n", usageLine(c), c.summary)
+		}
+		fmt.Fprintln(p.stdout, "\nRun forge-scout help <command> for its arguments and exit codes.")
+		return 0
+	}
+	c, ok := lookup(topic[0])
+	if !ok {
+		return usageError(p, fmt.Sprintf("help has no topic %q; forge-scout help lists the commands", topic[0]))
+	}
+	fmt.Fprintf(p.stdout, "Usage: forge-scout %s\n\n%s\n", usageLine(c), c.detail)
+	return 0
+}
+
+func usageLine(c command) string {
+	if c.args == "" {
+		return c.name
+	}
+	return c.name + " " + c.args
 }
 
 // probeHealth asks the ops listener's /healthz on loopback: 0 when it

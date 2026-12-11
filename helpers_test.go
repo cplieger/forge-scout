@@ -54,7 +54,7 @@ func newProc(vars map[string]string, args ...string) (*proc, *logBuf, *bytes.Buf
 	logs, stderr := &logBuf{}, &bytes.Buffer{}
 	level := &slog.LevelVar{}
 	h := slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: level})
-	return &proc{args: args, getenv: getenv(vars), stderr: stderr, logger: slog.New(h), level: level}, logs, stderr
+	return &proc{args: args, getenv: getenv(vars), stdout: &bytes.Buffer{}, stderr: stderr, logger: slog.New(h), level: level}, logs, stderr
 }
 
 // daemon is a serve running in the test.
