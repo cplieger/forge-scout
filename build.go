@@ -35,7 +35,7 @@ func serve(ctx context.Context, p *proc) int {
 		logger.Warn("LOG_LEVEL names no level, logging at info", "valid", "debug, info, warn, error")
 	}
 	if err = httpserver.CheckListenAddrs(
-		httpserver.ListenSetting{Name: string(envListen), Addr: e.listen},
+		httpserver.ListenSetting{Name: string(envPlain), Addr: e.plain},
 		httpserver.ListenSetting{Name: string(envOps), Addr: e.ops},
 	); err != nil {
 		startFailed(logger, &startRefusal{stage: stageListenCheck, err: err})
@@ -75,7 +75,7 @@ func serve(ctx context.Context, p *proc) int {
 		state = class
 	}
 	logger.Info("forge-scout started", "version", version,
-		"listen", a.product.Addr().String(), "ops", a.ops.Addr().String(),
+		"plain", a.product.Addr().String(), "ops", a.ops.Addr().String(),
 		"file", st.Path(), "store", state)
 	// The store closes after both servers drain, and before RunWithOps
 	// stops the ops listener, so /healthz answers through the drain.
@@ -191,9 +191,9 @@ func assemble(ctx context.Context, in *inputs) (*assembly, *startRefusal) {
 	if a.admin, err = admin.Listen(in.env.adminSocket, logger); err != nil {
 		return nil, &startRefusal{stage: stageAdminSocket, setting: envAdminSocket, err: err}
 	}
-	if a.product, err = httpserver.Listen(ctx, httpserver.ListenSetting{Name: string(envListen), Addr: in.env.listen}); err != nil {
+	if a.product, err = httpserver.Listen(ctx, httpserver.ListenSetting{Name: string(envPlain), Addr: in.env.plain}); err != nil {
 		_ = a.admin.Close()
-		return nil, &startRefusal{stage: stageListen, setting: envListen, err: err}
+		return nil, &startRefusal{stage: stageListen, setting: envPlain, err: err}
 	}
 	checks := healthChecks(a.status, st)
 	a.ops, err = httpserver.ListenOps(ctx, httpserver.OpsConfig{

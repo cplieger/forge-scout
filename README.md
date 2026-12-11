@@ -18,15 +18,15 @@ forge-scout listens on two ports:
 
 | Port | Setting | Serves |
 | --- | --- | --- |
-| `7466` | `LISTEN_ADDR` | the web page and its API; until they land, every path answers `404` with the code `not_found` |
-| `7467` | `OPS_LISTEN_ADDR` | `GET /healthz`, `GET /readyz` and `GET /metrics` only, for the container healthcheck, a readiness probe and a Prometheus scraper |
+| `29242` | `PLAIN_LISTEN_ADDR` | the web page and its API over plain HTTP; until they land, every path answers `404` with the code `not_found` |
+| `29241` | `OPS_LISTEN_ADDR` | `GET /healthz`, `GET /readyz` and `GET /metrics` only, for the container healthcheck, a readiness probe and a Prometheus scraper |
 
 Both ports answer only a request whose `Host` is `localhost` or a name in `ALLOWED_HOSTS`, or one sent from inside the container over loopback; any other host gets `403` with the code `host_not_allowed`. Neither port asks for a sign-in yet, so publish them only to a network you trust.
 
 | Variable | Default | Format |
 | --- | --- | --- |
-| `LISTEN_ADDR` | `:7466` | a listen address, `host:port` or `:port`; spaces at either end are ignored |
-| `OPS_LISTEN_ADDR` | `:7467` | the same; it may not bind the socket `LISTEN_ADDR` binds, and the start fails naming both if it would |
+| `PLAIN_LISTEN_ADDR` | `:29242` | a listen address, `host:port` or `:port`; spaces at either end are ignored |
+| `OPS_LISTEN_ADDR` | `:29241` | the same; it may not bind the socket `PLAIN_LISTEN_ADDR` binds, and the start fails naming both if it would |
 | `DATA_DIR` | `/data` | an absolute path to an existing directory, which holds `forge-scout.db` |
 | `ADMIN_SOCKET` | `/run/forge-scout/admin.sock` | an absolute path to the admin socket, in a directory of its own owned by the user forge-scout runs as with mode `0700`; the start fails naming `ADMIN_SOCKET` if that directory is open to group or other |
 | `ALLOWED_HOSTS` | empty | host names separated by commas, such as `forge-scout,scout.example.com`; the start fails naming any entry that is not a host name |

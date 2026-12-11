@@ -5,8 +5,17 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
+)
+
+// forge-scout's index in cplieger/ci's ports.yaml gives its block of ports.
+const portIndex = 4
+
+var (
+	wantOps   = ":" + strconv.Itoa(29200+10*portIndex+1)
+	wantPlain = ":" + strconv.Itoa(29200+10*portIndex+2)
 )
 
 func TestReadEnvDefaults(t *testing.T) {
@@ -16,7 +25,7 @@ func TestReadEnvDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.listen != ":7466" || e.ops != ":7467" || e.dataDir != dir || e.adminSocket != "/run/forge-scout/admin.sock" ||
+	if e.plain != wantPlain || e.ops != wantOps || e.dataDir != dir || e.adminSocket != "/run/forge-scout/admin.sock" ||
 		e.hosts != nil || e.level != slog.LevelInfo || e.levelUnknown {
 		t.Errorf("readEnv = %+v, want the defaults", e)
 	}
@@ -38,18 +47,18 @@ func TestReadEnvValues(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	e, err := readEnv(getenv(map[string]string{
-		"DATA_DIR":        dir,
-		"LISTEN_ADDR":     " 127.0.0.1:8000\t\u200b",
-		"OPS_LISTEN_ADDR": " :9000 ",
-		"ALLOWED_HOSTS":   " a.example, ,b ,",
-		"LOG_LEVEL":       "warning",
-		"ADMIN_SOCKET":    "/run/other/admin.sock",
+		"DATA_DIR":          dir,
+		"PLAIN_LISTEN_ADDR": " 127.0.0.1:8000\t\u200b",
+		"OPS_LISTEN_ADDR":   " :9000 ",
+		"ALLOWED_HOSTS":     " a.example, ,b ,",
+		"LOG_LEVEL":         "warning",
+		"ADMIN_SOCKET":      "/run/other/admin.sock",
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.listen != "127.0.0.1:8000" {
-		t.Errorf("listen = %q", e.listen)
+	if e.plain != "127.0.0.1:8000" {
+		t.Errorf("plain = %q", e.plain)
 	}
 	if e.ops != ":9000" {
 		t.Errorf("ops = %q", e.ops)
@@ -97,12 +106,12 @@ func TestReadEnvCapsARefusedDataDir(t *testing.T) {
 
 func TestReadEnvBlankAddresses(t *testing.T) {
 	t.Parallel()
-	e, err := readEnv(getenv(map[string]string{"DATA_DIR": t.TempDir(), "LISTEN_ADDR": "  ", "OPS_LISTEN_ADDR": " "}))
+	e, err := readEnv(getenv(map[string]string{"DATA_DIR": t.TempDir(), "PLAIN_LISTEN_ADDR": "  ", "OPS_LISTEN_ADDR": " "}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if e.listen != ":7466" || e.ops != ":7467" {
-		t.Errorf("listen, ops = %q, %q; want the defaults", e.listen, e.ops)
+	if e.plain != wantPlain || e.ops != wantOps {
+		t.Errorf("plain, ops = %q, %q; want the defaults", e.plain, e.ops)
 	}
 }
 

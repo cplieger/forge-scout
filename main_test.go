@@ -2,8 +2,11 @@ package main
 
 import (
 	"net"
+	"net/http"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 func TestRunRefusesUnknownCommand(t *testing.T) {
@@ -22,6 +25,30 @@ func TestRunRefusesUnknownCommand(t *testing.T) {
 				t.Errorf("stderr = %q, want the command and the valid ones named", got)
 			}
 		})
+	}
+}
+
+// TestHealthProbesTheDefaultOpsPort serves /healthz on the default ops
+// port, which the probe reaches with no variable set.
+func TestHealthProbesTheDefaultOpsPort(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1"+wantOps)
+	if err != nil {
+		t.Fatalf("the default ops port is taken: %v", err)
+	}
+	var hits atomic.Int32
+	srv := &http.Server{Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/healthz" {
+			hits.Add(1)
+		}
+	}), ReadHeaderTimeout: time.Second}
+	go func() { _ = srv.Serve(ln) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	p, _, stderr := newProc(nil, "health")
+	if code := run(t.Context(), p); code != 0 {
+		t.Errorf("health = %d, want 0; stderr %q", code, stderr)
+	}
+	if hits.Load() != 1 {
+		t.Errorf("/healthz hits = %d, want 1", hits.Load())
 	}
 }
 

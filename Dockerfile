@@ -27,7 +27,8 @@ COPY --chown=65532:65532 --from=builder /out/data /data
 COPY --chown=65532:65532 --chmod=700 --from=builder /out/run/forge-scout /run/forge-scout
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 USER 65532:65532
-EXPOSE 7466 7467
+# 29240 is the HTTPS product port of forge-scout's block; nothing binds it yet.
+EXPOSE 29240 29241 29242
 # `forge-scout health` gives up at 4 s with its reason, below the timeout.
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
     CMD ["/forge-scout", "health"]

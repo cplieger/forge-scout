@@ -63,8 +63,8 @@ type daemon struct {
 	level  *slog.LevelVar
 	cancel context.CancelFunc
 	code   chan int
-	// listen and ops are the bound addresses the start line names.
-	listen, ops string
+	// plain and ops are the bound addresses the start line names.
+	plain, ops string
 }
 
 // localVars are the variables of a daemon on free loopback ports in dir,
@@ -72,7 +72,7 @@ type daemon struct {
 func localVars(t *testing.T, dir string) map[string]string {
 	t.Helper()
 	return map[string]string{
-		"DATA_DIR": dir, "LISTEN_ADDR": "127.0.0.1:0", "OPS_LISTEN_ADDR": "127.0.0.1:0",
+		"DATA_DIR": dir, "PLAIN_LISTEN_ADDR": "127.0.0.1:0", "OPS_LISTEN_ADDR": "127.0.0.1:0",
 		"ADMIN_SOCKET": filepath.Join(t.TempDir(), "run", "admin.sock"),
 	}
 }
@@ -96,7 +96,7 @@ func start(t *testing.T, vars map[string]string) *daemon {
 	deadline := time.Now().Add(10 * time.Second)
 	for time.Now().Before(deadline) {
 		if line, ok := logs.find("forge-scout started"); ok {
-			d.listen, _ = line["listen"].(string)
+			d.plain, _ = line["plain"].(string)
 			d.ops, _ = line["ops"].(string)
 			return d
 		}

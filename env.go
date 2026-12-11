@@ -17,15 +17,17 @@ import (
 
 // The variables the process reads, with their defaults.
 const (
-	envListen      envx.Key = "LISTEN_ADDR"
+	envPlain       envx.Key = "PLAIN_LISTEN_ADDR"
 	envOps         envx.Key = "OPS_LISTEN_ADDR"
 	envDataDir     envx.Key = "DATA_DIR"
 	envAdminSocket envx.Key = "ADMIN_SOCKET"
 	envHosts       envx.Key = "ALLOWED_HOSTS"
 	envLogLevel    envx.Key = "LOG_LEVEL"
 
-	defaultListen  = ":7466"
-	defaultOps     = ":7467"
+	// The product port is 29200 + 10*N for forge-scout's index N = 4 in
+	// cplieger/ci's ports.yaml; ops takes +1 and the plain listener +2.
+	defaultPlain   = ":29242"
+	defaultOps     = ":29241"
 	defaultDataDir = "/data"
 	// defaultAdminSocket's directory is the one the image creates at 0700.
 	defaultAdminSocket = "/run/forge-scout/admin.sock"
@@ -33,7 +35,7 @@ const (
 
 // env is the environment as the process uses it.
 type env struct {
-	listen  string
+	plain   string
 	ops     string
 	dataDir string
 	// adminSocket is the admin socket's path, which ownersock validates.
@@ -51,7 +53,7 @@ type env struct {
 func readEnv(get func(string) string) (env, error) {
 	src := envx.Source{Get: get}
 	e := env{
-		listen:      httpserver.ListenAddr(src.String(envListen), defaultListen),
+		plain:       httpserver.ListenAddr(src.String(envPlain), defaultPlain),
 		ops:         readOpsAddr(get),
 		dataDir:     cmp.Or(src.String(envDataDir), defaultDataDir),
 		adminSocket: cmp.Or(src.String(envAdminSocket), defaultAdminSocket),

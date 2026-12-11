@@ -68,7 +68,7 @@ func TestServeStartsAndStops(t *testing.T) {
 		}
 	})
 	t.Run("product", func(t *testing.T) {
-		status, body := get(t, d.listen, "", "/")
+		status, body := get(t, d.plain, "", "/")
 		if status != http.StatusNotFound || envelopeCode(t, body) != "not_found" {
 			t.Errorf("product / = %d %s, want 404 not_found", status, body)
 		}
@@ -163,7 +163,7 @@ func TestServeDataFileOutage(t *testing.T) {
 	if want := `forge_scout_store_open_failed{file="data"} 1`; !strings.Contains(metrics, want) {
 		t.Errorf("/metrics lacks %s", want)
 	}
-	if status, _ := get(t, d.listen, "", "/"); status != http.StatusNotFound {
+	if status, _ := get(t, d.plain, "", "/"); status != http.StatusNotFound {
 		t.Errorf("product / = %d, want the listener serving", status)
 	}
 	if code := d.stop(t); code != 0 {
@@ -225,7 +225,7 @@ func TestServeHostCheck(t *testing.T) {
 	vars := localVars(t, t.TempDir())
 	vars["ALLOWED_HOSTS"] = " scout.example, ,forge-scout "
 	d := start(t, vars)
-	listeners := map[string]struct{ addr, path string }{"product": {d.listen, "/"}, "ops": {d.ops, "/healthz"}}
+	listeners := map[string]struct{ addr, path string }{"product": {d.plain, "/"}, "ops": {d.ops, "/healthz"}}
 	for name, l := range listeners {
 		t.Run(name+" refuses", func(t *testing.T) {
 			status, body := get(t, l.addr, "evil.example", l.path)
@@ -233,7 +233,7 @@ func TestServeHostCheck(t *testing.T) {
 				t.Errorf("Host evil.example = %d %s, want 403 host_not_allowed", status, body)
 			}
 		})
-		for _, host := range []string{"localhost:7466", "scout.example", "forge-scout:7467"} {
+		for _, host := range []string{"localhost:29242", "scout.example", "forge-scout:29241"} {
 			t.Run(name+" admits "+host, func(t *testing.T) {
 				if status, _ := get(t, l.addr, host, l.path); status == http.StatusForbidden {
 					t.Errorf("Host %s refused", host)
@@ -283,8 +283,8 @@ func TestServeRefusesStart(t *testing.T) {
 		stage string
 		want  []string
 	}{
-		"same port":        {map[string]string{"LISTEN_ADDR": "127.0.0.1:17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "listen_check", []string{"LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
-		"unspecified host": {map[string]string{"LISTEN_ADDR": ":17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "listen_check", []string{"LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
+		"same port":        {map[string]string{"PLAIN_LISTEN_ADDR": "127.0.0.1:17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "listen_check", []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
+		"unspecified host": {map[string]string{"PLAIN_LISTEN_ADDR": ":17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "listen_check", []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
 		"bad host":         {map[string]string{"ALLOWED_HOSTS": "ok.example,bad host"}, "config", []string{"ALLOWED_HOSTS", `bad host`}},
 		"relative dir":     {map[string]string{"DATA_DIR": "data"}, "config", []string{"DATA_DIR", "not an absolute path"}},
 		"missing dir":      {map[string]string{"DATA_DIR": "/nonexistent-forge-scout"}, "config", []string{"DATA_DIR", "/nonexistent-forge-scout"}},
@@ -311,6 +311,34 @@ func TestServeRefusesStart(t *testing.T) {
 			}
 			if _, err := os.Stat(filepath.Join(dir, store.FileName)); !errors.Is(err, fs.ErrNotExist) {
 				t.Errorf("data file after a refused start: %v, want none", err)
+			}
+		})
+	}
+}
+
+// TestServeDefaultPorts leaves one listener's variable unset and puts the
+// other on that default, so the start check refuses the pair before
+// anything binds.
+func TestServeDefaultPorts(t *testing.T) {
+	t.Parallel()
+	for unset, other := range map[string]string{"PLAIN_LISTEN_ADDR": "OPS_LISTEN_ADDR", "OPS_LISTEN_ADDR": "PLAIN_LISTEN_ADDR"} {
+		t.Run(unset, func(t *testing.T) {
+			t.Parallel()
+			vars := localVars(t, t.TempDir())
+			delete(vars, unset)
+			vars[other] = map[string]string{"PLAIN_LISTEN_ADDR": wantPlain, "OPS_LISTEN_ADDR": wantOps}[unset]
+			p, logs, _ := newProc(vars)
+			if code := run(t.Context(), p); code != 1 {
+				t.Errorf("serve = %d, want 1", code)
+			}
+			line, ok := logs.find("app.server.start_failed")
+			if !ok || line["stage"] != "listen_check" {
+				t.Fatalf("refusal = %v, want stage listen_check:\n%s", line, logs)
+			}
+			for _, want := range []string{unset, other} {
+				if !strings.Contains(line["error"].(string), want) {
+					t.Errorf("refusal %q does not name %s", line["error"], want)
+				}
 			}
 		})
 	}
@@ -349,7 +377,7 @@ func TestServeRefusesHeldDataFile(t *testing.T) {
 // bind fails after the ones before it bound.
 func TestServeClosesOnBindFailure(t *testing.T) {
 	t.Parallel()
-	for setting, stage := range map[string]string{"LISTEN_ADDR": "listen", "OPS_LISTEN_ADDR": "ops_listen"} {
+	for setting, stage := range map[string]string{"PLAIN_LISTEN_ADDR": "listen", "OPS_LISTEN_ADDR": "ops_listen"} {
 		t.Run(setting, func(t *testing.T) {
 			t.Parallel()
 			taken, err := net.Listen("tcp", "127.0.0.1:0")
