@@ -40,6 +40,15 @@ func newClient(t *testing.T, h http.HandlerFunc) *Client {
 	return newClientWith(t, h, httpclient.WithMaxAttempts(1))
 }
 
+func TestNew_a_client_never_prints_its_token(t *testing.T) {
+	c := newClient(t, nil)
+	for _, out := range []string{fmt.Sprintf("%v", c), fmt.Sprintf("%+v", c), fmt.Sprintf("%#v", c)} {
+		if strings.Contains(out, "test-token") {
+			t.Errorf("a printed client holds the token: %s", out)
+		}
+	}
+}
+
 func newClientWith(t *testing.T, h http.HandlerFunc, retry ...httpclient.Option) *Client {
 	t.Helper()
 	srv := httptest.NewServer(h)
