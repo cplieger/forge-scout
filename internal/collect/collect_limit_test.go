@@ -50,17 +50,18 @@ func TestScan_a_connection_past_its_limit_stops_and_the_others_publish(t *testin
 	a.Repo = "o/a"
 	slow.conn.runs = map[string]listing{"o/a": {Runs: []forge.Run{a}}}
 	slow.conn.prs = map[string][]forge.PullRequest{"o": {{Repo: "o/r", Number: 1, Author: "x"}}}
-	slow.conn.block = blockUntilDone("runs o/r", 5*time.Second)
+	slow.conn.block = blockUntilDone("runs o/r", 15*time.Second)
 	fast.conn.runs = map[string]listing{"o/r": {Runs: []forge.Run{run(1, forge.RunFailing, now.Add(-time.Hour))}}}
 	fast.conn.prs = map[string][]forge.PullRequest{"o": {{Repo: "o/r", Number: 2, Author: "x"}}}
-	// A 2s limit leaves a 200ms save reserve, far above a write under load.
-	h := newLimitedHarness(t, 2*time.Second, slow, fast)
+	// A 5s limit leaves a 500ms save reserve: CI under -race has taken over
+	// 200ms for this write.
+	h := newLimitedHarness(t, 5*time.Second, slow, fast)
 	if got := h.scan(t); got != incomplete {
 		t.Errorf("Scan with a connection past its limit = %s, want incomplete: that connection published nothing", got)
 	}
 	s := lineFor(t, h.rec, "scan stopped", "slow")
-	if s["reason"] != "scan_timeout" || s["phase"] != "runs" || s["limit"] != "2s" || s["hint"] == "" || s["level"] != "WARN" {
-		t.Errorf("scan stopped = %v, want a WARN scan_timeout in phase runs with limit 2s and a hint", s)
+	if s["reason"] != "scan_timeout" || s["phase"] != "runs" || s["limit"] != "5s" || s["hint"] == "" || s["level"] != "WARN" {
+		t.Errorf("scan stopped = %v, want a WARN scan_timeout in phase runs with limit 5s and a hint", s)
 	}
 	if l := lineFor(t, h.rec, "scan degraded", "slow"); l["cause"] != "scan_timeout" || l["reason"] != wantTimeoutHint {
 		t.Errorf("scan degraded = %v, want cause scan_timeout with reason %q", l, wantTimeoutHint)
