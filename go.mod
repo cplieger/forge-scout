@@ -3,7 +3,7 @@ module github.com/cplieger/forge-scout
 go 1.27.5
 
 require (
-	github.com/cplieger/forgeapi/v2 v2.0.1
+	github.com/cplieger/forgeapi/v2 v2.0.2
 	github.com/cplieger/go/filesafe v1.2.0
 	github.com/cplieger/go/health/v2 v2.0.0
 	github.com/cplieger/go/httpcache v1.1.0
