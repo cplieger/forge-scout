@@ -27,6 +27,7 @@ import (
 	"github.com/cplieger/go/httpcache"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/jsonx"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/ssrf/v2"
 )
 
@@ -49,7 +50,7 @@ type Client struct {
 	meter   *ghquota.Meter
 	cache   *httpcache.RoundTripper
 	base    string
-	token   string
+	token   masked.Secret
 	version string
 	retry   []httpclient.DoOption
 }
@@ -61,7 +62,7 @@ type Client struct {
 // admitted by meter, the connection's quota, which sees its response. Its
 // transport sees each request as sent, a validator the read cache adds
 // included.
-func New(hc *http.Client, base, token, version string, meter *ghquota.Meter, logger *slog.Logger, retry ...httpclient.Option) *Client {
+func New(hc *http.Client, base string, token masked.Secret, version string, meter *ghquota.Meter, logger *slog.Logger, retry ...httpclient.Option) *Client {
 	opts := make([]httpclient.DoOption, 0, len(retry)+2)
 	for _, o := range retry {
 		opts = append(opts, o)
@@ -387,7 +388,7 @@ func (c *Client) attempt(ctx context.Context, reqURL string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
+	req.Header.Set("Authorization", "Bearer "+c.token.Reveal())
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("X-GitHub-Api-Version", c.version)
 	resp, err := c.http.Do(req)

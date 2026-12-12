@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/config"
+	"github.com/cplieger/go/masked"
 )
 
 // Product is the product a fake answers as.
@@ -157,7 +158,7 @@ func New(product Product, w World) *Server {
 // World's owner, with private addresses and plaintext allowed.
 func (s *Server) Connection(name string) config.Connection {
 	return config.Connection{
-		Name: name, URL: s.URL, Token: "test-token", Owners: []string{s.world.Owner},
+		Name: name, URL: s.URL, Token: masked.NewSecret("test-token"), Owners: []string{s.world.Owner},
 		PrivateAddresses: true, AllowPlaintext: true,
 		Security: config.Security{Enabled: true, SkipForks: true, SkipRepos: map[string]bool{}},
 	}

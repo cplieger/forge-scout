@@ -15,13 +15,14 @@ import (
 	"github.com/cplieger/forge-scout/internal/ghquota"
 	"github.com/cplieger/forge-scout/internal/githubrest"
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/masked"
 )
 
 // restClient is a GitHub REST client of base making one attempt per request,
 // each bounded by timeout.
 func restClient(t *testing.T, base string, timeout time.Duration) *githubrest.Client {
 	t.Helper()
-	return githubrest.New(httpclient.New(timeout), base, "test-token", "2026-03-10", armedMeter(),
+	return githubrest.New(httpclient.New(timeout), base, masked.NewSecret("test-token"), "2026-03-10", armedMeter(),
 		slog.New(slog.NewTextHandler(io.Discard, nil)), httpclient.WithMaxAttempts(1))
 }
 
