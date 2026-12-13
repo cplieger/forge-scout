@@ -563,10 +563,10 @@ func connection(fc *fileConnection, index int, top []Exclude, src source, unreso
 	return c, errs
 }
 
-// checkURL refuses a base URL forgeapi would refuse when it opens the
-// connection. An empty query or fragment ("https://h/?", "https://h/#") is
-// refused too: net/url keeps neither in RawQuery or Fragment, and forgeapi
-// refuses both.
+// checkURL refuses the base-URL forms forgeapi's originAndPath refuses: no
+// host, a bad port, userinfo, a query or a fragment. An empty query or fragment
+// ("https://h/?", "https://h/#") counts: net/url keeps neither in RawQuery or
+// Fragment. A private host is refused at connect, behind private_addresses.
 func checkURL(label, key, raw string, required, plaintext bool) []error {
 	if raw == "" {
 		if required {
