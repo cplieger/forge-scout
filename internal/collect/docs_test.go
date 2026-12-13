@@ -406,14 +406,17 @@ func lokiSimplify(re *syntax.Regexp, label bool) (func(string) bool, bool) {
 		if re.Sub[0].Op == syntax.OpAnyCharNotNL {
 			return func(string) bool { return true }, true
 		}
+		return nil, false
 	case syntax.OpPlus:
 		if re.Sub[0].Op == syntax.OpAnyCharNotNL {
 			return func(v string) bool { return v != "" }, true
 		}
+		return nil, false
 	case syntax.OpEmptyMatch:
 		return func(string) bool { return true }, true
+	default:
+		return nil, false
 	}
-	return nil, false
 }
 
 // lokiConcat is simplifyConcat: at most three parts, one literal, .* parts
