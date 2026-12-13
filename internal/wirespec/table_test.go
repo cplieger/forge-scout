@@ -13,39 +13,8 @@ import (
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/wire"
-	"github.com/cplieger/forge-scout/internal/wirespec"
-	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 )
-
-// guardSpecs are the refusals a guard over the table's Access answers,
-// named as access's guard names them, until the table derives under it.
-var guardSpecs = map[errcode.Code]httpwire.Spec{
-	"auth_required":       {Status: http.StatusUnauthorized, Remediation: "Sign in, or send an API key.", NoEffect: true, PreLookup: true},
-	"auth_key_invalid":    {Status: http.StatusUnauthorized, Remediation: "Send a key that is valid.", NoEffect: true, PreLookup: true},
-	"auth_scope_required": {Status: http.StatusForbidden, Remediation: "Send a key with the row's scope.", NoEffect: true, PreLookup: true},
-	"auth_forbidden":      {Status: http.StatusForbidden, Remediation: "Ask the owner for access.", NoEffect: true, PreLookup: true},
-}
-
-func guardCodes(a httpwire.Access) []errcode.Code {
-	if a.Class == httpwire.Public {
-		return nil
-	}
-	return []errcode.Code{"auth_required", "auth_key_invalid", "auth_scope_required", "auth_forbidden"}
-}
-
-func derived(t *testing.T) *httpwire.Table {
-	t.Helper()
-	c, err := httpwire.NewCatalog(wire.Specs(), guardSpecs)
-	if err != nil {
-		t.Fatalf("NewCatalog: %v", err)
-	}
-	d, err := httpwire.Derive(wirespec.Table(c), guardCodes)
-	if err != nil {
-		t.Fatalf("Derive: %v", err)
-	}
-	return d
-}
 
 // rows are every row the table declares, by name: forge-scout's own,
 // each in its place.

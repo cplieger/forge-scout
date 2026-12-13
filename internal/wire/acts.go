@@ -1,5 +1,7 @@
 package wire
 
+import "github.com/cplieger/go/errcode"
+
 // MergePath is the form a confirmed merge takes where its target merges
 // through one: queue, GitHub's merge queue; train, GitLab's merge train.
 type MergePath string
@@ -56,6 +58,19 @@ func (AddLabels) Set() bool { return true }
 type LabelsRequest struct {
 	Remove *LabelName `json:"remove,omitempty"`
 	Add    AddLabels  `json:"add,omitempty"`
+}
+
+// Check refuses a change naming both add and remove, or neither, which its
+// types cannot state: add is required alone, and remove beside add is a
+// member the change does not take.
+func (r LabelsRequest) Check() errcode.FieldErrors {
+	switch {
+	case len(r.Add) == 0 && r.Remove == nil:
+		return errcode.FieldErrors{{Path: "add", Code: errcode.FieldRequired}}
+	case len(r.Add) > 0 && r.Remove != nil:
+		return errcode.FieldErrors{{Path: "remove", Code: errcode.FieldUnknown}}
+	}
+	return nil
 }
 
 // FrameDays is a frame's window in days: 7, 30 or 90.
