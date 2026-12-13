@@ -51,8 +51,9 @@ func main() {
 	os.Exit(code)
 }
 
-// subcommand runs verb and returns the exit code. An unknown verb is named by
-// its position, never its value: a Compose command slot can expand a secret.
+// subcommand runs verb and returns its exit code; health exits the process
+// itself. An unknown verb is named by its position, never its value: a Compose
+// command slot can expand a secret.
 func subcommand(verb string, logLevel *slog.LevelVar, base *slog.Logger) int {
 	switch verb {
 	case "health":

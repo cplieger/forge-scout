@@ -963,8 +963,6 @@ func TestLoadConfig_never_logs_a_value_expanded_from_the_environment(t *testing.
 	}
 }
 
-// A Compose command slot can expand a secret, so an unknown verb is named by
-// its position and never echoed.
 func TestSubcommand_an_unknown_verb_is_named_by_position_never_echoed(t *testing.T) {
 	const canary = "fs-canary-verb"
 	rec := capture.Default(t)
