@@ -43,21 +43,28 @@ func main() {
 	base := scopeDefault()
 
 	if len(os.Args) > 1 {
-		switch os.Args[1] {
-		case "health":
-			health.RunProbe(markerPath, health.WithMaxAge(healthLease(config.ScanIntervalFromFile(config.Path())).Duration()))
-		case "trigger":
-			os.Exit(runTrigger(logLevel, base, stateDir))
-		default:
-			slog.Error("unknown subcommand", "arg", os.Args[1], "valid", "health, trigger, or no argument for daemon")
-			os.Exit(2)
-		}
-		os.Exit(0)
+		os.Exit(subcommand(os.Args[1], logLevel, base))
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := runDaemon(ctx, logLevel, base, stateDir, markerPath)
 	stop()
 	os.Exit(code)
+}
+
+// subcommand runs verb and returns its exit code; health exits the process
+// itself. An unknown verb is named by its position, never its value: a Compose
+// command slot can expand a secret.
+func subcommand(verb string, logLevel *slog.LevelVar, base *slog.Logger) int {
+	switch verb {
+	case "health":
+		health.RunProbe(markerPath, health.WithMaxAge(healthLease(config.ScanIntervalFromFile(config.Path())).Duration()))
+		return 0
+	case "trigger":
+		return runTrigger(logLevel, base, stateDir)
+	default:
+		slog.Error("unknown subcommand", "position", 1, "valid", "health, trigger, or no argument for daemon")
+		return 2
+	}
 }
 
 // healthLease is how stale the marker may grow: three intervals, plus one

@@ -963,6 +963,30 @@ func TestLoadConfig_never_logs_a_value_expanded_from_the_environment(t *testing.
 	}
 }
 
+func TestSubcommand_an_unknown_verb_is_named_by_position_never_echoed(t *testing.T) {
+	const canary = "fs-canary-verb"
+	rec := capture.Default(t)
+	if code := subcommand(canary, new(slog.LevelVar), slog.Default()); code != 2 {
+		t.Errorf("subcommand(unknown) = %d, want 2", code)
+	}
+	if rec.CountExact("unknown subcommand") != 1 {
+		t.Fatalf("messages %v, want one unknown subcommand line", rec.Messages())
+	}
+	if pos, _ := rec.AttrValueExact("unknown subcommand", "position"); pos != "1" {
+		t.Errorf("position = %q, want 1", pos)
+	}
+	for _, r := range rec.Records() {
+		line := r.Message
+		r.Attrs(func(a slog.Attr) bool {
+			line += " " + a.Key + "=" + a.Value.String()
+			return true
+		})
+		if strings.Contains(line, canary) {
+			t.Errorf("logged %q, which carries the unknown verb", line)
+		}
+	}
+}
+
 func TestHealthLease_covers_three_intervals_and_one_scan_at_its_limit(t *testing.T) {
 	if got := healthLease(15 * time.Minute).Duration(); got != 75*time.Minute {
 		t.Errorf("healthLease(15m).Duration() = %v, want 1h15m0s", got)
