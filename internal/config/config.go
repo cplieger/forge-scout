@@ -359,17 +359,18 @@ func scalars(n *yaml.Node, path string, tokenField bool, visit func(path, value 
 		return visit(path, n.Value, tokenField)
 	case yaml.MappingNode:
 		return mappingScalars(n, path, map[string]bool{}, visit)
-	}
-	for i, child := range n.Content {
-		childPath := path
-		if n.Kind == yaml.SequenceNode {
-			childPath = path + "[" + strconv.Itoa(i+1) + "]"
+	default:
+		for i, child := range n.Content {
+			childPath := path
+			if n.Kind == yaml.SequenceNode {
+				childPath = path + "[" + strconv.Itoa(i+1) + "]"
+			}
+			if !scalars(child, childPath, false, visit) {
+				return false
+			}
 		}
-		if !scalars(child, childPath, false, visit) {
-			return false
-		}
+		return true
 	}
-	return true
 }
 
 // mappingScalars walks the values of a mapping's keys not yet in walked; only

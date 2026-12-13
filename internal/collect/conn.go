@@ -846,6 +846,7 @@ func (*Collector) readAlerts(ctx context.Context, cs *connState, r *connResult, 
 		r.warnRead("code scanning unreadable", "repo", repo.Path, err, hintSecurityRefused)
 	case outcomePartial:
 		r.log.Warn("code scanning listing truncated", "repo", bounded(repo.Path))
+	case outcomeOK, outcomeNoData, outcomeRefused:
 	}
 	r.alerts = append(r.alerts, alerts.Rows...)
 	return nil

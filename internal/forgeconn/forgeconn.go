@@ -640,6 +640,7 @@ func accountKind(k forgeapi.AccountKind) forge.AccountKind {
 		return forge.AccountUser
 	case forgeapi.AccountKindBot:
 		return forge.AccountBot
+	case forgeapi.AccountKindUnknown:
 	}
 	return forge.AccountUnknown
 }
