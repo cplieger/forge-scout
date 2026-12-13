@@ -53,8 +53,9 @@ func (l *lineAttrs) text(key, s string) {
 }
 
 // link adds the line's url s unchanged, or leaves it out when it is over the
-// bound, is not an http or https URL with a host, or holds a rune the
-// sanitizer would replace: a cut or altered link opens another page.
+// bound, is not an http or https URL with a host and no user name or password,
+// or holds a rune the sanitizer would replace: a cut or altered link opens
+// another page.
 func (l *lineAttrs) link(s string) {
 	if s != "" && (len(s) > maxValueBytes || !webURL(s) || textsafe.SanitizeSingleLine(s) != s) {
 		l.cut = append(l.cut, "url")
@@ -63,11 +64,12 @@ func (l *lineAttrs) link(s string) {
 	l.attrs = append(l.attrs, slog.String("url", s))
 }
 
-// webURL reports an http or https URL with a host, its scheme in any case
-// (RFC 3986 section 3.1).
+// webURL reports an http or https URL with a host and no userinfo, its scheme
+// in any case (RFC 3986 section 3.1). Userinfo is refused because
+// "https://github.com@evil.example/" shows one host and opens another.
 func webURL(s string) bool {
 	u, err := url.Parse(s)
-	return err == nil && u.Host != "" && (strings.EqualFold(u.Scheme, "https") || strings.EqualFold(u.Scheme, "http"))
+	return err == nil && u.Host != "" && u.User == nil && (strings.EqualFold(u.Scheme, "https") || strings.EqualFold(u.Scheme, "http"))
 }
 
 func (l *lineAttrs) workflowPath(path string) {
