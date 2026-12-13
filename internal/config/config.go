@@ -563,6 +563,10 @@ func connection(fc *fileConnection, index int, top []Exclude, src source, unreso
 	return c, errs
 }
 
+// checkURL refuses a base URL forgeapi would refuse when it opens the
+// connection. An empty query or fragment ("https://h/?", "https://h/#") is
+// refused too: net/url keeps neither in RawQuery or Fragment, and forgeapi
+// refuses both.
 func checkURL(label, key, raw string, required, plaintext bool) []error {
 	if raw == "" {
 		if required {
@@ -571,7 +575,7 @@ func checkURL(label, key, raw string, required, plaintext bool) []error {
 		return nil
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Hostname() == "" || !validPort(u.Port()) || u.User != nil || u.RawQuery != "" || u.Fragment != "" {
+	if err != nil || u.Hostname() == "" || !validPort(u.Port()) || u.User != nil || u.RawQuery != "" || u.ForceQuery || strings.Contains(raw, "#") {
 		return []error{fmt.Errorf("%s: %s must be an absolute http(s) URL with a host, a port from 1 to 65535 if any, and no credentials, query or fragment", label, key)}
 	}
 	switch u.Scheme {
