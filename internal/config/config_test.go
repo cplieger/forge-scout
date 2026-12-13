@@ -196,6 +196,10 @@ func TestLoad_refuses_invalid_files(t *testing.T) {
 		{"zero_port", "connections:\n  - name: a\n    url: https://example.test:0\n    token: x\n    owners: [o]\n", "url"},
 		{"hostless_api_url", "connections:\n  - name: a\n    url: https://example.test\n    api_url: https://:8443/api\n    token: x\n    owners: [o]\n", "api_url"},
 		{"out_of_range_api_port", "connections:\n  - name: a\n    url: https://example.test\n    api_url: https://example.test:65536/api\n    token: x\n    owners: [o]\n", "api_url"},
+		{"empty_query_url", "connections:\n  - name: a\n    url: https://example.test/?\n    token: x\n    owners: [o]\n", "url"},
+		{"empty_fragment_url", "connections:\n  - name: a\n    url: https://example.test/#\n    token: x\n    owners: [o]\n", "url"},
+		{"empty_query_api_url", "connections:\n  - name: a\n    url: https://example.test\n    api_url: https://example.test/api?\n    token: x\n    owners: [o]\n", "api_url"},
+		{"empty_fragment_api_url", "connections:\n  - name: a\n    url: https://example.test\n    api_url: https://example.test/api#\n    token: x\n    owners: [o]\n", "api_url"},
 		{"missing_token", "connections:\n  - name: a\n    url: https://github.com\n    owners: [o]\n", "token"},
 		{"unset_token_reference", "connections:\n  - name: a\n    url: https://github.com\n    token: ${UNSET_TOKEN}\n    owners: [o]\n", "token references UNSET_TOKEN, which is not set"},
 		{"tagged_token_reference", "connections:\n  - name: a\n    url: https://github.com\n    token: !secret ${GITHUB_TOKEN}\n    owners: [o]\n", "token references GITHUB_TOKEN but was not expanded: write it as a plain or quoted ${NAME}, without a YAML tag"},
@@ -235,7 +239,7 @@ func TestLoad_refuses_invalid_files(t *testing.T) {
 		{"exclude_slash_wrapped_repo", "exclude:\n  - {repo: '/owner/name/'}\n" + minimal, "exclude[1]: repo must be a full owner/name path"},
 		{"exclude_ownerless_repo", "exclude:\n  - {repo: '/name'}\n" + minimal, "exclude[1]: repo must be a full owner/name path"},
 		{"exclude_padded_kind", "exclude:\n  - {kind: ' issue '}\n" + minimal, "exclude[1]: kind must be pull_request or issue"},
-		{"exclude_not_a_list", "exclude: {author: a}\n" + minimal, "exclude"},
+		{"exclude_not_a_list", "exclude: {author: a}\n" + minimal, "line 1, column 10"},
 		{"level_warn", "log_level: warn\n" + minimal, "log_level WARN"},
 		{"level_warning", "log_level: warning\n" + minimal, "log_level WARN"},
 		{"level_error", "log_level: error\n" + minimal, "log_level ERROR"},
@@ -243,11 +247,13 @@ func TestLoad_refuses_invalid_files(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, _, err := load(writeConfig(t, tc.body), tokenEnv)
+			path := writeConfig(t, tc.body)
+			_, _, err := load(path, tokenEnv)
 			if err == nil {
 				t.Fatalf("Load(%s) = nil error, want one mentioning %q", tc.name, tc.want)
 			}
-			if !strings.Contains(err.Error(), tc.want) {
+			// The path holds the subtest name, so it would satisfy want by itself.
+			if !strings.Contains(strings.ReplaceAll(err.Error(), path, ""), tc.want) {
 				t.Errorf("Load(%s) = %q, want it to mention %q", tc.name, err, tc.want)
 			}
 		})
