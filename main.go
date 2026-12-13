@@ -158,7 +158,7 @@ func loadConfig(logLevel *slog.LevelVar, base *slog.Logger, path string) (config
 	for i := range cfg.Connections {
 		c := &cfg.Connections[i]
 		collect.Scope(base, forge.ProductUnknown, c.Name).Info("connection configured",
-			"url", c.URL, "owners", len(c.Owners), "token_set", c.Token != "")
+			"url", c.URL, "owners", len(c.Owners))
 	}
 	log.Info("configuration loaded", "path", path, "connections", len(cfg.Connections),
 		"scan_interval", cfg.ScanInterval.String(), "lookback", cfg.Lookback.String())

@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/spend"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/families"
+	"github.com/cplieger/go/masked"
 )
 
 // Walk ceilings, in pages: each list call reads one page. Reaching one with a
@@ -82,7 +83,7 @@ func Open(ctx context.Context, c *config.Connection, logger *slog.Logger, meter 
 	spent.Detect()
 	core, family, err := families.Open(ctx,
 		forgeapi.Connection{WebBaseURL: c.URL, APIBaseURL: c.APIURL},
-		forgeapi.WithCredentialSource(staticToken(c.Token)),
+		forgeapi.WithCredentialSource(staticToken{c.Token}),
 		forgeapi.WithMutations(false),
 		forgeapi.WithMutationReserve(forge.ReadReserve),
 		forgeapi.WithListPages(1),
@@ -711,9 +712,10 @@ func productOf(p forgeapi.Product) forge.Product {
 	}
 }
 
-// staticToken is a personal access token held for the life of the process.
-type staticToken string
+// staticToken is a personal access token held for the life of the process,
+// masked so no print or encode of its holder shows it.
+type staticToken struct{ secret masked.Secret }
 
-func (t staticToken) Token(context.Context) (string, error) { return string(t), nil }
+func (t staticToken) Token(context.Context) (string, error) { return t.secret.Reveal(), nil }
 func (staticToken) Kind() forgeapi.CredKind                 { return forgeapi.CredKindStaticPAT }
 func (staticToken) State() forgeapi.CredState               { return forgeapi.CredValid }

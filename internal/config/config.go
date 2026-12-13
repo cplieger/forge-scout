@@ -29,6 +29,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/filesafe"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/go/yamlenv"
 	"go.yaml.in/yaml/v4"
@@ -71,7 +72,7 @@ type Connection struct {
 	Name         string
 	URL          string
 	APIURL       string
-	Token        string
+	Token        masked.Secret
 	Security     Security
 	Owners       []string
 	// Exclude is the file's top-level rules, then the connection's own.
@@ -535,7 +536,7 @@ func connection(fc *fileConnection, index int, top []Exclude, src source, unreso
 		Name:             name,
 		URL:              strings.TrimRight(strings.TrimSpace(fc.URL), "/"),
 		APIURL:           strings.TrimRight(strings.TrimSpace(fc.APIURL), "/"),
-		Token:            fc.Token,
+		Token:            masked.NewSecret(fc.Token),
 		PrivateAddresses: fc.PrivateAddresses,
 		AllowPlaintext:   fc.AllowPlaintext,
 		BotAuthors:       lowerSet(fc.BotAuthors),
@@ -545,7 +546,7 @@ func connection(fc *fileConnection, index int, top []Exclude, src source, unreso
 	c.Exclude = append(slices.Clone(top), own...)
 	errs = append(errs, checkURL(label, "url", c.URL, true, c.AllowPlaintext)...)
 	errs = append(errs, checkURL(label, "api_url", c.APIURL, false, c.AllowPlaintext)...)
-	errs = append(errs, checkToken(label, c.Token, src[at+".token"], unresolved)...)
+	errs = append(errs, checkToken(label, c.Token.Reveal(), src[at+".token"], unresolved)...)
 	var oerrs []error
 	c.Owners, oerrs = owners(label, at+".owners", fc.Owners, src)
 	errs = append(errs, oerrs...)

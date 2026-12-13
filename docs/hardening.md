@@ -8,7 +8,7 @@ This page covers what forge-scout exposes, how it handles tokens, the hardened c
 - It sends only read requests, and only to the forges in its config file. Every connection is opened with writes refused, and it reads at most 8 MiB of each response body. A larger response fails that read, so a hostile or broken server cannot fill its memory. One repository's code-scanning alerts are held to 8 MiB too, across all their pages, and past that the repository's code-scanning read fails.
 - A connection refuses a private or loopback address unless it sets `private_addresses: true`, and an `http://` address unless it sets `allow_plaintext: true`.
 - Owner and repository names are checked before they go into a request URL, which rejects path traversal and injection characters.
-- Each token is sent only to its own forge, as a request header, and is never logged. The startup lines log `token_set` with `true` or `false` instead. A config error names the variable a token comes from, never its value.
+- Each token is sent only to its own forge, as a request header, and is never logged or printed: it is held masked from the moment the config is read, so a print or encode of a connection shows `[redacted]`. The startup lines log each connection's address and owner count, never its token. A config error names the variable a token comes from, never its value.
 - A config error or warning about any other value read from a `${NAME}` reference names the reference, such as `${FORGE_SCOUT_LOOKBACK}`, never the value it read.
 
 Because forge-scout only reads, a read-only token is all it needs. [Configuration](configuration.md#token-permissions) lists the permissions per forge.

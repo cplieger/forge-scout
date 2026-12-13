@@ -1,7 +1,9 @@
 package config
 
 import (
+	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"path/filepath"
@@ -44,6 +46,24 @@ connections:
     owners: [example]
 `
 
+func TestLoad_a_loaded_connection_never_prints_its_token(t *testing.T) {
+	t.Parallel()
+	cfg, _, err := load(writeConfig(t, minimal), tokenEnv)
+	if err != nil {
+		t.Fatalf("Load(minimal) = error %v, want nil", err)
+	}
+	c := cfg.Connections[0]
+	js, err := json.Marshal(c)
+	if err != nil {
+		t.Fatalf("json.Marshal(connection) = error %v, want nil", err)
+	}
+	for _, out := range []string{fmt.Sprintf("%v", c), fmt.Sprintf("%+v", c), fmt.Sprintf("%#v", c), string(js)} {
+		if strings.Contains(out, "test-token") {
+			t.Errorf("a printed connection holds the token: %s", out)
+		}
+	}
+}
+
 func TestLoad_minimal_file_takes_the_defaults(t *testing.T) {
 	t.Parallel()
 	cfg, warns, err := load(writeConfig(t, minimal), tokenEnv)
@@ -60,8 +80,8 @@ func TestLoad_minimal_file_takes_the_defaults(t *testing.T) {
 		t.Fatalf("Load(minimal) connections = %d, want 1", len(cfg.Connections))
 	}
 	c := cfg.Connections[0]
-	if c.Name != "github" || c.URL != "https://github.com" || c.Token != "test-token" {
-		t.Errorf("connection = name %q url %q token-set %t, want github https://github.com and the expanded token", c.Name, c.URL, c.Token == "test-token")
+	if c.Name != "github" || c.URL != "https://github.com" || c.Token.Reveal() != "test-token" {
+		t.Errorf("connection = name %q url %q token-set %t, want github https://github.com and the expanded token", c.Name, c.URL, c.Token.Reveal() == "test-token")
 	}
 	if len(c.Owners) != 1 || c.Owners[0] != "example" {
 		t.Errorf("Owners = %v, want [example]", c.Owners)
@@ -80,7 +100,7 @@ func TestLoad_keeps_the_token_bytes_verbatim(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load(token with edge whitespace) = error %v, want nil", err)
 	}
-	if got := cfg.Connections[0].Token; got != "  exact token bytes\t" {
+	if got := cfg.Connections[0].Token.Reveal(); got != "  exact token bytes\t" {
 		t.Errorf("Token = %q, want the environment value byte for byte", got)
 	}
 	if _, _, err := load(writeConfig(t, minimal), env(map[string]string{"GITHUB_TOKEN": " \t "})); err == nil || !strings.Contains(err.Error(), "token references GITHUB_TOKEN, which is empty") {
@@ -148,8 +168,8 @@ connections:
 	if gh.Security.Enabled || gh.Security.SkipForks || !gh.Security.IncludePrivate || !gh.Security.SkipRepos["example/private"] || !gh.SecuritySet {
 		t.Errorf("github Security = %+v set %t, want disabled, forks and private repositories read, example/private skipped, set explicitly", gh.Security, gh.SecuritySet)
 	}
-	if gt.Token != "gitea-token" || !gt.PrivateAddresses || !gt.AllowPlaintext || gt.APIURL != "http://git.example.test:3000" {
-		t.Errorf("gitea connection = token-set %t private %t plaintext %t api %q, want the expanded token, both flags, the api url", gt.Token == "gitea-token", gt.PrivateAddresses, gt.AllowPlaintext, gt.APIURL)
+	if gt.Token.Reveal() != "gitea-token" || !gt.PrivateAddresses || !gt.AllowPlaintext || gt.APIURL != "http://git.example.test:3000" {
+		t.Errorf("gitea connection = token-set %t private %t plaintext %t api %q, want the expanded token, both flags, the api url", gt.Token.Reveal() == "gitea-token", gt.PrivateAddresses, gt.AllowPlaintext, gt.APIURL)
 	}
 }
 
@@ -265,7 +285,7 @@ func TestLoad_accepts_a_quoted_token_reference(t *testing.T) {
 	for _, token := range []string{`"${GITHUB_TOKEN}"`, `'${GITHUB_TOKEN}'`} {
 		body := "connections:\n  - name: a\n    url: https://github.com\n    token: " + token + "\n    owners: [o]\n"
 		cfg, _, err := load(writeConfig(t, body), tokenEnv)
-		if err != nil || cfg.Connections[0].Token != "test-token" {
+		if err != nil || cfg.Connections[0].Token.Reveal() != "test-token" {
 			t.Errorf("Load(token %s) = %v, want the expanded token", token, err)
 		}
 	}
@@ -674,9 +694,9 @@ func TestLoad_a_connection_merges_another_through_a_merge_key(t *testing.T) {
 				t.Fatalf("Load(%s) = %v, want it loaded: a merged token is the connection's token", tc.name, err)
 			}
 			b := cfg.Connections[1]
-			if b.Name != "b" || b.URL != tc.url || b.Token != tc.token || !slices.Equal(b.Owners, []string{"o1", "o2"}) {
+			if b.Name != "b" || b.URL != tc.url || b.Token.Reveal() != tc.token || !slices.Equal(b.Owners, []string{"o1", "o2"}) {
 				t.Errorf("Load(%s) connection 2 = name %q url %q token-set %t owners %v, want b %s, the expected token, the merged owners [o1 o2]",
-					tc.name, b.Name, b.URL, b.Token == tc.token, b.Owners, tc.url)
+					tc.name, b.Name, b.URL, b.Token.Reveal() == tc.token, b.Owners, tc.url)
 			}
 		})
 	}
@@ -747,7 +767,7 @@ func TestLoad_follows_a_merge_tag_on_any_key(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load = %v, want it loaded: the merged token is the connection's token", err)
 	}
-	if got := cfg.Connections[0].Token; got != "test-token" {
+	if got := cfg.Connections[0].Token.Reveal(); got != "test-token" {
 		t.Errorf("Load token = %q, want the merged test-token", got)
 	}
 }
@@ -798,7 +818,7 @@ func TestLoad_names_a_key_as_the_decode_does(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Load(%s) = %v, want it loaded", tc.name, err)
 			}
-			if got := cfg.Connections[0].Token; got != "test-token" {
+			if got := cfg.Connections[0].Token.Reveal(); got != "test-token" {
 				t.Errorf("Load(%s) token = %q, want test-token", tc.name, got)
 			}
 		})
