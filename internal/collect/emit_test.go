@@ -246,6 +246,9 @@ func TestLineAttrs_link_keeps_a_valid_url_and_leaves_out_any_other(t *testing.T)
 		{url: "https://forge.test/o/r\n/pull/1"},
 		{url: "https://forge.test/\u202eo/r"},
 		{url: "https://forge.test/" + strings.Repeat("a", maxValueBytes)},
+		{url: "https://github.com@evil.example/o/r"},
+		{url: "https://user:pass@forge.test/o/r/pull/1"},
+		{url: "https://@forge.test/o/r"},
 	}
 	for _, tc := range tests {
 		var l lineAttrs
