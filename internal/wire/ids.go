@@ -18,6 +18,16 @@ type ID string
 // Bytes bounds an id; an unresolved owner's, the longest, holds a login.
 func (ID) Bytes() (lo, hi int) { return 1, 512 }
 
+// Members several enums share, each spelled once.
+const (
+	wordUnknown = "unknown"
+	wordMerge   = "merge"
+	wordLabels  = "labels"
+	wordQueued  = "queued"
+	wordFailing = "failing"
+	wordNone    = "none"
+)
+
 // IDParams is the {id} path value of a row that names one resource.
 type IDParams struct {
 	ID ID `json:"id"`

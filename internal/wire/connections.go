@@ -7,16 +7,9 @@ import "github.com/cplieger/go/httpwire"
 // read back as a value.
 type TokenState string
 
-// The token states.
-const (
-	TokenSet        TokenState = "set"
-	TokenUnreadable TokenState = "unreadable"
-	TokenNotSet     TokenState = "not_set"
-)
-
 // Values lists the token states.
 func (TokenState) Values() []string {
-	return []string{string(TokenSet), string(TokenUnreadable), string(TokenNotSet)}
+	return []string{"set", "unreadable", "not_set"}
 }
 
 // Logins lists owner logins.
@@ -86,7 +79,7 @@ type Capability string
 
 // Values lists the capabilities.
 func (Capability) Values() []string {
-	return []string{"read", "merge", "rerun_checks", "labels", "code_scanning", "workflows"}
+	return []string{"read", wordMerge, "rerun_checks", wordLabels, "code_scanning", "workflows"}
 }
 
 // Capabilities lists capabilities.

@@ -11,22 +11,12 @@ import (
 // checks of the stored head are not read yet).
 type Checks string
 
-// The checks verdicts.
-const (
-	ChecksPassing Checks = "passing"
-	ChecksFailing Checks = "failing"
-	ChecksRunning Checks = "running"
-	ChecksPending Checks = "pending"
-	ChecksNone    Checks = "none"
-	ChecksNotRead Checks = "not_read"
-)
-
 // Bytes bounds a Checks in a query.
 func (Checks) Bytes() (lo, hi int) { return 1, 64 }
 
 // Values lists the checks verdicts.
 func (Checks) Values() []string {
-	return []string{string(ChecksPassing), string(ChecksFailing), string(ChecksRunning), string(ChecksPending), string(ChecksNone), string(ChecksNotRead)}
+	return []string{"passing", wordFailing, "running", "pending", wordNone, "not_read"}
 }
 
 // ChecksFilter is a checks filter.
@@ -43,26 +33,14 @@ func (ChecksFilter) Set() bool { return true }
 // checks_running; checks_failing; draft; unknown, the forge has not said.
 type Merge string
 
-// The merge states.
-const (
-	MergeClean         Merge = "clean"
-	MergeConflicts     Merge = "conflicts"
-	MergeBehind        Merge = "behind"
-	MergeBlocked       Merge = "blocked"
-	MergeChecksRunning Merge = "checks_running"
-	MergeChecksFailing Merge = "checks_failing"
-	MergeDraft         Merge = "draft"
-	MergeUnknown       Merge = "unknown"
-)
-
 // Bytes bounds a Merge in a query.
 func (Merge) Bytes() (lo, hi int) { return 1, 64 }
 
 // Values lists the merge states.
 func (Merge) Values() []string {
 	return []string{
-		string(MergeClean), string(MergeConflicts), string(MergeBehind), string(MergeBlocked),
-		string(MergeChecksRunning), string(MergeChecksFailing), string(MergeDraft), string(MergeUnknown),
+		"clean", "conflicts", "behind", "blocked",
+		"checks_running", "checks_failing", "draft", wordUnknown,
 	}
 }
 
@@ -79,19 +57,12 @@ func (MergeFilter) Set() bool { return true }
 // someone_else; bot.
 type From string
 
-// The authors.
-const (
-	FromYou         From = "you"
-	FromSomeoneElse From = "someone_else"
-	FromBot         From = "bot"
-)
-
 // Bytes bounds a From in a query.
 func (From) Bytes() (lo, hi int) { return 1, 64 }
 
 // Values lists the authors.
 func (From) Values() []string {
-	return []string{string(FromYou), string(FromSomeoneElse), string(FromBot)}
+	return []string{"you", "someone_else", "bot"}
 }
 
 // FromFilter is an author filter.
@@ -107,16 +78,9 @@ func (FromFilter) Set() bool { return true }
 // queued, or merging (the queue is merging it now).
 type QueueState string
 
-// The queue states.
-const (
-	QueueNone    QueueState = "none"
-	QueueQueued  QueueState = "queued"
-	QueueMerging QueueState = "merging"
-)
-
 // Values lists the queue states.
 func (QueueState) Values() []string {
-	return []string{string(QueueNone), string(QueueQueued), string(QueueMerging)}
+	return []string{wordNone, wordQueued, "merging"}
 }
 
 // Queue is a pull request's merge queue or train.
@@ -133,14 +97,8 @@ type Queue struct {
 // Stacked says whether a pull request sits in a GitHub stack: yes or no.
 type Stacked string
 
-// The stack answers.
-const (
-	StackedYes Stacked = "yes"
-	StackedNo  Stacked = "no"
-)
-
 // Values lists the stack answers.
-func (Stacked) Values() []string { return []string{string(StackedYes), string(StackedNo)} }
+func (Stacked) Values() []string { return []string{"yes", "no"} }
 
 // Stack is a pull request's GitHub stack.
 type Stack struct {
@@ -307,19 +265,9 @@ type IssueList struct {
 // skipped; or a run not judged yet: running or queued.
 type RunState string
 
-// The run states.
-const (
-	RunSuccess   RunState = "success"
-	RunFailure   RunState = "failure"
-	RunCancelled RunState = "cancelled"
-	RunSkipped   RunState = "skipped"
-	RunRunning   RunState = "running"
-	RunQueued    RunState = "queued"
-)
-
 // Values lists the run states.
 func (RunState) Values() []string {
-	return []string{string(RunSuccess), string(RunFailure), string(RunCancelled), string(RunSkipped), string(RunRunning), string(RunQueued)}
+	return []string{"success", "failure", "cancelled", "skipped", "running", wordQueued}
 }
 
 // Trigger is what started a run: push, pull_request, schedule, manual,
@@ -327,19 +275,9 @@ func (RunState) Values() []string {
 // the branch) or other.
 type Trigger string
 
-// The triggers.
-const (
-	TriggerPush        Trigger = "push"
-	TriggerPullRequest Trigger = "pull_request"
-	TriggerSchedule    Trigger = "schedule"
-	TriggerManual      Trigger = "manual"
-	TriggerMergeQueue  Trigger = "merge_queue"
-	TriggerOther       Trigger = "other"
-)
-
 // Values lists the triggers.
 func (Trigger) Values() []string {
-	return []string{string(TriggerPush), string(TriggerPullRequest), string(TriggerSchedule), string(TriggerManual), string(TriggerMergeQueue), string(TriggerOther)}
+	return []string{"push", "pull_request", "schedule", "manual", "merge_queue", "other"}
 }
 
 // Run is one workflow run.
@@ -364,16 +302,9 @@ func (Runs) Count() (lo, hi int) { return 0, 10 }
 // judged run on the default branch failed) or disabled.
 type WorkflowState string
 
-// The workflow states.
-const (
-	WorkflowPassing  WorkflowState = "passing"
-	WorkflowFailing  WorkflowState = "failing"
-	WorkflowDisabled WorkflowState = "disabled"
-)
-
 // Values lists the workflow states.
 func (WorkflowState) Values() []string {
-	return []string{string(WorkflowPassing), string(WorkflowFailing), string(WorkflowDisabled)}
+	return []string{"passing", wordFailing, "disabled"}
 }
 
 // Workflow is a workflow row.
@@ -412,7 +343,7 @@ type WorkflowFilter string
 func (WorkflowFilter) Bytes() (lo, hi int) { return 1, 64 }
 
 // Values lists the workflow filters.
-func (WorkflowFilter) Values() []string { return []string{"failing", "disabled", "all"} }
+func (WorkflowFilter) Values() []string { return []string{wordFailing, "disabled", "all"} }
 
 // WorkflowSort orders workflows.list: since (failing longest first),
 // streak, repo or last_run, each descending with a leading '-'.
@@ -450,7 +381,7 @@ func (SecuritySeverity) Bytes() (lo, hi int) { return 1, 64 }
 
 // Values lists the security severities.
 func (SecuritySeverity) Values() []string {
-	return []string{"critical", "high", "medium", "low", "none"}
+	return []string{"critical", "high", "medium", "low", wordNone}
 }
 
 // SecurityFilter is a security severity filter.
@@ -470,7 +401,7 @@ type ProblemSeverity string
 func (ProblemSeverity) Bytes() (lo, hi int) { return 1, 64 }
 
 // Values lists the problem severities.
-func (ProblemSeverity) Values() []string { return []string{"error", "warning", "note", "none"} }
+func (ProblemSeverity) Values() []string { return []string{"error", "warning", "note", wordNone} }
 
 // ProblemFilter is a problem severity filter.
 type ProblemFilter []ProblemSeverity

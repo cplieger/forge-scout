@@ -2,10 +2,8 @@ package wire
 
 import (
 	"net/http"
-	"reflect"
 
 	"github.com/cplieger/go/errcode"
-	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 )
 
@@ -33,13 +31,6 @@ const (
 	CodeTokenForAddress      errcode.Code = "token_required_for_address"
 	CodeNoConnection         errcode.Code = "no_connection"
 )
-
-// ConnectionNotRunning is connection_not_running's detail: the connection
-// serving the item and the condition that stops it.
-type ConnectionNotRunning struct {
-	Condition    health.Condition `json:"condition"`
-	ConnectionID ConnectionID     `json:"connection_id"`
-}
 
 // Specs are forge-scout's own codes, its set of the app's one catalog.
 func Specs() map[errcode.Code]httpwire.Spec {
@@ -69,8 +60,8 @@ func Specs() map[errcode.Code]httpwire.Spec {
 		CodeNotOnForge:       conflict("This forge cannot do this; do it on the forge itself."),
 		CodeForgeUnavailable: {Status: http.StatusBadGateway, Remediation: "The forge is not answering; send the request again later.", NoEffect: true},
 		CodeConnectionNotRunning: {
-			Status: http.StatusConflict, NoEffect: true, Detail: reflect.TypeFor[ConnectionNotRunning](),
-			Remediation: "Clear the connection's condition the detail names, then send the request again.",
+			Status: http.StatusConflict, NoEffect: true,
+			Remediation: "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
 		},
 		CodeNoConnection: conflict("Add a connection in Settings, or clear what stops the ones there."),
 		CodeTokenForAddress: {

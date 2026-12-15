@@ -19,9 +19,9 @@ import (
 // Prefix is the path every row of the table sits under.
 const Prefix = "/api"
 
-// SessionCookie is the session cookie's base name, which the account
+// sessionCookie is the session cookie's base name, which the account
 // service's cookie configuration takes.
-const SessionCookie = "forge_scout_session"
+const sessionCookie = "forge_scout_session"
 
 // The table's schemes, the guard's: the browser's session cookie and an
 // API key sent as a bearer token.
@@ -48,7 +48,7 @@ func Table(catalog *httpwire.Catalog) *httpwire.Table {
 		Catalog: catalog,
 		Prefix:  Prefix,
 		Schemes: []httpwire.Scheme{
-			{Name: schemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: (&access.CookieConfig{Name: SessionCookie}).CookieName()},
+			{Name: schemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: (&access.CookieConfig{Name: sessionCookie}).CookieName()},
 			{Name: schemeKey, Kind: httpwire.SchemeBearer},
 		},
 		Areas:     areas,

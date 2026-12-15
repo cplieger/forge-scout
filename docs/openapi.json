@@ -943,25 +943,6 @@
         ],
         "type": "object"
       },
-      "ConnectionNotRunning": {
-        "additionalProperties": true,
-        "properties": {
-          "condition": {
-            "$ref": "#/components/schemas/Condition"
-          },
-          "connection_id": {
-            "maxLength": 64,
-            "type": "string",
-            "x-max-bytes": 64,
-            "x-min-bytes": 1
-          }
-        },
-        "required": [
-          "condition",
-          "connection_id"
-        ],
-        "type": "object"
-      },
       "ConnectionRef": {
         "additionalProperties": true,
         "properties": {
@@ -1148,636 +1129,6 @@
           "fine_grained_token"
         ],
         "type": "string"
-      },
-      "Envelope.account_mismatch": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "account_mismatch",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.base_changed": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "base_changed",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.checks_not_read": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "checks_not_read",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.connection_not_running": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "connection_not_running",
-            "type": "string"
-          },
-          "detail": {
-            "$ref": "#/components/schemas/ConnectionNotRunning"
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.head_moved": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "head_moved",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.item_changed": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "item_changed",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.merge_method_off": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "merge_method_off",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.not_mergeable": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "not_mergeable",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.not_on_forge": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "not_on_forge",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.queue_required": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "queue_required",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.repo_archived": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "repo_archived",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.repo_moved": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "repo_moved",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.stack_changed": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "stack_changed",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
-      },
-      "Envelope.wire_mismatch": {
-        "additionalProperties": true,
-        "properties": {
-          "code": {
-            "const": "wire_mismatch",
-            "type": "string"
-          },
-          "detail": {
-            "enum": []
-          },
-          "fields": {
-            "items": {
-              "$ref": "#/components/schemas/EnvelopeField"
-            },
-            "type": "array"
-          },
-          "message": {
-            "type": "string"
-          },
-          "reason": {
-            "type": "string"
-          },
-          "remediation": {
-            "type": "string"
-          },
-          "request_id": {
-            "type": "string"
-          },
-          "retry_after_ms": {
-            "maximum": 9007199254740991,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "upstream": {
-            "$ref": "#/components/schemas/Upstream"
-          }
-        },
-        "required": [
-          "code",
-          "message",
-          "remediation",
-          "request_id"
-        ],
-        "type": "object"
       },
       "EnvelopeField": {
         "additionalProperties": true,
@@ -13456,37 +12807,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -13500,7 +12870,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "item_changed": {
@@ -14273,37 +13643,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -14317,7 +13706,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "item_changed": {
@@ -15252,37 +14641,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -15296,7 +14704,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "item_changed": {
@@ -20246,69 +19654,64 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "base_changed": "#/components/schemas/Envelope.base_changed",
-                      "checks_not_read": "#/components/schemas/Envelope.checks_not_read",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "head_moved": "#/components/schemas/Envelope.head_moved",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "merge_method_off": "#/components/schemas/Envelope.merge_method_off",
-                      "not_mergeable": "#/components/schemas/Envelope.not_mergeable",
-                      "not_on_forge": "#/components/schemas/Envelope.not_on_forge",
-                      "queue_required": "#/components/schemas/Envelope.queue_required",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "stack_changed": "#/components/schemas/Envelope.stack_changed",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "head_moved",
+                        "stack_changed",
+                        "not_mergeable",
+                        "merge_method_off",
+                        "queue_required",
+                        "base_changed",
+                        "checks_not_read",
+                        "not_on_forge",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.head_moved"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.stack_changed"
+                    "request_id": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.not_mergeable"
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.merge_method_off"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.queue_required"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.base_changed"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.checks_not_read"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.not_on_forge"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -20332,7 +19735,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "head_moved": {
@@ -21320,49 +20723,59 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "base_changed": "#/components/schemas/Envelope.base_changed",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "head_moved": "#/components/schemas/Envelope.head_moved",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "not_on_forge": "#/components/schemas/Envelope.not_on_forge",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "head_moved",
+                        "base_changed",
+                        "not_on_forge",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.head_moved"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.base_changed"
+                    "request_id": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.not_on_forge"
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -21381,7 +20794,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "head_moved": {
@@ -22265,37 +21678,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -22309,7 +21741,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "item_changed": {
@@ -23082,37 +22514,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -23126,7 +22577,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "item_changed": {
@@ -24084,69 +23535,64 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "base_changed": "#/components/schemas/Envelope.base_changed",
-                      "checks_not_read": "#/components/schemas/Envelope.checks_not_read",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "head_moved": "#/components/schemas/Envelope.head_moved",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "merge_method_off": "#/components/schemas/Envelope.merge_method_off",
-                      "not_mergeable": "#/components/schemas/Envelope.not_mergeable",
-                      "not_on_forge": "#/components/schemas/Envelope.not_on_forge",
-                      "queue_required": "#/components/schemas/Envelope.queue_required",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "stack_changed": "#/components/schemas/Envelope.stack_changed",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "head_moved",
+                        "stack_changed",
+                        "not_mergeable",
+                        "merge_method_off",
+                        "queue_required",
+                        "base_changed",
+                        "checks_not_read",
+                        "not_on_forge",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.head_moved"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.stack_changed"
+                    "request_id": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.not_mergeable"
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.merge_method_off"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.queue_required"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.base_changed"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.checks_not_read"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.not_on_forge"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -24170,7 +23616,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "head_moved": {
@@ -25074,37 +24520,56 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -25118,7 +24583,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "item_changed": {
@@ -25891,49 +25356,59 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "checks_not_read": "#/components/schemas/Envelope.checks_not_read",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "head_moved": "#/components/schemas/Envelope.head_moved",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "not_on_forge": "#/components/schemas/Envelope.not_on_forge",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "head_moved",
+                        "checks_not_read",
+                        "not_on_forge",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.head_moved"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.checks_not_read"
+                    "request_id": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.not_on_forge"
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
-                    },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -25952,7 +25427,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "head_moved": {
@@ -31491,41 +30966,57 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "discriminator": {
-                    "mapping": {
-                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
-                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
-                      "item_changed": "#/components/schemas/Envelope.item_changed",
-                      "not_on_forge": "#/components/schemas/Envelope.not_on_forge",
-                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
-                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
-                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "item_changed",
+                        "repo_archived",
+                        "repo_moved",
+                        "connection_not_running",
+                        "not_on_forge",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
                     },
-                    "propertyName": "code"
-                  },
-                  "oneOf": [
-                    {
-                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    "detail": {
+                      "enum": []
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    "message": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    "reason": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.not_on_forge"
+                    "remediation": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    "request_id": {
+                      "type": "string"
                     },
-                    {
-                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
                     }
-                  ]
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
                 }
               }
             },
@@ -31539,7 +31030,7 @@
               },
               "connection_not_running": {
                 "no_effect": true,
-                "remediation": "Clear the connection's condition the detail names, then send the request again.",
+                "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
               "item_changed": {

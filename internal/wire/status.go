@@ -12,15 +12,9 @@ import (
 // only its own account's repositories.
 type Credential string
 
-// The credential kinds.
-const (
-	CredentialToken       Credential = "token"
-	CredentialFineGrained Credential = "fine_grained_token"
-)
-
 // Values lists the credential kinds.
 func (Credential) Values() []string {
-	return []string{string(CredentialToken), string(CredentialFineGrained)}
+	return []string{"token", "fine_grained_token"}
 }
 
 // Account is the forge account a connection's token acts as.

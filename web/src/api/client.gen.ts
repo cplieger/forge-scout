@@ -3,8 +3,8 @@
 import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ClientResult, EndpointSpec } from "@cplieger/reactive/fetch";
 import { checkCount, checkUnique } from "./validators.gen.js";
-import { decodeAction, decodeActionList, decodeAlertList, decodeBinsFrame, decodeCategoriesFrame, decodeCheckAnswer, decodeConditionCodes, decodeConnection, decodeConnectionList, decodeConnectionNotRunning, decodeIssueDetail, decodeIssueList, decodeLabelList, decodeMuteList, decodeNeedsList, decodeOwnerList, decodePullDetail, decodePullList, decodeRepositoryList, decodeSeriesFrame, decodeStatusAnswer, decodeWorkflowDetail, decodeWorkflowList } from "./decoders.gen.js";
-import type { Action, ActionList, AlertList, AlertSort, ArmRequest, Band, BinsFrame, CategoriesFrame, CheckAnswer, CheckRequest, Checks, ConditionCodes, Connection, ConnectionList, ConnectionNotRunning, FrameDays, From, HeadRequest, IssueDetail, IssueList, IssueSort, ItemKind, LabelList, LabelsRequest, Merge, MergeRequest, MuteList, NeedsList, Outcome, OwnerList, PinRequest, ProblemSeverity, PullDetail, PullList, PullSort, ReasonCode, RepositoryList, RunRequest, SecuritySeverity, SeriesFrame, StatusAnswer, WorkflowDetail, WorkflowFilter, WorkflowList, WorkflowSort } from "./types.gen.js";
+import { decodeAction, decodeActionList, decodeAlertList, decodeBinsFrame, decodeCategoriesFrame, decodeCheckAnswer, decodeConditionCodes, decodeConnection, decodeConnectionList, decodeIssueDetail, decodeIssueList, decodeLabelList, decodeMuteList, decodeNeedsList, decodeOwnerList, decodePullDetail, decodePullList, decodeRepositoryList, decodeSeriesFrame, decodeStatusAnswer, decodeWorkflowDetail, decodeWorkflowList } from "./decoders.gen.js";
+import type { Action, ActionList, AlertList, AlertSort, ArmRequest, Band, BinsFrame, CategoriesFrame, CheckAnswer, CheckRequest, Checks, ConditionCodes, Connection, ConnectionList, FrameDays, From, HeadRequest, IssueDetail, IssueList, IssueSort, ItemKind, LabelList, LabelsRequest, Merge, MergeRequest, MuteList, NeedsList, Outcome, OwnerList, PinRequest, ProblemSeverity, PullDetail, PullList, PullSort, ReasonCode, RepositoryList, RunRequest, SecuritySeverity, SeriesFrame, StatusAnswer, WorkflowDetail, WorkflowFilter, WorkflowList, WorkflowSort } from "./types.gen.js";
 
 /** Options of every generated client function, which it hands the transport unchanged: key is a Keyed row's Idempotency-Key, expect the Account-Expect value. */
 export interface ClientOpts {
@@ -56,38 +56,6 @@ function decodeBlob(v: unknown): globalThis.Blob {
     throw new globalThis.TypeError("$: expected Blob");
   }
   return v;
-}
-
-/** Each error code's typed detail, for the codes that declare one. */
-export interface ErrorDetails {
-  readonly "connection_not_running": ConnectionNotRunning;
-}
-
-type DetailArm<R, C> = C extends keyof ErrorDetails
-  ? globalThis.Omit<R, "code" | "detail"> & { readonly code: C; readonly detail?: ErrorDetails[C] }
-  : globalThis.Omit<R, "code"> & { readonly code: C };
-
-/** R with an http failure's detail typed by its code. */
-export type Detailed<R> = R extends { readonly failure: "http"; readonly code: infer C } ? DetailArm<R, C> : R;
-
-async function withDetail<R>(answer: globalThis.Promise<R>): globalThis.Promise<Detailed<R>> {
-  const r = await answer;
-  const v = r as { readonly failure?: unknown; readonly code?: unknown; readonly status?: unknown; readonly headers?: unknown; readonly envelope?: { readonly detail?: unknown } };
-  const entry = v.failure === "http" && typeof v.code === "string" && globalThis.Object.hasOwn(ERROR_CODES, v.code)
-    ? (ERROR_CODES as globalThis.Record<string, { readonly detail?: (d: unknown) => unknown }>)[v.code]
-    : undefined;
-  const raw = v.envelope?.detail;
-  if (entry === undefined || raw === undefined) {
-    return r as unknown as Detailed<R>;
-  }
-  try {
-    if (entry.detail === undefined) {
-      throw new globalThis.TypeError("$.detail: the code declares no detail");
-    }
-    return { ...r, detail: entry.detail(raw) } as unknown as Detailed<R>;
-  } catch {
-    return { ok: false, failure: "decode", status: v.status, headers: v.headers } as unknown as Detailed<R>;
-  }
 }
 
 async function noDetail<R>(answer: globalThis.Promise<R>): globalThis.Promise<R> {
@@ -794,8 +762,8 @@ export const issuesCloseEndpoint = {
  *
  * Closes the issue. A repeat changes nothing on any forge.
  */
-export function issuesClose(args: IssuesCloseArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, IssuesCloseError, 200>>> {
-  return withDetail(clientRequest<Action, IssuesCloseError, 200>(buildSpec(() => issuesCloseEndpoint.request(args)), issuesCloseEndpoint.decode, opts));
+export function issuesClose(args: IssuesCloseArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, IssuesCloseError, 200>> {
+  return noDetail(clientRequest<Action, IssuesCloseError, 200>(buildSpec(() => issuesCloseEndpoint.request(args)), issuesCloseEndpoint.decode, opts));
 }
 
 export interface IssuesGetArgs {
@@ -906,8 +874,8 @@ export const issuesLabelsEndpoint = {
  *
  * Adds 1 to 20 labels or removes one, in one write. A repeat changes nothing; naming both or neither answers `invalid_body`.
  */
-export function issuesLabels(args: IssuesLabelsArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, IssuesLabelsError, 200>>> {
-  return withDetail(clientRequest<Action, IssuesLabelsError, 200>(buildSpec(() => issuesLabelsEndpoint.request(args)), issuesLabelsEndpoint.decode, opts));
+export function issuesLabels(args: IssuesLabelsArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, IssuesLabelsError, 200>> {
+  return noDetail(clientRequest<Action, IssuesLabelsError, 200>(buildSpec(() => issuesLabelsEndpoint.request(args)), issuesLabelsEndpoint.decode, opts));
 }
 
 export interface IssuesListArgs {
@@ -1039,8 +1007,8 @@ export const issuesReopenEndpoint = {
  *
  * Reopens a closed issue. A repeat changes nothing on any forge.
  */
-export function issuesReopen(args: IssuesReopenArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, IssuesReopenError, 200>>> {
-  return withDetail(clientRequest<Action, IssuesReopenError, 200>(buildSpec(() => issuesReopenEndpoint.request(args)), issuesReopenEndpoint.decode, opts));
+export function issuesReopen(args: IssuesReopenArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, IssuesReopenError, 200>> {
+  return noDetail(clientRequest<Action, IssuesReopenError, 200>(buildSpec(() => issuesReopenEndpoint.request(args)), issuesReopenEndpoint.decode, opts));
 }
 
 export interface LabelsListArgs {
@@ -1339,8 +1307,8 @@ export const pullsArmEndpoint = {
  *
  * Sets the pull request to merge once its checks pass, at the confirmed head and base. A repeat after a lost answer meets the act's own row.
  */
-export function pullsArm(args: PullsArmArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsArmError, 200>>> {
-  return withDetail(clientRequest<Action, PullsArmError, 200>(buildSpec(() => pullsArmEndpoint.request(args)), pullsArmEndpoint.decode, opts));
+export function pullsArm(args: PullsArmArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsArmError, 200>> {
+  return noDetail(clientRequest<Action, PullsArmError, 200>(buildSpec(() => pullsArmEndpoint.request(args)), pullsArmEndpoint.decode, opts));
 }
 
 export interface PullsCancelAutoMergeArgs {
@@ -1396,8 +1364,8 @@ export const pullsCancelAutoMergeEndpoint = {
  *
  * Cancels the armed merge at the head and base the row showed armed; a cancel the forge finds nothing armed for changes nothing.
  */
-export function pullsCancelAutoMerge(args: PullsCancelAutoMergeArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsCancelAutoMergeError, 200>>> {
-  return withDetail(clientRequest<Action, PullsCancelAutoMergeError, 200>(buildSpec(() => pullsCancelAutoMergeEndpoint.request(args)), pullsCancelAutoMergeEndpoint.decode, opts));
+export function pullsCancelAutoMerge(args: PullsCancelAutoMergeArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsCancelAutoMergeError, 200>> {
+  return noDetail(clientRequest<Action, PullsCancelAutoMergeError, 200>(buildSpec(() => pullsCancelAutoMergeEndpoint.request(args)), pullsCancelAutoMergeEndpoint.decode, opts));
 }
 
 export interface PullsCloseArgs {
@@ -1451,8 +1419,8 @@ export const pullsCloseEndpoint = {
  *
  * Closes the pull request. A repeat changes nothing on any forge.
  */
-export function pullsClose(args: PullsCloseArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsCloseError, 200>>> {
-  return withDetail(clientRequest<Action, PullsCloseError, 200>(buildSpec(() => pullsCloseEndpoint.request(args)), pullsCloseEndpoint.decode, opts));
+export function pullsClose(args: PullsCloseArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsCloseError, 200>> {
+  return noDetail(clientRequest<Action, PullsCloseError, 200>(buildSpec(() => pullsCloseEndpoint.request(args)), pullsCloseEndpoint.decode, opts));
 }
 
 export interface PullsGetArgs {
@@ -1563,8 +1531,8 @@ export const pullsLabelsEndpoint = {
  *
  * Adds 1 to 20 labels or removes one, in one write. A repeat changes nothing; naming both or neither answers `invalid_body`.
  */
-export function pullsLabels(args: PullsLabelsArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsLabelsError, 200>>> {
-  return withDetail(clientRequest<Action, PullsLabelsError, 200>(buildSpec(() => pullsLabelsEndpoint.request(args)), pullsLabelsEndpoint.decode, opts));
+export function pullsLabels(args: PullsLabelsArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsLabelsError, 200>> {
+  return noDetail(clientRequest<Action, PullsLabelsError, 200>(buildSpec(() => pullsLabelsEndpoint.request(args)), pullsLabelsEndpoint.decode, opts));
 }
 
 export interface PullsListArgs {
@@ -1708,8 +1676,8 @@ export const pullsMergeEndpoint = {
  *
  * Merges at the head and base the person confirmed, or adds the pull request to its merge queue or train when path names it. A repeat after a lost answer meets the act's own row: forge-scout re-reads and never sends it twice.
  */
-export function pullsMerge(args: PullsMergeArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsMergeError, 200>>> {
-  return withDetail(clientRequest<Action, PullsMergeError, 200>(buildSpec(() => pullsMergeEndpoint.request(args)), pullsMergeEndpoint.decode, opts));
+export function pullsMerge(args: PullsMergeArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsMergeError, 200>> {
+  return noDetail(clientRequest<Action, PullsMergeError, 200>(buildSpec(() => pullsMergeEndpoint.request(args)), pullsMergeEndpoint.decode, opts));
 }
 
 export interface PullsReopenArgs {
@@ -1763,8 +1731,8 @@ export const pullsReopenEndpoint = {
  *
  * Reopens a closed pull request that was not merged. A repeat changes nothing on any forge.
  */
-export function pullsReopen(args: PullsReopenArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsReopenError, 200>>> {
-  return withDetail(clientRequest<Action, PullsReopenError, 200>(buildSpec(() => pullsReopenEndpoint.request(args)), pullsReopenEndpoint.decode, opts));
+export function pullsReopen(args: PullsReopenArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsReopenError, 200>> {
+  return noDetail(clientRequest<Action, PullsReopenError, 200>(buildSpec(() => pullsReopenEndpoint.request(args)), pullsReopenEndpoint.decode, opts));
 }
 
 export interface PullsRerunFailedArgs {
@@ -1820,8 +1788,8 @@ export const pullsRerunFailedEndpoint = {
  *
  * Re-runs the failed checks of the head the row showed. A repeat after a lost answer meets the act's own row.
  */
-export function pullsRerunFailed(args: PullsRerunFailedArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsRerunFailedError, 200>>> {
-  return withDetail(clientRequest<Action, PullsRerunFailedError, 200>(buildSpec(() => pullsRerunFailedEndpoint.request(args)), pullsRerunFailedEndpoint.decode, opts));
+export function pullsRerunFailed(args: PullsRerunFailedArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsRerunFailedError, 200>> {
+  return noDetail(clientRequest<Action, PullsRerunFailedError, 200>(buildSpec(() => pullsRerunFailedEndpoint.request(args)), pullsRerunFailedEndpoint.decode, opts));
 }
 
 export interface RepositoriesListArgs {
@@ -1935,8 +1903,8 @@ export const runsRerunFailedEndpoint = {
  *
  * Re-runs the failed jobs of the workflow's newest judged run, which run_id names. A repeat after a lost answer meets the act's own row.
  */
-export function runsRerunFailed(args: RunsRerunFailedArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, RunsRerunFailedError, 200>>> {
-  return withDetail(clientRequest<Action, RunsRerunFailedError, 200>(buildSpec(() => runsRerunFailedEndpoint.request(args)), runsRerunFailedEndpoint.decode, opts));
+export function runsRerunFailed(args: RunsRerunFailedArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, RunsRerunFailedError, 200>> {
+  return noDetail(clientRequest<Action, RunsRerunFailedError, 200>(buildSpec(() => runsRerunFailedEndpoint.request(args)), runsRerunFailedEndpoint.decode, opts));
 }
 
 const statusCodesGetCodes = ["idempotency_key_unsupported", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
@@ -2228,7 +2196,7 @@ export const ERROR_CODES = {
   "item_changed": { status: 409, remediation: "Read the item again; it changed on its forge.", noEffect: true, preLookup: false },
   "repo_archived": { status: 409, remediation: "The repository is archived on its forge; nothing can change in it.", noEffect: true, preLookup: false },
   "repo_moved": { status: 409, remediation: "Send the request again with the same id once forge-scout has read the repository's new path.", noEffect: true, preLookup: false },
-  "connection_not_running": { status: 409, remediation: "Clear the connection's condition the detail names, then send the request again.", noEffect: true, preLookup: false, detail: decodeConnectionNotRunning },
+  "connection_not_running": { status: 409, remediation: "Clear the condition that stops the item's connection, shown in status.get, then send the request again.", noEffect: true, preLookup: false },
   "label_unknown": { status: 422, remediation: "Pick a label from labels.list for the item's repository.", noEffect: true, preLookup: false },
   "repository_unknown": { status: 404, remediation: "Read repositories.list again; forge-scout no longer reads a repository with this id.", noEffect: true, preLookup: false },
   "head_moved": { status: 409, remediation: "Read the pull request again and review its new head before acting.", noEffect: true, preLookup: false },
@@ -2252,4 +2220,4 @@ export const LOGGED_SOURCES = [] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "3a0bd2f920f0763b";
+export const WIRE_VERSION = "0f64ee53d536be12";

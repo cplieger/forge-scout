@@ -74,19 +74,9 @@ type OpenCounts struct {
 // issues), runs, repositories, alerts, workflows or labels.
 type Family string
 
-// The families.
-const (
-	FamilyItems        Family = "items"
-	FamilyRuns         Family = "runs"
-	FamilyRepositories Family = "repositories"
-	FamilyAlerts       Family = "alerts"
-	FamilyWorkflows    Family = "workflows"
-	FamilyLabels       Family = "labels"
-)
-
 // Values lists the families.
 func (Family) Values() []string {
-	return []string{string(FamilyItems), string(FamilyRuns), string(FamilyRepositories), string(FamilyAlerts), string(FamilyWorkflows), string(FamilyLabels)}
+	return []string{"items", "runs", "repositories", "alerts", "workflows", wordLabels}
 }
 
 // Families lists families.
@@ -143,17 +133,9 @@ type LabelList struct {
 // Product is a forge product: github, gitlab, gitea or forgejo.
 type Product string
 
-// The products.
-const (
-	ProductGitHub  Product = "github"
-	ProductGitLab  Product = "gitlab"
-	ProductGitea   Product = "gitea"
-	ProductForgejo Product = "forgejo"
-)
-
 // Values lists the products.
 func (Product) Values() []string {
-	return []string{string(ProductGitHub), string(ProductGitLab), string(ProductGitea), string(ProductForgejo)}
+	return []string{"github", "gitlab", "gitea", "forgejo"}
 }
 
 // ConnectionRef names a connection.
@@ -240,21 +222,12 @@ type MuteList struct {
 // re-read shows it), observed (a later read showed the effect) or refused.
 type Outcome string
 
-// The outcomes.
-const (
-	OutcomePending  Outcome = "pending"
-	OutcomeUnknown  Outcome = "unknown"
-	OutcomeOK       Outcome = "ok"
-	OutcomeObserved Outcome = "observed"
-	OutcomeRefused  Outcome = "refused"
-)
-
 // Bytes bounds a Outcome in a query.
 func (Outcome) Bytes() (lo, hi int) { return 1, 64 }
 
 // Values lists the outcomes.
 func (Outcome) Values() []string {
-	return []string{string(OutcomePending), string(OutcomeUnknown), string(OutcomeOK), string(OutcomeObserved), string(OutcomeRefused)}
+	return []string{"pending", wordUnknown, "ok", "observed", "refused"}
 }
 
 // OutcomeFilter is an outcome filter.

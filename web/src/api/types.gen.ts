@@ -431,15 +431,6 @@ export interface ConnectionList {
   total: number;
 }
 
-/**
- * ConnectionNotRunning is connection_not_running's detail: the connection
- * serving the item and the condition that stops it.
- */
-export interface ConnectionNotRunning {
-  condition: Condition;
-  connection_id: string;
-}
-
 /** ConnectionParams is the {id} path value of a connection row. */
 export interface ConnectionParams {
   id: string;

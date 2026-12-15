@@ -13,16 +13,9 @@ import (
 // Settings that has not resolved.
 type OwnerKind string
 
-// The owner kinds.
-const (
-	OwnerUser    OwnerKind = "user"
-	OwnerOrg     OwnerKind = "org"
-	OwnerUnknown OwnerKind = "unknown"
-)
-
 // Values lists the owner kinds.
 func (OwnerKind) Values() []string {
-	return []string{string(OwnerUser), string(OwnerOrg), string(OwnerUnknown)}
+	return []string{"user", "org", wordUnknown}
 }
 
 // OwnerRef names the owner a row sits under.
@@ -59,23 +52,14 @@ type OfferAction string
 
 // The offered acts.
 const (
-	OfferMerge           OfferAction = "merge"
-	OfferArm             OfferAction = "arm"
-	OfferCancelAutoMerge OfferAction = "cancel_auto_merge"
-	OfferClose           OfferAction = "close"
-	OfferReopen          OfferAction = "reopen"
-	OfferRerunFailed     OfferAction = "rerun_failed"
-	OfferLabels          OfferAction = "labels"
-	OfferMute            OfferAction = "mute"
-	OfferUnmute          OfferAction = "unmute"
-	OfferRefresh         OfferAction = "refresh"
+	OfferRefresh OfferAction = "refresh"
 )
 
 // Values lists the offered acts.
 func (OfferAction) Values() []string {
 	return []string{
-		string(OfferMerge), string(OfferArm), string(OfferCancelAutoMerge), string(OfferClose), string(OfferReopen),
-		string(OfferRerunFailed), string(OfferLabels), string(OfferMute), string(OfferUnmute), string(OfferRefresh),
+		wordMerge, "arm", "cancel_auto_merge", "close", "reopen",
+		"rerun_failed", wordLabels, "mute", "unmute", string(OfferRefresh),
 	}
 }
 
@@ -83,16 +67,9 @@ func (OfferAction) Values() []string {
 // squashed commit; rebase, the commits rebased onto the base.
 type MergeMethod string
 
-// The merge methods.
-const (
-	MethodMerge  MergeMethod = "merge"
-	MethodSquash MergeMethod = "squash"
-	MethodRebase MergeMethod = "rebase"
-)
-
 // Values lists the merge methods.
 func (MergeMethod) Values() []string {
-	return []string{string(MethodMerge), string(MethodSquash), string(MethodRebase)}
+	return []string{wordMerge, "squash", "rebase"}
 }
 
 // MergeMethods lists the methods a merge may name.
@@ -126,18 +103,9 @@ func (Offers) Count() (lo, hi int) { return 0, 16 }
 // runs.rerun_failed.
 type ActedRow string
 
-// The rows a pending act can name.
-const (
-	ActedMerge           ActedRow = "pulls.merge"
-	ActedArm             ActedRow = "pulls.arm"
-	ActedCancelAutoMerge ActedRow = "pulls.cancel_auto_merge"
-	ActedRerunChecks     ActedRow = "pulls.rerun_failed"
-	ActedRerunRun        ActedRow = "runs.rerun_failed"
-)
-
 // Values lists the rows a pending act can name.
 func (ActedRow) Values() []string {
-	return []string{string(ActedMerge), string(ActedArm), string(ActedCancelAutoMerge), string(ActedRerunChecks), string(ActedRerunRun)}
+	return []string{"pulls.merge", "pulls.arm", "pulls.cancel_auto_merge", "pulls.rerun_failed", "runs.rerun_failed"}
 }
 
 // WaitingFor is the effect an act waits to see on its forge: merged,
@@ -145,18 +113,9 @@ func (ActedRow) Values() []string {
 // pass), disarmed, or rerun_running.
 type WaitingFor string
 
-// The awaited effects.
-const (
-	WaitMerged       WaitingFor = "merged"
-	WaitQueued       WaitingFor = "queued"
-	WaitArmed        WaitingFor = "armed"
-	WaitDisarmed     WaitingFor = "disarmed"
-	WaitRerunRunning WaitingFor = "rerun_running"
-)
-
 // Values lists the awaited effects.
 func (WaitingFor) Values() []string {
-	return []string{string(WaitMerged), string(WaitQueued), string(WaitArmed), string(WaitDisarmed), string(WaitRerunRunning)}
+	return []string{"merged", wordQueued, "armed", "disarmed", "rerun_running"}
 }
 
 // Actor is who pressed an act: you, key:<key id> or admin.
@@ -189,20 +148,12 @@ type Unresolved struct {
 // code-scanning alert).
 type ItemKind string
 
-// The item kinds.
-const (
-	KindPullRequest ItemKind = "pull_request"
-	KindIssue       ItemKind = "issue"
-	KindWorkflow    ItemKind = "workflow"
-	KindAlert       ItemKind = "alert"
-)
-
 // Bytes bounds a ItemKind in a query.
 func (ItemKind) Bytes() (lo, hi int) { return 1, 64 }
 
 // Values lists the item kinds.
 func (ItemKind) Values() []string {
-	return []string{string(KindPullRequest), string(KindIssue), string(KindWorkflow), string(KindAlert)}
+	return []string{"pull_request", "issue", "workflow", "alert"}
 }
 
 // ItemKinds is a kind filter.
@@ -223,25 +174,14 @@ func (ItemKinds) Set() bool { return true }
 // turned off a scheduled workflow for inactivity.
 type ReasonCode string
 
-// The reason codes.
-const (
-	ReasonWorkflowFailing    ReasonCode = "workflow_failing"
-	ReasonAlertSevere        ReasonCode = "alert_severe"
-	ReasonChecksFailing      ReasonCode = "pr_checks_failing"
-	ReasonReady              ReasonCode = "pr_ready"
-	ReasonFromSomeoneElse    ReasonCode = "from_someone_else"
-	ReasonIdle               ReasonCode = "idle"
-	ReasonDisabledInactivity ReasonCode = "workflow_disabled_inactivity"
-)
-
 // Bytes bounds a ReasonCode in a query.
 func (ReasonCode) Bytes() (lo, hi int) { return 1, 64 }
 
 // Values lists the reason codes.
 func (ReasonCode) Values() []string {
 	return []string{
-		string(ReasonWorkflowFailing), string(ReasonAlertSevere), string(ReasonChecksFailing), string(ReasonReady),
-		string(ReasonFromSomeoneElse), string(ReasonIdle), string(ReasonDisabledInactivity),
+		"workflow_failing", "alert_severe", "pr_checks_failing", "pr_ready",
+		"from_someone_else", "idle", "workflow_disabled_inactivity",
 	}
 }
 
@@ -258,19 +198,12 @@ func (ReasonCodes) Set() bool { return true }
 // decision waits on the person; stale, something went quiet.
 type Band string
 
-// The bands, most urgent first.
-const (
-	BandBroken Band = "broken"
-	BandDecide Band = "decide"
-	BandStale  Band = "stale"
-)
-
 // Bytes bounds a Band in a query.
 func (Band) Bytes() (lo, hi int) { return 1, 64 }
 
 // Values lists the bands, most urgent first.
 func (Band) Values() []string {
-	return []string{string(BandBroken), string(BandDecide), string(BandStale)}
+	return []string{"broken", "decide", "stale"}
 }
 
 // Bands is a band filter.
