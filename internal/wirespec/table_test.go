@@ -158,7 +158,7 @@ func ownerField(t reflect.Type) (reflect.StructField, bool) {
 func TestRowCodesAreForgeScouts(t *testing.T) {
 	t.Parallel()
 	specs := wire.Specs()
-	waits := []string{"pulls.arm", "pulls.cancel_auto_merge", "pulls.merge", "pulls.rerun_failed", "runs.rerun_failed"}
+	waits := slices.Sorted(slices.Values(wire.ActedRow("").Values()))
 	var unresolved []string
 	for _, ep := range derived(t).Endpoints {
 		for _, c := range ep.Codes {

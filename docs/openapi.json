@@ -69,6 +69,16 @@
             "type": "string",
             "x-max-bytes": 4096
           },
+          "connection": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ActionConnection"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "id": {
             "maxLength": 512,
             "type": "string",
@@ -87,7 +97,10 @@
           },
           "path_then": {
             "maxLength": 1024,
-            "type": "string",
+            "type": [
+              "string",
+              "null"
+            ],
             "x-max-bytes": 1024,
             "x-min-bytes": 1
           },
@@ -96,7 +109,14 @@
             "type": "string"
           },
           "target": {
-            "$ref": "#/components/schemas/ItemRef"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ItemRef"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "watch_ended": {
             "anyOf": [
@@ -115,14 +135,36 @@
           "next_check_at",
           "watch_ended",
           "target",
-          "id",
           "path_then",
+          "connection",
+          "id",
           "by",
           "by_label",
           "action",
           "outcome",
           "bound_passed",
           "blocking"
+        ],
+        "type": "object"
+      },
+      "ActionConnection": {
+        "additionalProperties": true,
+        "properties": {
+          "id": {
+            "maxLength": 64,
+            "type": "string",
+            "x-max-bytes": 64,
+            "x-min-bytes": 1
+          },
+          "name_then": {
+            "maxLength": 4096,
+            "type": "string",
+            "x-max-bytes": 4096
+          }
+        },
+        "required": [
+          "id",
+          "name_then"
         ],
         "type": "object"
       },
@@ -189,7 +231,8 @@
           "issues.close",
           "issues.reopen",
           "issues.labels",
-          "runs.rerun_failed"
+          "runs.rerun_failed",
+          "connections.accept_account"
         ],
         "type": "string"
       },

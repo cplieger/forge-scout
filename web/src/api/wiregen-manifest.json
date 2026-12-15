@@ -65,6 +65,26 @@
     {
       "go": {
         "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActionConnection"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeActionConnection"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActionConnection"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActionConnection"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
         "name": "ActionList"
       },
       "ts": {

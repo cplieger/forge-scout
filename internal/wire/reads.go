@@ -241,8 +241,8 @@ func (OutcomeFilter) Set() bool { return true }
 
 // ActionRow names an act's row: pulls.merge, pulls.arm,
 // pulls.cancel_auto_merge, pulls.close, pulls.reopen, pulls.rerun_failed,
-// pulls.labels, issues.close, issues.reopen, issues.labels or
-// runs.rerun_failed.
+// pulls.labels, issues.close, issues.reopen, issues.labels,
+// runs.rerun_failed or connections.accept_account.
 type ActionRow string
 
 // Values lists the act rows.
@@ -250,6 +250,7 @@ func (ActionRow) Values() []string {
 	return []string{
 		"pulls.merge", "pulls.arm", "pulls.cancel_auto_merge", "pulls.close", "pulls.reopen", "pulls.rerun_failed",
 		"pulls.labels", "issues.close", "issues.reopen", "issues.labels", "runs.rerun_failed",
+		"connections.accept_account",
 	}
 }
 
@@ -267,6 +268,14 @@ type WatchEnded struct {
 	Reason WatchEndReason `json:"reason"`
 }
 
+// ActionConnection names the connection a connections.accept_account row
+// acted on.
+type ActionConnection struct {
+	ID ConnectionID `json:"id"`
+	// NameThen is the connection's name when the act ran.
+	NameThen Text `json:"name_then"`
+}
+
 // Action is one action-log row.
 type Action struct {
 	SentAt time.Time `json:"sent_at"`
@@ -277,11 +286,16 @@ type Action struct {
 	// bound.
 	NextCheckAt *time.Time  `json:"next_check_at"`
 	WatchEnded  *WatchEnded `json:"watch_ended"`
-	Target      ItemRef     `json:"target"`
-	ID          ID          `json:"id"`
-	// PathThen is the repository's path when the act ran.
-	PathThen RepoPath `json:"path_then"`
-	By       Actor    `json:"by"`
+	// Target is the item a forge act named; null on a
+	// connections.accept_account row.
+	Target *ItemRef `json:"target"`
+	// PathThen is the repository's path when a forge act ran; null on a
+	// connections.accept_account row.
+	PathThen *RepoPath `json:"path_then"`
+	// Connection is set on a connections.accept_account row only.
+	Connection *ActionConnection `json:"connection"`
+	ID         ID                `json:"id"`
+	By         Actor             `json:"by"`
 	// ByLabel is the key's label as the row recorded it; empty for a
 	// session or the admin.
 	ByLabel     Text      `json:"by_label"`

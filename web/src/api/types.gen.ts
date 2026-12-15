@@ -2,7 +2,7 @@
 
 export type ActedRow = "pulls.merge" | "pulls.arm" | "pulls.cancel_auto_merge" | "pulls.rerun_failed" | "runs.rerun_failed";
 
-export type ActionRow = "pulls.merge" | "pulls.arm" | "pulls.cancel_auto_merge" | "pulls.close" | "pulls.reopen" | "pulls.rerun_failed" | "pulls.labels" | "issues.close" | "issues.reopen" | "issues.labels" | "runs.rerun_failed";
+export type ActionRow = "pulls.merge" | "pulls.arm" | "pulls.cancel_auto_merge" | "pulls.close" | "pulls.reopen" | "pulls.rerun_failed" | "pulls.labels" | "issues.close" | "issues.reopen" | "issues.labels" | "runs.rerun_failed" | "connections.accept_account";
 
 export type AlertSort = "severity" | "-severity" | "age" | "-age" | "repo" | "-repo" | "rule" | "-rule";
 
@@ -82,7 +82,7 @@ export type WorkflowState = "passing" | "failing" | "disabled";
 
 export const ENUM_VALUES = {
   ActedRow: ["pulls.merge", "pulls.arm", "pulls.cancel_auto_merge", "pulls.rerun_failed", "runs.rerun_failed"],
-  ActionRow: ["pulls.merge", "pulls.arm", "pulls.cancel_auto_merge", "pulls.close", "pulls.reopen", "pulls.rerun_failed", "pulls.labels", "issues.close", "issues.reopen", "issues.labels", "runs.rerun_failed"],
+  ActionRow: ["pulls.merge", "pulls.arm", "pulls.cancel_auto_merge", "pulls.close", "pulls.reopen", "pulls.rerun_failed", "pulls.labels", "issues.close", "issues.reopen", "issues.labels", "runs.rerun_failed", "connections.accept_account"],
   AlertSort: ["severity", "-severity", "age", "-age", "repo", "-repo", "rule", "-rule"],
   Band: ["broken", "decide", "stale"],
   Capability: ["read", "merge", "rerun_checks", "labels", "code_scanning", "workflows"],
@@ -150,10 +150,19 @@ export interface Action {
    */
   next_check_at: string | null;
   watch_ended: WatchEnded | null;
-  target: ItemRef;
+  /**
+   * Target is the item a forge act named; null on a
+   * connections.accept_account row.
+   */
+  target: ItemRef | null;
+  /**
+   * PathThen is the repository's path when a forge act ran; null on a
+   * connections.accept_account row.
+   */
+  path_then: string | null;
+  /** Connection is set on a connections.accept_account row only. */
+  connection: ActionConnection | null;
   id: string;
-  /** PathThen is the repository's path when the act ran. */
-  path_then: string;
   by: string;
   /**
    * ByLabel is the key's label as the row recorded it; empty for a
@@ -165,6 +174,16 @@ export interface Action {
   bound_passed: boolean;
   /** Blocking is true while the row refuses a further press. */
   blocking: boolean;
+}
+
+/**
+ * ActionConnection names the connection a connections.accept_account row
+ * acted on.
+ */
+export interface ActionConnection {
+  id: string;
+  /** NameThen is the connection's name when the act ran. */
+  name_then: string;
 }
 
 /**

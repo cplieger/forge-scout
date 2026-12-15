@@ -2314,4 +2314,4 @@ export const LOGGED_SOURCES = [] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "6b87ba28845e8e5f";
+export const WIRE_VERSION = "cd0dc130765cd535";
