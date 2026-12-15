@@ -15,9 +15,9 @@ const (
 	CodeHeadMoved            errcode.Code = "head_moved"
 	CodeStackChanged         errcode.Code = "stack_changed"
 	CodeItemChanged          errcode.Code = "item_changed"
-	CodeNotMergeable         errcode.Code = "not_mergeable"
+	CodeMergeRefused         errcode.Code = "merge_refused"
 	CodeMergeMethodOff       errcode.Code = "merge_method_off"
-	CodeNoPermission         errcode.Code = "no_permission"
+	CodeTokenForbidden       errcode.Code = "token_forbidden"
 	CodeQueueRequired        errcode.Code = "queue_required"
 	CodeBaseChanged          errcode.Code = "base_changed"
 	CodeLatestHeadRequired   errcode.Code = "latest_head_required"
@@ -25,11 +25,12 @@ const (
 	CodeRepoMoved            errcode.Code = "repo_moved"
 	CodeLabelUnknown         errcode.Code = "label_unknown"
 	CodeChecksNotRead        errcode.Code = "checks_not_read"
-	CodeNotOnForge           errcode.Code = "not_on_forge"
+	CodeForgeUnsupported     errcode.Code = "forge_unsupported"
 	CodeForgeUnavailable     errcode.Code = "forge_unavailable"
 	CodeConnectionNotRunning errcode.Code = "connection_not_running"
 	CodeTokenForAddress      errcode.Code = "token_required_for_address"
-	CodeNoConnection         errcode.Code = "no_connection"
+	CodeRefreshUnavailable   errcode.Code = "refresh_unavailable"
+	CodeAccountNotHeld       errcode.Code = "account_not_held"
 )
 
 // Specs are forge-scout's own codes, its set of the app's one catalog.
@@ -44,9 +45,9 @@ func Specs() map[errcode.Code]httpwire.Spec {
 		CodeHeadMoved:         conflict("Read the pull request again and review its new head before acting."),
 		CodeStackChanged:      conflict("The pull request sits in a stack now; merge it on its forge."),
 		CodeItemChanged:       conflict("Read the item again; it changed on its forge."),
-		CodeNotMergeable:      conflict("The forge refused the merge; open the pull request on its forge to see why."),
+		CodeMergeRefused:      conflict("The forge refused the merge; open the pull request on its forge to see why."),
 		CodeMergeMethodOff:    conflict("Merge with a method the repository allows, or with none where a queue picks it."),
-		CodeNoPermission:      {Status: http.StatusForbidden, Remediation: "Replace the connection's token with one that can do this in Settings.", NoEffect: true},
+		CodeTokenForbidden:    {Status: http.StatusForbidden, Remediation: "Replace the connection's token in Settings with one that can do this.", NoEffect: true},
 		CodeQueueRequired:     conflict("Read the pull request again and confirm the merge queue or train form."),
 		CodeBaseChanged:       conflict("Read the pull request again and review its new base before merging."),
 		CodeLatestHeadRequired: {
@@ -57,13 +58,14 @@ func Specs() map[errcode.Code]httpwire.Spec {
 		CodeRepoMoved:        conflict("Send the request again with the same id once forge-scout has read the repository's new path."),
 		CodeLabelUnknown:     {Status: http.StatusUnprocessableEntity, Remediation: "Pick a label from labels.list for the item's repository.", NoEffect: true},
 		CodeChecksNotRead:    conflict("Wait for the next read of the item's checks, then send it again."),
-		CodeNotOnForge:       conflict("This forge cannot do this; do it on the forge itself."),
+		CodeForgeUnsupported: conflict("This forge cannot do this; do it on the forge itself."),
 		CodeForgeUnavailable: {Status: http.StatusBadGateway, Remediation: "The forge is not answering; send the request again later.", NoEffect: true},
 		CodeConnectionNotRunning: {
 			Status: http.StatusConflict, NoEffect: true,
 			Remediation: "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
 		},
-		CodeNoConnection: conflict("Add a connection in Settings, or clear what stops the ones there."),
+		CodeRefreshUnavailable: conflict("Add a connection in Settings, or clear what stops the ones there."),
+		CodeAccountNotHeld:     conflict("Read the connection again; it is not waiting for that account to be accepted."),
 		CodeTokenForAddress: {
 			Status: http.StatusUnprocessableEntity, NoEffect: true,
 			Remediation: "Send a token with the check: a stored token is tested only at its stored address.",

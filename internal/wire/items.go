@@ -75,12 +75,14 @@ func (FromFilter) Count() (lo, hi int) { return 0, 3 }
 func (FromFilter) Set() bool { return true }
 
 // QueueState is a pull request's place in a merge queue or train: none,
-// queued, or merging (the queue is merging it now).
+// queued, awaiting_checks (the queue's checks are running), unmergeable
+// (the queue's checks are failing), or merging (the queue is merging it
+// now).
 type QueueState string
 
 // Values lists the queue states.
 func (QueueState) Values() []string {
-	return []string{wordNone, wordQueued, "merging"}
+	return []string{wordNone, wordQueued, "awaiting_checks", "unmergeable", "merging"}
 }
 
 // Queue is a pull request's merge queue or train.

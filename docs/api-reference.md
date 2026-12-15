@@ -1,6 +1,6 @@
 # forge-scout 4
 
-Wire version\: `0f64ee53d536be12`
+Wire version\: `6b87ba28845e8e5f`
 
 - [Overview](#overview)
 - [Shared concepts](#shared-concepts)
@@ -21,6 +21,7 @@ Wire version\: `0f64ee53d536be12`
   - [`GET /api/openapi.json` api.document.get](#get-apiopenapijson-apidocumentget)
   - [`GET /api/reference` api.reference.get](#get-apireference-apireferenceget)
 - [Area `connections`](#area-connections)
+  - [`POST /api/connections/{id}/accept-account` connections.accept\_account](#post-apiconnectionsidaccept-account-connectionsaccept_account)
   - [`POST /api/connections/check` connections.check](#post-apiconnectionscheck-connectionscheck)
   - [`GET /api/connections/{id}` connections.get](#get-apiconnectionsid-connectionsget)
   - [`GET /api/connections` connections.list](#get-apiconnections-connectionslist)
@@ -64,11 +65,13 @@ Wire version\: `0f64ee53d536be12`
   - [`GET /api/workflows/{id}` workflows.get](#get-apiworkflowsid-workflowsget)
   - [`GET /api/workflows` workflows.list](#get-apiworkflows-workflowslist)
 - [Shapes](#shapes)
+  - [Shape `AcceptRequest`](#shape-acceptrequest)
   - [Shape `Account`](#shape-account)
   - [Shape `ActedRow`](#shape-actedrow)
   - [Shape `Action`](#shape-action)
   - [Shape `ActionList`](#shape-actionlist)
   - [Shape `ActionRow`](#shape-actionrow)
+  - [Shape `ActionUnresolved`](#shape-actionunresolved)
   - [Shape `Alert`](#shape-alert)
   - [Shape `AlertList`](#shape-alertlist)
   - [Shape `AlertSort`](#shape-alertsort)
@@ -93,6 +96,21 @@ Wire version\: `0f64ee53d536be12`
   - [Shape `ConnectionStatus`](#shape-connectionstatus)
   - [Shape `Count`](#shape-count)
   - [Shape `Credential`](#shape-credential)
+  - [Shape `Envelope.account_mismatch`](#shape-envelopeaccount_mismatch)
+  - [Shape `Envelope.action_unresolved`](#shape-envelopeaction_unresolved)
+  - [Shape `Envelope.base_changed`](#shape-envelopebase_changed)
+  - [Shape `Envelope.checks_not_read`](#shape-envelopechecks_not_read)
+  - [Shape `Envelope.connection_not_running`](#shape-envelopeconnection_not_running)
+  - [Shape `Envelope.forge_unsupported`](#shape-envelopeforge_unsupported)
+  - [Shape `Envelope.head_moved`](#shape-envelopehead_moved)
+  - [Shape `Envelope.item_changed`](#shape-envelopeitem_changed)
+  - [Shape `Envelope.merge_method_off`](#shape-envelopemerge_method_off)
+  - [Shape `Envelope.merge_refused`](#shape-envelopemerge_refused)
+  - [Shape `Envelope.queue_required`](#shape-envelopequeue_required)
+  - [Shape `Envelope.repo_archived`](#shape-enveloperepo_archived)
+  - [Shape `Envelope.repo_moved`](#shape-enveloperepo_moved)
+  - [Shape `Envelope.stack_changed`](#shape-envelopestack_changed)
+  - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
   - [Shape `EnvelopeField`](#shape-envelopefield)
   - [Shape `EnvelopeRange`](#shape-enveloperange)
   - [Shape `FacetCounts`](#shape-facetcounts)
@@ -500,6 +518,64 @@ Errors of api.reference.get
 
 The forge connections and their tokens' tests.
 
+### `POST /api/connections/{id}/accept-account` connections.accept\_account
+
+Use this account
+
+Makes the account the connection's new token acts as, which account\_changed shows, its recorded account. Only a person with a recent sign-in may\: an API key never accepts another outbound account. A repeat finds no account waiting and answers `account_not_held`, changing nothing.
+
+Access\: a signed-in session, after a recent step-up, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`)
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `outbound_connect`.
+
+Request body\: JSON [`AcceptRequest`](#shape-acceptrequest)
+
+Parameters of connections.accept\_account
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `64` bytes | |
+| `Wire-Version` | header | no | string | exactly `16` characters; pattern `"^[\\x20-\\x7E]*$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.accept\_account
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Connection`](#shape-connection) |
+
+Errors of connections.accept\_account
+
+| Status | Code | No effect | Before lookup | Adapter | Body | Remediation |
+| --- | --- | --- | --- | --- | --- | --- |
+| 400 | `auth_bad_request` | yes | yes | | [the error envelope](#the-error-envelope) | The request is malformed. |
+| 400 | `bad_body` | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
+| 400 | `idempotency_key_unsupported` | yes | yes | | [the error envelope](#the-error-envelope) | Resend without the Idempotency-Key header; this endpoint does not take one. |
+| 400 | `invalid_body` | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
+| 401 | `auth_invalid_credentials` | yes | yes | | [the error envelope](#the-error-envelope) | The credentials are not valid. |
+| 401 | `auth_key_invalid` | yes | yes | | [the error envelope](#the-error-envelope) | The API key is not valid. |
+| 401 | `auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Sign in to continue. |
+| 401 | `auth_session_expired` | yes | yes | | [the error envelope](#the-error-envelope) | Your session has ended. Sign in again. |
+| 403 | `auth_https_required` | yes | yes | | [the error envelope](#the-error-envelope) | This needs HTTPS. |
+| 403 | `auth_recent_auth_required` | yes | yes | | [the error envelope](#the-error-envelope) | Confirm it is you to continue. |
+| 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
+| 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
+| 403 | `person_required` | yes | yes | | [the error envelope](#the-error-envelope) | This needs a person's signed-in session. |
+| 404 | `connection_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read connections.list again; no connection has this id. |
+| 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
+| 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
+| 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `account_not_held` | yes | no | | [the error envelope](#the-error-envelope) | Read the connection again; it is not waiting for that account to be accepted. |
+| 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
+| 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
+| 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
+| 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
+| 500 | `internal_not_run` | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
+| 503 | `auth_unavailable` | yes | yes | | [the error envelope](#the-error-envelope) | The service is unavailable. Try again shortly. |
+
 ### `POST /api/connections/check` connections.check
 
 Test a connection
@@ -542,7 +618,7 @@ Errors of connections.check
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `connection_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read connections.list again; no connection has this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
@@ -871,7 +947,7 @@ Errors of issues.close
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -977,7 +1053,7 @@ Errors of issues.labels
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1094,7 +1170,7 @@ Errors of issues.reopen
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1378,25 +1454,26 @@ Errors of pulls.arm
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
-| 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
-| 409 | `base_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the pull request again and review its new base before merging. |
-| 409 | `checks_not_read` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the next read of the item's checks, then send it again. |
-| 409 | `connection_not_running` | yes | no | | [the error envelope](#the-error-envelope) | Clear the condition that stops the item's connection, shown in status.get, then send the request again. |
-| 409 | `head_moved` | yes | no | | [the error envelope](#the-error-envelope) | Read the pull request again and review its new head before acting. |
-| 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
-| 409 | `merge_method_off` | yes | no | | [the error envelope](#the-error-envelope) | Merge with a method the repository allows, or with none where a queue picks it. |
-| 409 | `not_mergeable` | yes | no | | [the error envelope](#the-error-envelope) | The forge refused the merge; open the pull request on its forge to see why. |
-| 409 | `not_on_forge` | yes | no | | [the error envelope](#the-error-envelope) | This forge cannot do this; do it on the forge itself. |
-| 409 | `queue_required` | yes | no | | [the error envelope](#the-error-envelope) | Read the pull request again and confirm the merge queue or train form. |
-| 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
-| 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
-| 409 | `stack_changed` | yes | no | | [the error envelope](#the-error-envelope) | The pull request sits in a stack now; merge it on its forge. |
-| 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
+| 409 | `account_mismatch` | yes | yes | | [`Envelope.account_mismatch`](#shape-envelopeaccount_mismatch) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `action_unresolved` | yes | no | | [`Envelope.action_unresolved`](#shape-envelopeaction_unresolved) | An earlier action on this object has not settled. Read the action the detail names, then act again once it settles. |
+| 409 | `base_changed` | yes | no | | [`Envelope.base_changed`](#shape-envelopebase_changed) | Read the pull request again and review its new base before merging. |
+| 409 | `checks_not_read` | yes | no | | [`Envelope.checks_not_read`](#shape-envelopechecks_not_read) | Wait for the next read of the item's checks, then send it again. |
+| 409 | `connection_not_running` | yes | no | | [`Envelope.connection_not_running`](#shape-envelopeconnection_not_running) | Clear the condition that stops the item's connection, shown in status.get, then send the request again. |
+| 409 | `forge_unsupported` | yes | no | | [`Envelope.forge_unsupported`](#shape-envelopeforge_unsupported) | This forge cannot do this; do it on the forge itself. |
+| 409 | `head_moved` | yes | no | | [`Envelope.head_moved`](#shape-envelopehead_moved) | Read the pull request again and review its new head before acting. |
+| 409 | `item_changed` | yes | no | | [`Envelope.item_changed`](#shape-envelopeitem_changed) | Read the item again; it changed on its forge. |
+| 409 | `merge_method_off` | yes | no | | [`Envelope.merge_method_off`](#shape-envelopemerge_method_off) | Merge with a method the repository allows, or with none where a queue picks it. |
+| 409 | `merge_refused` | yes | no | | [`Envelope.merge_refused`](#shape-envelopemerge_refused) | The forge refused the merge; open the pull request on its forge to see why. |
+| 409 | `queue_required` | yes | no | | [`Envelope.queue_required`](#shape-envelopequeue_required) | Read the pull request again and confirm the merge queue or train form. |
+| 409 | `repo_archived` | yes | no | | [`Envelope.repo_archived`](#shape-enveloperepo_archived) | The repository is archived on its forge; nothing can change in it. |
+| 409 | `repo_moved` | yes | no | | [`Envelope.repo_moved`](#shape-enveloperepo_moved) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `stack_changed` | yes | no | | [`Envelope.stack_changed`](#shape-envelopestack_changed) | The pull request sits in a stack now; merge it on its forge. |
+| 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | 422 | `latest_head_required` | yes | no | | [the error envelope](#the-error-envelope) | Confirm that the merge takes the latest commit once checks pass, then send latest\_head true. |
@@ -1449,20 +1526,21 @@ Errors of pulls.cancel\_auto\_merge
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
-| 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
-| 409 | `base_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the pull request again and review its new base before merging. |
-| 409 | `connection_not_running` | yes | no | | [the error envelope](#the-error-envelope) | Clear the condition that stops the item's connection, shown in status.get, then send the request again. |
-| 409 | `head_moved` | yes | no | | [the error envelope](#the-error-envelope) | Read the pull request again and review its new head before acting. |
-| 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
-| 409 | `not_on_forge` | yes | no | | [the error envelope](#the-error-envelope) | This forge cannot do this; do it on the forge itself. |
-| 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
-| 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
-| 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
+| 409 | `account_mismatch` | yes | yes | | [`Envelope.account_mismatch`](#shape-envelopeaccount_mismatch) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `action_unresolved` | yes | no | | [`Envelope.action_unresolved`](#shape-envelopeaction_unresolved) | An earlier action on this object has not settled. Read the action the detail names, then act again once it settles. |
+| 409 | `base_changed` | yes | no | | [`Envelope.base_changed`](#shape-envelopebase_changed) | Read the pull request again and review its new base before merging. |
+| 409 | `connection_not_running` | yes | no | | [`Envelope.connection_not_running`](#shape-envelopeconnection_not_running) | Clear the condition that stops the item's connection, shown in status.get, then send the request again. |
+| 409 | `forge_unsupported` | yes | no | | [`Envelope.forge_unsupported`](#shape-envelopeforge_unsupported) | This forge cannot do this; do it on the forge itself. |
+| 409 | `head_moved` | yes | no | | [`Envelope.head_moved`](#shape-envelopehead_moved) | Read the pull request again and review its new head before acting. |
+| 409 | `item_changed` | yes | no | | [`Envelope.item_changed`](#shape-envelopeitem_changed) | Read the item again; it changed on its forge. |
+| 409 | `repo_archived` | yes | no | | [`Envelope.repo_archived`](#shape-enveloperepo_archived) | The repository is archived on its forge; nothing can change in it. |
+| 409 | `repo_moved` | yes | no | | [`Envelope.repo_moved`](#shape-enveloperepo_moved) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
@@ -1510,7 +1588,7 @@ Errors of pulls.close
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1616,7 +1694,7 @@ Errors of pulls.labels
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1739,25 +1817,26 @@ Errors of pulls.merge
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
-| 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
-| 409 | `base_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the pull request again and review its new base before merging. |
-| 409 | `checks_not_read` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the next read of the item's checks, then send it again. |
-| 409 | `connection_not_running` | yes | no | | [the error envelope](#the-error-envelope) | Clear the condition that stops the item's connection, shown in status.get, then send the request again. |
-| 409 | `head_moved` | yes | no | | [the error envelope](#the-error-envelope) | Read the pull request again and review its new head before acting. |
-| 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
-| 409 | `merge_method_off` | yes | no | | [the error envelope](#the-error-envelope) | Merge with a method the repository allows, or with none where a queue picks it. |
-| 409 | `not_mergeable` | yes | no | | [the error envelope](#the-error-envelope) | The forge refused the merge; open the pull request on its forge to see why. |
-| 409 | `not_on_forge` | yes | no | | [the error envelope](#the-error-envelope) | This forge cannot do this; do it on the forge itself. |
-| 409 | `queue_required` | yes | no | | [the error envelope](#the-error-envelope) | Read the pull request again and confirm the merge queue or train form. |
-| 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
-| 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
-| 409 | `stack_changed` | yes | no | | [the error envelope](#the-error-envelope) | The pull request sits in a stack now; merge it on its forge. |
-| 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
+| 409 | `account_mismatch` | yes | yes | | [`Envelope.account_mismatch`](#shape-envelopeaccount_mismatch) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `action_unresolved` | yes | no | | [`Envelope.action_unresolved`](#shape-envelopeaction_unresolved) | An earlier action on this object has not settled. Read the action the detail names, then act again once it settles. |
+| 409 | `base_changed` | yes | no | | [`Envelope.base_changed`](#shape-envelopebase_changed) | Read the pull request again and review its new base before merging. |
+| 409 | `checks_not_read` | yes | no | | [`Envelope.checks_not_read`](#shape-envelopechecks_not_read) | Wait for the next read of the item's checks, then send it again. |
+| 409 | `connection_not_running` | yes | no | | [`Envelope.connection_not_running`](#shape-envelopeconnection_not_running) | Clear the condition that stops the item's connection, shown in status.get, then send the request again. |
+| 409 | `forge_unsupported` | yes | no | | [`Envelope.forge_unsupported`](#shape-envelopeforge_unsupported) | This forge cannot do this; do it on the forge itself. |
+| 409 | `head_moved` | yes | no | | [`Envelope.head_moved`](#shape-envelopehead_moved) | Read the pull request again and review its new head before acting. |
+| 409 | `item_changed` | yes | no | | [`Envelope.item_changed`](#shape-envelopeitem_changed) | Read the item again; it changed on its forge. |
+| 409 | `merge_method_off` | yes | no | | [`Envelope.merge_method_off`](#shape-envelopemerge_method_off) | Merge with a method the repository allows, or with none where a queue picks it. |
+| 409 | `merge_refused` | yes | no | | [`Envelope.merge_refused`](#shape-envelopemerge_refused) | The forge refused the merge; open the pull request on its forge to see why. |
+| 409 | `queue_required` | yes | no | | [`Envelope.queue_required`](#shape-envelopequeue_required) | Read the pull request again and confirm the merge queue or train form. |
+| 409 | `repo_archived` | yes | no | | [`Envelope.repo_archived`](#shape-enveloperepo_archived) | The repository is archived on its forge; nothing can change in it. |
+| 409 | `repo_moved` | yes | no | | [`Envelope.repo_moved`](#shape-enveloperepo_moved) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `stack_changed` | yes | no | | [`Envelope.stack_changed`](#shape-envelopestack_changed) | The pull request sits in a stack now; merge it on its forge. |
+| 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
@@ -1805,7 +1884,7 @@ Errors of pulls.reopen
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1865,20 +1944,21 @@ Errors of pulls.rerun\_failed
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
-| 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
-| 409 | `checks_not_read` | yes | no | | [the error envelope](#the-error-envelope) | Wait for the next read of the item's checks, then send it again. |
-| 409 | `connection_not_running` | yes | no | | [the error envelope](#the-error-envelope) | Clear the condition that stops the item's connection, shown in status.get, then send the request again. |
-| 409 | `head_moved` | yes | no | | [the error envelope](#the-error-envelope) | Read the pull request again and review its new head before acting. |
-| 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
-| 409 | `not_on_forge` | yes | no | | [the error envelope](#the-error-envelope) | This forge cannot do this; do it on the forge itself. |
-| 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
-| 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
-| 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
+| 409 | `account_mismatch` | yes | yes | | [`Envelope.account_mismatch`](#shape-envelopeaccount_mismatch) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `action_unresolved` | yes | no | | [`Envelope.action_unresolved`](#shape-envelopeaction_unresolved) | An earlier action on this object has not settled. Read the action the detail names, then act again once it settles. |
+| 409 | `checks_not_read` | yes | no | | [`Envelope.checks_not_read`](#shape-envelopechecks_not_read) | Wait for the next read of the item's checks, then send it again. |
+| 409 | `connection_not_running` | yes | no | | [`Envelope.connection_not_running`](#shape-envelopeconnection_not_running) | Clear the condition that stops the item's connection, shown in status.get, then send the request again. |
+| 409 | `forge_unsupported` | yes | no | | [`Envelope.forge_unsupported`](#shape-envelopeforge_unsupported) | This forge cannot do this; do it on the forge itself. |
+| 409 | `head_moved` | yes | no | | [`Envelope.head_moved`](#shape-envelopehead_moved) | Read the pull request again and review its new head before acting. |
+| 409 | `item_changed` | yes | no | | [`Envelope.item_changed`](#shape-envelopeitem_changed) | Read the item again; it changed on its forge. |
+| 409 | `repo_archived` | yes | no | | [`Envelope.repo_archived`](#shape-enveloperepo_archived) | The repository is archived on its forge; nothing can change in it. |
+| 409 | `repo_moved` | yes | no | | [`Envelope.repo_moved`](#shape-enveloperepo_moved) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
@@ -1988,18 +2068,19 @@ Errors of runs.rerun\_failed
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `no_permission` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token with one that can do this in Settings. |
+| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
-| 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
-| 409 | `connection_not_running` | yes | no | | [the error envelope](#the-error-envelope) | Clear the condition that stops the item's connection, shown in status.get, then send the request again. |
-| 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
-| 409 | `not_on_forge` | yes | no | | [the error envelope](#the-error-envelope) | This forge cannot do this; do it on the forge itself. |
-| 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
-| 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
-| 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
+| 409 | `account_mismatch` | yes | yes | | [`Envelope.account_mismatch`](#shape-envelopeaccount_mismatch) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `action_unresolved` | yes | no | | [`Envelope.action_unresolved`](#shape-envelopeaction_unresolved) | An earlier action on this object has not settled. Read the action the detail names, then act again once it settles. |
+| 409 | `connection_not_running` | yes | no | | [`Envelope.connection_not_running`](#shape-envelopeconnection_not_running) | Clear the condition that stops the item's connection, shown in status.get, then send the request again. |
+| 409 | `forge_unsupported` | yes | no | | [`Envelope.forge_unsupported`](#shape-envelopeforge_unsupported) | This forge cannot do this; do it on the forge itself. |
+| 409 | `item_changed` | yes | no | | [`Envelope.item_changed`](#shape-envelopeitem_changed) | Read the item again; it changed on its forge. |
+| 409 | `repo_archived` | yes | no | | [`Envelope.repo_archived`](#shape-enveloperepo_archived) | The repository is archived on its forge; nothing can change in it. |
+| 409 | `repo_moved` | yes | no | | [`Envelope.repo_moved`](#shape-enveloperepo_moved) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
@@ -2194,6 +2275,16 @@ Errors of workflows.list
 
 ## Shapes
 
+### Shape `AcceptRequest`
+
+A member not listed here is refused.
+
+Members of AcceptRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `account` | integer | yes | `1` to `9007199254740991` |
+
 ### Shape `Account`
 
 An answer may carry members not listed here; a client ignores them.
@@ -2249,6 +2340,17 @@ Members of ActionList
 ### Shape `ActionRow`
 
 Type\: one of `"pulls.merge"`, `"pulls.arm"`, `"pulls.cancel_auto_merge"`, `"pulls.close"`, `"pulls.reopen"`, `"pulls.rerun_failed"`, `"pulls.labels"`, `"issues.close"`, `"issues.reopen"`, `"issues.labels"`, `"runs.rerun_failed"`
+
+### Shape `ActionUnresolved`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ActionUnresolved
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `action_id` | string | yes | |
+| `since` | string | yes | format `"date-time"` |
 
 ### Shape `Alert`
 
@@ -2537,7 +2639,6 @@ Members of ConnectionStatus
 | `id` | string | yes | `1` to `64` bytes |
 | `last_pass_at` | string or null | yes | format `"date-time"` |
 | `name` | string | yes | at most `4096` bytes |
-| `next_cycle_at` | string or null | yes | format `"date-time"` |
 | `offers` | array of [`Offer`](#shape-offer) or null | yes | `0` to `16` items |
 | `owners` | array of [`OwnerConditions`](#shape-ownerconditions) or null | yes | `0` to `256` items |
 | `reads` | array of [`FamilyRead`](#shape-familyread) or null | yes | `0` to `6` items |
@@ -2558,6 +2659,276 @@ Members of Count
 ### Shape `Credential`
 
 Type\: one of `"token"`, `"fine_grained_token"`
+
+### Shape `Envelope.account_mismatch`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.account\_mismatch
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"account_mismatch"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.action_unresolved`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.action\_unresolved
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"action_unresolved"` | yes | |
+| `detail` | [`ActionUnresolved`](#shape-actionunresolved) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.base_changed`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.base\_changed
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"base_changed"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.checks_not_read`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.checks\_not\_read
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"checks_not_read"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.connection_not_running`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.connection\_not\_running
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"connection_not_running"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.forge_unsupported`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.forge\_unsupported
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"forge_unsupported"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.head_moved`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.head\_moved
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"head_moved"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.item_changed`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.item\_changed
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"item_changed"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.merge_method_off`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.merge\_method\_off
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"merge_method_off"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.merge_refused`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.merge\_refused
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"merge_refused"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.queue_required`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.queue\_required
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"queue_required"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.repo_archived`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.repo\_archived
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"repo_archived"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.repo_moved`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.repo\_moved
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"repo_moved"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.stack_changed`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.stack\_changed
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"stack_changed"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.wire_mismatch`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.wire\_mismatch
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"wire_mismatch"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
 
 ### Shape `EnvelopeField`
 
@@ -3158,7 +3529,7 @@ Members of Queue
 
 ### Shape `QueueState`
 
-Type\: one of `"none"`, `"queued"`, `"merging"`
+Type\: one of `"none"`, `"queued"`, `"awaiting_checks"`, `"unmergeable"`, `"merging"`
 
 ### Shape `RangeUnit`
 
@@ -3449,4 +3820,4 @@ Type\: one of `"since"`, `"-since"`, `"streak"`, `"-streak"`, `"repo"`, `"-repo"
 
 Type\: one of `"passing"`, `"failing"`, `"disabled"`
 
-Generated by wiregen from the OpenAPI document; wire version `0f64ee53d536be12`.
+Generated by wiregen from the OpenAPI document; wire version `6b87ba28845e8e5f`.

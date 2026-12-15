@@ -60,9 +60,12 @@ func Fakes() []httpwire.Binding {
 			return wire.ConnectionList{}, nil
 		}),
 		httpwire.Bind("connections.get", func(context.Context, httpwire.Call[wire.ConnectionParams, none, none, none]) (wire.Connection, error) {
-			return wire.Connection{}, &httpwire.Error{Code: wire.CodeConnectionUnknown, Message: "no connection has this id"}
+			return wire.Connection{}, connectionUnknown()
 		}),
 		httpwire.Bind("connections.check", fakeCheck),
+		httpwire.Bind("connections.accept_account", func(context.Context, httpwire.Call[wire.ConnectionParams, none, wire.AcceptRequest, none]) (wire.Connection, error) {
+			return wire.Connection{}, connectionUnknown()
+		}),
 		httpwire.Bind("pulls.merge", fakeAct[wire.MergeRequest]),
 		httpwire.Bind("pulls.arm", fakeAct[wire.ArmRequest]),
 		httpwire.Bind("pulls.cancel_auto_merge", fakeAct[wire.PinRequest]),
@@ -113,7 +116,7 @@ func fakeStatus(context.Context, httpwire.Call[none, none, none, none]) (wire.St
 		Conditions:  wire.Conditions{},
 		Counts:      wire.BandCounts{Broken: c, Decide: c, Stale: c},
 		Excluded:    c,
-		Offers:      wire.Offers{{Action: wire.OfferRefresh, Blocked: wire.CodeNoConnection}},
+		Offers:      wire.Offers{{Action: wire.OfferRefresh, Blocked: wire.CodeRefreshUnavailable}},
 	}, err
 }
 
@@ -139,9 +142,13 @@ func fakeFrame[F any](build func(measure.Declared, chartdata.Option) (F, error),
 	}
 }
 
+func connectionUnknown() error {
+	return &httpwire.Error{Code: wire.CodeConnectionUnknown, Message: "no connection has this id"}
+}
+
 func fakeCheck(_ context.Context, c httpwire.Call[none, none, wire.CheckRequest, none]) (wire.CheckAnswer, error) {
 	if c.Body.ID != nil {
-		return wire.CheckAnswer{}, &httpwire.Error{Code: wire.CodeConnectionUnknown, Message: "no connection has this id"}
+		return wire.CheckAnswer{}, connectionUnknown()
 	}
 	return wire.CheckAnswer{}, &httpwire.Error{Code: wire.CodeForgeUnavailable, Message: "forge-scout holds no forge client yet"}
 }

@@ -76,8 +76,7 @@ func (OwnersConditions) Count() (lo, hi int) { return 0, 256 }
 
 // ConnectionStatus is one connection in status.get.
 type ConnectionStatus struct {
-	NextCycleAt *time.Time `json:"next_cycle_at"`
-	LastPassAt  *time.Time `json:"last_pass_at"`
+	LastPassAt *time.Time `json:"last_pass_at"`
 	// Deadline is when the stall watch fires if no pass ends first.
 	Deadline   *time.Time       `json:"deadline"`
 	Account    *Account         `json:"account"`

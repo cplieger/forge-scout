@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="wire-version" content="0f64ee53d536be12">
+<meta name="wire-version" content="6b87ba28845e8e5f">
 <meta name="generator" content="wiregen">
 <title>forge-scout 4</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -61,7 +61,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <h1>forge-scout 4</h1>
 <dl>
 <dt>Wire version</dt>
-<dd><code>0f64ee53d536be12</code></dd>
+<dd><code>6b87ba28845e8e5f</code></dd>
 </dl>
 </header>
 <nav aria-label="Contents">
@@ -98,6 +98,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaConnections">Area <code>connections</code></a>
 <ul>
+<li><a href="#opConnectionsAcceptAccount"><code>POST /api/connections/{id}/accept-account</code> connections.accept_account</a></li>
 <li><a href="#opConnectionsCheck"><code>POST /api/connections/check</code> connections.check</a></li>
 <li><a href="#opConnectionsGet"><code>GET /api/connections/{id}</code> connections.get</a></li>
 <li><a href="#opConnectionsList"><code>GET /api/connections</code> connections.list</a></li>
@@ -177,11 +178,13 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#shapes">Shapes</a>
 <ul>
+<li><a href="#shapeAcceptRequest">Shape <code>AcceptRequest</code></a></li>
 <li><a href="#shapeAccount">Shape <code>Account</code></a></li>
 <li><a href="#shapeActedRow">Shape <code>ActedRow</code></a></li>
 <li><a href="#shapeAction">Shape <code>Action</code></a></li>
 <li><a href="#shapeActionList">Shape <code>ActionList</code></a></li>
 <li><a href="#shapeActionRow">Shape <code>ActionRow</code></a></li>
+<li><a href="#shapeActionUnresolved">Shape <code>ActionUnresolved</code></a></li>
 <li><a href="#shapeAlert">Shape <code>Alert</code></a></li>
 <li><a href="#shapeAlertList">Shape <code>AlertList</code></a></li>
 <li><a href="#shapeAlertSort">Shape <code>AlertSort</code></a></li>
@@ -206,6 +209,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeConnectionStatus">Shape <code>ConnectionStatus</code></a></li>
 <li><a href="#shapeCount">Shape <code>Count</code></a></li>
 <li><a href="#shapeCredential">Shape <code>Credential</code></a></li>
+<li><a href="#shapeEnvelopeAccountMismatch">Shape <code>Envelope.account_mismatch</code></a></li>
+<li><a href="#shapeEnvelopeActionUnresolved">Shape <code>Envelope.action_unresolved</code></a></li>
+<li><a href="#shapeEnvelopeBaseChanged">Shape <code>Envelope.base_changed</code></a></li>
+<li><a href="#shapeEnvelopeChecksNotRead">Shape <code>Envelope.checks_not_read</code></a></li>
+<li><a href="#shapeEnvelopeConnectionNotRunning">Shape <code>Envelope.connection_not_running</code></a></li>
+<li><a href="#shapeEnvelopeForgeUnsupported">Shape <code>Envelope.forge_unsupported</code></a></li>
+<li><a href="#shapeEnvelopeHeadMoved">Shape <code>Envelope.head_moved</code></a></li>
+<li><a href="#shapeEnvelopeItemChanged">Shape <code>Envelope.item_changed</code></a></li>
+<li><a href="#shapeEnvelopeMergeMethodOff">Shape <code>Envelope.merge_method_off</code></a></li>
+<li><a href="#shapeEnvelopeMergeRefused">Shape <code>Envelope.merge_refused</code></a></li>
+<li><a href="#shapeEnvelopeQueueRequired">Shape <code>Envelope.queue_required</code></a></li>
+<li><a href="#shapeEnvelopeRepoArchived">Shape <code>Envelope.repo_archived</code></a></li>
+<li><a href="#shapeEnvelopeRepoMoved">Shape <code>Envelope.repo_moved</code></a></li>
+<li><a href="#shapeEnvelopeStackChanged">Shape <code>Envelope.stack_changed</code></a></li>
+<li><a href="#shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></a></li>
 <li><a href="#shapeEnvelopeField">Shape <code>EnvelopeField</code></a></li>
 <li><a href="#shapeEnvelopeRange">Shape <code>EnvelopeRange</code></a></li>
 <li><a href="#shapeFacetCounts">Shape <code>FacetCounts</code></a></li>
@@ -597,6 +615,72 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaConnections">
 <h2 id="areaConnections">Area <code>connections</code></h2>
 <p>The forge connections and their tokens&#39; tests.</p>
+<h3 id="opConnectionsAcceptAccount"><code>POST /api/connections/{id}/accept-account</code> connections.accept_account</h3>
+<p>Use this account</p>
+<p>Makes the account the connection&#39;s new token acts as, which account_changed shows, its recorded account. Only a person with a recent sign-in may: an API key never accepts another outbound account. A repeat finds no account waiting and answers <code>account_not_held</code>, changing nothing.</p>
+<dl>
+<dt>Access</dt>
+<dd>a signed-in session, after a recent step-up, a person&#39;s own session and never an API key</dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>)</dd>
+<dt>Person only</dt>
+<dd>Reachable only by a person&#39;s own session, stepped up where the row requires recent authentication, or by the owner&#39;s admin principal; never by an API key. Actions: <code>outbound_connect</code>.</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeAcceptRequest"><code>AcceptRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of connections.accept_account</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>64</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td>exactly <code>16</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of connections.accept_account</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeConnection"><code>Connection</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of connections.accept_account</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Code</th><th scope="col">No effect</th><th scope="col">Before lookup</th><th scope="col">Adapter</th><th scope="col">Body</th><th scope="col">Remediation</th></tr>
+</thead>
+<tbody>
+<tr><td>400</td><td><code>auth_bad_request</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request is malformed.</td></tr>
+<tr><td>400</td><td><code>bad_body</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the request body as the fields describe, then resend it.</td></tr>
+<tr><td>400</td><td><code>idempotency_key_unsupported</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend without the Idempotency-Key header; this endpoint does not take one.</td></tr>
+<tr><td>400</td><td><code>invalid_body</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the fields the error names, then send the request again.</td></tr>
+<tr><td>401</td><td><code>auth_invalid_credentials</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The credentials are not valid.</td></tr>
+<tr><td>401</td><td><code>auth_key_invalid</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The API key is not valid.</td></tr>
+<tr><td>401</td><td><code>auth_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Sign in to continue.</td></tr>
+<tr><td>401</td><td><code>auth_session_expired</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Your session has ended. Sign in again.</td></tr>
+<tr><td>403</td><td><code>auth_https_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This needs HTTPS.</td></tr>
+<tr><td>403</td><td><code>auth_recent_auth_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Confirm it is you to continue.</td></tr>
+<tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
+<tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
+<tr><td>403</td><td><code>person_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This needs a person&#39;s signed-in session.</td></tr>
+<tr><td>404</td><td><code>connection_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read connections.list again; no connection has this id.</td></tr>
+<tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
+<tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
+<tr><td>405</td><td><code>method_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
+<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td>409</td><td><code>account_not_held</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the connection again; it is not waiting for that account to be accepted.</td></tr>
+<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
+<tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
+<tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
+<tr><td>500</td><td><code>internal_error</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run: check its result before sending it again; if it fails again, report its request id.</td></tr>
+<tr><td>500</td><td><code>internal_not_run</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.</td></tr>
+<tr><td>503</td><td><code>auth_unavailable</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The service is unavailable. Try again shortly.</td></tr>
+</tbody>
+</table>
 <h3 id="opConnectionsCheck"><code>POST /api/connections/check</code> connections.check</h3>
 <p>Test a connection</p>
 <p>Tests an address with a new token, or a stored entry&#39;s token at its stored address, and answers the product, the account, the token kind, the owners it reaches and what it can do. It saves nothing, so a repeat only tests again.</p>
@@ -646,7 +730,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>connection_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read connections.list again; no connection has this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
 <tr><td>405</td><td><code>method_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
@@ -1028,7 +1112,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1150,7 +1234,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1283,7 +1367,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1607,25 +1691,26 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
 <tr><td>405</td><td><code>method_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
-<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
-<tr><td>409</td><td><code>base_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the pull request again and review its new base before merging.</td></tr>
-<tr><td>409</td><td><code>checks_not_read</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the next read of the item&#39;s checks, then send it again.</td></tr>
-<tr><td>409</td><td><code>connection_not_running</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Clear the condition that stops the item&#39;s connection, shown in status.get, then send the request again.</td></tr>
-<tr><td>409</td><td><code>head_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the pull request again and review its new head before acting.</td></tr>
-<tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
-<tr><td>409</td><td><code>merge_method_off</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Merge with a method the repository allows, or with none where a queue picks it.</td></tr>
-<tr><td>409</td><td><code>not_mergeable</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The forge refused the merge; open the pull request on its forge to see why.</td></tr>
-<tr><td>409</td><td><code>not_on_forge</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This forge cannot do this; do it on the forge itself.</td></tr>
-<tr><td>409</td><td><code>queue_required</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the pull request again and confirm the merge queue or train form.</td></tr>
-<tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
-<tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
-<tr><td>409</td><td><code>stack_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The pull request sits in a stack now; merge it on its forge.</td></tr>
-<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
+<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeAccountMismatch"><code>Envelope.account_mismatch</code></a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td>409</td><td><code>action_unresolved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeActionUnresolved"><code>Envelope.action_unresolved</code></a></td><td>An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.</td></tr>
+<tr><td>409</td><td><code>base_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeBaseChanged"><code>Envelope.base_changed</code></a></td><td>Read the pull request again and review its new base before merging.</td></tr>
+<tr><td>409</td><td><code>checks_not_read</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeChecksNotRead"><code>Envelope.checks_not_read</code></a></td><td>Wait for the next read of the item&#39;s checks, then send it again.</td></tr>
+<tr><td>409</td><td><code>connection_not_running</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeConnectionNotRunning"><code>Envelope.connection_not_running</code></a></td><td>Clear the condition that stops the item&#39;s connection, shown in status.get, then send the request again.</td></tr>
+<tr><td>409</td><td><code>forge_unsupported</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeForgeUnsupported"><code>Envelope.forge_unsupported</code></a></td><td>This forge cannot do this; do it on the forge itself.</td></tr>
+<tr><td>409</td><td><code>head_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeHeadMoved"><code>Envelope.head_moved</code></a></td><td>Read the pull request again and review its new head before acting.</td></tr>
+<tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeItemChanged"><code>Envelope.item_changed</code></a></td><td>Read the item again; it changed on its forge.</td></tr>
+<tr><td>409</td><td><code>merge_method_off</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeMergeMethodOff"><code>Envelope.merge_method_off</code></a></td><td>Merge with a method the repository allows, or with none where a queue picks it.</td></tr>
+<tr><td>409</td><td><code>merge_refused</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeMergeRefused"><code>Envelope.merge_refused</code></a></td><td>The forge refused the merge; open the pull request on its forge to see why.</td></tr>
+<tr><td>409</td><td><code>queue_required</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeQueueRequired"><code>Envelope.queue_required</code></a></td><td>Read the pull request again and confirm the merge queue or train form.</td></tr>
+<tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoArchived"><code>Envelope.repo_archived</code></a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
+<tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoMoved"><code>Envelope.repo_moved</code></a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>stack_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeStackChanged"><code>Envelope.stack_changed</code></a></td><td>The pull request sits in a stack now; merge it on its forge.</td></tr>
+<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeWireMismatch"><code>Envelope.wire_mismatch</code></a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
 <tr><td>422</td><td><code>latest_head_required</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Confirm that the merge takes the latest commit once checks pass, then send latest_head true.</td></tr>
@@ -1686,20 +1771,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
 <tr><td>405</td><td><code>method_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
-<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
-<tr><td>409</td><td><code>base_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the pull request again and review its new base before merging.</td></tr>
-<tr><td>409</td><td><code>connection_not_running</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Clear the condition that stops the item&#39;s connection, shown in status.get, then send the request again.</td></tr>
-<tr><td>409</td><td><code>head_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the pull request again and review its new head before acting.</td></tr>
-<tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
-<tr><td>409</td><td><code>not_on_forge</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This forge cannot do this; do it on the forge itself.</td></tr>
-<tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
-<tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
-<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
+<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeAccountMismatch"><code>Envelope.account_mismatch</code></a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td>409</td><td><code>action_unresolved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeActionUnresolved"><code>Envelope.action_unresolved</code></a></td><td>An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.</td></tr>
+<tr><td>409</td><td><code>base_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeBaseChanged"><code>Envelope.base_changed</code></a></td><td>Read the pull request again and review its new base before merging.</td></tr>
+<tr><td>409</td><td><code>connection_not_running</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeConnectionNotRunning"><code>Envelope.connection_not_running</code></a></td><td>Clear the condition that stops the item&#39;s connection, shown in status.get, then send the request again.</td></tr>
+<tr><td>409</td><td><code>forge_unsupported</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeForgeUnsupported"><code>Envelope.forge_unsupported</code></a></td><td>This forge cannot do this; do it on the forge itself.</td></tr>
+<tr><td>409</td><td><code>head_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeHeadMoved"><code>Envelope.head_moved</code></a></td><td>Read the pull request again and review its new head before acting.</td></tr>
+<tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeItemChanged"><code>Envelope.item_changed</code></a></td><td>Read the item again; it changed on its forge.</td></tr>
+<tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoArchived"><code>Envelope.repo_archived</code></a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
+<tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoMoved"><code>Envelope.repo_moved</code></a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeWireMismatch"><code>Envelope.wire_mismatch</code></a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
 <tr><td>429</td><td><code>rate_limited</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
@@ -1755,7 +1841,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1877,7 +1963,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -2016,25 +2102,26 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
 <tr><td>405</td><td><code>method_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
-<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
-<tr><td>409</td><td><code>base_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the pull request again and review its new base before merging.</td></tr>
-<tr><td>409</td><td><code>checks_not_read</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the next read of the item&#39;s checks, then send it again.</td></tr>
-<tr><td>409</td><td><code>connection_not_running</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Clear the condition that stops the item&#39;s connection, shown in status.get, then send the request again.</td></tr>
-<tr><td>409</td><td><code>head_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the pull request again and review its new head before acting.</td></tr>
-<tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
-<tr><td>409</td><td><code>merge_method_off</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Merge with a method the repository allows, or with none where a queue picks it.</td></tr>
-<tr><td>409</td><td><code>not_mergeable</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The forge refused the merge; open the pull request on its forge to see why.</td></tr>
-<tr><td>409</td><td><code>not_on_forge</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This forge cannot do this; do it on the forge itself.</td></tr>
-<tr><td>409</td><td><code>queue_required</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the pull request again and confirm the merge queue or train form.</td></tr>
-<tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
-<tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
-<tr><td>409</td><td><code>stack_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The pull request sits in a stack now; merge it on its forge.</td></tr>
-<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
+<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeAccountMismatch"><code>Envelope.account_mismatch</code></a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td>409</td><td><code>action_unresolved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeActionUnresolved"><code>Envelope.action_unresolved</code></a></td><td>An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.</td></tr>
+<tr><td>409</td><td><code>base_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeBaseChanged"><code>Envelope.base_changed</code></a></td><td>Read the pull request again and review its new base before merging.</td></tr>
+<tr><td>409</td><td><code>checks_not_read</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeChecksNotRead"><code>Envelope.checks_not_read</code></a></td><td>Wait for the next read of the item&#39;s checks, then send it again.</td></tr>
+<tr><td>409</td><td><code>connection_not_running</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeConnectionNotRunning"><code>Envelope.connection_not_running</code></a></td><td>Clear the condition that stops the item&#39;s connection, shown in status.get, then send the request again.</td></tr>
+<tr><td>409</td><td><code>forge_unsupported</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeForgeUnsupported"><code>Envelope.forge_unsupported</code></a></td><td>This forge cannot do this; do it on the forge itself.</td></tr>
+<tr><td>409</td><td><code>head_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeHeadMoved"><code>Envelope.head_moved</code></a></td><td>Read the pull request again and review its new head before acting.</td></tr>
+<tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeItemChanged"><code>Envelope.item_changed</code></a></td><td>Read the item again; it changed on its forge.</td></tr>
+<tr><td>409</td><td><code>merge_method_off</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeMergeMethodOff"><code>Envelope.merge_method_off</code></a></td><td>Merge with a method the repository allows, or with none where a queue picks it.</td></tr>
+<tr><td>409</td><td><code>merge_refused</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeMergeRefused"><code>Envelope.merge_refused</code></a></td><td>The forge refused the merge; open the pull request on its forge to see why.</td></tr>
+<tr><td>409</td><td><code>queue_required</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeQueueRequired"><code>Envelope.queue_required</code></a></td><td>Read the pull request again and confirm the merge queue or train form.</td></tr>
+<tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoArchived"><code>Envelope.repo_archived</code></a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
+<tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoMoved"><code>Envelope.repo_moved</code></a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>stack_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeStackChanged"><code>Envelope.stack_changed</code></a></td><td>The pull request sits in a stack now; merge it on its forge.</td></tr>
+<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeWireMismatch"><code>Envelope.wire_mismatch</code></a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
 <tr><td>429</td><td><code>rate_limited</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
@@ -2090,7 +2177,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -2158,20 +2245,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
 <tr><td>405</td><td><code>method_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
-<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
-<tr><td>409</td><td><code>checks_not_read</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the next read of the item&#39;s checks, then send it again.</td></tr>
-<tr><td>409</td><td><code>connection_not_running</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Clear the condition that stops the item&#39;s connection, shown in status.get, then send the request again.</td></tr>
-<tr><td>409</td><td><code>head_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the pull request again and review its new head before acting.</td></tr>
-<tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
-<tr><td>409</td><td><code>not_on_forge</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This forge cannot do this; do it on the forge itself.</td></tr>
-<tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
-<tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
-<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
+<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeAccountMismatch"><code>Envelope.account_mismatch</code></a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td>409</td><td><code>action_unresolved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeActionUnresolved"><code>Envelope.action_unresolved</code></a></td><td>An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.</td></tr>
+<tr><td>409</td><td><code>checks_not_read</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeChecksNotRead"><code>Envelope.checks_not_read</code></a></td><td>Wait for the next read of the item&#39;s checks, then send it again.</td></tr>
+<tr><td>409</td><td><code>connection_not_running</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeConnectionNotRunning"><code>Envelope.connection_not_running</code></a></td><td>Clear the condition that stops the item&#39;s connection, shown in status.get, then send the request again.</td></tr>
+<tr><td>409</td><td><code>forge_unsupported</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeForgeUnsupported"><code>Envelope.forge_unsupported</code></a></td><td>This forge cannot do this; do it on the forge itself.</td></tr>
+<tr><td>409</td><td><code>head_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeHeadMoved"><code>Envelope.head_moved</code></a></td><td>Read the pull request again and review its new head before acting.</td></tr>
+<tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeItemChanged"><code>Envelope.item_changed</code></a></td><td>Read the item again; it changed on its forge.</td></tr>
+<tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoArchived"><code>Envelope.repo_archived</code></a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
+<tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoMoved"><code>Envelope.repo_moved</code></a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeWireMismatch"><code>Envelope.wire_mismatch</code></a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
 <tr><td>429</td><td><code>rate_limited</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
@@ -2297,18 +2385,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>no_permission</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token with one that can do this in Settings.</td></tr>
+<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
 <tr><td>405</td><td><code>method_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
-<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
-<tr><td>409</td><td><code>connection_not_running</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Clear the condition that stops the item&#39;s connection, shown in status.get, then send the request again.</td></tr>
-<tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
-<tr><td>409</td><td><code>not_on_forge</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This forge cannot do this; do it on the forge itself.</td></tr>
-<tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
-<tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
-<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
+<tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeAccountMismatch"><code>Envelope.account_mismatch</code></a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td>409</td><td><code>action_unresolved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeActionUnresolved"><code>Envelope.action_unresolved</code></a></td><td>An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.</td></tr>
+<tr><td>409</td><td><code>connection_not_running</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeConnectionNotRunning"><code>Envelope.connection_not_running</code></a></td><td>Clear the condition that stops the item&#39;s connection, shown in status.get, then send the request again.</td></tr>
+<tr><td>409</td><td><code>forge_unsupported</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeForgeUnsupported"><code>Envelope.forge_unsupported</code></a></td><td>This forge cannot do this; do it on the forge itself.</td></tr>
+<tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeItemChanged"><code>Envelope.item_changed</code></a></td><td>Read the item again; it changed on its forge.</td></tr>
+<tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoArchived"><code>Envelope.repo_archived</code></a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
+<tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoMoved"><code>Envelope.repo_moved</code></a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeWireMismatch"><code>Envelope.wire_mismatch</code></a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
 <tr><td>429</td><td><code>rate_limited</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
@@ -2531,6 +2620,17 @@ footer { margin-top: 3rem; color: var(--muted); }
 </section>
 <section aria-labelledby="shapes">
 <h2 id="shapes">Shapes</h2>
+<h3 id="shapeAcceptRequest">Shape <code>AcceptRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of AcceptRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>account</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>9007199254740991</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeAccount">Shape <code>Account</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -2586,6 +2686,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeActionRow">Shape <code>ActionRow</code></h3>
 <p>Type: one of <code>&#34;pulls.merge&#34;</code>, <code>&#34;pulls.arm&#34;</code>, <code>&#34;pulls.cancel_auto_merge&#34;</code>, <code>&#34;pulls.close&#34;</code>, <code>&#34;pulls.reopen&#34;</code>, <code>&#34;pulls.rerun_failed&#34;</code>, <code>&#34;pulls.labels&#34;</code>, <code>&#34;issues.close&#34;</code>, <code>&#34;issues.reopen&#34;</code>, <code>&#34;issues.labels&#34;</code>, <code>&#34;runs.rerun_failed&#34;</code></p>
+<h3 id="shapeActionUnresolved">Shape <code>ActionUnresolved</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ActionUnresolved</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>action_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>since</code></td><td>string</td><td>yes</td><td>format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeAlert">Shape <code>Alert</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -2882,7 +2994,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>64</code> bytes</td></tr>
 <tr><td><code>last_pass_at</code></td><td>string or null</td><td>yes</td><td>format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
-<tr><td><code>next_cycle_at</code></td><td>string or null</td><td>yes</td><td>format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>offers</code></td><td>array of <a href="#shapeOffer"><code>Offer</code></a> or null</td><td>yes</td><td><code>0</code> to <code>16</code> items</td></tr>
 <tr><td><code>owners</code></td><td>array of <a href="#shapeOwnerConditions"><code>OwnerConditions</code></a> or null</td><td>yes</td><td><code>0</code> to <code>256</code> items</td></tr>
 <tr><td><code>reads</code></td><td>array of <a href="#shapeFamilyRead"><code>FamilyRead</code></a> or null</td><td>yes</td><td><code>0</code> to <code>6</code> items</td></tr>
@@ -2904,6 +3015,291 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeCredential">Shape <code>Credential</code></h3>
 <p>Type: one of <code>&#34;token&#34;</code>, <code>&#34;fine_grained_token&#34;</code></p>
+<h3 id="shapeEnvelopeAccountMismatch">Shape <code>Envelope.account_mismatch</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.account_mismatch</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;account_mismatch&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeActionUnresolved">Shape <code>Envelope.action_unresolved</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.action_unresolved</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;action_unresolved&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td><a href="#shapeActionUnresolved"><code>ActionUnresolved</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeBaseChanged">Shape <code>Envelope.base_changed</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.base_changed</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;base_changed&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeChecksNotRead">Shape <code>Envelope.checks_not_read</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.checks_not_read</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;checks_not_read&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeConnectionNotRunning">Shape <code>Envelope.connection_not_running</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.connection_not_running</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;connection_not_running&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeForgeUnsupported">Shape <code>Envelope.forge_unsupported</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.forge_unsupported</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;forge_unsupported&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeHeadMoved">Shape <code>Envelope.head_moved</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.head_moved</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;head_moved&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeItemChanged">Shape <code>Envelope.item_changed</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.item_changed</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;item_changed&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeMergeMethodOff">Shape <code>Envelope.merge_method_off</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.merge_method_off</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;merge_method_off&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeMergeRefused">Shape <code>Envelope.merge_refused</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.merge_refused</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;merge_refused&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeQueueRequired">Shape <code>Envelope.queue_required</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.queue_required</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;queue_required&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeRepoArchived">Shape <code>Envelope.repo_archived</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.repo_archived</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;repo_archived&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeRepoMoved">Shape <code>Envelope.repo_moved</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.repo_moved</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;repo_moved&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeStackChanged">Shape <code>Envelope.stack_changed</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.stack_changed</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;stack_changed&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.wire_mismatch</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;wire_mismatch&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeEnvelopeField">Shape <code>EnvelopeField</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -3492,7 +3888,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeQueueState">Shape <code>QueueState</code></h3>
-<p>Type: one of <code>&#34;none&#34;</code>, <code>&#34;queued&#34;</code>, <code>&#34;merging&#34;</code></p>
+<p>Type: one of <code>&#34;none&#34;</code>, <code>&#34;queued&#34;</code>, <code>&#34;awaiting_checks&#34;</code>, <code>&#34;unmergeable&#34;</code>, <code>&#34;merging&#34;</code></p>
 <h3 id="shapeRangeUnit">Shape <code>RangeUnit</code></h3>
 <p>Type: one of <code>&#34;value&#34;</code>, <code>&#34;characters&#34;</code>, <code>&#34;bytes&#34;</code>, <code>&#34;items&#34;</code></p>
 <h3 id="shapeRead">Shape <code>Read</code></h3>
@@ -3774,7 +4170,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </section>
 </main>
 <footer>
-<p>Generated by wiregen from the OpenAPI document; wire version <code>0f64ee53d536be12</code>.</p>
+<p>Generated by wiregen from the OpenAPI document; wire version <code>6b87ba28845e8e5f</code>.</p>
 </footer>
 </body>
 </html>

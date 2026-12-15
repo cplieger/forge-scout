@@ -16,6 +16,13 @@ var idEncoding = base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadd
 // forgeKeyLen is how many characters of the digest a forge key keeps.
 const forgeKeyLen = 10
 
+// The kind bytes after the forge key, so a repository and an owner with
+// the same forge id never share a key.
+const (
+	kindRepo  = 'r'
+	kindOwner = 'o'
+)
+
 // Key is a forge key, naming one forge instance by its host, port and mount
 // path, so two forges mounted under one host are two forges. Its zero value
 // names none.
@@ -26,7 +33,8 @@ type Key struct{ s string }
 // other than the scheme's default, the mount path). The key is the first 10
 // lowercase base32 characters of SHA-256 over the host, the port and the
 // mount path without trailing slashes; the scheme takes no part. It refuses
-// a base that is not an http or https URL with a host and nothing else.
+// a base that is not an http or https URL with a host and a path alone, an
+// empty query or fragment included.
 func NewKey(webBase string) (Key, error) {
 	u, err := url.Parse(webBase)
 	switch {
@@ -34,7 +42,7 @@ func NewKey(webBase string) (Key, error) {
 		return Key{}, errors.New("forge: the web base does not parse")
 	case u.Scheme != "http" && u.Scheme != "https", u.Host == "":
 		return Key{}, errors.New("forge: the web base is not an http or https URL with a host")
-	case u.User != nil, u.RawQuery != "", u.Fragment != "", u.Opaque != "":
+	case u.User != nil, u.RawQuery != "", u.ForceQuery, strings.Contains(webBase, "#"), u.Opaque != "":
 		return Key{}, errors.New("forge: the web base carries more than a host and a path")
 	}
 	sum := sha256.Sum256([]byte(u.Host + strings.TrimRight(u.EscapedPath(), "/")))
@@ -54,11 +62,12 @@ type RepoKey struct {
 // ID is the repository's wire id.
 func (k RepoKey) ID() string { return idEncoding.EncodeToString(k.appendKey(nil)) }
 
-// appendKey appends the stored key: the forge key, then the forge id as a
-// varint. A varint is self-delimiting, so a repository's key is never a
-// prefix of another repository's, and its items' keys extend it.
+// appendKey appends the stored key: the forge key, the repository kind
+// byte, then the forge id as a varint. A varint is self-delimiting, so a
+// repository's key is never a prefix of another repository's, and its
+// items' keys extend it.
 func (k RepoKey) appendKey(b []byte) []byte {
-	return binary.AppendVarint(append(b, k.Forge.s...), k.ForgeID)
+	return binary.AppendVarint(append(append(b, k.Forge.s...), kindRepo), k.ForgeID)
 }
 
 // ItemKey names one pull request or one issue: its repository, its kind,
@@ -90,12 +99,12 @@ type OwnerKey struct {
 	ForgeID int64
 }
 
-// ID is the owner's wire id. A resolved owner's is the forge key and the
-// forge id as a varint, whose first byte is zero only for id 0;
-// an unresolved owner's is the forge key, a zero byte and the lowercased
-// login, so the two forms never collide.
+// ID is the owner's wire id: the forge key and the owner kind byte, then,
+// for a resolved owner, the forge id as a varint, whose first byte is zero
+// only for id 0, or, for an unresolved owner, a zero byte and the
+// lowercased login, so the two forms never collide.
 func (k OwnerKey) ID() string {
-	b := []byte(k.Forge.s)
+	b := append([]byte(k.Forge.s), kindOwner)
 	if k.ForgeID != 0 {
 		return idEncoding.EncodeToString(binary.AppendVarint(b, k.ForgeID))
 	}

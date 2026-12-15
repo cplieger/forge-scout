@@ -52,7 +52,7 @@ export type Product = "github" | "gitlab" | "gitea" | "forgejo";
 
 export type PullSort = "updated" | "-updated" | "created" | "-created" | "repo" | "-repo" | "idle" | "-idle";
 
-export type QueueState = "none" | "queued" | "merging";
+export type QueueState = "none" | "queued" | "awaiting_checks" | "unmergeable" | "merging";
 
 export type RangeUnit = "value" | "characters" | "bytes" | "items";
 
@@ -107,7 +107,7 @@ export const ENUM_VALUES = {
   ProblemSeverity: ["error", "warning", "note", "none"],
   Product: ["github", "gitlab", "gitea", "forgejo"],
   PullSort: ["updated", "-updated", "created", "-created", "repo", "-repo", "idle", "-idle"],
-  QueueState: ["none", "queued", "merging"],
+  QueueState: ["none", "queued", "awaiting_checks", "unmergeable", "merging"],
   RangeUnit: ["value", "characters", "bytes", "items"],
   ReadState: ["complete", "partial", "blind", "unread", "unsupported", "excluded"],
   ReasonCode: ["workflow_failing", "alert_severe", "pr_checks_failing", "pr_ready", "from_someone_else", "idle", "workflow_disabled_inactivity"],
@@ -122,6 +122,14 @@ export const ENUM_VALUES = {
   WorkflowSort: ["since", "-since", "streak", "-streak", "repo", "-repo", "last_run", "-last_run"],
   WorkflowState: ["passing", "failing", "disabled"],
 } as const;
+
+/**
+ * AcceptRequest is connections.accept_account's body: the forge's id of
+ * the account the connection's account_changed facts show.
+ */
+export interface AcceptRequest {
+  account: number;
+}
 
 /** Account is the forge account a connection's token acts as. */
 export interface Account {
@@ -188,6 +196,19 @@ export interface ActionQuery {
   owner?: string[];
   cursor?: string;
   limit?: number;
+}
+
+/**
+ * ActionUnresolved is action_unresolved's detail: a press refused because
+ * an earlier act on the same object has no settled outcome yet. A handler
+ * answers it with Error.RetryAfter set to the time left in the act's bound,
+ * or zero when it has none.
+ */
+export interface ActionUnresolved {
+  /** ActionID names the row that holds the unresolved act's state. */
+  action_id: string;
+  /** Since is when the press the row waits on was made. */
+  since: string;
 }
 
 /** Alert is a code-scanning alert row. */
@@ -451,7 +472,6 @@ export interface ConnectionRef {
 
 /** ConnectionStatus is one connection in status.get. */
 export interface ConnectionStatus {
-  next_cycle_at: string | null;
   last_pass_at: string | null;
   /** Deadline is when the stall watch fires if no pass ends first. */
   deadline: string | null;

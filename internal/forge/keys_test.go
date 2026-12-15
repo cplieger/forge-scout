@@ -65,6 +65,8 @@ func TestNewKey(t *testing.T) {
 		{"userinfo", "https://user:token@h/gitea"},
 		{"query", "https://h/gitea?x=1"},
 		{"fragment", "https://h/gitea#x"},
+		{"empty query", "https://h?"},
+		{"empty fragment", "https://h#"},
 		{"does not parse", "https://h/%zz"},
 	} {
 		t.Run("refuses "+tc.name, func(t *testing.T) {
@@ -87,6 +89,8 @@ func TestIDs_distinct(t *testing.T) {
 		"issue #1 in b":        b.item(t, forge.KindIssue, 1).ID(),
 		"repository a":         a.key(t).ID(),
 		"repository b":         b.key(t).ID(),
+		"owner 101":            forge.OwnerKey{Forge: forgeKey(t, a.webBase), ForgeID: a.forgeID}.ID(),
+		"owner 102":            forge.OwnerKey{Forge: forgeKey(t, b.webBase), ForgeID: b.forgeID}.ID(),
 	}
 	seen := map[string]string{}
 	for name, id := range ids {
@@ -173,10 +177,10 @@ func TestOwnerKey_ID(t *testing.T) {
 		if resolved == unresolved {
 			t.Errorf("resolved and unresolved Alice share the id %q", resolved)
 		}
-		// Forge id 1 is the byte 0x01; a login starting with that byte
-		// must still not collide with it.
-		if got := (forge.OwnerKey{Forge: fk, Login: "\x01"}).ID(); got == resolved {
-			t.Errorf("unresolved login 0x01 shares the id %q with forge id 1", got)
+		// Forge id 1 is the varint byte 0x02; a login of that byte must
+		// still not collide with it.
+		if got := (forge.OwnerKey{Forge: fk, Login: "\x02"}).ID(); got == resolved {
+			t.Errorf("unresolved login 0x02 shares the id %q with forge id 1", got)
 		}
 	})
 	t.Run("owner ids are lowercase base32", func(t *testing.T) {

@@ -37,6 +37,10 @@ const (
 	scopeAdmin   = "admin"
 )
 
+// outboundConnect is forge-scout's person-only action that gives a
+// connection a new outbound account.
+const outboundConnect = "outbound_connect"
+
 func scoped(scope string) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Scoped, Scope: scope, Schemes: []string{schemeSession, schemeKey}}
 }
@@ -182,17 +186,30 @@ func connectionRows() []httpwire.Endpoint {
 		{
 			Name: "connections.check", Method: http.MethodPost, Path: "/connections/check", Access: scoped(scopeAdmin),
 			Request: typ[wire.CheckRequest](), Response: typ[wire.CheckAnswer](),
-			Codes:   codes(wire.CodeConnectionUnknown, wire.CodeTokenForAddress, wire.CodeNoPermission, wire.CodeForgeUnavailable),
+			Codes:   codes(wire.CodeConnectionUnknown, wire.CodeTokenForAddress, wire.CodeTokenForbidden, wire.CodeForgeUnavailable),
 			Summary: "Test a connection",
 			Description: "Tests an address with a new token, or a stored entry's token at its stored address, and answers the product, the account, " +
 				"the token kind, the owners it reaches and what it can do. It saves nothing, so a repeat only tests again.",
+		},
+		{
+			Name: "connections.accept_account", Method: http.MethodPost, Path: "/connections/{id}/accept-account",
+			Access: httpwire.Access{
+				Class: httpwire.Session, Schemes: []string{schemeSession}, PersonOnly: true, RecentAuth: httpwire.RecentStepUp,
+			},
+			PersonActions: []string{outboundConnect},
+			Params:        typ[wire.ConnectionParams](), Request: typ[wire.AcceptRequest](), Response: typ[wire.Connection](),
+			Codes:   codes(wire.CodeConnectionUnknown, wire.CodeAccountNotHeld),
+			Summary: "Use this account",
+			Description: "Makes the account the connection's new token acts as, which account_changed shows, its recorded account. " +
+				"Only a person with a recent sign-in may: an API key never accepts another outbound account. " +
+				"A repeat finds no account waiting and answers `account_not_held`, changing nothing.",
 		},
 	}
 }
 
 // The codes every act on an item may answer.
 var actCodes = codes(
-	wire.CodeItemUnknown, wire.CodeItemChanged, wire.CodeNoPermission, wire.CodeRepoArchived, wire.CodeRepoMoved,
+	wire.CodeItemUnknown, wire.CodeItemChanged, wire.CodeTokenForbidden, wire.CodeRepoArchived, wire.CodeRepoMoved,
 	wire.CodeForgeUnavailable, wire.CodeConnectionNotRunning,
 )
 
@@ -207,8 +224,8 @@ func act(name, path string, req reflect.Type, own []errcode.Code, summary, desc 
 }
 
 func pullActs() []httpwire.Endpoint {
-	mergeCodes := codes(wire.CodeHeadMoved, wire.CodeStackChanged, wire.CodeNotMergeable, wire.CodeMergeMethodOff,
-		wire.CodeQueueRequired, wire.CodeBaseChanged, wire.CodeChecksNotRead, wire.CodeNotOnForge)
+	mergeCodes := codes(httpwire.CodeActionUnresolved, wire.CodeHeadMoved, wire.CodeStackChanged, wire.CodeMergeRefused, wire.CodeMergeMethodOff,
+		wire.CodeQueueRequired, wire.CodeBaseChanged, wire.CodeChecksNotRead, wire.CodeForgeUnsupported)
 	return []httpwire.Endpoint{
 		act("pulls.merge", "/pulls/{id}/merge", typ[wire.MergeRequest](), mergeCodes, "Merge a pull request",
 			"Merges at the head and base the person confirmed, or adds the pull request to its merge queue or train when path names it. "+
@@ -216,13 +233,13 @@ func pullActs() []httpwire.Endpoint {
 		act("pulls.arm", "/pulls/{id}/arm", typ[wire.ArmRequest](), slices.Concat(mergeCodes, codes(wire.CodeLatestHeadRequired)), "Merge when checks pass",
 			"Sets the pull request to merge once its checks pass, at the confirmed head and base. A repeat after a lost answer meets the act's own row."),
 		act("pulls.cancel_auto_merge", "/pulls/{id}/cancel-auto-merge", typ[wire.PinRequest](),
-			codes(wire.CodeHeadMoved, wire.CodeBaseChanged, wire.CodeNotOnForge), "Cancel merge when checks pass",
+			codes(httpwire.CodeActionUnresolved, wire.CodeHeadMoved, wire.CodeBaseChanged, wire.CodeForgeUnsupported), "Cancel merge when checks pass",
 			"Cancels the armed merge at the head and base the row showed armed; a cancel the forge finds nothing armed for changes nothing."),
 		act("pulls.close", "/pulls/{id}/close", nil, nil, "Close a pull request", "Closes the pull request. A repeat changes nothing on any forge."),
 		act("pulls.reopen", "/pulls/{id}/reopen", nil, nil, "Reopen a pull request",
 			"Reopens a closed pull request that was not merged. A repeat changes nothing on any forge."),
 		act("pulls.rerun_failed", "/pulls/{id}/rerun-failed", typ[wire.HeadRequest](),
-			codes(wire.CodeHeadMoved, wire.CodeChecksNotRead, wire.CodeNotOnForge), "Re-run failed checks",
+			codes(httpwire.CodeActionUnresolved, wire.CodeHeadMoved, wire.CodeChecksNotRead, wire.CodeForgeUnsupported), "Re-run failed checks",
 			"Re-runs the failed checks of the head the row showed. A repeat after a lost answer meets the act's own row."),
 		act("pulls.labels", "/pulls/{id}/labels", typ[wire.LabelsRequest](), codes(wire.CodeLabelUnknown, httpwire.CodeInvalidBody), "Change a pull request's labels",
 			"Adds 1 to 20 labels or removes one, in one write. A repeat changes nothing; naming both or neither answers `invalid_body`."),
@@ -230,7 +247,7 @@ func pullActs() []httpwire.Endpoint {
 }
 
 func otherActs() []httpwire.Endpoint {
-	run := act("runs.rerun_failed", "/workflows/{id}/rerun-failed", typ[wire.RunRequest](), codes(wire.CodeNotOnForge), "Re-run failed jobs",
+	run := act("runs.rerun_failed", "/workflows/{id}/rerun-failed", typ[wire.RunRequest](), codes(httpwire.CodeActionUnresolved, wire.CodeForgeUnsupported), "Re-run failed jobs",
 		"Re-runs the failed jobs of the workflow's newest judged run, which run_id names. A repeat after a lost answer meets the act's own row.")
 	return []httpwire.Endpoint{
 		act("issues.close", "/issues/{id}/close", nil, nil, "Close an issue", "Closes the issue. A repeat changes nothing on any forge."),

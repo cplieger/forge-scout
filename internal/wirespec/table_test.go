@@ -44,6 +44,7 @@ var rows = map[string]string{
 	"connections.list":                  "GET /connections",
 	"connections.get":                   "GET /connections/{id}",
 	"connections.check":                 "POST /connections/check",
+	"connections.accept_account":        "POST /connections/{id}/accept-account",
 	"pulls.merge":                       "POST /pulls/{id}/merge",
 	"pulls.arm":                         "POST /pulls/{id}/arm",
 	"pulls.cancel_auto_merge":           "POST /pulls/{id}/cancel-auto-merge",
@@ -79,9 +80,10 @@ func TestTableRows(t *testing.T) {
 	}
 }
 
-// TestRowAccess holds each row to its scope: every GET and
-// connections.check, which tests a token, is admin, the acts operate, and
-// only the API's own description rows are public.
+// TestRowAccess holds each row to its access: every GET reads, the acts
+// operate, connections.check, which tests a token, is admin,
+// connections.accept_account is a person's recent session alone, and only
+// the API's own description rows are public.
 func TestRowAccess(t *testing.T) {
 	t.Parallel()
 	for _, ep := range derived(t).Endpoints {
@@ -91,6 +93,11 @@ func TestRowAccess(t *testing.T) {
 			want = httpwire.Access{Class: httpwire.Public}
 		case ep.Name == "connections.check":
 			want.Scope = "admin"
+		case ep.Name == "connections.accept_account":
+			want = httpwire.Access{Class: httpwire.Session, Schemes: []string{"session"}, PersonOnly: true, RecentAuth: httpwire.RecentStepUp}
+			if !slices.Equal(ep.PersonActions, []string{"outbound_connect"}) {
+				t.Errorf("%s lists PersonActions %v, want [outbound_connect]", ep.Name, ep.PersonActions)
+			}
 		case ep.Method != http.MethodGet:
 			want.Scope = "operate"
 		}
@@ -145,16 +152,25 @@ func ownerField(t reflect.Type) (reflect.StructField, bool) {
 }
 
 // TestRowCodesAreForgeScouts keeps each row's own codes to forge-scout's
-// set, invalid_body aside, so each has its remediation.
+// set, so each has its remediation, and httpwire's invalid_body and
+// action_unresolved; the latter only on the acts that wait for an earlier
+// act to settle, which close, reopen and labels never do.
 func TestRowCodesAreForgeScouts(t *testing.T) {
 	t.Parallel()
 	specs := wire.Specs()
+	waits := []string{"pulls.arm", "pulls.cancel_auto_merge", "pulls.merge", "pulls.rerun_failed", "runs.rerun_failed"}
+	var unresolved []string
 	for _, ep := range derived(t).Endpoints {
 		for _, c := range ep.Codes {
-			if _, ok := specs[c]; !ok && c != "invalid_body" {
+			if c == httpwire.CodeActionUnresolved {
+				unresolved = append(unresolved, ep.Name)
+			} else if _, ok := specs[c]; !ok && c != httpwire.CodeInvalidBody {
 				t.Errorf("%s answers %s, which is not forge-scout's", ep.Name, c)
 			}
 		}
+	}
+	if slices.Sort(unresolved); !slices.Equal(unresolved, waits) {
+		t.Errorf("rows answering action_unresolved are %v, want %v", unresolved, waits)
 	}
 	for c, s := range specs {
 		if strings.TrimSpace(s.Remediation) == "" {

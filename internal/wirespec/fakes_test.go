@@ -27,6 +27,8 @@ type fakeCase struct {
 	code                    errcode.Code
 	member                  string
 	status                  int
+	// person sends the request as a recent session, not a key.
+	person bool
 }
 
 var fakeCases = []fakeCase{
@@ -56,6 +58,10 @@ var fakeCases = []fakeCase{
 	{row: "connections.get", method: http.MethodGet, path: "/connections/github", status: http.StatusNotFound, code: wire.CodeConnectionUnknown},
 	{row: "connections.check", method: http.MethodPost, path: "/connections/check", body: `{"id":"github","address":"https://github.com"}`, status: http.StatusNotFound, code: wire.CodeConnectionUnknown},
 	{row: "connections.check", method: http.MethodPost, path: "/connections/check", body: `{"token":"t","address":"https://github.com"}`, status: http.StatusBadGateway, code: wire.CodeForgeUnavailable},
+	{
+		row: "connections.accept_account", method: http.MethodPost, path: "/connections/github/accept-account", body: `{"account":42}`,
+		status: http.StatusNotFound, code: wire.CodeConnectionUnknown, person: true,
+	},
 	{row: "pulls.merge", method: http.MethodPost, path: "/pulls" + itemID + "/merge", body: `{` + head + `,"base_ref":"main","method":"squash"}`, status: http.StatusNotFound, code: wire.CodeItemUnknown},
 	{row: "pulls.arm", method: http.MethodPost, path: "/pulls" + itemID + "/arm", body: `{` + head + `,"base_ref":"main","latest_head":true}`, status: http.StatusNotFound, code: wire.CodeItemUnknown},
 	{row: "pulls.cancel_auto_merge", method: http.MethodPost, path: "/pulls" + itemID + "/cancel-auto-merge", body: `{` + head + `,"base_ref":"main"}`, status: http.StatusNotFound, code: wire.CodeItemUnknown},
@@ -71,8 +77,20 @@ var fakeCases = []fakeCase{
 	{row: "runs.rerun_failed", method: http.MethodPost, path: "/workflows" + itemID + "/rerun-failed", body: `{"run_id":42}`, status: http.StatusNotFound, code: wire.CodeItemUnknown},
 }
 
-// request is c's request carrying cred, as a gate passes it on.
-func (c *fakeCase) request(cred httpwiretest.Credential) *http.Request {
+// senders are the credentials the fake cases send: a key holding every
+// scope, and a recent session with the Account-Expect its writes carry.
+type senders struct {
+	key, person httpwiretest.Credential
+	expect      string
+}
+
+// request is c's request carrying the credential c names, as a gate
+// passes it on.
+func (c *fakeCase) request(s senders) *http.Request {
+	cred := s.key
+	if c.person {
+		cred = s.person
+	}
 	path := wirespec.Prefix + c.path
 	if strings.HasPrefix(c.path, "/.well-known/") {
 		path = c.path
@@ -81,7 +99,22 @@ func (c *fakeCase) request(cred httpwiretest.Credential) *http.Request {
 	if c.body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
+	if c.person {
+		r.Header.Set("Account-Expect", s.expect)
+	}
 	return gated(cred.Apply(r))
+}
+
+// accountHint is the Account-Hint the API answers cred's session with.
+func accountHint(t *testing.T, api *httpwire.API, cred httpwiretest.Credential) string {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	api.ServeHTTP(rec, gated(cred.Apply(httptest.NewRequest(http.MethodGet, "https://"+testHost+wirespec.Prefix+"/status", nil))))
+	h := rec.Header().Get("Account-Hint")
+	if rec.Code != http.StatusOK || h == "" {
+		t.Fatalf("GET /status as %s = %d with Account-Hint %q", cred.Name, rec.Code, h)
+	}
+	return h
 }
 
 // TestFakes serves each row's fake once as a key holding every scope and
@@ -90,16 +123,17 @@ func (c *fakeCase) request(cred httpwiretest.Credential) *http.Request {
 func TestFakes(t *testing.T) {
 	t.Parallel()
 	api := fakeAPI(t)
-	key := credential(t, httpwiretest.Key, true)
+	s := senders{key: credential(t, httpwiretest.Key, true), person: credential(t, httpwiretest.SessionRecent, true)}
+	s.expect = accountHint(t, api, s.person)
 	cases := make([]httpwiretest.Case, 0, len(fakeCases))
 	served := map[string]bool{}
 	for i := range fakeCases {
 		c := &fakeCases[i]
 		served[c.row] = true
-		cases = append(cases, httpwiretest.Case{Row: c.row, Request: c.request(key)})
+		cases = append(cases, httpwiretest.Case{Row: c.row, Request: c.request(s)})
 		t.Run(fmt.Sprintf("%s %d", c.row, i), func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			api.ServeHTTP(rec, c.request(key))
+			api.ServeHTTP(rec, c.request(s))
 			if rec.Code != c.status {
 				t.Fatalf("status %d, want %d; body %s", rec.Code, c.status, rec.Body)
 			}

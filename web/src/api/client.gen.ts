@@ -3,8 +3,8 @@
 import { clientRequest } from "@cplieger/reactive/fetch";
 import type { ClientResult, EndpointSpec } from "@cplieger/reactive/fetch";
 import { checkCount, checkUnique } from "./validators.gen.js";
-import { decodeAction, decodeActionList, decodeAlertList, decodeBinsFrame, decodeCategoriesFrame, decodeCheckAnswer, decodeConditionCodes, decodeConnection, decodeConnectionList, decodeIssueDetail, decodeIssueList, decodeLabelList, decodeMuteList, decodeNeedsList, decodeOwnerList, decodePullDetail, decodePullList, decodeRepositoryList, decodeSeriesFrame, decodeStatusAnswer, decodeWorkflowDetail, decodeWorkflowList } from "./decoders.gen.js";
-import type { Action, ActionList, AlertList, AlertSort, ArmRequest, Band, BinsFrame, CategoriesFrame, CheckAnswer, CheckRequest, Checks, ConditionCodes, Connection, ConnectionList, FrameDays, From, HeadRequest, IssueDetail, IssueList, IssueSort, ItemKind, LabelList, LabelsRequest, Merge, MergeRequest, MuteList, NeedsList, Outcome, OwnerList, PinRequest, ProblemSeverity, PullDetail, PullList, PullSort, ReasonCode, RepositoryList, RunRequest, SecuritySeverity, SeriesFrame, StatusAnswer, WorkflowDetail, WorkflowFilter, WorkflowList, WorkflowSort } from "./types.gen.js";
+import { decodeAction, decodeActionList, decodeActionUnresolved, decodeAlertList, decodeBinsFrame, decodeCategoriesFrame, decodeCheckAnswer, decodeConditionCodes, decodeConnection, decodeConnectionList, decodeIssueDetail, decodeIssueList, decodeLabelList, decodeMuteList, decodeNeedsList, decodeOwnerList, decodePullDetail, decodePullList, decodeRepositoryList, decodeSeriesFrame, decodeStatusAnswer, decodeWorkflowDetail, decodeWorkflowList } from "./decoders.gen.js";
+import type { AcceptRequest, Action, ActionList, ActionUnresolved, AlertList, AlertSort, ArmRequest, Band, BinsFrame, CategoriesFrame, CheckAnswer, CheckRequest, Checks, ConditionCodes, Connection, ConnectionList, FrameDays, From, HeadRequest, IssueDetail, IssueList, IssueSort, ItemKind, LabelList, LabelsRequest, Merge, MergeRequest, MuteList, NeedsList, Outcome, OwnerList, PinRequest, ProblemSeverity, PullDetail, PullList, PullSort, ReasonCode, RepositoryList, RunRequest, SecuritySeverity, SeriesFrame, StatusAnswer, WorkflowDetail, WorkflowFilter, WorkflowList, WorkflowSort } from "./types.gen.js";
 
 /** Options of every generated client function, which it hands the transport unchanged: key is a Keyed row's Idempotency-Key, expect the Account-Expect value. */
 export interface ClientOpts {
@@ -56,6 +56,38 @@ function decodeBlob(v: unknown): globalThis.Blob {
     throw new globalThis.TypeError("$: expected Blob");
   }
   return v;
+}
+
+/** Each error code's typed detail, for the codes that declare one. */
+export interface ErrorDetails {
+  readonly "action_unresolved": ActionUnresolved;
+}
+
+type DetailArm<R, C> = C extends keyof ErrorDetails
+  ? globalThis.Omit<R, "code" | "detail"> & { readonly code: C; readonly detail?: ErrorDetails[C] }
+  : globalThis.Omit<R, "code"> & { readonly code: C };
+
+/** R with an http failure's detail typed by its code. */
+export type Detailed<R> = R extends { readonly failure: "http"; readonly code: infer C } ? DetailArm<R, C> : R;
+
+async function withDetail<R>(answer: globalThis.Promise<R>): globalThis.Promise<Detailed<R>> {
+  const r = await answer;
+  const v = r as { readonly failure?: unknown; readonly code?: unknown; readonly status?: unknown; readonly headers?: unknown; readonly envelope?: { readonly detail?: unknown } };
+  const entry = v.failure === "http" && typeof v.code === "string" && globalThis.Object.hasOwn(ERROR_CODES, v.code)
+    ? (ERROR_CODES as globalThis.Record<string, { readonly detail?: (d: unknown) => unknown }>)[v.code]
+    : undefined;
+  const raw = v.envelope?.detail;
+  if (entry === undefined || raw === undefined) {
+    return r as unknown as Detailed<R>;
+  }
+  try {
+    if (entry.detail === undefined) {
+      throw new globalThis.TypeError("$.detail: the code declares no detail");
+    }
+    return { ...r, detail: entry.detail(raw) } as unknown as Detailed<R>;
+  } catch {
+    return { ok: false, failure: "decode", status: v.status, headers: v.headers } as unknown as Detailed<R>;
+  }
 }
 
 async function noDetail<R>(answer: globalThis.Promise<R>): globalThis.Promise<R> {
@@ -352,11 +384,68 @@ export function apiReferenceGet(opts?: ClientOpts): globalThis.Promise<ClientRes
   return noDetail(clientRequest<globalThis.Blob, ApiReferenceGetError, 200>(buildSpec(() => apiReferenceGetEndpoint.request()), apiReferenceGetEndpoint.decode, opts));
 }
 
+export interface ConnectionsAcceptAccountArgs {
+  readonly id: string;
+  readonly body: AcceptRequest;
+}
+
+const connectionsAcceptAccountCodes = ["connection_unknown", "account_not_held", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "person_required", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_https_required", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+
+export type ConnectionsAcceptAccountError = (typeof connectionsAcceptAccountCodes)[number];
+
+export type ConnectionsAcceptAccountFieldCode = ConnectionsAcceptAccountError | "malformed" | "required" | "unknown" | "enum" | "union" | "range" | "pattern" | "duplicate";
+
+/**
+ * Use this account
+ *
+ * Makes the account the connection's new token acts as, which account_changed shows, its recorded account. Only a person with a recent sign-in may: an API key never accepts another outbound account. A repeat finds no account waiting and answers `account_not_held`, changing nothing.
+ */
+export const connectionsAcceptAccountEndpoint = {
+  name: "connections.accept_account",
+  method: "POST",
+  path: "/api/connections/{id}/accept-account",
+  codes: connectionsAcceptAccountCodes,
+  statuses: [200],
+  request(args: ConnectionsAcceptAccountArgs): EndpointSpec<200, "POST"> | undefined {
+    const seg0 = args.id;
+    if (unsafeSegment(seg0)) {
+      return undefined;
+    }
+    return {
+      method: "POST",
+      path: `/api/connections/${globalThis.encodeURIComponent(globalThis.String(seg0))}/accept-account`,
+      operation: "connections.accept_account",
+      route: "POST /api/connections/{id}/accept-account",
+      wire: WIRE_VERSION,
+      body: { kind: "json", value: args.body },
+      answers: { 200: { body: "json" } },
+      codes: connectionsAcceptAccountCodes,
+      noEffect: ["connection_unknown", "account_not_held", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "person_required", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_https_required", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "person_required", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_recent_auth_required", "auth_https_required", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
+    };
+  },
+  decode: (v: unknown, status: number): Connection => {
+    if (status !== 200) {
+      throw new globalThis.TypeError(`$: expected status 200, got ${status}`);
+    }
+    return decodeConnection(v);
+  },
+} as const;
+
+/**
+ * Use this account
+ *
+ * Makes the account the connection's new token acts as, which account_changed shows, its recorded account. Only a person with a recent sign-in may: an API key never accepts another outbound account. A repeat finds no account waiting and answers `account_not_held`, changing nothing.
+ */
+export function connectionsAcceptAccount(args: ConnectionsAcceptAccountArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Connection, ConnectionsAcceptAccountError, 200>> {
+  return noDetail(clientRequest<Connection, ConnectionsAcceptAccountError, 200>(buildSpec(() => connectionsAcceptAccountEndpoint.request(args)), connectionsAcceptAccountEndpoint.decode, opts));
+}
+
 export interface ConnectionsCheckArgs {
   readonly body: CheckRequest;
 }
 
-const connectionsCheckCodes = ["connection_unknown", "token_required_for_address", "no_permission", "forge_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const connectionsCheckCodes = ["connection_unknown", "token_required_for_address", "token_forbidden", "forge_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type ConnectionsCheckError = (typeof connectionsCheckCodes)[number];
 
@@ -383,7 +472,7 @@ export const connectionsCheckEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: connectionsCheckCodes,
-      noEffect: ["connection_unknown", "token_required_for_address", "no_permission", "forge_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["connection_unknown", "token_required_for_address", "token_forbidden", "forge_unavailable", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -715,7 +804,7 @@ export interface IssuesCloseArgs {
   readonly id: string;
 }
 
-const issuesCloseCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const issuesCloseCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type IssuesCloseError = (typeof issuesCloseCodes)[number];
 
@@ -745,7 +834,7 @@ export const issuesCloseEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: issuesCloseCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -826,7 +915,7 @@ export interface IssuesLabelsArgs {
   readonly body: LabelsRequest;
 }
 
-const issuesLabelsCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "label_unknown", "invalid_body", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const issuesLabelsCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "label_unknown", "invalid_body", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type IssuesLabelsError = (typeof issuesLabelsCodes)[number];
 
@@ -857,7 +946,7 @@ export const issuesLabelsEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: issuesLabelsCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "label_unknown", "invalid_body", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "label_unknown", "invalid_body", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -960,7 +1049,7 @@ export interface IssuesReopenArgs {
   readonly id: string;
 }
 
-const issuesReopenCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const issuesReopenCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type IssuesReopenError = (typeof issuesReopenCodes)[number];
 
@@ -990,7 +1079,7 @@ export const issuesReopenEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: issuesReopenCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1259,7 +1348,7 @@ export interface PullsArmArgs {
   readonly body: ArmRequest;
 }
 
-const pullsArmCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "head_moved", "stack_changed", "not_mergeable", "merge_method_off", "queue_required", "base_changed", "checks_not_read", "not_on_forge", "latest_head_required", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const pullsArmCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "action_unresolved", "head_moved", "stack_changed", "merge_refused", "merge_method_off", "queue_required", "base_changed", "checks_not_read", "forge_unsupported", "latest_head_required", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type PullsArmError = (typeof pullsArmCodes)[number];
 
@@ -1290,7 +1379,7 @@ export const pullsArmEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: pullsArmCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "head_moved", "stack_changed", "not_mergeable", "merge_method_off", "queue_required", "base_changed", "checks_not_read", "not_on_forge", "latest_head_required", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "action_unresolved", "head_moved", "stack_changed", "merge_refused", "merge_method_off", "queue_required", "base_changed", "checks_not_read", "forge_unsupported", "latest_head_required", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1307,8 +1396,8 @@ export const pullsArmEndpoint = {
  *
  * Sets the pull request to merge once its checks pass, at the confirmed head and base. A repeat after a lost answer meets the act's own row.
  */
-export function pullsArm(args: PullsArmArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsArmError, 200>> {
-  return noDetail(clientRequest<Action, PullsArmError, 200>(buildSpec(() => pullsArmEndpoint.request(args)), pullsArmEndpoint.decode, opts));
+export function pullsArm(args: PullsArmArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsArmError, 200>>> {
+  return withDetail(clientRequest<Action, PullsArmError, 200>(buildSpec(() => pullsArmEndpoint.request(args)), pullsArmEndpoint.decode, opts));
 }
 
 export interface PullsCancelAutoMergeArgs {
@@ -1316,7 +1405,7 @@ export interface PullsCancelAutoMergeArgs {
   readonly body: PinRequest;
 }
 
-const pullsCancelAutoMergeCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "head_moved", "base_changed", "not_on_forge", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const pullsCancelAutoMergeCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "action_unresolved", "head_moved", "base_changed", "forge_unsupported", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type PullsCancelAutoMergeError = (typeof pullsCancelAutoMergeCodes)[number];
 
@@ -1347,7 +1436,7 @@ export const pullsCancelAutoMergeEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: pullsCancelAutoMergeCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "head_moved", "base_changed", "not_on_forge", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "action_unresolved", "head_moved", "base_changed", "forge_unsupported", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1364,15 +1453,15 @@ export const pullsCancelAutoMergeEndpoint = {
  *
  * Cancels the armed merge at the head and base the row showed armed; a cancel the forge finds nothing armed for changes nothing.
  */
-export function pullsCancelAutoMerge(args: PullsCancelAutoMergeArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsCancelAutoMergeError, 200>> {
-  return noDetail(clientRequest<Action, PullsCancelAutoMergeError, 200>(buildSpec(() => pullsCancelAutoMergeEndpoint.request(args)), pullsCancelAutoMergeEndpoint.decode, opts));
+export function pullsCancelAutoMerge(args: PullsCancelAutoMergeArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsCancelAutoMergeError, 200>>> {
+  return withDetail(clientRequest<Action, PullsCancelAutoMergeError, 200>(buildSpec(() => pullsCancelAutoMergeEndpoint.request(args)), pullsCancelAutoMergeEndpoint.decode, opts));
 }
 
 export interface PullsCloseArgs {
   readonly id: string;
 }
 
-const pullsCloseCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const pullsCloseCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type PullsCloseError = (typeof pullsCloseCodes)[number];
 
@@ -1402,7 +1491,7 @@ export const pullsCloseEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: pullsCloseCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1483,7 +1572,7 @@ export interface PullsLabelsArgs {
   readonly body: LabelsRequest;
 }
 
-const pullsLabelsCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "label_unknown", "invalid_body", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const pullsLabelsCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "label_unknown", "invalid_body", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type PullsLabelsError = (typeof pullsLabelsCodes)[number];
 
@@ -1514,7 +1603,7 @@ export const pullsLabelsEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: pullsLabelsCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "label_unknown", "invalid_body", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "label_unknown", "invalid_body", "unsupported_media_type", "bad_body", "body_too_large", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1628,7 +1717,7 @@ export interface PullsMergeArgs {
   readonly body: MergeRequest;
 }
 
-const pullsMergeCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "head_moved", "stack_changed", "not_mergeable", "merge_method_off", "queue_required", "base_changed", "checks_not_read", "not_on_forge", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const pullsMergeCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "action_unresolved", "head_moved", "stack_changed", "merge_refused", "merge_method_off", "queue_required", "base_changed", "checks_not_read", "forge_unsupported", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type PullsMergeError = (typeof pullsMergeCodes)[number];
 
@@ -1659,7 +1748,7 @@ export const pullsMergeEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: pullsMergeCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "head_moved", "stack_changed", "not_mergeable", "merge_method_off", "queue_required", "base_changed", "checks_not_read", "not_on_forge", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "action_unresolved", "head_moved", "stack_changed", "merge_refused", "merge_method_off", "queue_required", "base_changed", "checks_not_read", "forge_unsupported", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1676,15 +1765,15 @@ export const pullsMergeEndpoint = {
  *
  * Merges at the head and base the person confirmed, or adds the pull request to its merge queue or train when path names it. A repeat after a lost answer meets the act's own row: forge-scout re-reads and never sends it twice.
  */
-export function pullsMerge(args: PullsMergeArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsMergeError, 200>> {
-  return noDetail(clientRequest<Action, PullsMergeError, 200>(buildSpec(() => pullsMergeEndpoint.request(args)), pullsMergeEndpoint.decode, opts));
+export function pullsMerge(args: PullsMergeArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsMergeError, 200>>> {
+  return withDetail(clientRequest<Action, PullsMergeError, 200>(buildSpec(() => pullsMergeEndpoint.request(args)), pullsMergeEndpoint.decode, opts));
 }
 
 export interface PullsReopenArgs {
   readonly id: string;
 }
 
-const pullsReopenCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const pullsReopenCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type PullsReopenError = (typeof pullsReopenCodes)[number];
 
@@ -1714,7 +1803,7 @@ export const pullsReopenEndpoint = {
       wire: WIRE_VERSION,
       answers: { 200: { body: "json" } },
       codes: pullsReopenCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1740,7 +1829,7 @@ export interface PullsRerunFailedArgs {
   readonly body: HeadRequest;
 }
 
-const pullsRerunFailedCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "head_moved", "checks_not_read", "not_on_forge", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const pullsRerunFailedCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "action_unresolved", "head_moved", "checks_not_read", "forge_unsupported", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type PullsRerunFailedError = (typeof pullsRerunFailedCodes)[number];
 
@@ -1771,7 +1860,7 @@ export const pullsRerunFailedEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: pullsRerunFailedCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "head_moved", "checks_not_read", "not_on_forge", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "action_unresolved", "head_moved", "checks_not_read", "forge_unsupported", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1788,8 +1877,8 @@ export const pullsRerunFailedEndpoint = {
  *
  * Re-runs the failed checks of the head the row showed. A repeat after a lost answer meets the act's own row.
  */
-export function pullsRerunFailed(args: PullsRerunFailedArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, PullsRerunFailedError, 200>> {
-  return noDetail(clientRequest<Action, PullsRerunFailedError, 200>(buildSpec(() => pullsRerunFailedEndpoint.request(args)), pullsRerunFailedEndpoint.decode, opts));
+export function pullsRerunFailed(args: PullsRerunFailedArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, PullsRerunFailedError, 200>>> {
+  return withDetail(clientRequest<Action, PullsRerunFailedError, 200>(buildSpec(() => pullsRerunFailedEndpoint.request(args)), pullsRerunFailedEndpoint.decode, opts));
 }
 
 export interface RepositoriesListArgs {
@@ -1855,7 +1944,7 @@ export interface RunsRerunFailedArgs {
   readonly body: RunRequest;
 }
 
-const runsRerunFailedCodes = ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "not_on_forge", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
+const runsRerunFailedCodes = ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "action_unresolved", "forge_unsupported", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
 
 export type RunsRerunFailedError = (typeof runsRerunFailedCodes)[number];
 
@@ -1886,7 +1975,7 @@ export const runsRerunFailedEndpoint = {
       body: { kind: "json", value: args.body },
       answers: { 200: { body: "json" } },
       codes: runsRerunFailedCodes,
-      noEffect: ["item_unknown", "item_changed", "no_permission", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "not_on_forge", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
+      noEffect: ["item_unknown", "item_changed", "token_forbidden", "repo_archived", "repo_moved", "forge_unavailable", "connection_not_running", "action_unresolved", "forge_unsupported", "unsupported_media_type", "bad_body", "body_too_large", "invalid_body", "invalid_path", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_not_run", "not_found", "account_mismatch"],
       preLookup: ["unsupported_media_type", "bad_body", "body_too_large", "idempotency_key_unsupported", "wire_mismatch", "cross_origin_refused", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "internal_not_run", "account_mismatch"],
     };
   },
@@ -1903,8 +1992,8 @@ export const runsRerunFailedEndpoint = {
  *
  * Re-runs the failed jobs of the workflow's newest judged run, which run_id names. A repeat after a lost answer meets the act's own row.
  */
-export function runsRerunFailed(args: RunsRerunFailedArgs, opts?: ClientOpts): globalThis.Promise<ClientResult<Action, RunsRerunFailedError, 200>> {
-  return noDetail(clientRequest<Action, RunsRerunFailedError, 200>(buildSpec(() => runsRerunFailedEndpoint.request(args)), runsRerunFailedEndpoint.decode, opts));
+export function runsRerunFailed(args: RunsRerunFailedArgs, opts?: ClientOpts): globalThis.Promise<Detailed<ClientResult<Action, RunsRerunFailedError, 200>>> {
+  return withDetail(clientRequest<Action, RunsRerunFailedError, 200>(buildSpec(() => runsRerunFailedEndpoint.request(args)), runsRerunFailedEndpoint.decode, opts));
 }
 
 const statusCodesGetCodes = ["idempotency_key_unsupported", "rate_limited", "auth_required", "auth_session_expired", "auth_invalid_credentials", "auth_key_invalid", "auth_scope_required", "auth_https_required", "auth_forbidden", "auth_unavailable", "auth_bad_request", "host_not_allowed", "internal_error", "internal_not_run", "not_found", "method_not_allowed", "account_mismatch"] as const;
@@ -2125,6 +2214,7 @@ export const ENDPOINTS = {
   "api.catalog.get": apiCatalogGetEndpoint,
   "api.document.get": apiDocumentGetEndpoint,
   "api.reference.get": apiReferenceGetEndpoint,
+  "connections.accept_account": connectionsAcceptAccountEndpoint,
   "connections.check": connectionsCheckEndpoint,
   "connections.get": connectionsGetEndpoint,
   "connections.list": connectionsListEndpoint,
@@ -2182,16 +2272,19 @@ export const ERROR_CODES = {
   "account_mismatch": { status: 409, remediation: "Another account is signed in on this server now; reload, then act again as that account or sign in again.", noEffect: true, preLookup: true },
   "http11_required": { status: 426, remediation: "Retry over HTTP/1.1 or HTTP/2.", noEffect: true, preLookup: true },
   "connection_unknown": { status: 404, remediation: "Read connections.list again; no connection has this id.", noEffect: true, preLookup: false },
-  "token_required_for_address": { status: 422, remediation: "Send a token with the check: a stored token is tested only at its stored address.", noEffect: true, preLookup: false },
-  "no_permission": { status: 403, remediation: "Replace the connection's token with one that can do this in Settings.", noEffect: true, preLookup: false },
-  "forge_unavailable": { status: 502, remediation: "The forge is not answering; send the request again later.", noEffect: true, preLookup: false },
+  "account_not_held": { status: 409, remediation: "Read the connection again; it is not waiting for that account to be accepted.", noEffect: true, preLookup: false },
   "unsupported_media_type": { status: 415, remediation: "Send the body as JSON, with Content-Type: application/json.", noEffect: true, preLookup: true },
   "bad_body": { status: 400, remediation: "Fix the request body as the fields describe, then resend it.", noEffect: true, preLookup: true },
   "body_too_large": { status: 413, remediation: "Send a smaller request body.", noEffect: true, preLookup: true },
   "invalid_body": { status: 400, remediation: "Fix the fields the error names, then send the request again.", noEffect: true, preLookup: false },
+  "invalid_path": { status: 404, remediation: "Check the path's values; nothing is served at them.", noEffect: true, preLookup: false },
   "wire_mismatch": { status: 409, remediation: "Reload the client: the server's API changed since it loaded.", noEffect: true, preLookup: true },
   "cross_origin_refused": { status: 403, remediation: "Send the request from a page served by this server's own origin.", noEffect: true, preLookup: true },
-  "invalid_path": { status: 404, remediation: "Check the path's values; nothing is served at them.", noEffect: true, preLookup: false },
+  "person_required": { status: 403, remediation: "This needs a person's signed-in session.", noEffect: true, preLookup: true },
+  "auth_recent_auth_required": { status: 403, remediation: "Confirm it is you to continue.", noEffect: true, preLookup: true },
+  "token_required_for_address": { status: 422, remediation: "Send a token with the check: a stored token is tested only at its stored address.", noEffect: true, preLookup: false },
+  "token_forbidden": { status: 403, remediation: "Replace the connection's token in Settings with one that can do this.", noEffect: true, preLookup: false },
+  "forge_unavailable": { status: 502, remediation: "The forge is not answering; send the request again later.", noEffect: true, preLookup: false },
   "item_unknown": { status: 404, remediation: "Read the list again; forge-scout no longer holds an item with this id.", noEffect: true, preLookup: false },
   "item_changed": { status: 409, remediation: "Read the item again; it changed on its forge.", noEffect: true, preLookup: false },
   "repo_archived": { status: 409, remediation: "The repository is archived on its forge; nothing can change in it.", noEffect: true, preLookup: false },
@@ -2199,14 +2292,15 @@ export const ERROR_CODES = {
   "connection_not_running": { status: 409, remediation: "Clear the condition that stops the item's connection, shown in status.get, then send the request again.", noEffect: true, preLookup: false },
   "label_unknown": { status: 422, remediation: "Pick a label from labels.list for the item's repository.", noEffect: true, preLookup: false },
   "repository_unknown": { status: 404, remediation: "Read repositories.list again; forge-scout no longer reads a repository with this id.", noEffect: true, preLookup: false },
+  "action_unresolved": { status: 409, remediation: "An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.", noEffect: true, preLookup: false, detail: decodeActionUnresolved },
   "head_moved": { status: 409, remediation: "Read the pull request again and review its new head before acting.", noEffect: true, preLookup: false },
   "stack_changed": { status: 409, remediation: "The pull request sits in a stack now; merge it on its forge.", noEffect: true, preLookup: false },
-  "not_mergeable": { status: 409, remediation: "The forge refused the merge; open the pull request on its forge to see why.", noEffect: true, preLookup: false },
+  "merge_refused": { status: 409, remediation: "The forge refused the merge; open the pull request on its forge to see why.", noEffect: true, preLookup: false },
   "merge_method_off": { status: 409, remediation: "Merge with a method the repository allows, or with none where a queue picks it.", noEffect: true, preLookup: false },
   "queue_required": { status: 409, remediation: "Read the pull request again and confirm the merge queue or train form.", noEffect: true, preLookup: false },
   "base_changed": { status: 409, remediation: "Read the pull request again and review its new base before merging.", noEffect: true, preLookup: false },
   "checks_not_read": { status: 409, remediation: "Wait for the next read of the item's checks, then send it again.", noEffect: true, preLookup: false },
-  "not_on_forge": { status: 409, remediation: "This forge cannot do this; do it on the forge itself.", noEffect: true, preLookup: false },
+  "forge_unsupported": { status: 409, remediation: "This forge cannot do this; do it on the forge itself.", noEffect: true, preLookup: false },
   "latest_head_required": { status: 422, remediation: "Confirm that the merge takes the latest commit once checks pass, then send latest_head true.", noEffect: true, preLookup: false },
 } as const;
 
@@ -2220,4 +2314,4 @@ export const LOGGED_SOURCES = [] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "0f64ee53d536be12";
+export const WIRE_VERSION = "6b87ba28845e8e5f";

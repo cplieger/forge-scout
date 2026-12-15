@@ -65,7 +65,7 @@ type Number int64
 // Range bounds a number to JavaScript's safe integers.
 func (Number) Range() (lo, hi int64) { return 1, 1<<53 - 1 }
 
-// ForgeID is a forge's own numeric id of a run.
+// ForgeID is a forge's own numeric id of a run or an account.
 type ForgeID int64
 
 // Range bounds a forge id to JavaScript's safe integers.

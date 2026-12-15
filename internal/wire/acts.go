@@ -44,6 +44,12 @@ type RunRequest struct {
 	RunID ForgeID `json:"run_id"`
 }
 
+// AcceptRequest is connections.accept_account's body: the forge's id of
+// the account the connection's account_changed facts show.
+type AcceptRequest struct {
+	Account ForgeID `json:"account"`
+}
+
 // AddLabels are the names one label write adds.
 type AddLabels []LabelName
 

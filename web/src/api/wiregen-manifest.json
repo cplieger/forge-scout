@@ -5,6 +5,16 @@
     {
       "go": {
         "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "AcceptRequest"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AcceptRequest"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
         "name": "Account"
       },
       "ts": {
@@ -2190,6 +2200,36 @@
       "ts": {
         "file": "types.gen.ts",
         "export": "Level"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "ActionUnresolved"
+      },
+      "ts": {
+        "file": "client.gen.ts",
+        "export": "ERROR_CODES"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "ActionUnresolved"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeActionUnresolved"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "ActionUnresolved"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActionUnresolved"
       }
     },
     {

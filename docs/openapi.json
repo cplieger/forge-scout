@@ -1,6 +1,20 @@
 {
   "components": {
     "schemas": {
+      "AcceptRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "account": {
+            "maximum": 9007199254740991,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account"
+        ],
+        "type": "object"
+      },
       "Account": {
         "additionalProperties": true,
         "properties": {
@@ -178,6 +192,23 @@
           "runs.rerun_failed"
         ],
         "type": "string"
+      },
+      "ActionUnresolved": {
+        "additionalProperties": true,
+        "properties": {
+          "action_id": {
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_id",
+          "since"
+        ],
+        "type": "object"
       },
       "Alert": {
         "additionalProperties": true,
@@ -1035,13 +1066,6 @@
             "type": "string",
             "x-max-bytes": 4096
           },
-          "next_cycle_at": {
-            "format": "date-time",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
           "offers": {
             "items": {
               "$ref": "#/components/schemas/Offer"
@@ -1077,7 +1101,6 @@
           }
         },
         "required": [
-          "next_cycle_at",
           "last_pass_at",
           "deadline",
           "account",
@@ -1129,6 +1152,681 @@
           "fine_grained_token"
         ],
         "type": "string"
+      },
+      "Envelope.account_mismatch": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "account_mismatch",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.action_unresolved": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "action_unresolved",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/ActionUnresolved"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.base_changed": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "base_changed",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.checks_not_read": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "checks_not_read",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.connection_not_running": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "connection_not_running",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.forge_unsupported": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "forge_unsupported",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.head_moved": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "head_moved",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.item_changed": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "item_changed",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.merge_method_off": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "merge_method_off",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.merge_refused": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "merge_refused",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.queue_required": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "queue_required",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.repo_archived": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "repo_archived",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.repo_moved": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "repo_moved",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.stack_changed": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "stack_changed",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.wire_mismatch": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "wire_mismatch",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
       },
       "EnvelopeField": {
         "additionalProperties": true,
@@ -2869,6 +3567,8 @@
         "enum": [
           "none",
           "queued",
+          "awaiting_checks",
+          "unmergeable",
           "merging"
         ],
         "type": "string"
@@ -6721,7 +7421,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -6770,7 +7470,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -6801,9 +7501,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -8149,6 +8849,819 @@
         "x-access": {
           "class": "scoped",
           "scope": "read"
+        }
+      }
+    },
+    "/api/connections/{id}/accept-account": {
+      "post": {
+        "description": "Makes the account the connection's new token acts as, which account_changed shows, its recorded account. Only a person with a recent sign-in may: an API key never accepts another outbound account. A repeat finds no account waiting and answers `account_not_held`, changing nothing.",
+        "operationId": "connections.accept_account",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 64,
+              "type": "string",
+              "x-max-bytes": 64,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "minLength": 16,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcceptRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Connection"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_body",
+                        "invalid_body",
+                        "idempotency_key_unsupported",
+                        "auth_bad_request"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Bad Request: bad_body, invalid_body, idempotency_key_unsupported, auth_bad_request",
+            "x-error-codes": {
+              "auth_bad_request": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The request is malformed.",
+                "status": 400
+              },
+              "bad_body": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Fix the request body as the fields describe, then resend it.",
+                "status": 400
+              },
+              "idempotency_key_unsupported": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Resend without the Idempotency-Key header; this endpoint does not take one.",
+                "status": 400
+              },
+              "invalid_body": {
+                "no_effect": true,
+                "remediation": "Fix the fields the error names, then send the request again.",
+                "status": 400
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_required",
+                        "auth_session_expired",
+                        "auth_invalid_credentials",
+                        "auth_key_invalid"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unauthorized: auth_required, auth_session_expired, auth_invalid_credentials, auth_key_invalid",
+            "x-error-codes": {
+              "auth_invalid_credentials": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The credentials are not valid.",
+                "status": 401
+              },
+              "auth_key_invalid": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The API key is not valid.",
+                "status": 401
+              },
+              "auth_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Sign in to continue.",
+                "status": 401
+              },
+              "auth_session_expired": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Your session has ended. Sign in again.",
+                "status": 401
+              }
+            }
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "cross_origin_refused",
+                        "person_required",
+                        "auth_recent_auth_required",
+                        "auth_https_required",
+                        "host_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Forbidden: cross_origin_refused, person_required, auth_recent_auth_required, auth_https_required, host_not_allowed",
+            "x-error-codes": {
+              "auth_https_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "This needs HTTPS.",
+                "status": 403
+              },
+              "auth_recent_auth_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Confirm it is you to continue.",
+                "status": 403
+              },
+              "cross_origin_refused": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the request from a page served by this server's own origin.",
+                "status": 403
+              },
+              "host_not_allowed": {
+                "no_effect": true,
+                "remediation": "Use one of the server's configured host names.",
+                "status": 403
+              },
+              "person_required": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "This needs a person's signed-in session.",
+                "status": 403
+              }
+            }
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "connection_unknown",
+                        "invalid_path",
+                        "not_found"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Not Found: connection_unknown, invalid_path, not_found",
+            "x-error-codes": {
+              "connection_unknown": {
+                "no_effect": true,
+                "remediation": "Read connections.list again; no connection has this id.",
+                "status": 404
+              },
+              "invalid_path": {
+                "no_effect": true,
+                "remediation": "Check the path's values; nothing is served at them.",
+                "status": 404
+              },
+              "not_found": {
+                "no_effect": true,
+                "remediation": "Check the path; nothing is served at it.",
+                "status": 404
+              }
+            }
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Method Not Allowed: method_not_allowed",
+            "x-error-codes": {
+              "method_not_allowed": {
+                "no_effect": false,
+                "remediation": "Resend with a method the Allow header lists.",
+                "status": 405
+              }
+            }
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_not_held",
+                        "wire_mismatch",
+                        "account_mismatch"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Conflict: account_not_held, wire_mismatch, account_mismatch",
+            "x-error-codes": {
+              "account_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "account_not_held": {
+                "no_effect": true,
+                "remediation": "Read the connection again; it is not waiting for that account to be accepted.",
+                "status": 409
+              },
+              "wire_mismatch": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Reload the client: the server's API changed since it loaded.",
+                "status": 409
+              }
+            }
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Request Entity Too Large: body_too_large",
+            "x-error-codes": {
+              "body_too_large": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send a smaller request body.",
+                "status": 413
+              }
+            }
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Unsupported Media Type: unsupported_media_type",
+            "x-error-codes": {
+              "unsupported_media_type": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "Send the body as JSON, with Content-Type: application/json.",
+                "status": 415
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Internal Server Error: internal_error, internal_not_run",
+            "x-error-codes": {
+              "internal_error": {
+                "no_effect": false,
+                "remediation": "The request may have run: check its result before sending it again; if it fails again, report its request id.",
+                "status": 500
+              },
+              "internal_not_run": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id.",
+                "status": 500
+              }
+            }
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "auth_unavailable"
+                      ],
+                      "type": "string"
+                    },
+                    "detail": {
+                      "enum": []
+                    },
+                    "fields": {
+                      "items": {
+                        "$ref": "#/components/schemas/EnvelopeField"
+                      },
+                      "type": "array"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    },
+                    "remediation": {
+                      "type": "string"
+                    },
+                    "request_id": {
+                      "type": "string"
+                    },
+                    "retry_after_ms": {
+                      "maximum": 9007199254740991,
+                      "minimum": 0,
+                      "type": "integer"
+                    },
+                    "upstream": {
+                      "$ref": "#/components/schemas/Upstream"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "remediation",
+                    "request_id"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Service Unavailable: auth_unavailable",
+            "x-error-codes": {
+              "auth_unavailable": {
+                "no_effect": true,
+                "pre_lookup": true,
+                "remediation": "The service is unavailable. Try again shortly.",
+                "status": 503
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "summary": "Use this account",
+        "tags": [
+          "connections"
+        ],
+        "x-access": {
+          "class": "session",
+          "person_only": true,
+          "recent_auth": "step_up"
+        },
+        "x-person-only": {
+          "actions": [
+            "outbound_connect"
+          ],
+          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
         }
       }
     },
@@ -12582,7 +14095,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -12631,7 +14144,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -12662,9 +14175,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -13418,7 +14931,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -13467,7 +14980,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -13498,9 +15011,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -14416,7 +15929,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -14465,7 +15978,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -14496,9 +16009,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -19429,7 +20942,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -19478,7 +20991,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -19509,9 +21022,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -19654,73 +21167,87 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "item_changed",
-                        "repo_archived",
-                        "repo_moved",
-                        "connection_not_running",
-                        "head_moved",
-                        "stack_changed",
-                        "not_mergeable",
-                        "merge_method_off",
-                        "queue_required",
-                        "base_changed",
-                        "checks_not_read",
-                        "not_on_forge",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ],
-                      "type": "string"
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "base_changed": "#/components/schemas/Envelope.base_changed",
+                      "checks_not_read": "#/components/schemas/Envelope.checks_not_read",
+                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
+                      "forge_unsupported": "#/components/schemas/Envelope.forge_unsupported",
+                      "head_moved": "#/components/schemas/Envelope.head_moved",
+                      "item_changed": "#/components/schemas/Envelope.item_changed",
+                      "merge_method_off": "#/components/schemas/Envelope.merge_method_off",
+                      "merge_refused": "#/components/schemas/Envelope.merge_refused",
+                      "queue_required": "#/components/schemas/Envelope.queue_required",
+                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
+                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
+                      "stack_changed": "#/components/schemas/Envelope.stack_changed",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "enum": []
-                    },
-                    "fields": {
-                      "items": {
-                        "$ref": "#/components/schemas/EnvelopeField"
-                      },
-                      "type": "array"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "remediation": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "retry_after_ms": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "upstream": {
-                      "$ref": "#/components/schemas/Upstream"
-                    }
+                    "propertyName": "code"
                   },
-                  "required": [
-                    "code",
-                    "message",
-                    "remediation",
-                    "request_id"
-                  ],
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.head_moved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.stack_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.merge_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.merge_method_off"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.queue_required"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.base_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.checks_not_read"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.forge_unsupported"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, head_moved, stack_changed, not_mergeable, merge_method_off, queue_required, base_changed, checks_not_read, not_on_forge, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, stack_changed, merge_refused, merge_method_off, queue_required, base_changed, checks_not_read, forge_unsupported, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "action_unresolved": {
+                "no_effect": true,
+                "remediation": "An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.",
                 "status": 409
               },
               "base_changed": {
@@ -19738,6 +21265,11 @@
                 "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
+              "forge_unsupported": {
+                "no_effect": true,
+                "remediation": "This forge cannot do this; do it on the forge itself.",
+                "status": 409
+              },
               "head_moved": {
                 "no_effect": true,
                 "remediation": "Read the pull request again and review its new head before acting.",
@@ -19753,14 +21285,9 @@
                 "remediation": "Merge with a method the repository allows, or with none where a queue picks it.",
                 "status": 409
               },
-              "not_mergeable": {
+              "merge_refused": {
                 "no_effect": true,
                 "remediation": "The forge refused the merge; open the pull request on its forge to see why.",
-                "status": 409
-              },
-              "not_on_forge": {
-                "no_effect": true,
-                "remediation": "This forge cannot do this; do it on the forge itself.",
                 "status": 409
               },
               "queue_required": {
@@ -20498,7 +22025,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -20547,7 +22074,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -20578,9 +22105,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -20723,68 +22250,67 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "item_changed",
-                        "repo_archived",
-                        "repo_moved",
-                        "connection_not_running",
-                        "head_moved",
-                        "base_changed",
-                        "not_on_forge",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ],
-                      "type": "string"
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "base_changed": "#/components/schemas/Envelope.base_changed",
+                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
+                      "forge_unsupported": "#/components/schemas/Envelope.forge_unsupported",
+                      "head_moved": "#/components/schemas/Envelope.head_moved",
+                      "item_changed": "#/components/schemas/Envelope.item_changed",
+                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
+                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "enum": []
-                    },
-                    "fields": {
-                      "items": {
-                        "$ref": "#/components/schemas/EnvelopeField"
-                      },
-                      "type": "array"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "remediation": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "retry_after_ms": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "upstream": {
-                      "$ref": "#/components/schemas/Upstream"
-                    }
+                    "propertyName": "code"
                   },
-                  "required": [
-                    "code",
-                    "message",
-                    "remediation",
-                    "request_id"
-                  ],
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.head_moved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.base_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.forge_unsupported"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, head_moved, base_changed, not_on_forge, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, base_changed, forge_unsupported, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "action_unresolved": {
+                "no_effect": true,
+                "remediation": "An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.",
                 "status": 409
               },
               "base_changed": {
@@ -20797,6 +22323,11 @@
                 "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
+              "forge_unsupported": {
+                "no_effect": true,
+                "remediation": "This forge cannot do this; do it on the forge itself.",
+                "status": 409
+              },
               "head_moved": {
                 "no_effect": true,
                 "remediation": "Read the pull request again and review its new head before acting.",
@@ -20805,11 +22336,6 @@
               "item_changed": {
                 "no_effect": true,
                 "remediation": "Read the item again; it changed on its forge.",
-                "status": 409
-              },
-              "not_on_forge": {
-                "no_effect": true,
-                "remediation": "This forge cannot do this; do it on the forge itself.",
                 "status": 409
               },
               "repo_archived": {
@@ -21453,7 +22979,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -21502,7 +23028,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -21533,9 +23059,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -22289,7 +23815,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -22338,7 +23864,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -22369,9 +23895,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -23310,7 +24836,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -23359,7 +24885,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -23390,9 +24916,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -23535,73 +25061,87 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "item_changed",
-                        "repo_archived",
-                        "repo_moved",
-                        "connection_not_running",
-                        "head_moved",
-                        "stack_changed",
-                        "not_mergeable",
-                        "merge_method_off",
-                        "queue_required",
-                        "base_changed",
-                        "checks_not_read",
-                        "not_on_forge",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ],
-                      "type": "string"
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "base_changed": "#/components/schemas/Envelope.base_changed",
+                      "checks_not_read": "#/components/schemas/Envelope.checks_not_read",
+                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
+                      "forge_unsupported": "#/components/schemas/Envelope.forge_unsupported",
+                      "head_moved": "#/components/schemas/Envelope.head_moved",
+                      "item_changed": "#/components/schemas/Envelope.item_changed",
+                      "merge_method_off": "#/components/schemas/Envelope.merge_method_off",
+                      "merge_refused": "#/components/schemas/Envelope.merge_refused",
+                      "queue_required": "#/components/schemas/Envelope.queue_required",
+                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
+                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
+                      "stack_changed": "#/components/schemas/Envelope.stack_changed",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "enum": []
-                    },
-                    "fields": {
-                      "items": {
-                        "$ref": "#/components/schemas/EnvelopeField"
-                      },
-                      "type": "array"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "remediation": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "retry_after_ms": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "upstream": {
-                      "$ref": "#/components/schemas/Upstream"
-                    }
+                    "propertyName": "code"
                   },
-                  "required": [
-                    "code",
-                    "message",
-                    "remediation",
-                    "request_id"
-                  ],
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.head_moved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.stack_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.merge_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.merge_method_off"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.queue_required"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.base_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.checks_not_read"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.forge_unsupported"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, head_moved, stack_changed, not_mergeable, merge_method_off, queue_required, base_changed, checks_not_read, not_on_forge, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, stack_changed, merge_refused, merge_method_off, queue_required, base_changed, checks_not_read, forge_unsupported, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "action_unresolved": {
+                "no_effect": true,
+                "remediation": "An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.",
                 "status": 409
               },
               "base_changed": {
@@ -23619,6 +25159,11 @@
                 "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
+              "forge_unsupported": {
+                "no_effect": true,
+                "remediation": "This forge cannot do this; do it on the forge itself.",
+                "status": 409
+              },
               "head_moved": {
                 "no_effect": true,
                 "remediation": "Read the pull request again and review its new head before acting.",
@@ -23634,14 +25179,9 @@
                 "remediation": "Merge with a method the repository allows, or with none where a queue picks it.",
                 "status": 409
               },
-              "not_mergeable": {
+              "merge_refused": {
                 "no_effect": true,
                 "remediation": "The forge refused the merge; open the pull request on its forge to see why.",
-                "status": 409
-              },
-              "not_on_forge": {
-                "no_effect": true,
-                "remediation": "This forge cannot do this; do it on the forge itself.",
                 "status": 409
               },
               "queue_required": {
@@ -24295,7 +25835,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -24344,7 +25884,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -24375,9 +25915,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -25131,7 +26671,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -25180,7 +26720,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -25211,9 +26751,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -25356,68 +26896,67 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "item_changed",
-                        "repo_archived",
-                        "repo_moved",
-                        "connection_not_running",
-                        "head_moved",
-                        "checks_not_read",
-                        "not_on_forge",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ],
-                      "type": "string"
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "checks_not_read": "#/components/schemas/Envelope.checks_not_read",
+                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
+                      "forge_unsupported": "#/components/schemas/Envelope.forge_unsupported",
+                      "head_moved": "#/components/schemas/Envelope.head_moved",
+                      "item_changed": "#/components/schemas/Envelope.item_changed",
+                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
+                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "enum": []
-                    },
-                    "fields": {
-                      "items": {
-                        "$ref": "#/components/schemas/EnvelopeField"
-                      },
-                      "type": "array"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "remediation": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "retry_after_ms": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "upstream": {
-                      "$ref": "#/components/schemas/Upstream"
-                    }
+                    "propertyName": "code"
                   },
-                  "required": [
-                    "code",
-                    "message",
-                    "remediation",
-                    "request_id"
-                  ],
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.head_moved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.checks_not_read"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.forge_unsupported"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, head_moved, checks_not_read, not_on_forge, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, checks_not_read, forge_unsupported, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "action_unresolved": {
+                "no_effect": true,
+                "remediation": "An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.",
                 "status": 409
               },
               "checks_not_read": {
@@ -25430,6 +26969,11 @@
                 "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
+              "forge_unsupported": {
+                "no_effect": true,
+                "remediation": "This forge cannot do this; do it on the forge itself.",
+                "status": 409
+              },
               "head_moved": {
                 "no_effect": true,
                 "remediation": "Read the pull request again and review its new head before acting.",
@@ -25438,11 +26982,6 @@
               "item_changed": {
                 "no_effect": true,
                 "remediation": "Read the item again; it changed on its forge.",
-                "status": 409
-              },
-              "not_on_forge": {
-                "no_effect": true,
-                "remediation": "This forge cannot do this; do it on the forge itself.",
                 "status": 409
               },
               "repo_archived": {
@@ -30741,7 +32280,7 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "no_permission",
+                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -30790,7 +32329,7 @@
                 }
               }
             },
-            "description": "Forbidden: no_permission, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -30821,9 +32360,9 @@
                 "remediation": "Use one of the server's configured host names.",
                 "status": 403
               },
-              "no_permission": {
+              "token_forbidden": {
                 "no_effect": true,
-                "remediation": "Replace the connection's token with one that can do this in Settings.",
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -30966,61 +32505,49 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "additionalProperties": true,
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "item_changed",
-                        "repo_archived",
-                        "repo_moved",
-                        "connection_not_running",
-                        "not_on_forge",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ],
-                      "type": "string"
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "connection_not_running": "#/components/schemas/Envelope.connection_not_running",
+                      "forge_unsupported": "#/components/schemas/Envelope.forge_unsupported",
+                      "item_changed": "#/components/schemas/Envelope.item_changed",
+                      "repo_archived": "#/components/schemas/Envelope.repo_archived",
+                      "repo_moved": "#/components/schemas/Envelope.repo_moved",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "enum": []
-                    },
-                    "fields": {
-                      "items": {
-                        "$ref": "#/components/schemas/EnvelopeField"
-                      },
-                      "type": "array"
-                    },
-                    "message": {
-                      "type": "string"
-                    },
-                    "reason": {
-                      "type": "string"
-                    },
-                    "remediation": {
-                      "type": "string"
-                    },
-                    "request_id": {
-                      "type": "string"
-                    },
-                    "retry_after_ms": {
-                      "maximum": 9007199254740991,
-                      "minimum": 0,
-                      "type": "integer"
-                    },
-                    "upstream": {
-                      "$ref": "#/components/schemas/Upstream"
-                    }
+                    "propertyName": "code"
                   },
-                  "required": [
-                    "code",
-                    "message",
-                    "remediation",
-                    "request_id"
-                  ],
-                  "type": "object"
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.item_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.repo_archived"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.repo_moved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.connection_not_running"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.forge_unsupported"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, not_on_forge, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, action_unresolved, forge_unsupported, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -31028,19 +32555,24 @@
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
                 "status": 409
               },
+              "action_unresolved": {
+                "no_effect": true,
+                "remediation": "An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.",
+                "status": 409
+              },
               "connection_not_running": {
                 "no_effect": true,
                 "remediation": "Clear the condition that stops the item's connection, shown in status.get, then send the request again.",
                 "status": 409
               },
+              "forge_unsupported": {
+                "no_effect": true,
+                "remediation": "This forge cannot do this; do it on the forge itself.",
+                "status": 409
+              },
               "item_changed": {
                 "no_effect": true,
                 "remediation": "Read the item again; it changed on its forge.",
-                "status": 409
-              },
-              "not_on_forge": {
-                "no_effect": true,
-                "remediation": "This forge cannot do this; do it on the forge itself.",
                 "status": 409
               },
               "repo_archived": {
