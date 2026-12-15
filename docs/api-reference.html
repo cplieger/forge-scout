@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="wire-version" content="cd0dc130765cd535">
+<meta name="wire-version" content="bb3d8f2d6a790fde">
 <meta name="generator" content="wiregen">
 <title>forge-scout 4</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -61,7 +61,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <h1>forge-scout 4</h1>
 <dl>
 <dt>Wire version</dt>
-<dd><code>cd0dc130765cd535</code></dd>
+<dd><code>bb3d8f2d6a790fde</code></dd>
 </dl>
 </header>
 <nav aria-label="Contents">
@@ -224,6 +224,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeRepoArchived">Shape <code>Envelope.repo_archived</code></a></li>
 <li><a href="#shapeEnvelopeRepoMoved">Shape <code>Envelope.repo_moved</code></a></li>
 <li><a href="#shapeEnvelopeStackChanged">Shape <code>Envelope.stack_changed</code></a></li>
+<li><a href="#shapeEnvelopeTokenForbidden">Shape <code>Envelope.token_forbidden</code></a></li>
 <li><a href="#shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></a></li>
 <li><a href="#shapeEnvelopeField">Shape <code>EnvelopeField</code></a></li>
 <li><a href="#shapeEnvelopeRange">Shape <code>EnvelopeRange</code></a></li>
@@ -731,11 +732,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>connection_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read connections.list again; no connection has this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
 <tr><td>405</td><td><code>method_not_allowed</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td>409</td><td><code>account_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
@@ -1113,7 +1114,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1123,6 +1123,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>429</td><td><code>rate_limited</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
 <tr><td>500</td><td><code>internal_error</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run: check its result before sending it again; if it fails again, report its request id.</td></tr>
@@ -1235,7 +1236,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1245,6 +1245,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
@@ -1368,7 +1369,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1378,6 +1378,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>429</td><td><code>rate_limited</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
 <tr><td>500</td><td><code>internal_error</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run: check its result before sending it again; if it fails again, report its request id.</td></tr>
@@ -1692,7 +1693,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1711,6 +1711,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoArchived"><code>Envelope.repo_archived</code></a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoMoved"><code>Envelope.repo_moved</code></a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
 <tr><td>409</td><td><code>stack_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeStackChanged"><code>Envelope.stack_changed</code></a></td><td>The pull request sits in a stack now; merge it on its forge.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeTokenForbidden"><code>Envelope.token_forbidden</code></a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeWireMismatch"><code>Envelope.wire_mismatch</code></a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
@@ -1772,7 +1773,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1786,6 +1786,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeItemChanged"><code>Envelope.item_changed</code></a></td><td>Read the item again; it changed on its forge.</td></tr>
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoArchived"><code>Envelope.repo_archived</code></a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoMoved"><code>Envelope.repo_moved</code></a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeTokenForbidden"><code>Envelope.token_forbidden</code></a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeWireMismatch"><code>Envelope.wire_mismatch</code></a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
@@ -1842,7 +1843,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1852,6 +1852,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>429</td><td><code>rate_limited</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
 <tr><td>500</td><td><code>internal_error</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run: check its result before sending it again; if it fails again, report its request id.</td></tr>
@@ -1964,7 +1965,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -1974,6 +1974,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
@@ -2103,7 +2104,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -2122,6 +2122,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoArchived"><code>Envelope.repo_archived</code></a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoMoved"><code>Envelope.repo_moved</code></a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
 <tr><td>409</td><td><code>stack_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeStackChanged"><code>Envelope.stack_changed</code></a></td><td>The pull request sits in a stack now; merge it on its forge.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeTokenForbidden"><code>Envelope.token_forbidden</code></a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeWireMismatch"><code>Envelope.wire_mismatch</code></a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
@@ -2178,7 +2179,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -2188,6 +2188,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the item again; it changed on its forge.</td></tr>
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>429</td><td><code>rate_limited</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the Retry-After delay, then retry.</td></tr>
 <tr><td>500</td><td><code>internal_error</code></td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The request may have run: check its result before sending it again; if it fails again, report its request id.</td></tr>
@@ -2246,7 +2247,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -2260,6 +2260,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeItemChanged"><code>Envelope.item_changed</code></a></td><td>Read the item again; it changed on its forge.</td></tr>
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoArchived"><code>Envelope.repo_archived</code></a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoMoved"><code>Envelope.repo_moved</code></a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeTokenForbidden"><code>Envelope.token_forbidden</code></a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeWireMismatch"><code>Envelope.wire_mismatch</code></a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
@@ -2386,7 +2387,6 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403</td><td><code>auth_scope_required</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The key lacks the required scope.</td></tr>
 <tr><td>403</td><td><code>cross_origin_refused</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the request from a page served by this server&#39;s own origin.</td></tr>
 <tr><td>403</td><td><code>host_not_allowed</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use one of the server&#39;s configured host names.</td></tr>
-<tr><td>403</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>404</td><td><code>invalid_path</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path&#39;s values; nothing is served at them.</td></tr>
 <tr><td>404</td><td><code>item_unknown</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read the list again; forge-scout no longer holds an item with this id.</td></tr>
 <tr><td>404</td><td><code>not_found</code></td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Check the path; nothing is served at it.</td></tr>
@@ -2398,6 +2398,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409</td><td><code>item_changed</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeItemChanged"><code>Envelope.item_changed</code></a></td><td>Read the item again; it changed on its forge.</td></tr>
 <tr><td>409</td><td><code>repo_archived</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoArchived"><code>Envelope.repo_archived</code></a></td><td>The repository is archived on its forge; nothing can change in it.</td></tr>
 <tr><td>409</td><td><code>repo_moved</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeRepoMoved"><code>Envelope.repo_moved</code></a></td><td>Send the request again with the same id once forge-scout has read the repository&#39;s new path.</td></tr>
+<tr><td>409</td><td><code>token_forbidden</code></td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeTokenForbidden"><code>Envelope.token_forbidden</code></a></td><td>Replace the connection&#39;s token in Settings with one that can do this.</td></tr>
 <tr><td>409</td><td><code>wire_mismatch</code></td><td>yes</td><td>yes</td><td></td><td><a href="#shapeEnvelopeWireMismatch"><code>Envelope.wire_mismatch</code></a></td><td>Reload the client: the server&#39;s API changed since it loaded.</td></tr>
 <tr><td>413</td><td><code>body_too_large</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send a smaller request body.</td></tr>
 <tr><td>415</td><td><code>unsupported_media_type</code></td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Send the body as JSON, with Content-Type: application/json.</td></tr>
@@ -3285,6 +3286,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;stack_changed&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeTokenForbidden">Shape <code>Envelope.token_forbidden</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.token_forbidden</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;token_forbidden&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -4184,7 +4204,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </section>
 </main>
 <footer>
-<p>Generated by wiregen from the OpenAPI document; wire version <code>cd0dc130765cd535</code>.</p>
+<p>Generated by wiregen from the OpenAPI document; wire version <code>bb3d8f2d6a790fde</code>.</p>
 </footer>
 </body>
 </html>

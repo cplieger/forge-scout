@@ -1826,6 +1826,51 @@
         ],
         "type": "object"
       },
+      "Envelope.token_forbidden": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "token_forbidden",
+            "type": "string"
+          },
+          "detail": {
+            "enum": []
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.wire_mismatch": {
         "additionalProperties": true,
         "properties": {
@@ -7464,7 +7509,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -7513,7 +7557,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -7542,11 +7586,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -7687,6 +7726,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "token_forbidden",
                         "wire_mismatch",
                         "account_mismatch"
                       ],
@@ -7732,12 +7772,17 @@
                 }
               }
             },
-            "description": "Conflict: wire_mismatch, account_mismatch",
+            "description": "Conflict: token_forbidden, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
                 "pre_lookup": true,
                 "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -14138,7 +14183,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -14187,7 +14231,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -14216,11 +14260,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -14368,6 +14407,7 @@
                     "code": {
                       "enum": [
                         "item_changed",
+                        "token_forbidden",
                         "repo_archived",
                         "repo_moved",
                         "connection_not_running",
@@ -14416,7 +14456,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -14442,6 +14482,11 @@
               "repo_moved": {
                 "no_effect": true,
                 "remediation": "Send the request again with the same id once forge-scout has read the repository's new path.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -14974,7 +15019,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -15023,7 +15067,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -15052,11 +15096,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -15204,6 +15243,7 @@
                     "code": {
                       "enum": [
                         "item_changed",
+                        "token_forbidden",
                         "repo_archived",
                         "repo_moved",
                         "connection_not_running",
@@ -15252,7 +15292,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -15278,6 +15318,11 @@
               "repo_moved": {
                 "no_effect": true,
                 "remediation": "Send the request again with the same id once forge-scout has read the repository's new path.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -15972,7 +16017,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -16021,7 +16065,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -16050,11 +16094,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -16202,6 +16241,7 @@
                     "code": {
                       "enum": [
                         "item_changed",
+                        "token_forbidden",
                         "repo_archived",
                         "repo_moved",
                         "connection_not_running",
@@ -16250,7 +16290,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -16276,6 +16316,11 @@
               "repo_moved": {
                 "no_effect": true,
                 "remediation": "Send the request again with the same id once forge-scout has read the repository's new path.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -20985,7 +21030,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -21034,7 +21078,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -21063,11 +21107,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -21226,6 +21265,7 @@
                       "repo_archived": "#/components/schemas/Envelope.repo_archived",
                       "repo_moved": "#/components/schemas/Envelope.repo_moved",
                       "stack_changed": "#/components/schemas/Envelope.stack_changed",
+                      "token_forbidden": "#/components/schemas/Envelope.token_forbidden",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     "propertyName": "code"
@@ -21233,6 +21273,9 @@
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/Envelope.item_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.token_forbidden"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.repo_archived"
@@ -21280,7 +21323,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, stack_changed, merge_refused, merge_method_off, queue_required, base_changed, checks_not_read, forge_unsupported, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, stack_changed, merge_refused, merge_method_off, queue_required, base_changed, checks_not_read, forge_unsupported, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -21351,6 +21394,11 @@
               "stack_changed": {
                 "no_effect": true,
                 "remediation": "The pull request sits in a stack now; merge it on its forge.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -22068,7 +22116,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -22117,7 +22164,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -22146,11 +22193,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -22304,6 +22346,7 @@
                       "item_changed": "#/components/schemas/Envelope.item_changed",
                       "repo_archived": "#/components/schemas/Envelope.repo_archived",
                       "repo_moved": "#/components/schemas/Envelope.repo_moved",
+                      "token_forbidden": "#/components/schemas/Envelope.token_forbidden",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     "propertyName": "code"
@@ -22311,6 +22354,9 @@
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/Envelope.item_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.token_forbidden"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.repo_archived"
@@ -22343,7 +22389,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, base_changed, forge_unsupported, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, base_changed, forge_unsupported, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -22389,6 +22435,11 @@
               "repo_moved": {
                 "no_effect": true,
                 "remediation": "Send the request again with the same id once forge-scout has read the repository's new path.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -23022,7 +23073,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -23071,7 +23121,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -23100,11 +23150,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -23252,6 +23297,7 @@
                     "code": {
                       "enum": [
                         "item_changed",
+                        "token_forbidden",
                         "repo_archived",
                         "repo_moved",
                         "connection_not_running",
@@ -23300,7 +23346,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -23326,6 +23372,11 @@
               "repo_moved": {
                 "no_effect": true,
                 "remediation": "Send the request again with the same id once forge-scout has read the repository's new path.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -23858,7 +23909,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -23907,7 +23957,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -23936,11 +23986,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -24088,6 +24133,7 @@
                     "code": {
                       "enum": [
                         "item_changed",
+                        "token_forbidden",
                         "repo_archived",
                         "repo_moved",
                         "connection_not_running",
@@ -24136,7 +24182,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -24162,6 +24208,11 @@
               "repo_moved": {
                 "no_effect": true,
                 "remediation": "Send the request again with the same id once forge-scout has read the repository's new path.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -24879,7 +24930,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -24928,7 +24978,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -24957,11 +25007,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -25120,6 +25165,7 @@
                       "repo_archived": "#/components/schemas/Envelope.repo_archived",
                       "repo_moved": "#/components/schemas/Envelope.repo_moved",
                       "stack_changed": "#/components/schemas/Envelope.stack_changed",
+                      "token_forbidden": "#/components/schemas/Envelope.token_forbidden",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     "propertyName": "code"
@@ -25127,6 +25173,9 @@
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/Envelope.item_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.token_forbidden"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.repo_archived"
@@ -25174,7 +25223,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, stack_changed, merge_refused, merge_method_off, queue_required, base_changed, checks_not_read, forge_unsupported, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, stack_changed, merge_refused, merge_method_off, queue_required, base_changed, checks_not_read, forge_unsupported, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -25245,6 +25294,11 @@
               "stack_changed": {
                 "no_effect": true,
                 "remediation": "The pull request sits in a stack now; merge it on its forge.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -25878,7 +25932,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -25927,7 +25980,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -25956,11 +26009,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -26108,6 +26156,7 @@
                     "code": {
                       "enum": [
                         "item_changed",
+                        "token_forbidden",
                         "repo_archived",
                         "repo_moved",
                         "connection_not_running",
@@ -26156,7 +26205,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -26182,6 +26231,11 @@
               "repo_moved": {
                 "no_effect": true,
                 "remediation": "Send the request again with the same id once forge-scout has read the repository's new path.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -26714,7 +26768,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -26763,7 +26816,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -26792,11 +26845,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -26950,6 +26998,7 @@
                       "item_changed": "#/components/schemas/Envelope.item_changed",
                       "repo_archived": "#/components/schemas/Envelope.repo_archived",
                       "repo_moved": "#/components/schemas/Envelope.repo_moved",
+                      "token_forbidden": "#/components/schemas/Envelope.token_forbidden",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     "propertyName": "code"
@@ -26957,6 +27006,9 @@
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/Envelope.item_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.token_forbidden"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.repo_archived"
@@ -26989,7 +27041,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, checks_not_read, forge_unsupported, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, action_unresolved, head_moved, checks_not_read, forge_unsupported, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -27035,6 +27087,11 @@
               "repo_moved": {
                 "no_effect": true,
                 "remediation": "Send the request again with the same id once forge-scout has read the repository's new path.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {
@@ -32323,7 +32380,6 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "token_forbidden",
                         "cross_origin_refused",
                         "auth_scope_required",
                         "auth_https_required",
@@ -32372,7 +32428,7 @@
                 }
               }
             },
-            "description": "Forbidden: token_forbidden, cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
+            "description": "Forbidden: cross_origin_refused, auth_scope_required, auth_https_required, auth_forbidden, host_not_allowed",
             "x-error-codes": {
               "auth_forbidden": {
                 "no_effect": true,
@@ -32401,11 +32457,6 @@
               "host_not_allowed": {
                 "no_effect": true,
                 "remediation": "Use one of the server's configured host names.",
-                "status": 403
-              },
-              "token_forbidden": {
-                "no_effect": true,
-                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 403
               }
             }
@@ -32557,6 +32608,7 @@
                       "item_changed": "#/components/schemas/Envelope.item_changed",
                       "repo_archived": "#/components/schemas/Envelope.repo_archived",
                       "repo_moved": "#/components/schemas/Envelope.repo_moved",
+                      "token_forbidden": "#/components/schemas/Envelope.token_forbidden",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     "propertyName": "code"
@@ -32564,6 +32616,9 @@
                   "oneOf": [
                     {
                       "$ref": "#/components/schemas/Envelope.item_changed"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.token_forbidden"
                     },
                     {
                       "$ref": "#/components/schemas/Envelope.repo_archived"
@@ -32590,7 +32645,7 @@
                 }
               }
             },
-            "description": "Conflict: item_changed, repo_archived, repo_moved, connection_not_running, action_unresolved, forge_unsupported, wire_mismatch, account_mismatch",
+            "description": "Conflict: item_changed, token_forbidden, repo_archived, repo_moved, connection_not_running, action_unresolved, forge_unsupported, wire_mismatch, account_mismatch",
             "x-error-codes": {
               "account_mismatch": {
                 "no_effect": true,
@@ -32626,6 +32681,11 @@
               "repo_moved": {
                 "no_effect": true,
                 "remediation": "Send the request again with the same id once forge-scout has read the repository's new path.",
+                "status": 409
+              },
+              "token_forbidden": {
+                "no_effect": true,
+                "remediation": "Replace the connection's token in Settings with one that can do this.",
                 "status": 409
               },
               "wire_mismatch": {

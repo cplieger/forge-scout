@@ -1,6 +1,6 @@
 # forge-scout 4
 
-Wire version\: `cd0dc130765cd535`
+Wire version\: `bb3d8f2d6a790fde`
 
 - [Overview](#overview)
 - [Shared concepts](#shared-concepts)
@@ -111,6 +111,7 @@ Wire version\: `cd0dc130765cd535`
   - [Shape `Envelope.repo_archived`](#shape-enveloperepo_archived)
   - [Shape `Envelope.repo_moved`](#shape-enveloperepo_moved)
   - [Shape `Envelope.stack_changed`](#shape-envelopestack_changed)
+  - [Shape `Envelope.token_forbidden`](#shape-envelopetoken_forbidden)
   - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
   - [Shape `EnvelopeField`](#shape-envelopefield)
   - [Shape `EnvelopeRange`](#shape-enveloperange)
@@ -619,11 +620,11 @@ Errors of connections.check
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `connection_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read connections.list again; no connection has this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
 | 405 | `method_not_allowed` | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | 409 | `account_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| 409 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
@@ -948,7 +949,6 @@ Errors of issues.close
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -958,6 +958,7 @@ Errors of issues.close
 | 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
 | 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
@@ -1054,7 +1055,6 @@ Errors of issues.labels
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1064,6 +1064,7 @@ Errors of issues.labels
 | 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
 | 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
@@ -1171,7 +1172,6 @@ Errors of issues.reopen
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1181,6 +1181,7 @@ Errors of issues.reopen
 | 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
 | 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
@@ -1455,7 +1456,6 @@ Errors of pulls.arm
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1474,6 +1474,7 @@ Errors of pulls.arm
 | 409 | `repo_archived` | yes | no | | [`Envelope.repo_archived`](#shape-enveloperepo_archived) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [`Envelope.repo_moved`](#shape-enveloperepo_moved) | Send the request again with the same id once forge-scout has read the repository's new path. |
 | 409 | `stack_changed` | yes | no | | [`Envelope.stack_changed`](#shape-envelopestack_changed) | The pull request sits in a stack now; merge it on its forge. |
+| 409 | `token_forbidden` | yes | no | | [`Envelope.token_forbidden`](#shape-envelopetoken_forbidden) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
@@ -1527,7 +1528,6 @@ Errors of pulls.cancel\_auto\_merge
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1541,6 +1541,7 @@ Errors of pulls.cancel\_auto\_merge
 | 409 | `item_changed` | yes | no | | [`Envelope.item_changed`](#shape-envelopeitem_changed) | Read the item again; it changed on its forge. |
 | 409 | `repo_archived` | yes | no | | [`Envelope.repo_archived`](#shape-enveloperepo_archived) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [`Envelope.repo_moved`](#shape-enveloperepo_moved) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `token_forbidden` | yes | no | | [`Envelope.token_forbidden`](#shape-envelopetoken_forbidden) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
@@ -1589,7 +1590,6 @@ Errors of pulls.close
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1599,6 +1599,7 @@ Errors of pulls.close
 | 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
 | 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
@@ -1695,7 +1696,6 @@ Errors of pulls.labels
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1705,6 +1705,7 @@ Errors of pulls.labels
 | 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
 | 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
@@ -1818,7 +1819,6 @@ Errors of pulls.merge
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1837,6 +1837,7 @@ Errors of pulls.merge
 | 409 | `repo_archived` | yes | no | | [`Envelope.repo_archived`](#shape-enveloperepo_archived) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [`Envelope.repo_moved`](#shape-enveloperepo_moved) | Send the request again with the same id once forge-scout has read the repository's new path. |
 | 409 | `stack_changed` | yes | no | | [`Envelope.stack_changed`](#shape-envelopestack_changed) | The pull request sits in a stack now; merge it on its forge. |
+| 409 | `token_forbidden` | yes | no | | [`Envelope.token_forbidden`](#shape-envelopetoken_forbidden) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
@@ -1885,7 +1886,6 @@ Errors of pulls.reopen
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1895,6 +1895,7 @@ Errors of pulls.reopen
 | 409 | `item_changed` | yes | no | | [the error envelope](#the-error-envelope) | Read the item again; it changed on its forge. |
 | 409 | `repo_archived` | yes | no | | [the error envelope](#the-error-envelope) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [the error envelope](#the-error-envelope) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [the error envelope](#the-error-envelope) | Reload the client\: the server's API changed since it loaded. |
 | 429 | `rate_limited` | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | 500 | `internal_error` | no | no | | [the error envelope](#the-error-envelope) | The request may have run\: check its result before sending it again; if it fails again, report its request id. |
@@ -1945,7 +1946,6 @@ Errors of pulls.rerun\_failed
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -1959,6 +1959,7 @@ Errors of pulls.rerun\_failed
 | 409 | `item_changed` | yes | no | | [`Envelope.item_changed`](#shape-envelopeitem_changed) | Read the item again; it changed on its forge. |
 | 409 | `repo_archived` | yes | no | | [`Envelope.repo_archived`](#shape-enveloperepo_archived) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [`Envelope.repo_moved`](#shape-enveloperepo_moved) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `token_forbidden` | yes | no | | [`Envelope.token_forbidden`](#shape-envelopetoken_forbidden) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
@@ -2069,7 +2070,6 @@ Errors of runs.rerun\_failed
 | 403 | `auth_scope_required` | yes | yes | | [the error envelope](#the-error-envelope) | The key lacks the required scope. |
 | 403 | `cross_origin_refused` | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | 403 | `host_not_allowed` | yes | no | | [the error envelope](#the-error-envelope) | Use one of the server's configured host names. |
-| 403 | `token_forbidden` | yes | no | | [the error envelope](#the-error-envelope) | Replace the connection's token in Settings with one that can do this. |
 | 404 | `invalid_path` | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
 | 404 | `item_unknown` | yes | no | | [the error envelope](#the-error-envelope) | Read the list again; forge-scout no longer holds an item with this id. |
 | 404 | `not_found` | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
@@ -2081,6 +2081,7 @@ Errors of runs.rerun\_failed
 | 409 | `item_changed` | yes | no | | [`Envelope.item_changed`](#shape-envelopeitem_changed) | Read the item again; it changed on its forge. |
 | 409 | `repo_archived` | yes | no | | [`Envelope.repo_archived`](#shape-enveloperepo_archived) | The repository is archived on its forge; nothing can change in it. |
 | 409 | `repo_moved` | yes | no | | [`Envelope.repo_moved`](#shape-enveloperepo_moved) | Send the request again with the same id once forge-scout has read the repository's new path. |
+| 409 | `token_forbidden` | yes | no | | [`Envelope.token_forbidden`](#shape-envelopetoken_forbidden) | Replace the connection's token in Settings with one that can do this. |
 | 409 | `wire_mismatch` | yes | yes | | [`Envelope.wire_mismatch`](#shape-envelopewire_mismatch) | Reload the client\: the server's API changed since it loaded. |
 | 413 | `body_too_large` | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | 415 | `unsupported_media_type` | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
@@ -2916,6 +2917,24 @@ Members of Envelope.stack\_changed
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | `"stack_changed"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.token_forbidden`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.token\_forbidden
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"token_forbidden"` | yes | |
 | `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
@@ -3833,4 +3852,4 @@ Type\: one of `"since"`, `"-since"`, `"streak"`, `"-streak"`, `"repo"`, `"-repo"
 
 Type\: one of `"passing"`, `"failing"`, `"disabled"`
 
-Generated by wiregen from the OpenAPI document; wire version `cd0dc130765cd535`.
+Generated by wiregen from the OpenAPI document; wire version `bb3d8f2d6a790fde`.

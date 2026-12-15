@@ -2283,7 +2283,7 @@ export const ERROR_CODES = {
   "person_required": { status: 403, remediation: "This needs a person's signed-in session.", noEffect: true, preLookup: true },
   "auth_recent_auth_required": { status: 403, remediation: "Confirm it is you to continue.", noEffect: true, preLookup: true },
   "token_required_for_address": { status: 422, remediation: "Send a token with the check: a stored token is tested only at its stored address.", noEffect: true, preLookup: false },
-  "token_forbidden": { status: 403, remediation: "Replace the connection's token in Settings with one that can do this.", noEffect: true, preLookup: false },
+  "token_forbidden": { status: 409, remediation: "Replace the connection's token in Settings with one that can do this.", noEffect: true, preLookup: false },
   "forge_unavailable": { status: 502, remediation: "The forge is not answering; send the request again later.", noEffect: true, preLookup: false },
   "item_unknown": { status: 404, remediation: "Read the list again; forge-scout no longer holds an item with this id.", noEffect: true, preLookup: false },
   "item_changed": { status: 409, remediation: "Read the item again; it changed on its forge.", noEffect: true, preLookup: false },
@@ -2314,4 +2314,4 @@ export const LOGGED_SOURCES = [] as const;
 export const CHANGES = {} as const;
 
 /** The wire version of this client's document, which the transport compares with each answer's Wire-Version. */
-export const WIRE_VERSION = "cd0dc130765cd535";
+export const WIRE_VERSION = "bb3d8f2d6a790fde";

@@ -47,7 +47,7 @@ func Specs() map[errcode.Code]httpwire.Spec {
 		CodeItemChanged:       conflict("Read the item again; it changed on its forge."),
 		CodeMergeRefused:      conflict("The forge refused the merge; open the pull request on its forge to see why."),
 		CodeMergeMethodOff:    conflict("Merge with a method the repository allows, or with none where a queue picks it."),
-		CodeTokenForbidden:    {Status: http.StatusForbidden, Remediation: "Replace the connection's token in Settings with one that can do this.", NoEffect: true},
+		CodeTokenForbidden:    conflict("Replace the connection's token in Settings with one that can do this."),
 		CodeQueueRequired:     conflict("Read the pull request again and confirm the merge queue or train form."),
 		CodeBaseChanged:       conflict("Read the pull request again and review its new base before merging."),
 		CodeLatestHeadRequired: {
