@@ -101,14 +101,16 @@ type OwnerKey struct {
 
 // ID is the owner's wire id: the forge key and the owner kind byte, then,
 // for a resolved owner, the forge id as a varint, whose first byte is zero
-// only for id 0, or, for an unresolved owner, a zero byte and the
-// lowercased login, so the two forms never collide.
+// only for id 0, or, for an unresolved owner, a zero byte and the first 16
+// bytes of SHA-256 over the lowercased login, so the two forms never collide
+// and an unresolved id has one length and holds no login.
 func (k OwnerKey) ID() string {
 	b := append([]byte(k.Forge.s), kindOwner)
 	if k.ForgeID != 0 {
 		return idEncoding.EncodeToString(binary.AppendVarint(b, k.ForgeID))
 	}
-	return idEncoding.EncodeToString(append(append(b, 0), strings.ToLower(k.Login)...))
+	sum := sha256.Sum256([]byte(strings.ToLower(k.Login)))
+	return idEncoding.EncodeToString(append(append(b, 0), sum[:16]...))
 }
 
 // Kind is what an item is. Its value is the kind label a metric carries.

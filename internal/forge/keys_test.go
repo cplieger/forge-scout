@@ -1,7 +1,10 @@
 package forge_test
 
 import (
+	"bytes"
+	"encoding/base32"
 	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -187,6 +190,22 @@ func TestOwnerKey_ID(t *testing.T) {
 		t.Parallel()
 		if !idPattern.MatchString(resolved) || !idPattern.MatchString(unresolved) {
 			t.Errorf("owner ids %q, %q are not lowercase base32", resolved, unresolved)
+		}
+	})
+	// A condition id is at most 128 bytes (health's grammar), and
+	// "owner:" takes 6 of them.
+	t.Run("an unresolved id keeps one length and holds no login", func(t *testing.T) {
+		t.Parallel()
+		long := strings.Repeat("group/", 700)
+		id := forge.OwnerKey{Forge: fk, Login: long}.ID()
+		if len(id) != len(unresolved) || len(id) > 122 {
+			t.Errorf("unresolved ids are %d and %d bytes, want one length of at most 122", len(id), len(unresolved))
+		}
+		for _, k := range []struct{ id, login string }{{id, long}, {unresolved, "alice"}} {
+			b, err := base32.NewEncoding("abcdefghijklmnopqrstuvwxyz234567").WithPadding(base32.NoPadding).DecodeString(k.id)
+			if err != nil || bytes.Contains(b, []byte(k.login)) {
+				t.Errorf("the unresolved id of a %d-byte login holds the login (decode err %v)", len(k.login), err)
+			}
 		}
 	})
 }
