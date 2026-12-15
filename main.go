@@ -78,8 +78,9 @@ Exit codes: 0, or 2 when it names an unknown command or more than one.`,
 
 // run dispatches the command in p.args and returns the process exit code:
 // no command serves until ctx is done, and a command of commands runs once.
-// A usage error is exit 2 with its reason on stderr; only serve and health
-// read the environment.
+// A usage error is exit 2 with its reason on stderr and one
+// app.command.refused line, each naming the refused argument by its position
+// and never its text; only serve and health read the environment.
 func run(ctx context.Context, p *proc) int {
 	if len(p.args) == 0 {
 		return serve(ctx, p)
@@ -87,10 +88,10 @@ func run(ctx context.Context, p *proc) int {
 	name, rest := p.args[0], p.args[1:]
 	c, ok := lookup(name)
 	if !ok {
-		return usageError(p, fmt.Sprintf("unknown command %q; forge-scout help lists the commands", name))
+		return usageError(p, 1, "is no command; forge-scout help lists the commands")
 	}
 	if len(rest) > c.maxArgs {
-		return usageError(p, fmt.Sprintf("unexpected argument %q after %s; forge-scout help %s explains its arguments", rest[c.maxArgs], name, name))
+		return usageError(p, 2+c.maxArgs, fmt.Sprintf("is one too many for %s; forge-scout help %s explains its arguments", name, name))
 	}
 	switch name {
 	case "health":
@@ -111,8 +112,12 @@ func lookup(name string) (command, bool) {
 	return command{}, false
 }
 
-func usageError(p *proc, reason string) int {
-	fmt.Fprintln(p.stderr, "forge-scout: "+reason)
+// usageError refuses the argument at position, counted as os.Args counts
+// it, with reason, which names the command at most: an argument can be a
+// secret pasted into the wrong place.
+func usageError(p *proc, position int, reason string) int {
+	p.logger.Warn("app.command.refused", "position", position)
+	fmt.Fprintf(p.stderr, "forge-scout: argument %d %s\n", position, reason)
 	return 2
 }
 
@@ -136,7 +141,7 @@ Commands:
 	}
 	c, ok := lookup(topic[0])
 	if !ok {
-		return usageError(p, fmt.Sprintf("help has no topic %q; forge-scout help lists the commands", topic[0]))
+		return usageError(p, 2, "is no help topic; forge-scout help lists the commands")
 	}
 	fmt.Fprintf(p.stdout, "Usage: forge-scout %s\n\n%s\n", usageLine(c), c.detail)
 	return 0

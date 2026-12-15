@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
@@ -9,6 +10,10 @@ import (
 	"testing"
 	"time"
 )
+
+// canary stands for a secret pasted where a command goes: no refusal may
+// echo it.
+const canary = "ghp_canary0123456789"
 
 // TestRunCLI runs each command that needs no server with a getenv that
 // fails the test, so none reads a variable or reaches serve.
@@ -20,22 +25,26 @@ func TestRunCLI(t *testing.T) {
 		// out and errOut are substrings of stdout and stderr; an empty one
 		// wants that stream empty.
 		out, errOut []string
+		// refused is the position the app.command.refused line names, 0
+		// for none.
+		refused int
 	}{
 		"version":       {args: []string{"version"}, out: []string{"dev\n"}},
 		"help":          {args: []string{"help"}, out: []string{"Usage: forge-scout [command]", "\n  health ", "\n  version ", "\n  help [command] ", "exits 0 after a clean stop, and 1", "forge-scout help <command>"}},
 		"help health":   {args: []string{"help", "health"}, out: []string{"Usage: forge-scout health\n", "OPS_LISTEN_ADDR", wantOps, "Exit codes: 0 when /healthz answers 2xx, 1 otherwise, 2"}},
 		"help version":  {args: []string{"help", "version"}, out: []string{"Usage: forge-scout version\n", "Exit codes: 0, or 2"}},
 		"help help":     {args: []string{"help", "help"}, out: []string{"Usage: forge-scout help [command]\n", "Exit codes: 0, or 2"}},
-		"help nope":     {args: []string{"help", "nope"}, code: 2, errOut: []string{`help has no topic "nope"`, "forge-scout help lists"}},
-		"help two":      {args: []string{"help", "health", "version"}, code: 2, errOut: []string{`unexpected argument "version" after help`}},
-		"nope":          {args: []string{"nope"}, code: 2, errOut: []string{`unknown command "nope"`, "forge-scout help lists"}},
-		"version extra": {args: []string{"version", "now"}, code: 2, errOut: []string{`unexpected argument "now" after version`, "forge-scout help version"}},
-		"health extra":  {args: []string{"health", "now"}, code: 2, errOut: []string{`unexpected argument "now" after health`, "forge-scout help health"}},
+		"help canary":   {args: []string{"help", canary}, code: 2, refused: 2, errOut: []string{"argument 2 is no help topic", "forge-scout help lists"}},
+		"help two":      {args: []string{"help", "health", canary}, code: 2, refused: 3, errOut: []string{"argument 3 is one too many for help"}},
+		"canary":        {args: []string{canary}, code: 2, refused: 1, errOut: []string{"argument 1 is no command", "forge-scout help lists"}},
+		"version extra": {args: []string{"version", canary}, code: 2, refused: 2, errOut: []string{"argument 2 is one too many for version", "forge-scout help version"}},
+		"health extra":  {args: []string{"health", canary}, code: 2, refused: 2, errOut: []string{"argument 2 is one too many for health", "forge-scout help health"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var stdout, stderr bytes.Buffer
-			p := &proc{args: tc.args, stdout: &stdout, stderr: &stderr, getenv: func(k string) string {
+			logs := &logBuf{}
+			p := &proc{args: tc.args, stdout: &stdout, stderr: &stderr, logger: slog.New(slog.NewJSONHandler(logs, nil)), getenv: func(k string) string {
 				t.Errorf("getenv(%q) called", k)
 				return ""
 			}}
@@ -55,6 +64,16 @@ func TestRunCLI(t *testing.T) {
 						t.Errorf("%s = %q, want %q in it", s.stream, s.got, w)
 					}
 				}
+			}
+			if strings.Contains(stderr.String()+logs.String(), canary) {
+				t.Errorf("the refusal echoes the argument: stderr %q, logs %q", stderr.String(), logs)
+			}
+			line, ok := logs.find("app.command.refused")
+			switch {
+			case tc.refused == 0 && logs.String() != "":
+				t.Errorf("logs = %q, want none", logs)
+			case tc.refused != 0 && (!ok || line["level"] != "WARN" || line["position"] != float64(tc.refused) || len(line) != 4):
+				t.Errorf("refusal line = %v, want one WARN app.command.refused naming position %d alone", line, tc.refused)
 			}
 		})
 	}
