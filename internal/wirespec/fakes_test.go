@@ -1,7 +1,7 @@
 package wirespec_test
 
 import (
-	"encoding/json"
+	"bytes"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -30,7 +30,9 @@ type fakeCase struct {
 }
 
 var fakeCases = []fakeCase{
-	{row: "openapi.get", method: http.MethodGet, path: "/openapi.json", status: http.StatusOK},
+	{row: "api.document.get", method: http.MethodGet, path: "/openapi.json", status: http.StatusOK},
+	{row: "api.reference.get", method: http.MethodGet, path: "/reference", status: http.StatusOK},
+	{row: "api.catalog.get", method: http.MethodGet, path: "/.well-known/api-catalog", status: http.StatusOK, member: `"/api/openapi.json"`},
 	{row: "status.get", method: http.MethodGet, path: "/status", status: http.StatusOK, member: `"connections":[]`},
 	{row: "status.codes.get", method: http.MethodGet, path: "/status/codes", status: http.StatusOK},
 	{row: "needs.list", method: http.MethodGet, path: "/needs?band=broken&owner=b&owner=a", status: http.StatusOK, member: `"primed":false`},
@@ -50,7 +52,7 @@ var fakeCases = []fakeCase{
 	{row: "frames.failing_repositories.get", method: http.MethodGet, path: "/frames/failing-repositories", status: http.StatusOK, member: `"type":"categories"`},
 	{row: "frames.open_items.get", method: http.MethodGet, path: "/frames/open-items?days=90", status: http.StatusOK, member: `"type":"series"`},
 	{row: "frames.code_scanning_severity.get", method: http.MethodGet, path: "/frames/code-scanning-severity", status: http.StatusOK, member: `"read":{"state":"unread"`},
-	{row: "connections.list", method: http.MethodGet, path: "/connections", status: http.StatusOK, member: `"connections":[]`},
+	{row: "connections.list", method: http.MethodGet, path: "/connections", status: http.StatusOK, member: `"items":[]`},
 	{row: "connections.get", method: http.MethodGet, path: "/connections/github", status: http.StatusNotFound, code: wire.CodeConnectionUnknown},
 	{row: "connections.check", method: http.MethodPost, path: "/connections/check", body: `{"id":"github","address":"https://github.com"}`, status: http.StatusNotFound, code: wire.CodeConnectionUnknown},
 	{row: "connections.check", method: http.MethodPost, path: "/connections/check", body: `{"token":"t","address":"https://github.com"}`, status: http.StatusBadGateway, code: wire.CodeForgeUnavailable},
@@ -61,38 +63,43 @@ var fakeCases = []fakeCase{
 	{row: "pulls.reopen", method: http.MethodPost, path: "/pulls" + itemID + "/reopen", status: http.StatusNotFound, code: wire.CodeItemUnknown},
 	{row: "pulls.rerun_failed", method: http.MethodPost, path: "/pulls" + itemID + "/rerun-failed", body: `{` + head + `}`, status: http.StatusNotFound, code: wire.CodeItemUnknown},
 	{row: "pulls.labels", method: http.MethodPost, path: "/pulls" + itemID + "/labels", body: `{"add":["bug"]}`, status: http.StatusNotFound, code: wire.CodeItemUnknown},
-	{row: "pulls.labels", method: http.MethodPost, path: "/pulls" + itemID + "/labels", body: `{}`, status: http.StatusBadRequest, code: "invalid_body"},
+	{row: "pulls.labels", method: http.MethodPost, path: "/pulls" + itemID + "/labels", body: `{}`, status: http.StatusBadRequest, code: httpwire.CodeInvalidBody},
 	{row: "issues.close", method: http.MethodPost, path: "/issues" + itemID + "/close", status: http.StatusNotFound, code: wire.CodeItemUnknown},
 	{row: "issues.reopen", method: http.MethodPost, path: "/issues" + itemID + "/reopen", status: http.StatusNotFound, code: wire.CodeItemUnknown},
-	{row: "issues.labels", method: http.MethodPost, path: "/issues" + itemID + "/labels", body: `{"add":["bug"],"remove":"wontfix"}`, status: http.StatusBadRequest, code: "invalid_body"},
+	{row: "issues.labels", method: http.MethodPost, path: "/issues" + itemID + "/labels", body: `{"add":["bug"],"remove":"wontfix"}`, status: http.StatusBadRequest, code: httpwire.CodeInvalidBody},
 	{row: "issues.labels", method: http.MethodPost, path: "/issues" + itemID + "/labels", body: `{"remove":"wontfix"}`, status: http.StatusNotFound, code: wire.CodeItemUnknown},
 	{row: "runs.rerun_failed", method: http.MethodPost, path: "/workflows" + itemID + "/rerun-failed", body: `{"run_id":42}`, status: http.StatusNotFound, code: wire.CodeItemUnknown},
 }
 
-func (c *fakeCase) request() *http.Request {
-	r := httptest.NewRequest(c.method, "https://forge-scout.example"+wirespec.Prefix+c.path, strings.NewReader(c.body))
+// request is c's request carrying cred, as a gate passes it on.
+func (c *fakeCase) request(cred httpwiretest.Credential) *http.Request {
+	path := wirespec.Prefix + c.path
+	if strings.HasPrefix(c.path, "/.well-known/") {
+		path = c.path
+	}
+	r := httptest.NewRequest(c.method, "https://"+testHost+path, strings.NewReader(c.body))
 	if c.body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
-	r.Header.Set("Authorization", testKey)
-	return r
+	return gated(cred.Apply(r))
 }
 
-// TestFakes serves each row's fake once and checks the answer: its status
-// and code, or a member of its body; Contract holds every answer to its
-// row's declared shapes.
+// TestFakes serves each row's fake once as a key holding every scope and
+// checks the answer: its status and code, or a member of its body;
+// Contract holds every answer to its row's declared shapes.
 func TestFakes(t *testing.T) {
 	t.Parallel()
 	api := fakeAPI(t)
+	key := credential(t, httpwiretest.Key, true)
 	cases := make([]httpwiretest.Case, 0, len(fakeCases))
 	served := map[string]bool{}
 	for i := range fakeCases {
 		c := &fakeCases[i]
 		served[c.row] = true
-		cases = append(cases, httpwiretest.Case{Row: c.row, Request: c.request()})
+		cases = append(cases, httpwiretest.Case{Row: c.row, Request: c.request(key)})
 		t.Run(fmt.Sprintf("%s %d", c.row, i), func(t *testing.T) {
 			rec := httptest.NewRecorder()
-			api.ServeHTTP(rec, c.request())
+			api.ServeHTTP(rec, c.request(key))
 			if rec.Code != c.status {
 				t.Fatalf("status %d, want %d; body %s", rec.Code, c.status, rec.Body)
 			}
@@ -115,54 +122,44 @@ func TestFakes(t *testing.T) {
 	httpwiretest.Contract(t, api, cases)
 }
 
-// TestFakeDocument serves the document the API was given, byte for byte.
+// TestFakeDocument serves the committed document and reference, byte for
+// byte.
 func TestFakeDocument(t *testing.T) {
 	t.Parallel()
-	rec := httptest.NewRecorder()
-	fakeAPI(t).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://forge-scout.example/api/openapi.json", nil))
-	if rec.Code != http.StatusOK || rec.Body.String() != string(testDocument) {
-		t.Errorf("openapi.get = %d %q, want 200 %q", rec.Code, rec.Body, testDocument)
-	}
-}
-
-// TestFakesRefuseWithNoKey holds every row but the document to the guard.
-func TestFakesRefuseWithNoKey(t *testing.T) {
-	t.Parallel()
 	api := fakeAPI(t)
-	for i := range fakeCases {
-		c := &fakeCases[i]
-		if c.row == "openapi.get" {
-			continue
-		}
-		r := c.request()
-		r.Header.Del("Authorization")
+	for path, file := range map[string]string{"/api/openapi.json": "docs/openapi.json", "/api/reference": "docs/api-reference.html"} {
 		rec := httptest.NewRecorder()
-		api.ServeHTTP(rec, r)
-		if env, err := httpwire.DecodeEnvelope(rec.Body.Bytes()); rec.Code != http.StatusUnauthorized || err != nil || env.Code != codeNoKey {
-			t.Errorf("%s with no key = %d %s, want 401 test_no_key", c.row, rec.Code, rec.Body)
+		api.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "https://"+testHost+path, nil))
+		if rec.Code != http.StatusOK || !bytes.Equal(rec.Body.Bytes(), committed(t, file)) {
+			t.Errorf("GET %s = %d, want 200 and %s byte for byte", path, rec.Code, file)
 		}
 	}
 }
 
 // TestPathsUnderAPI walks the served table: every row's full path starts
-// /api/, and a path outside it is no row.
+// /api/ but the API catalog's, which RFC 9727 puts at
+// /.well-known/api-catalog, and a path outside both is no row.
 func TestPathsUnderAPI(t *testing.T) {
 	t.Parallel()
 	api := fakeAPI(t)
 	tb := api.Table()
 	for _, ep := range tb.Endpoints {
-		if p := tb.Prefix + ep.Path; !strings.HasPrefix(p, "/api/") {
+		p := tb.Prefix + ep.Path
+		if ep.Name == "api.catalog.get" {
+			p = ep.Path
+			if p != "/.well-known/api-catalog" {
+				t.Errorf("api.catalog.get is at %s", p)
+			}
+			continue
+		}
+		if !strings.HasPrefix(p, "/api/") {
 			t.Errorf("%s is at %s, outside /api/", ep.Name, p)
 		}
 	}
 	rec := httptest.NewRecorder()
-	r := httptest.NewRequest(http.MethodGet, "https://forge-scout.example/status", nil)
-	r.Header.Set("Authorization", testKey)
-	api.ServeHTTP(rec, r)
-	var env struct {
-		Code string `json:"code"`
-	}
-	if err := json.Unmarshal(rec.Body.Bytes(), &env); rec.Code != http.StatusNotFound || err != nil || env.Code != "not_found" {
+	r := httptest.NewRequest(http.MethodGet, "https://"+testHost+"/status", nil)
+	api.ServeHTTP(rec, gated(credential(t, httpwiretest.Key, true).Apply(r)))
+	if env, err := httpwire.DecodeEnvelope(rec.Body.Bytes()); rec.Code != http.StatusNotFound || err != nil || env.Code != httpwire.CodeNotFound {
 		t.Errorf("GET /status = %d %s, want 404 not_found", rec.Code, rec.Body)
 	}
 }

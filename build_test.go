@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"maps"
@@ -180,10 +181,7 @@ func TestAssembleReadyz(t *testing.T) {
 		t.Fatal(err)
 	}
 	logger := slog.New(slog.DiscardHandler)
-	policy, err := server.HostPolicy(server.Hosts(nil), logger)
-	if err != nil {
-		t.Fatal(err)
-	}
+	policy, _ := server.HostPolicy("ALLOWED_HOSTS", nil, logger)
 	schema, err := store.NewSchema()
 	if err != nil {
 		t.Fatal(err)
@@ -248,6 +246,26 @@ func TestServeHostCheck(t *testing.T) {
 	}
 }
 
+// TestServeDropsBadHosts starts with an ALLOWED_HOSTS entry no Host can
+// match: the start goes on, one WARN line names the setting and the entry's
+// position, never its text, and the other entries are admitted.
+func TestServeDropsBadHosts(t *testing.T) {
+	t.Parallel()
+	vars := localVars(t, t.TempDir())
+	vars["ALLOWED_HOSTS"] = "ok.example, ,bad host"
+	d := start(t, vars)
+	line, ok := d.logs.find("app.setting.refused")
+	if !ok || line["level"] != "WARN" || line["setting"] != "ALLOWED_HOSTS" || fmt.Sprint(line["positions"]) != "[3]" {
+		t.Errorf("refusal line = %v, want WARN naming ALLOWED_HOSTS at position 3", line)
+	}
+	if strings.Contains(d.logs.String(), "bad host") {
+		t.Error("the log echoes the refused entry")
+	}
+	if status, body := get(t, d.ops, "ok.example", "/healthz"); status != http.StatusOK {
+		t.Errorf("Host ok.example = %d %s, want 200", status, body)
+	}
+}
+
 func TestServeLogLevel(t *testing.T) {
 	t.Parallel()
 	t.Run("set", func(t *testing.T) {
@@ -290,7 +308,6 @@ func TestServeRefusesStart(t *testing.T) {
 	}{
 		"same port":        {map[string]string{"PLAIN_LISTEN_ADDR": "127.0.0.1:17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "listen_check", []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
 		"unspecified host": {map[string]string{"PLAIN_LISTEN_ADDR": ":17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "listen_check", []string{"PLAIN_LISTEN_ADDR", "OPS_LISTEN_ADDR"}},
-		"bad host":         {map[string]string{"ALLOWED_HOSTS": "ok.example,bad host"}, "config", []string{"ALLOWED_HOSTS", `bad host`}},
 		"relative dir":     {map[string]string{"DATA_DIR": "data"}, "config", []string{"DATA_DIR", "not an absolute path"}},
 		"missing dir":      {map[string]string{"DATA_DIR": "/nonexistent-forge-scout"}, "config", []string{"DATA_DIR", "/nonexistent-forge-scout"}},
 		"dir is a file":    {map[string]string{"DATA_DIR": notDir}, "config", []string{"DATA_DIR", "not a directory"}},

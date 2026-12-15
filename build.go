@@ -41,10 +41,9 @@ func serve(ctx context.Context, p *proc) int {
 		startFailed(logger, &startRefusal{stage: stageListenCheck, err: err})
 		return 1
 	}
-	policy, err := server.HostPolicy(server.Hosts(e.hosts), logger)
-	if err != nil {
-		startFailed(logger, &startRefusal{stage: stageConfig, setting: envHosts, err: err})
-		return 1
+	policy, dropped := server.HostPolicy(string(envHosts), e.hosts, logger)
+	if len(dropped.Setting) > 0 {
+		logger.Warn("app.setting.refused", "setting", string(envHosts), "positions", oneBased(dropped.Setting))
 	}
 	schema, err := store.NewSchema()
 	if err != nil {
@@ -99,6 +98,15 @@ func serve(ctx context.Context, p *proc) int {
 		return 1
 	}
 	return 0
+}
+
+// oneBased counts positions from 1, as an operator counts a list's entries.
+func oneBased(at []int) []int {
+	out := make([]int, len(at))
+	for i, p := range at {
+		out[i] = p + 1
+	}
+	return out
 }
 
 // startRefusal is a refused start: the step that stopped it, the variable

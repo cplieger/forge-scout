@@ -18,7 +18,9 @@ type none = httpwire.None
 // a row's slice binds its own handler in that row's place.
 func Fakes() []httpwire.Binding {
 	return []httpwire.Binding{
-		httpwire.DocumentBinding("openapi.get"),
+		httpwire.DocumentBinding("api.document.get"),
+		httpwire.ReferenceBinding("api.reference.get"),
+		httpwire.APICatalogBinding("api.catalog.get"),
 		httpwire.Bind("status.get", fakeStatus),
 		httpwire.Bind("status.codes.get", func(context.Context, httpwire.Call[none, none, none, none]) (wire.ConditionCodes, error) {
 			return wire.ConditionCodes{}, nil
@@ -54,8 +56,8 @@ func Fakes() []httpwire.Binding {
 		httpwire.Bind("frames.code_scanning_severity.get", func(context.Context, httpwire.Call[none, none, none, none]) (chartdata.CategoriesFrame, error) {
 			return categories(gauge("forge_scout_code_scanning_findings"), chartdata.WithRead(measure.Read{}))
 		}),
-		httpwire.Bind("connections.list", func(context.Context, httpwire.Call[none, none, none, none]) (wire.ConnectionList, error) {
-			return wire.ConnectionList{Connections: []wire.Connection{}}, nil
+		httpwire.Bind("connections.list", func(context.Context, httpwire.Call[none, wire.ConnectionQuery, none, none]) (wire.ConnectionList, error) {
+			return wire.ConnectionList{}, nil
 		}),
 		httpwire.Bind("connections.get", func(context.Context, httpwire.Call[wire.ConnectionParams, none, none, none]) (wire.Connection, error) {
 			return wire.Connection{}, &httpwire.Error{Code: wire.CodeConnectionUnknown, Message: "no connection has this id"}
@@ -111,7 +113,7 @@ func fakeStatus(context.Context, httpwire.Call[none, none, none, none]) (wire.St
 		Conditions:  wire.Conditions{},
 		Counts:      wire.BandCounts{Broken: c, Decide: c, Stale: c},
 		Excluded:    c,
-		Offers:      wire.Offers{{Action: wire.OfferRefresh, Blocked: "no_connection"}},
+		Offers:      wire.Offers{{Action: wire.OfferRefresh, Blocked: wire.CodeNoConnection}},
 	}, err
 }
 
@@ -150,7 +152,7 @@ func fakeAct[B any](context.Context, httpwire.Call[wire.IDParams, none, B, none]
 
 func labels(ctx context.Context, c httpwire.Call[wire.IDParams, none, wire.LabelsRequest, none]) (wire.Action, error) {
 	if fe := c.Body.Check(); fe != nil {
-		return wire.Action{}, &httpwire.Error{Code: "invalid_body", Message: "name add or remove", Fields: fe}
+		return wire.Action{}, &httpwire.Error{Code: httpwire.CodeInvalidBody, Message: "name add or remove", Fields: fe}
 	}
 	return fakeAct(ctx, c)
 }

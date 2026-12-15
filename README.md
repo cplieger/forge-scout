@@ -29,7 +29,7 @@ Both ports answer only a request whose `Host` is an IP address, `localhost` or a
 | `OPS_LISTEN_ADDR` | `:29241` | the same; it may not bind the socket `PLAIN_LISTEN_ADDR` binds, and the start fails naming both if it would |
 | `DATA_DIR` | `/data` | an absolute path to an existing directory, which holds `forge-scout.db` |
 | `ADMIN_SOCKET` | `/run/forge-scout/admin.sock` | an absolute path to the admin socket, in a directory of its own owned by the user forge-scout runs as with mode `0700`; the start fails naming `ADMIN_SOCKET` if that directory is open to group or other |
-| `ALLOWED_HOSTS` | empty | host names separated by commas, such as `forge-scout,scout.example.com`; the start fails naming any entry that is not a host name |
+| `ALLOWED_HOSTS` | empty | host names separated by commas, such as `forge-scout,scout.example.com`; an entry that is not a host name is left out, and one warning line names its position in the list, counting from 1 |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; any other value logs at `info` with a warning |
 
 An empty variable is the same as an unset one. forge-scout logs JSON lines to standard output.

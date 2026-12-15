@@ -4,14 +4,11 @@ package server
 
 import (
 	"errors"
-	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
-	"strings"
+	"slices"
 
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/textsafe"
 )
 
 // csp is the page policy: everything from forge-scout's own origin, no
@@ -32,7 +29,8 @@ type Config struct {
 
 // Handler returns the product listener's handler: an access line and a
 // metric for every request, a recovered panic answered 500, a Host the
-// policy refuses answered 403 host_not_allowed, and the security headers.
+// policy refuses answered 403 host_not_allowed, a path that is not canonical
+// answered 400 non_canonical_path, and the security headers.
 func Handler(c *Config) (http.Handler, error) {
 	switch {
 	case c.UI == nil:
@@ -50,35 +48,20 @@ func Handler(c *Config) (http.Handler, error) {
 		httpserver.Logging(httpserver.WithLogger(c.Logger), httpserver.WithRecordRouteMetric(c.Record)),
 		httpserver.Recoverer(httpserver.WithRecoverLogger(c.Logger)),
 		c.Hosts.Middleware(),
+		httpserver.CanonicalPaths(nil),
 		httpserver.SecurityHeaders(httpserver.WithCSP(csp)),
 	), nil
 }
 
-// Hosts is the host list both listeners admit: localhost, which a browser
-// on the machine publishing the port sends, then each of allowed.
-func Hosts(allowed []string) []string {
-	return append([]string{"localhost"}, allowed...)
-}
-
-// maxShownHost caps the bytes of each refused ALLOWED_HOSTS entry the start
-// error echoes: enough to tell the entry, never a pasted blob whole.
-const maxShownHost = 64
-
-// HostPolicy builds the host check every listener applies over hosts, with a
-// request from this host's own network stack admitted, and any IP-literal
-// Host admitted too, since a LAN browser reaches the container by its address
-// and a rebinding attack needs a name. Any entry
-// httpserver.CanonicalHost refuses fails it, naming the entries: dropping
-// one would leave a name the operator listed refused with no word why.
-func HostPolicy(hosts []string, logger *slog.Logger) (*httpserver.HostPolicy, error) {
-	p, invalid := httpserver.ParseHostList(hosts,
+// HostPolicy builds the host check every listener applies, over the
+// entries of the setting named setting: a request from this host's own
+// network stack is admitted, and so are localhost, which a browser on the
+// machine publishing the port sends, and any IP-literal Host, since a LAN
+// browser reaches the container by its address and a rebinding attack needs
+// a name. An entry no Host can match is dropped, and its position answered.
+func HostPolicy(setting string, entries []string, logger *slog.Logger) (*httpserver.HostPolicy, httpserver.HostSettingRefusals) {
+	// localhost goes after the operator's entries, so a dropped position
+	// counts only theirs.
+	return httpserver.ParseHostSetting(setting, slices.Concat(entries, []string{"localhost"}),
 		httpserver.WithLoopbackExempt(true), httpserver.WithIPLiteralHosts(true), httpserver.WithHostAllowlistLogger(logger))
-	if len(invalid) > 0 {
-		quoted := make([]string, len(invalid))
-		for i, at := range invalid {
-			quoted[i] = strconv.Quote(textsafe.SanitizeSingleLineBounded(hosts[at], maxShownHost))
-		}
-		return nil, fmt.Errorf("server: not a host name: %s", strings.Join(quoted, ", "))
-	}
-	return p, nil
 }

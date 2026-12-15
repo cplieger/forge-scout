@@ -19,7 +19,9 @@ import (
 // rows are every row the table declares, by name: forge-scout's own,
 // each in its place.
 var rows = map[string]string{
-	"openapi.get":                       "GET /openapi.json",
+	"api.document.get":                  "GET /openapi.json",
+	"api.reference.get":                 "GET /reference",
+	"api.catalog.get":                   "GET /.well-known/api-catalog",
 	"status.get":                        "GET /status",
 	"status.codes.get":                  "GET /status/codes",
 	"needs.list":                        "GET /needs",
@@ -78,14 +80,14 @@ func TestTableRows(t *testing.T) {
 }
 
 // TestRowAccess holds each row to its scope: every GET and
-// connections.check's test of a token reads, the acts operate, and only
-// the document is public.
+// connections.check, which tests a token, is admin, the acts operate, and
+// only the API's own description rows are public.
 func TestRowAccess(t *testing.T) {
 	t.Parallel()
 	for _, ep := range derived(t).Endpoints {
-		want := httpwire.Access{Class: httpwire.Scoped, Scope: "read", Schemes: []string{"session", "api_key"}}
+		want := httpwire.Access{Class: httpwire.Scoped, Scope: "read", Schemes: []string{"session", "key"}}
 		switch {
-		case ep.Name == "openapi.get":
+		case strings.HasPrefix(ep.Name, "api."):
 			want = httpwire.Access{Class: httpwire.Public}
 		case ep.Name == "connections.check":
 			want.Scope = "admin"
@@ -116,7 +118,7 @@ func TestWritesHoldNoOutcomeUnknown(t *testing.T) {
 // mutes and acts to the owner filter, the one narrowing by source.
 func TestListsTakeTheOwnerFilter(t *testing.T) {
 	t.Parallel()
-	exempt := map[string]bool{"owners.list": true, "labels.list": true}
+	exempt := map[string]bool{"owners.list": true, "labels.list": true, "connections.list": true}
 	for _, ep := range derived(t).Endpoints {
 		if !ep.List || exempt[ep.Name] {
 			continue
@@ -196,35 +198,20 @@ func TestEnumDocsNameEachValue(t *testing.T) {
 		}
 	}
 	for _, name := range declared {
-		if !slices.ContainsFunc(enums, func(e enumCase) bool { return e.name == name }) {
-			t.Errorf("%s declares Values but is not in enums", name)
+		if !slices.ContainsFunc(wire.Enums(), func(t reflect.Type) bool { return t.Name() == name }) {
+			t.Errorf("%s declares Values but is not in wire.Enums", name)
 		}
 	}
-	for _, e := range enums {
-		for _, v := range e.values {
-			if !strings.Contains(docs[e.name], strings.TrimPrefix(v, "-")) {
-				t.Errorf("%s's doc does not name %q", e.name, v)
+	for _, et := range wire.Enums() {
+		e, ok := reflect.TypeAssert[interface{ Values() []string }](reflect.Zero(et))
+		if !ok {
+			t.Errorf("%s has no Values", et.Name())
+			continue
+		}
+		for _, v := range e.Values() {
+			if !strings.Contains(docs[et.Name()], strings.TrimPrefix(v, "-")) {
+				t.Errorf("%s's doc does not name %q", et.Name(), v)
 			}
 		}
 	}
-}
-
-type enumCase struct {
-	name   string
-	values []string
-}
-
-func of[T interface{ Values() []string }]() enumCase {
-	var v T
-	return enumCase{name: reflect.TypeFor[T]().Name(), values: v.Values()}
-}
-
-var enums = []enumCase{
-	of[wire.OwnerKind](), of[wire.OfferAction](), of[wire.MergeMethod](), of[wire.ActedRow](), of[wire.WaitingFor](),
-	of[wire.ItemKind](), of[wire.ReasonCode](), of[wire.Band](), of[wire.Checks](), of[wire.Merge](), of[wire.From](),
-	of[wire.QueueState](), of[wire.Stacked](), of[wire.PullSort](), of[wire.IssueSort](), of[wire.RunState](),
-	of[wire.Trigger](), of[wire.WorkflowState](), of[wire.WorkflowFilter](), of[wire.WorkflowSort](),
-	of[wire.SecuritySeverity](), of[wire.ProblemSeverity](), of[wire.AlertSort](), of[wire.Family](), of[wire.Product](),
-	of[wire.Outcome](), of[wire.ActionRow](), of[wire.WatchEndReason](), of[wire.Credential](), of[wire.TokenState](),
-	of[wire.Capability](), of[wire.MergePath](), of[wire.FrameDays](),
 }

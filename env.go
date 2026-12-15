@@ -7,7 +7,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/cplieger/go/envx"
 	"github.com/cplieger/go/httpserver/v3"
@@ -40,8 +39,8 @@ type env struct {
 	dataDir string
 	// adminSocket is the admin socket's path, which ownersock validates.
 	adminSocket string
-	// hosts are ALLOWED_HOSTS's entries, blank ones dropped; the host
-	// check refuses the start on one it cannot use.
+	// hosts are ALLOWED_HOSTS's entries, blank ones kept so the host
+	// check's refused positions count the operator's own commas.
 	hosts []string
 	level slog.Level
 	// levelUnknown is true when LOG_LEVEL names no level.
@@ -58,10 +57,8 @@ func readEnv(get func(string) string) (env, error) {
 		dataDir:     cmp.Or(src.String(envDataDir), defaultDataDir),
 		adminSocket: cmp.Or(src.String(envAdminSocket), defaultAdminSocket),
 	}
-	for h := range strings.SplitSeq(src.String(envHosts), ",") {
-		if h = strings.TrimSpace(h); h != "" {
-			e.hosts = append(e.hosts, h)
-		}
+	if raw := src.String(envHosts); raw != "" {
+		e.hosts = httpserver.SplitHostSetting(raw)
 	}
 	level, ok := slogx.ParseLevel(src.String(envLogLevel), slog.LevelInfo)
 	e.level, e.levelUnknown = level, !ok

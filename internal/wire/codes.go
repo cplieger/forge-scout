@@ -31,6 +31,7 @@ const (
 	CodeForgeUnavailable     errcode.Code = "forge_unavailable"
 	CodeConnectionNotRunning errcode.Code = "connection_not_running"
 	CodeTokenForAddress      errcode.Code = "token_required_for_address"
+	CodeNoConnection         errcode.Code = "no_connection"
 )
 
 // ConnectionNotRunning is connection_not_running's detail: the connection
@@ -71,6 +72,7 @@ func Specs() map[errcode.Code]httpwire.Spec {
 			Status: http.StatusConflict, NoEffect: true, Detail: reflect.TypeFor[ConnectionNotRunning](),
 			Remediation: "Clear the connection's condition the detail names, then send the request again.",
 		},
+		CodeNoConnection: conflict("Add a connection in Settings, or clear what stops the ones there."),
 		CodeTokenForAddress: {
 			Status: http.StatusUnprocessableEntity, NoEffect: true,
 			Remediation: "Send a token with the check: a stored token is tested only at its stored address.",

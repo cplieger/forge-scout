@@ -1,5 +1,7 @@
 package wire
 
+import "github.com/cplieger/go/httpwire"
+
 // TokenState is how a connection's stored token reads back: set,
 // unreadable (the sealing key cannot open it) or not_set. A token is never
 // read back as a value.
@@ -51,9 +53,14 @@ type Connection struct {
 	CodeScanning CodeScanning `json:"code_scanning"`
 }
 
+// ConnectionQuery is connections.list's query.
+type ConnectionQuery struct {
+	httpwire.Page
+}
+
 // ConnectionList is connections.list's answer.
 type ConnectionList struct {
-	Connections []Connection `json:"connections"`
+	httpwire.List[Connection]
 }
 
 // Token is a forge token a request sends, never answered back.

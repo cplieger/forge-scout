@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"slices"
 
+	"github.com/cplieger/access"
+	"github.com/cplieger/access/fleet"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/chartdata/v2"
 	"github.com/cplieger/go/errcode"
@@ -17,13 +19,15 @@ import (
 // Prefix is the path every row of the table sits under.
 const Prefix = "/api"
 
-// The table's schemes: the browser's session cookie and an API key sent as
-// a bearer token.
+// SessionCookie is the session cookie's base name, which the account
+// service's cookie configuration takes.
+const SessionCookie = "forge_scout_session"
+
+// The table's schemes, the guard's: the browser's session cookie and an
+// API key sent as a bearer token.
 const (
-	schemeSession = "session"
-	schemeKey     = "api_key"
-	// SessionCookie is the session cookie's name.
-	SessionCookie = "__Host-forge_scout_session"
+	schemeSession = fleet.SchemeSession
+	schemeKey     = fleet.SchemeKey
 )
 
 // The key scopes, read below operate below admin.
@@ -44,11 +48,30 @@ func Table(catalog *httpwire.Catalog) *httpwire.Table {
 		Catalog: catalog,
 		Prefix:  Prefix,
 		Schemes: []httpwire.Scheme{
-			{Name: schemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: SessionCookie},
+			{Name: schemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: (&access.CookieConfig{Name: SessionCookie}).CookieName()},
 			{Name: schemeKey, Kind: httpwire.SchemeBearer},
 		},
+		Areas:     areas,
 		Endpoints: slices.Concat(statusRows(), itemRows(), sourceRows(), frameRows(), connectionRows(), pullActs(), otherActs()),
 	}
+}
+
+var areas = []httpwire.Area{
+	{Name: "api", Description: "This API's own description: its OpenAPI document, its reference and its RFC 9727 catalog."},
+	{Name: "status", Description: "The header status every screen draws: each connection's state and conditions, and the counts of what waits."},
+	{Name: "needs", Description: "What waits on the person: one row per reason an item holds, most urgent first."},
+	{Name: "pulls", Description: "Open pull requests, and the acts forge-scout sends on them."},
+	{Name: "issues", Description: "Open issues, and the acts forge-scout sends on them."},
+	{Name: "workflows", Description: "CI workflows on each repository's default branch, with their recent runs."},
+	{Name: "runs", Description: "Workflow runs, which a re-run acts on."},
+	{Name: "alerts", Description: "Code-scanning alerts on GitHub."},
+	{Name: "repositories", Description: "The repositories forge-scout reads."},
+	{Name: "labels", Description: "Each repository's labels, which a label change picks from."},
+	{Name: "owners", Description: "The owners listed in Settings, whose ids every list's `owner` filter takes."},
+	{Name: "mutes", Description: "The reasons the person muted."},
+	{Name: "actions", Description: "The action log: every act pressed, with its outcome."},
+	{Name: "frames", Description: "The charts of the Statistics page, each a chart frame."},
+	{Name: "connections", Description: "The forge connections and their tokens' tests."},
 }
 
 func typ[T any]() reflect.Type { return reflect.TypeFor[T]() }
@@ -79,7 +102,9 @@ func get(name, path string, resp reflect.Type, summary, desc string) httpwire.En
 
 func statusRows() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
-		httpwire.DocumentEndpoint("openapi.get", httpwire.Access{Class: httpwire.Public}),
+		httpwire.DocumentEndpoint("api.document.get"),
+		httpwire.ReferenceEndpoint("api.reference.get"),
+		httpwire.APICatalogEndpoint("api.catalog.get"),
 		read("status.get", "/status", typ[wire.StatusAnswer](), "Read the header status",
 			"Each connection with its account, token kind, owners, conditions, read record per family, cycle times and forge; "+
 				"the app's own conditions; the waiting reasons by band; the items the exclusion rules leave out; and Refresh now's offer."),
@@ -150,9 +175,9 @@ func connectionRows() []httpwire.Endpoint {
 		"A connection as connections.list gives it.")
 	one.Params, one.Codes = typ[wire.ConnectionParams](), codes(wire.CodeConnectionUnknown)
 	return []httpwire.Endpoint{
-		read("connections.list", "/connections", typ[wire.ConnectionList](), "List connections",
+		list("connections.list", "/connections", typ[wire.ConnectionQuery](), typ[wire.ConnectionList](), "List connections",
 			"Each connection's settings entry: its name, address, owners and code-scanning options, its account and token kind, "+
-				"and its token as set, unreadable or not_set, never its value."),
+				"and its token as `set`, `unreadable` or `not_set`, never its value."),
 		one,
 		{
 			Name: "connections.check", Method: http.MethodPost, Path: "/connections/check", Access: scoped(scopeAdmin),
@@ -199,8 +224,8 @@ func pullActs() []httpwire.Endpoint {
 		act("pulls.rerun_failed", "/pulls/{id}/rerun-failed", typ[wire.HeadRequest](),
 			codes(wire.CodeHeadMoved, wire.CodeChecksNotRead, wire.CodeNotOnForge), "Re-run failed checks",
 			"Re-runs the failed checks of the head the row showed. A repeat after a lost answer meets the act's own row."),
-		act("pulls.labels", "/pulls/{id}/labels", typ[wire.LabelsRequest](), codes(wire.CodeLabelUnknown, "invalid_body"), "Change a pull request's labels",
-			"Adds 1 to 20 labels or removes one, in one write. A repeat changes nothing; naming both or neither answers invalid_body."),
+		act("pulls.labels", "/pulls/{id}/labels", typ[wire.LabelsRequest](), codes(wire.CodeLabelUnknown, httpwire.CodeInvalidBody), "Change a pull request's labels",
+			"Adds 1 to 20 labels or removes one, in one write. A repeat changes nothing; naming both or neither answers `invalid_body`."),
 	}
 }
 
@@ -210,8 +235,8 @@ func otherActs() []httpwire.Endpoint {
 	return []httpwire.Endpoint{
 		act("issues.close", "/issues/{id}/close", nil, nil, "Close an issue", "Closes the issue. A repeat changes nothing on any forge."),
 		act("issues.reopen", "/issues/{id}/reopen", nil, nil, "Reopen an issue", "Reopens a closed issue. A repeat changes nothing on any forge."),
-		act("issues.labels", "/issues/{id}/labels", typ[wire.LabelsRequest](), codes(wire.CodeLabelUnknown, "invalid_body"), "Change an issue's labels",
-			"Adds 1 to 20 labels or removes one, in one write. A repeat changes nothing; naming both or neither answers invalid_body."),
+		act("issues.labels", "/issues/{id}/labels", typ[wire.LabelsRequest](), codes(wire.CodeLabelUnknown, httpwire.CodeInvalidBody), "Change an issue's labels",
+			"Adds 1 to 20 labels or removes one, in one write. A repeat changes nothing; naming both or neither answers `invalid_body`."),
 		run,
 	}
 }

@@ -1,0 +1,3336 @@
+{
+  "wiregen_manifest": 1,
+  "generator": "github.com/cplieger/go/wiregen/v3",
+  "pairs": [
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Account"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeAccount"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Account"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Account"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActedArm"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActedRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActedCancelAutoMerge"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActedRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActedMerge"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActedRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActedRerunChecks"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActedRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActedRerunRun"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActedRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActedRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActedRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Action"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Action"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Action"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActionList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeActionList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActionList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActionList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActionQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActionQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ActionRow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ActionRow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Alert"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeAlert"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Alert"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Alert"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "AlertList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeAlertList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "AlertList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AlertList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "AlertQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AlertQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "AlertSort"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "AlertSort"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ArmRequest"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ArmRequest"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Band"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Band"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "BandBroken"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Band"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "BandCounts"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeBandCounts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "BandCounts"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "BandCounts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "BandDecide"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Band"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "BandStale"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Band"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Capability"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Capability"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CheckAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeCheckAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CheckAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "CheckAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CheckCounts"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeCheckCounts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CheckCounts"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "CheckCounts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CheckOwner"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeCheckOwner"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CheckOwner"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "CheckOwner"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CheckRequest"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "CheckRequest"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Checks"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Checks"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ChecksFailing"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Checks"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ChecksNone"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Checks"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ChecksNotRead"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Checks"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ChecksPassing"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Checks"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ChecksPending"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Checks"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ChecksRunning"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Checks"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CodeScanning"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeCodeScanning"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CodeScanning"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "CodeScanning"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConditionCodes"
+      },
+      "ts": {
+        "file": "client.gen.ts",
+        "export": "statusCodesGetEndpoint"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConditionCodes"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeConditionCodes"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConditionCodes"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ConditionCodes"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Connection"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeConnection"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Connection"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Connection"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeConnectionList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ConnectionList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionNotRunning"
+      },
+      "ts": {
+        "file": "client.gen.ts",
+        "export": "ERROR_CODES"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionNotRunning"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeConnectionNotRunning"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionNotRunning"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ConnectionNotRunning"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionParams"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ConnectionParams"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ConnectionQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionRef"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeConnectionRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionRef"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ConnectionRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionStatus"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeConnectionStatus"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ConnectionStatus"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ConnectionStatus"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Credential"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Credential"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CredentialFineGrained"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Credential"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "CredentialToken"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Credential"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FacetCounts"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFacetCounts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FacetCounts"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FacetCounts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Facets"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFacets"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Facets"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Facets"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Family"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Family"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FamilyAlerts"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Family"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FamilyItems"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Family"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FamilyLabels"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Family"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FamilyRead"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFamilyRead"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FamilyRead"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FamilyRead"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FamilyRepositories"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Family"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FamilyRuns"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Family"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FamilyWorkflows"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Family"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ForgeInfo"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeForgeInfo"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ForgeInfo"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ForgeInfo"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FrameDays"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameDays"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FrameQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "From"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "From"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FromBot"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "From"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FromSomeoneElse"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "From"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "FromYou"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "From"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "HeadRequest"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "HeadRequest"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "IDParams"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "IDParams"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Issue"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeIssue"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Issue"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Issue"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "IssueDetail"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeIssueDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "IssueDetail"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "IssueDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "IssueList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeIssueList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "IssueList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "IssueList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "IssueQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "IssueQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "IssueSort"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "IssueSort"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ItemKind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ItemKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ItemRef"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeItemRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ItemRef"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ItemRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "KindAlert"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ItemKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "KindIssue"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ItemKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "KindPullRequest"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ItemKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "KindWorkflow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ItemKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Label"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeLabel"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Label"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Label"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "LabelList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeLabelList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "LabelList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LabelList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "LabelQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LabelQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "LabelsRequest"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "LabelsRequest"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Merge"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Merge"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergeBehind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Merge"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergeBlocked"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Merge"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergeChecksFailing"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Merge"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergeChecksRunning"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Merge"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergeClean"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Merge"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergeConflicts"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Merge"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergeDraft"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Merge"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergeMethod"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MergeMethod"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergePath"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MergePath"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergeRequest"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MergeRequest"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MergeUnknown"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Merge"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MethodMerge"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MergeMethod"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MethodRebase"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MergeMethod"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MethodSquash"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MergeMethod"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Mute"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeMute"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Mute"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Mute"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MuteList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeMuteList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MuteList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MuteList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "MuteQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "MuteQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Need"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeNeed"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Need"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Need"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "NeedsList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeNeedsList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "NeedsList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "NeedsList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "NeedsQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "NeedsQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Offer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOffer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Offer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Offer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferAction"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferArm"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferCancelAutoMerge"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferClose"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferLabels"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferMerge"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferMute"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferRefresh"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferReopen"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferRerunFailed"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OfferUnmute"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OfferAction"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OpenCounts"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOpenCounts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OpenCounts"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OpenCounts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Outcome"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Outcome"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OutcomeOK"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Outcome"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OutcomeObserved"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Outcome"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OutcomePending"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Outcome"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OutcomeRefused"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Outcome"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OutcomeUnknown"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Outcome"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Owner"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOwner"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Owner"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Owner"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerConditions"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOwnerConditions"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerConditions"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OwnerConditions"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerItems"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOwnerItems"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerItems"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OwnerItems"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerKind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OwnerKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOwnerList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OwnerList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerOrg"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OwnerKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OwnerQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerRef"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeOwnerRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerRef"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OwnerRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerUnknown"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OwnerKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "OwnerUser"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "OwnerKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "PinRequest"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PinRequest"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ProblemSeverity"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ProblemSeverity"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Product"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Product"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ProductForgejo"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Product"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ProductGitHub"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Product"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ProductGitLab"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Product"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ProductGitea"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Product"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Progress"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeProgress"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Progress"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Progress"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Pull"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodePull"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Pull"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Pull"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "PullDetail"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodePullDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "PullDetail"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PullDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "PullList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodePullList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "PullList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PullList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "PullQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PullQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "PullSort"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "PullSort"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Queue"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeQueue"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Queue"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Queue"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "QueueMerging"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "QueueState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "QueueNone"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "QueueState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "QueueQueued"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "QueueState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "QueueState"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "QueueState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Reason"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeReason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Reason"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Reason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ReasonAlertSevere"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReasonCode"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ReasonChecksFailing"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReasonCode"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ReasonCode"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReasonCode"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ReasonDisabledInactivity"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReasonCode"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ReasonFromSomeoneElse"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReasonCode"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ReasonIdle"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReasonCode"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ReasonReady"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReasonCode"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "ReasonWorkflowFailing"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReasonCode"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Repository"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeRepository"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Repository"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Repository"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RepositoryList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeRepositoryList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RepositoryList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RepositoryList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RepositoryQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RepositoryQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Run"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeRun"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Run"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Run"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RunCancelled"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RunState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RunFailure"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RunState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RunQueued"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RunState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RunRequest"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RunRequest"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RunRunning"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RunState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RunSkipped"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RunState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RunState"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RunState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "RunSuccess"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RunState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "SecuritySeverity"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "SecuritySeverity"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Stack"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeStack"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Stack"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Stack"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Stacked"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Stacked"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "StackedNo"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Stacked"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "StackedYes"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Stacked"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "StatusAnswer"
+      },
+      "ts": {
+        "file": "client.gen.ts",
+        "export": "statusGetEndpoint"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "StatusAnswer"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeStatusAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "StatusAnswer"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "StatusAnswer"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "TokenNotSet"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TokenState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "TokenSet"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TokenState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "TokenState"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TokenState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "TokenUnreadable"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "TokenState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Trigger"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Trigger"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "TriggerManual"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Trigger"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "TriggerMergeQueue"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Trigger"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "TriggerOther"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Trigger"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "TriggerPullRequest"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Trigger"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "TriggerPush"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Trigger"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "TriggerSchedule"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Trigger"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Unresolved"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeUnresolved"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Unresolved"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Unresolved"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WaitArmed"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WaitingFor"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WaitDisarmed"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WaitingFor"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WaitMerged"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WaitingFor"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WaitQueued"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WaitingFor"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WaitRerunRunning"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WaitingFor"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WaitingFor"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WaitingFor"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WatchEndReason"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WatchEndReason"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WatchEnded"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeWatchEnded"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WatchEnded"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WatchEnded"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Workflow"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeWorkflow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "Workflow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Workflow"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowDetail"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeWorkflowDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowDetail"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WorkflowDetail"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowDisabled"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WorkflowState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowFailing"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WorkflowState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowFilter"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WorkflowFilter"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowList"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeWorkflowList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowList"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WorkflowList"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowPassing"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WorkflowState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowQuery"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WorkflowQuery"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowSort"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WorkflowSort"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/forge-scout/internal/wire",
+        "name": "WorkflowState"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "WorkflowState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "AxisTime"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameAxis"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "AxisValue"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameAxis"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "BinsFrame"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeBinsFrame"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "BinsFrame"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "BinsFrame"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "CategoriesFrame"
+      },
+      "ts": {
+        "file": "client.gen.ts",
+        "export": "framesCodeScanningSeverityGetEndpoint"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "CategoriesFrame"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeCategoriesFrame"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "CategoriesFrame"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "CategoriesFrame"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "Count"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeCount"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "Count"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Count"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameAxis"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameAxis"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameEventKind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameEventKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameNote"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFrameNote"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameNote"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameNote"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameRef"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFrameRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameRef"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameRef"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameSeries"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFrameSeries"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameSeries"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameSeries"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "FrameType"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "KindAppend"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameEventKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "KindReplace"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameEventKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "KindReset"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameEventKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "KindSet"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameEventKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "Read"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeRead"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "Read"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Read"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "SeriesFrame"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeSeriesFrame"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "SeriesFrame"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "SeriesFrame"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeBins"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeBoxes"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeCalendar"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeCategories"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeEvents"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeFlow"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeGrid"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypePoints"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeSeries"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeStates"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeTree"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/chartdata/v2",
+        "name": "TypeValue"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FrameType"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/errcode",
+        "name": "RangeBytes"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RangeUnit"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/errcode",
+        "name": "RangeCharacters"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RangeUnit"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/errcode",
+        "name": "RangeItems"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RangeUnit"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/errcode",
+        "name": "RangeUnit"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RangeUnit"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/errcode",
+        "name": "RangeValue"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "RangeUnit"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "Code"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeCode"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "Code"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Code"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "Condition"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeCondition"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "Condition"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Condition"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "FactInstant"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FactKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "FactKind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FactKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "FactNumber"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FactKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "FactSpec"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFactSpec"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "FactSpec"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FactSpec"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "FactText"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "FactKind"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "Facts"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeFacts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "Facts"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Facts"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "Level"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Level"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "LevelProblem"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Level"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/health/v2",
+        "name": "LevelWarning"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Level"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "Envelope"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeEnvelope"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "Envelope"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Envelope"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "EnvelopeField"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeEnvelopeField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "EnvelopeField"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "EnvelopeField"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "EnvelopeRange"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeEnvelopeRange"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "EnvelopeRange"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "EnvelopeRange"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "Upstream"
+      },
+      "ts": {
+        "file": "decoders.gen.ts",
+        "export": "decodeUpstream"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/httpwire",
+        "name": "Upstream"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "Upstream"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadBlind"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadComplete"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadExcluded"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadPartial"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadState"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadUnread"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    },
+    {
+      "go": {
+        "package": "github.com/cplieger/go/measure/v3",
+        "name": "ReadUnsupported"
+      },
+      "ts": {
+        "file": "types.gen.ts",
+        "export": "ReadState"
+      }
+    }
+  ]
+}

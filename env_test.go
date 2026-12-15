@@ -66,7 +66,7 @@ func TestReadEnvValues(t *testing.T) {
 	if e.adminSocket != "/run/other/admin.sock" {
 		t.Errorf("adminSocket = %q", e.adminSocket)
 	}
-	if want := []string{"a.example", "b"}; !slices.Equal(e.hosts, want) {
+	if want := []string{"a.example", "", "b", ""}; !slices.Equal(e.hosts, want) {
 		t.Errorf("hosts = %q, want %q", e.hosts, want)
 	}
 	if e.level != slog.LevelWarn || e.levelUnknown {

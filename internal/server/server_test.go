@@ -37,9 +37,9 @@ func discard() *slog.Logger { return slog.New(slog.DiscardHandler) }
 
 func policy(t *testing.T, allowed ...string) *httpserver.HostPolicy {
 	t.Helper()
-	p, err := server.HostPolicy(server.Hosts(allowed), discard())
-	if err != nil {
-		t.Fatalf("HostPolicy: %v", err)
+	p, dropped := server.HostPolicy("ALLOWED_HOSTS", allowed, discard())
+	if len(dropped.Setting) > 0 {
+		t.Fatalf("HostPolicy dropped %v", dropped.Setting)
 	}
 	return p
 }
@@ -141,6 +141,23 @@ func TestHandlerRefusesOtherHost(t *testing.T) {
 	}
 }
 
+// TestHandlerRefusesNonCanonicalPath answers a path ServeMux would clean,
+// or one holding an encoded dot segment, 400 before the UI runs.
+func TestHandlerRefusesNonCanonicalPath(t *testing.T) {
+	t.Parallel()
+	for _, path := range []string{"//settings", "/a/../b", "/a/%2e%2e/b"} {
+		t.Run(path, func(t *testing.T) {
+			t.Parallel()
+			req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "http://scout.example"+path, http.NoBody)
+			w := httptest.NewRecorder()
+			handler(t, teapot, &recorder{}).ServeHTTP(w, req)
+			if w.Code != http.StatusBadRequest || code(t, w.Body) != "non_canonical_path" {
+				t.Errorf("%s = %d, want 400 non_canonical_path", path, w.Code)
+			}
+		})
+	}
+}
+
 func TestHandlerRecoversPanic(t *testing.T) {
 	t.Parallel()
 	rec := &recorder{}
@@ -160,44 +177,19 @@ func TestHandlerRecoversPanic(t *testing.T) {
 	}
 }
 
-func TestHosts(t *testing.T) {
+// TestHostPolicyDropsBadEntries drops an entry no Host can match and
+// answers its position, keeping the setting's blank entries in the count.
+func TestHostPolicyDropsBadEntries(t *testing.T) {
 	t.Parallel()
-	if got, want := server.Hosts(nil), []string{"localhost"}; !slices.Equal(got, want) {
-		t.Errorf("Hosts(nil) = %q, want %q", got, want)
+	p, dropped := server.HostPolicy("ALLOWED_HOSTS", []string{"ok.example", "", "bad host", "a..b"}, discard())
+	if want := []int{2, 3}; !slices.Equal(dropped.Setting, want) {
+		t.Errorf("dropped = %v, want positions %v", dropped.Setting, want)
 	}
-	if got, want := server.Hosts([]string{"a.example", "b"}), []string{"localhost", "a.example", "b"}; !slices.Equal(got, want) {
-		t.Errorf("Hosts = %q, want %q", got, want)
-	}
-}
-
-func TestHostPolicyRefusesBadEntries(t *testing.T) {
-	t.Parallel()
-	p, err := server.HostPolicy([]string{"ok.example", "bad host", "a..b"}, discard())
-	if err == nil || p != nil {
-		t.Fatalf("HostPolicy = %v, %v; want nil and an error", p, err)
-	}
-	for _, want := range []string{`"bad host"`, `"a..b"`} {
-		if !strings.Contains(err.Error(), want) {
-			t.Errorf("error %q does not name %s", err, want)
+	for host, want := range map[string]bool{"ok.example": true, "localhost": true, "192.0.2.1": true, "other.example": false} {
+		r := httptest.NewRequest(http.MethodGet, "http://"+host+"/", nil)
+		r.RemoteAddr = "192.0.2.50:1234"
+		if got := p.Allows(r); got != want {
+			t.Errorf("Host %s admitted %v, want %v", host, got, want)
 		}
-	}
-	if strings.Contains(err.Error(), "ok.example") {
-		t.Errorf("error %q names a valid entry", err)
-	}
-}
-
-func TestHostPolicyCapsARefusedEntry(t *testing.T) {
-	t.Parallel()
-	long := "bad host " + strings.Repeat("x", 4096)
-	_, err := server.HostPolicy([]string{long}, discard())
-	if err == nil {
-		t.Fatal("HostPolicy accepted the entry")
-	}
-	msg := err.Error()
-	if strings.Contains(msg, long) || len(msg) > 128 {
-		t.Errorf("error is %d bytes and echoes the whole entry: %q", len(msg), msg)
-	}
-	if !strings.Contains(msg, `"bad host xxx`) {
-		t.Errorf("error %q does not name the entry's start", msg)
 	}
 }
