@@ -169,4 +169,4 @@ This project was built with AI assistance. The human maintainer defines architec
 
 GPL-3.0-or-later. See [LICENSE](LICENSE). The image carries the license text of every bundled component under `/usr/share/licenses/`.
 
-Third-party attributions are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+The label matcher ported from Grafana Loki in `internal/collect/docs_test.go`, a test file, stays under AGPL-3.0-only. Third-party attributions are in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
