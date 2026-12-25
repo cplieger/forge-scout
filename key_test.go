@@ -334,6 +334,28 @@ func TestAnAccountThatIsGone(t *testing.T) {
 	}
 }
 
+// TestAnAccountWhoseListIsRefused holds that the gap has the name of the
+// account it is in, and that the other one is read.
+func TestAnAccountWhoseListIsRefused(t *testing.T) {
+	w := newWorld(t)
+	e := gitLab(t)
+	e.repo(1, "ann/app")
+	e.repo(2, "tools/kit")
+	e.pull(1, "ann/app", 1, "good", "success", true)
+	e.issue(1, "ann/app", 2, "asked", "bob")
+	e.say("GET /groups/70/issues", http.StatusForbidden)
+	e.say("GET /groups/70/merge_requests", http.StatusForbidden)
+	w.other = map[string]*elsewhere{"https://code.example": e}
+	connected(t, w.call(t, "POST", "/api/sites", app.SiteConnect{Server: "https://code.example", Key: "k", Accounts: []string{"ann", "tools"}}))
+	if got := w.read(t, 1); !slices.Equal(got, []string{"failed not_allowed", "failed not_allowed", "done"}) {
+		t.Fatalf("the readings = %q\n%s", got, w.log.text())
+	}
+	list := w.expect(t, "one group refuses", "asked: from_others", "good: ready")
+	if !slices.Equal(list.Missing, []string{"code.example/tools: issues", "code.example/tools: pulls"}) {
+		t.Errorf("missing = %q", list.Missing)
+	}
+}
+
 // TestManyPullRequests holds that a site that is asked for the checks of each
 // one is asked for all of them.
 func TestManyPullRequests(t *testing.T) {

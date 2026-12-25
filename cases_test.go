@@ -363,3 +363,23 @@ func TestIssues(t *testing.T) {
 		t.Errorf("missing = %q", l.Missing)
 	}
 }
+
+// TestOneIssueThatCannotBeRead holds that one bad answer about a single entry
+// keeps nothing of the list back.
+func TestOneIssueThatCannotBeRead(t *testing.T) {
+	w := newWorld(t)
+	w.repo(ann, 1, "app")
+	w.issue("ann/app", 1, "first issue", "bob")
+	w.connect(t, ann, 11, true)
+	w.mustRead(t, 1)
+	closeIssue(t, w.hub.Client(t, "token"), "ann/app", 1)
+	w.issue("ann/app", 3, "second issue", "bob")
+	w.hub.Answer("GET /repos/ann/app/issues/1", http.StatusBadGateway, nil, "")
+	if got := w.read(t, 1); !slices.Equal(got, []string{"done", "failed unreachable", "done"}) {
+		t.Fatalf("the readings = %q", got)
+	}
+	l := w.expect(t, "one cannot be asked", "first issue: from_others", "second issue: from_others")
+	if !slices.Equal(l.Missing, []string{"ann: issues"}) {
+		t.Errorf("missing = %q", l.Missing)
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 	"time"
 
@@ -234,33 +235,39 @@ func keyOf(p forgeapi.PullRequest) pullKey { //nolint:gocritic // hugeParam: Lis
 	return pullKey{p.RepoForgeID, p.Ref.Number}
 }
 
+// each lists for one account after another. After an err that does not end
+// everything gaps are the accounts that are not whole, and the rest is there.
+func each[T any](accounts []string, list func(account string) ([]T, error)) (out []T, gaps []string, err error) {
+	for _, account := range accounts {
+		rows, failed := list(account)
+		if failed != nil && Ends(failed) {
+			return nil, nil, failed
+		}
+		if failed != nil {
+			gaps, err = append(gaps, account), errors.Join(err, failed)
+		}
+		out = append(out, rows...)
+	}
+	return out, gaps, err
+}
+
 // Pulls are the open pull requests of the accounts in the repositories ours
-// takes: the list of an account also names public ones nobody chose. An err
-// that does not end everything names what did not answer; the rest is there.
-func (c *Client) Pulls(ctx context.Context, ours func(repo int64) bool) (out []forgeapi.PullRequest, err error) {
+// takes: the list of an account also names public ones nobody chose.
+func (c *Client) Pulls(ctx context.Context, ours func(repo int64) bool) (out []forgeapi.PullRequest, gaps []string, err error) {
 	done := map[int64]bool{}
-	for _, account := range c.accounts {
-		rows, failed := whole(ctx, func(ctx context.Context) ([]forgeapi.PullRequest, error) {
+	return each(c.accounts, func(account string) ([]forgeapi.PullRequest, error) {
+		rows, err := whole(ctx, func(ctx context.Context) ([]forgeapi.PullRequest, error) {
 			opts := []forgeapi.ListOption{forgeapi.WithOwner(account)}
 			if c.hub {
 				opts = append(opts, forgeapi.WithReviews(false))
 			}
 			return forgeapi.ListAll(ctx, c.c.ListMyPRs, keyOf, opts...)
 		})
-		if failed == nil && !c.hub {
-			rows, failed = c.fullPulls(ctx, rows, ours, done)
+		if err == nil && !c.hub {
+			rows, err = c.fullPulls(ctx, rows, ours, done)
 		}
-		if failed != nil && Ends(failed) {
-			return nil, failed
-		}
-		err = errors.Join(err, failed)
-		for i := range rows {
-			if ours(rows[i].RepoForgeID) {
-				out = append(out, rows[i])
-			}
-		}
-	}
-	return out, err
+		return slices.DeleteFunc(rows, func(p forgeapi.PullRequest) bool { return !ours(p.RepoForgeID) }), err //nolint:gocritic // hugeParam: slices fixes it
+	})
 }
 
 // Pull is one pull request, and whether it is still open. One that is not
@@ -273,20 +280,13 @@ func (c *Client) Pull(ctx context.Context, repo forgeapi.RepoRef, number int) (p
 	return pull, pull.State == forgeapi.PRStateOpen, err
 }
 
-// Issues are the open issues of the accounts. An err that does not end
-// everything names the accounts that did not answer; the rest is there.
-func (c *Client) Issues(ctx context.Context) (out []forgeapi.Issue, err error) {
-	for _, account := range c.accounts {
-		rows, failed := whole(ctx, func(ctx context.Context) ([]forgeapi.Issue, error) {
+// Issues are the open issues of the accounts.
+func (c *Client) Issues(ctx context.Context) (out []forgeapi.Issue, gaps []string, err error) {
+	return each(c.accounts, func(account string) ([]forgeapi.Issue, error) {
+		return whole(ctx, func(ctx context.Context) ([]forgeapi.Issue, error) {
 			return forgeapi.ListAll(ctx, c.c.ListMyIssues, func(i forgeapi.Issue) int64 { return i.ForgeID }, forgeapi.WithOwner(account)) //nolint:gocritic // hugeParam: ListAll fixes it
 		})
-		if failed != nil && Ends(failed) {
-			return nil, failed
-		}
-		err = errors.Join(err, failed)
-		out = append(out, rows...)
-	}
-	return out, err
+	})
 }
 
 // Issue is one issue, and whether it is still open there. One that was deleted

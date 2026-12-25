@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -68,12 +69,19 @@ func saveRepos(tx *bolttable.Tx, p *pass, now map[store.RepoID]forgeapi.Reposito
 	return err
 }
 
-// gap is the error of a pass that could not read every account.
-func (p *pass) gap() error {
-	if len(p.accounts) == 0 {
-		return nil
+// gap is the error of a pass that could not see every account. It also notes
+// more, the accounts whose list was not whole for a reason of its own.
+func (p *pass) gap(more ...string) error {
+	var err error
+	if len(p.accounts) > 0 {
+		err = fmt.Errorf("%w: %s", sites.ErrNoAccount, strings.Join(p.accounts, ", "))
 	}
-	return fmt.Errorf("%w: %s", sites.ErrNoAccount, strings.Join(p.accounts, ", "))
+	for _, account := range more {
+		if !slices.Contains(p.accounts, account) {
+			p.accounts = append(p.accounts, account)
+		}
+	}
+	return err
 }
 
 // seen brings repo to what the site says about it.
@@ -91,7 +99,7 @@ func (r *Reader) pulls(ctx context.Context, p *pass) error {
 	if err != nil {
 		return err
 	}
-	listed, refused := p.client.Pulls(ctx, func(repo int64) bool {
+	listed, gaps, refused := p.client.Pulls(ctx, func(repo int64) bool {
 		_, ours := repos[store.RepoID{Server: p.conn.Server, Repo: repo}]
 		return ours
 	})
@@ -110,9 +118,6 @@ func (r *Reader) pulls(ctx context.Context, p *pass) error {
 		}
 		return pullOf(&pull, p.began), nil
 	})
-	if left != nil && sites.Ends(left) {
-		return left
-	}
 	for _, pull := range now {
 		switch {
 		case pull == nil:
@@ -122,7 +127,7 @@ func (r *Reader) pulls(ctx context.Context, p *pass) error {
 			p.lacks = []string{"checks"}
 		}
 	}
-	return errors.Join(p.gap(), refused, left, r.save(ctx, p, func(tx *bolttable.Tx) error {
+	return errors.Join(p.gap(gaps...), refused, left, r.save(ctx, p, func(tx *bolttable.Tx) error {
 		return saveOpen(tx, p, store.PullRequests, now, func(was *store.Pull) time.Time { return was.Read }, withChecks)
 	}))
 }

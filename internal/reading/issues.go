@@ -16,7 +16,7 @@ func (r *Reader) issues(ctx context.Context, p *pass) error {
 	if err != nil {
 		return err
 	}
-	listed, refused := p.client.Issues(ctx)
+	listed, gaps, refused := p.client.Issues(ctx)
 	if refused != nil && sites.Ends(refused) {
 		return refused
 	}
@@ -38,10 +38,7 @@ func (r *Reader) issues(ctx context.Context, p *pass) error {
 		}
 		return issueOf(&issue, p.began), nil
 	})
-	if left != nil && sites.Ends(left) {
-		return left
-	}
-	return errors.Join(p.gap(), refused, left, r.save(ctx, p, func(tx *bolttable.Tx) error {
+	return errors.Join(p.gap(gaps...), refused, left, r.save(ctx, p, func(tx *bolttable.Tx) error {
 		return saveOpen(tx, p, store.OpenIssues, now, func(was *store.Issue) time.Time { return was.Read }, func(issue, _ *store.Issue) *store.Issue { return issue })
 	}))
 }

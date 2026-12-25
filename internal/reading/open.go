@@ -16,7 +16,8 @@ import (
 
 // unnamed asks with one for each stored entry of repos that now does not name,
 // since the list comes from a search at GitHub, Gitea and Forgejo, which can
-// lag behind. It puts what is open into now, and nil for what is not.
+// lag behind. It puts what is open into now, and nil for what is not. What it
+// could not ask stays as it is stored: one bad answer keeps nobody else back.
 func unnamed[V any](ctx context.Context, r *Reader, table *bolttable.Table[store.NumberID, V], repos map[store.RepoID]forgeapi.Repository, now map[store.NumberID]*V, one func(repo forgeapi.RepoRef, number int) (*V, error)) error {
 	var ids []store.NumberID
 	err := r.DB.View(ctx, func(tx *bolttable.ReadTx) error {
@@ -38,7 +39,7 @@ func unnamed[V any](ctx context.Context, r *Reader, table *bolttable.Table[store
 		entry, err := one(repos[id.RepoID].Ref, int(id.Number))
 		switch {
 		case err != nil && sites.Ends(err):
-			return err
+			return errors.Join(append(bad, err)...)
 		case err != nil:
 			bad = append(bad, err)
 		default:
