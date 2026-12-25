@@ -56,7 +56,7 @@ func (r *Reader) runs(ctx context.Context, p *pass) error {
 	if cause := context.Cause(ctx); cause != nil {
 		return cause
 	}
-	return errors.Join(bad...)
+	return errors.Join(p.gap(), errors.Join(bad...))
 }
 
 // past is what was known of a repository's workflows before a reading.
@@ -139,7 +139,7 @@ func (r *Reader) readRuns(ctx context.Context, p *pass, id store.RepoID, ref for
 			return err
 		}
 		if !listed {
-			return saveSeen(tx, id, verdicts, now.Branch, p.began)
+			return saveSeen(tx, id, runs, verdicts, now.Branch, p.began)
 		}
 		return saveFlows(tx, id, flows, verdicts, now.Branch, p.began)
 	})
@@ -166,21 +166,29 @@ func olderRuns(ctx context.Context, p *pass, ref forgeapi.RepoRef, verdicts map[
 }
 
 // saveSeen keeps the workflows of a site that has no list of them, as their
-// runs tell. One that did not run for as long as a first reading looks back is
-// deleted: nobody says whether its file is still there.
-func saveSeen(tx *bolttable.Tx, repo store.RepoID, verdicts map[string]*store.Verdict, branch string, began time.Time) error {
+// runs tell. One that did not begin for as long as a first reading looks back
+// is deleted: nobody says whether its file is still there. A pipeline has no
+// file of its own and stays.
+func saveSeen(tx *bolttable.Tx, repo store.RepoID, runs []forgeapi.Run, verdicts map[string]*store.Verdict, branch string, began time.Time) error {
 	had, err := store.All(tx.Read(), store.Workflows, store.InRepo(repo))
 	if err != nil {
 		return err
 	}
 	for path, v := range verdicts {
 		id := store.WorkflowID{RepoID: repo, Path: path}
-		had[id] = store.Workflow{Name: cmp.Or(v.Name, "Pipeline"), Branch: branch, Verdict: v}
+		had[id] = store.Workflow{Name: cmp.Or(v.Name, "Pipeline"), Branch: branch, Verdict: v, Seen: v.Created}
+	}
+	for i := range runs {
+		id := store.WorkflowID{RepoID: repo, Path: cmp.Or(runs[i].WorkflowPath, pipeline)}
+		if flow, known := had[id]; known && runs[i].Branch == branch && runs[i].CreatedAt.After(flow.Seen) {
+			flow.Seen = runs[i].CreatedAt
+			had[id] = flow
+		}
 	}
 	for id := range had {
 		flow := had[id]
 		flow.Read = began
-		if flow.Branch != branch || flow.Verdict == nil || began.Sub(flow.Verdict.Created) > firstLook {
+		if flow.Branch != branch || flow.Verdict == nil || id.Path != pipeline && began.Sub(flow.Seen) > firstLook {
 			_, err = store.Workflows.Delete(tx, id)
 		} else {
 			err = store.Workflows.Put(tx, id, &flow)

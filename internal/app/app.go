@@ -39,7 +39,7 @@ const (
 var Permissions = []rights.Permission{
 	{Name: ReadItems, About: "See what waits, with titles from private repositories."},
 	{Name: ReadSites, About: "See the connected sites, and read them again now."},
-	{Name: manageSites, About: "Connect and remove sites.", Grave: true, Fresh: true},
+	{Name: manageSites, About: "Connect and remove sites. The app asks whatever address is named for one, also in your home network.", Grave: true, Fresh: true},
 }
 
 // The jobs, each once for every site.
@@ -252,7 +252,7 @@ type siteKey struct {
 }
 
 func (a *App) newKey(ctx context.Context, in siteKey) (api.None, error) {
-	key := masked.NewSecret(in.Body.Key)
+	key := masked.NewSecret(strings.TrimSpace(in.Body.Key))
 	conn, err := a.site(ctx, in.ID)
 	if err != nil {
 		return api.None{}, err
@@ -421,11 +421,11 @@ func fresh(tx *bolttable.ReadTx, only uint64) (api.Freshness, error) {
 			continue
 		}
 		site := connected[id]
-		name, err := nameOf(tx, &site)
+		host, err := placeOfSite(tx, &site)
 		if err != nil {
 			return out, err
 		}
-		if err := freshSite(tx, id, name, &out); err != nil {
+		if err := freshSite(tx, id, host, site.Account, &out); err != nil {
 			return out, err
 		}
 	}
@@ -433,18 +433,18 @@ func fresh(tx *bolttable.ReadTx, only uint64) (api.Freshness, error) {
 	return out, nil
 }
 
-// nameOf is how a site is called in a sentence: the account, and in front of it
-// the site's address where it is not github.com.
-func nameOf(tx *bolttable.ReadTx, c *store.Connection) (string, error) {
+// placeOfSite is what stands before an account in a sentence: the site's
+// address, where it is not github.com.
+func placeOfSite(tx *bolttable.ReadTx, c *store.Connection) (string, error) {
 	server, _, err := store.Servers.Get(tx, c.Server)
 	host := strings.TrimPrefix(strings.TrimPrefix(server.Address, "https://"), "http://")
 	if host == "github.com" {
-		return c.Account, err
+		return "", err
 	}
-	return host + "/" + c.Account, err
+	return host + "/", err
 }
 
-func freshSite(tx *bolttable.ReadTx, id uint64, account string, out *api.Freshness) error {
+func freshSite(tx *bolttable.ReadTx, id uint64, host, account string, out *api.Freshness) error {
 	for _, kind := range []string{store.Pulls, store.Runs} {
 		r, _, err := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: kind})
 		if err != nil {
@@ -453,7 +453,7 @@ func freshSite(tx *bolttable.ReadTx, id uint64, account string, out *api.Freshne
 		if whole := when(r.Whole); whole != nil && (out.AsOf == nil || whole.Before(*out.AsOf)) {
 			out.AsOf = whole
 		}
-		gaps, err := gapsOf(tx, id, account, kind, &r)
+		gaps, err := gapsOf(tx, id, host, account, kind, &r)
 		if err != nil {
 			return err
 		}
@@ -463,18 +463,21 @@ func freshSite(tx *bolttable.ReadTx, id uint64, account string, out *api.Freshne
 }
 
 // gapsOf names what the last reading of a kind did not bring.
-func gapsOf(tx *bolttable.ReadTx, id uint64, account, kind string, r *store.Reading) (gaps []string, err error) {
+func gapsOf(tx *bolttable.ReadTx, id uint64, host, account, kind string, r *store.Reading) (gaps []string, err error) {
 	if r.Code != "" || r.Whole.IsZero() {
-		if gaps, err = refused(tx, id, kind, r.Code); err != nil {
+		if gaps, err = refused(tx, id, host, kind, r.Code); err != nil {
 			return nil, err
 		}
+		for _, one := range r.Accounts {
+			gaps = append(gaps, host+one+": "+kind)
+		}
 		if len(gaps) == 0 {
-			gaps = []string{account + ": " + kind}
+			gaps = []string{host + account + ": " + kind}
 		}
 	}
 	if kind == store.Pulls { // both readings go through the same App
 		for _, permission := range r.Lacks {
-			gaps = append(gaps, account+": "+permission)
+			gaps = append(gaps, host+account+": "+permission)
 		}
 	}
 	return gaps, nil
@@ -482,7 +485,7 @@ func gapsOf(tx *bolttable.ReadTx, id uint64, account, kind string, r *store.Read
 
 // refused names the repositories of a site whose runs could not be read, when
 // it is them and not the whole site: at most 20, else it is.
-func refused(tx *bolttable.ReadTx, site uint64, kind, code string) ([]string, error) {
+func refused(tx *bolttable.ReadTx, site uint64, host, kind, code string) ([]string, error) {
 	if kind != store.Runs || sites.OfAll(code) {
 		return nil, nil
 	}
@@ -490,7 +493,7 @@ func refused(tx *bolttable.ReadTx, site uint64, kind, code string) ([]string, er
 	var out []string
 	for id := range repos {
 		if repo := repos[id]; repo.RunsCode != "" {
-			out = append(out, repo.Path+": "+kind)
+			out = append(out, host+repo.Path+": "+kind)
 		}
 	}
 	if len(out) > 20 {

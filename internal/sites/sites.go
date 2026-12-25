@@ -29,6 +29,7 @@ const (
 	codeWaiting      = "waiting"
 	CodeUnreachable  = "unreachable"
 	codeIncomplete   = "incomplete"
+	codeNoAccount    = "unknown_account"
 	codeTooLong      = "took_too_long"
 	codeNotOffered   = "not_offered"
 	codeFailed       = "failed"
@@ -37,6 +38,9 @@ const (
 var (
 	// errNotInstalled is an App nobody installed on its account yet.
 	errNotInstalled = errors.New("the App is not installed on its account")
+	// ErrNoAccount is an account that was there and is not any more, or that the
+	// key may no longer see.
+	ErrNoAccount = errors.New("an account cannot be read")
 	// ErrIncomplete is a reading that has to be repeated to be whole.
 	ErrIncomplete = errors.New("it changed while it was read")
 	// errKeyRefused is a site that answers without the key and not with it.
@@ -57,6 +61,8 @@ func Code(err error) string {
 		return CodeSuspended
 	case errors.Is(err, errNotOffered):
 		return codeNotOffered
+	case errors.Is(err, ErrNoAccount):
+		return codeNoAccount
 	case errors.Is(err, ErrIncomplete):
 		return codeIncomplete
 	case errors.Is(err, context.DeadlineExceeded):
@@ -182,26 +188,32 @@ func (c *Client) Accounts() []string { return c.accounts }
 func (c *Client) Close() { c.c.Close() }
 
 // Repos are the repositories the connection reads, the archived ones left out:
-// those the App was given, or all of its accounts that the key can see.
-func (c *Client) Repos(ctx context.Context) (out []forgeapi.Repository, err error) {
+// those the App was given, or all of its accounts that the key can see. gaps
+// are the accounts that could not be read, by name; the others are whole.
+func (c *Client) Repos(ctx context.Context) (out []forgeapi.Repository, gaps []string, err error) {
 	var all []forgeapi.Repository
 	if c.app {
 		all, err = c.given(ctx)
-	} else {
-		for _, account := range c.accounts {
-			some, failed := c.ReposOf(ctx, account)
-			if failed != nil {
-				return nil, failed
-			}
-			all = append(all, some...)
+	}
+	for _, account := range c.accounts {
+		if c.app {
+			break
 		}
+		some, failed := c.ReposOf(ctx, account)
+		if failed != nil && Ends(failed) {
+			return nil, nil, failed
+		}
+		if failed != nil {
+			gaps = append(gaps, account)
+		}
+		all = append(all, some...)
 	}
 	for i := range all {
 		if !all[i].Archived {
 			out = append(out, all[i])
 		}
 	}
-	return out, err
+	return out, gaps, err
 }
 
 // given are the repositories an App's installation may see.
@@ -222,29 +234,33 @@ func keyOf(p forgeapi.PullRequest) pullKey { //nolint:gocritic // hugeParam: Lis
 	return pullKey{p.RepoForgeID, p.Ref.Number}
 }
 
-// Pulls are the open pull requests of the accounts, also of repositories that
-// are public but not chosen for an App: the caller leaves those out. refused
-// says which repositories did not answer; what they hold is not in the list.
-func (c *Client) Pulls(ctx context.Context) (out []forgeapi.PullRequest, refused, err error) {
+// Pulls are the open pull requests of the accounts in the repositories ours
+// takes: the list of an account also names public ones nobody chose. An err
+// that does not end everything names what did not answer; the rest is there.
+func (c *Client) Pulls(ctx context.Context, ours func(repo int64) bool) (out []forgeapi.PullRequest, err error) {
+	done := map[int64]bool{}
 	for _, account := range c.accounts {
-		rows, err := whole(ctx, func(ctx context.Context) ([]forgeapi.PullRequest, error) {
+		rows, failed := whole(ctx, func(ctx context.Context) ([]forgeapi.PullRequest, error) {
 			opts := []forgeapi.ListOption{forgeapi.WithOwner(account)}
 			if c.hub {
 				opts = append(opts, forgeapi.WithReviews(false))
 			}
 			return forgeapi.ListAll(ctx, c.c.ListMyPRs, keyOf, opts...)
 		})
-		if err == nil && !c.hub {
-			var some error
-			rows, some, err = c.fullPulls(ctx, rows)
-			refused = errors.Join(refused, some)
+		if failed == nil && !c.hub {
+			rows, failed = c.fullPulls(ctx, rows, ours, done)
 		}
-		if err != nil {
-			return nil, nil, err
+		if failed != nil && Ends(failed) {
+			return nil, failed
 		}
-		out = append(out, rows...)
+		err = errors.Join(err, failed)
+		for i := range rows {
+			if ours(rows[i].RepoForgeID) {
+				out = append(out, rows[i])
+			}
+		}
 	}
-	return out, refused, nil
+	return out, err
 }
 
 // Pull is one pull request, and whether it is still open. One that is not
@@ -320,7 +336,7 @@ func ChecksOf(p *forgeapi.PullRequest) store.Checks {
 			return store.ChecksNotAllowed
 		}
 		if p.Action.Checks != forgeapi.CheckFailing { // a failed one stays failed, whatever was not read
-			return store.ChecksUnknown
+			return store.ChecksUnread
 		}
 	}
 	switch p.Action.Checks {

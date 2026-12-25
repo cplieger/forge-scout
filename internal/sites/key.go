@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"time"
 
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forgeapi/v3"
@@ -87,6 +88,9 @@ func onlyReading(opts []forgeapi.Option) []forgeapi.Option {
 	return append([]forgeapi.Option{
 		forgeapi.WithMutations(false),
 		forgeapi.WithMutationReserve(math.MaxInt32), // more than any allowance: then half of it stays free
+		// Gitea and Forgejo are asked for the checks of each pull request: for
+		// all of them, not only the first few.
+		forgeapi.WithStatusReadsPerInterval(1000), forgeapi.WithStatusTimePerInterval(3 * time.Minute),
 	}, opts...)
 }
 
@@ -105,25 +109,25 @@ func UnknownAccount(err error) bool {
 
 // fullPulls are the open pull requests of the repositories rows name, whole:
 // outside GitHub the list of an account lacks their checks and branches. A
-// repository that refuses is left out and named in refused.
-func (c *Client) fullPulls(ctx context.Context, rows []forgeapi.PullRequest) (out []forgeapi.PullRequest, refused, err error) {
-	seen := map[int64]bool{}
+// repository that refuses is left out, and err names it. Those done holds were
+// asked already.
+func (c *Client) fullPulls(ctx context.Context, rows []forgeapi.PullRequest, ours func(repo int64) bool, done map[int64]bool) (out []forgeapi.PullRequest, err error) {
 	for i := range rows {
-		if seen[rows[i].RepoForgeID] {
+		if done[rows[i].RepoForgeID] || !ours(rows[i].RepoForgeID) {
 			continue
 		}
-		seen[rows[i].RepoForgeID] = true
+		done[rows[i].RepoForgeID] = true
 		repo := rows[i].Repo
-		full, err := whole(ctx, func(ctx context.Context) ([]forgeapi.PullRequest, error) {
+		full, failed := whole(ctx, func(ctx context.Context) ([]forgeapi.PullRequest, error) {
 			return forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.PullRequest], error) {
 				return c.c.ListPRs(ctx, repo, opts...)
 			}, keyOf, forgeapi.WithState(forgeapi.ListStateOpen), forgeapi.WithReviews(false))
 		})
-		if err != nil && Ends(err) {
-			return nil, nil, err
+		if failed != nil && Ends(failed) {
+			return nil, failed
 		}
-		refused = errors.Join(refused, err)
+		err = errors.Join(err, failed)
 		out = append(out, full...)
 	}
-	return out, refused, nil
+	return out, err
 }

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -173,11 +174,13 @@ func (r *Reader) Runs(ctx context.Context, w *job.Run) error {
 
 // pass is one reading of one connection.
 type pass struct {
-	began  time.Time
-	client *sites.Client
-	run    *job.Run
-	conn   store.Connection
-	id     uint64
+	accounts []string // that could not be read
+	lacks    []string // what the key may not see
+	began    time.Time
+	client   *sites.Client
+	run      *job.Run
+	conn     store.Connection
+	id       uint64
 }
 
 func (r *Reader) run(ctx context.Context, w *job.Run, kind string, read func(context.Context, *pass) error) error {
@@ -229,8 +232,8 @@ func (r *Reader) note(ctx context.Context, p *pass, kind string, failed error) e
 	}
 	err := r.DB.Update(ctx, func(tx *bolttable.Tx) error {
 		conn, found, err := store.Connections.Get(tx.Read(), p.id)
-		if err != nil || !found {
-			return err // and no problem of a site that is no more
+		if err != nil || !found || conn.Key != p.conn.Key {
+			return err // and no problem of a site that is no more, or of an old key
 		}
 		r.show(p, kind, code)
 		return noteIn(tx, p, &conn, kind, code)
@@ -254,8 +257,9 @@ func noteIn(tx *bolttable.Tx, p *pass, conn *store.Connection, kind, code string
 		return err
 	}
 	reading.Tried, reading.Code = p.began, code
+	reading.Accounts = p.accounts
 	if p.client != nil {
-		reading.Lacks = p.client.Missing
+		reading.Lacks = slices.Concat(p.client.Missing, p.lacks)
 	}
 	if code == "" {
 		reading.Whole = p.began
@@ -275,7 +279,7 @@ func (r *Reader) show(p *pass, kind, code string) {
 			r.Problems.Clear(c, account)
 		}
 		r.Problems.Clear(sites.CodeUnreachable, part)
-		if len(p.client.Missing) > 0 {
+		if len(p.client.Missing)+len(p.lacks) > 0 {
 			r.Problems.Set(sites.CodeNotAllowed, part, about)
 		} else {
 			r.Problems.Clear(sites.CodeNotAllowed, part)
@@ -292,11 +296,12 @@ func (r *Reader) show(p *pass, kind, code string) {
 	}
 }
 
-// save writes what a pass read, unless its connection was removed meanwhile.
+// save writes what a pass read, unless its connection was removed meanwhile or
+// has another key: then the next pass says what holds.
 func (r *Reader) save(ctx context.Context, p *pass, write func(tx *bolttable.Tx) error) error {
 	return r.DB.Update(ctx, func(tx *bolttable.Tx) error {
-		_, found, err := store.Connections.Get(tx.Read(), p.id)
-		if err != nil || !found {
+		conn, found, err := store.Connections.Get(tx.Read(), p.id)
+		if err != nil || !found || conn.Key != p.conn.Key {
 			return err
 		}
 		return write(tx)

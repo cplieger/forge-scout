@@ -2402,7 +2402,7 @@
         "description": "SiteReading is how one kind of reading goes.",
         "properties": {
           "code": {
-            "description": "Why the last one did not read everything: not_offered by this site,\nkey_refused, not_installed,\nsuspended, not_allowed, waiting for the site's limit, unreachable,\nincomplete, took_too_long or failed.",
+            "description": "Why the last one did not read everything: not_offered by this site,\nkey_refused, not_installed,\nsuspended, not_allowed, unknown_account, waiting for the site's limit,\nunreachable,\nincomplete, took_too_long or failed.",
             "type": "string"
           },
           "tried": {
@@ -6199,6 +6199,7 @@
           "not_a_forge",
           "site_refuses_key",
           "site_unencrypted",
+          "account_refuses_key",
           "site_unreachable",
           "site_failed"
         ],
@@ -6596,6 +6597,14 @@
     }
   },
   "x-codes": [
+    {
+      "code": "account_refuses_key",
+      "status": 422,
+      "about": "The site takes this key, but the key may not see the repositories of this account.",
+      "values": {
+        "account": "string"
+      }
+    },
     {
       "code": "admin_needs_own_sign_in",
       "status": 409,
@@ -7160,7 +7169,7 @@
       "people_only": false
     },
     "sites.manage": {
-      "about": "Connect and remove sites.",
+      "about": "Connect and remove sites. The app asks whatever address is named for one, also in your home network.",
       "fresh": true,
       "grave": true,
       "people_only": false

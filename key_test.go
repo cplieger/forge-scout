@@ -24,6 +24,7 @@ type elsewhere struct {
 	pull  func(id int64, path string, number int, title, checks string, mergeable bool)
 	run   func(id int64, path string, run int64, age time.Duration, passed bool)
 	fail  func()
+	say   func(route string, status int) // instead of what it holds
 	group string
 }
 
@@ -35,6 +36,7 @@ func gitLab(t *testing.T) *elsewhere {
 	f.SetUser(&gitlabtest.User{ID: 5, NamespaceID: 50, Username: "ann", Name: "Ann", Scopes: []string{"read_api"}})
 	f.Add(gitlabtest.Namespace{ID: 50, Path: "ann", Name: "Ann", UserID: 5, Kind: forgeapi.OwnerUser})
 	f.Add(gitlabtest.Namespace{ID: 70, Path: "tools", Name: "Tools", Kind: forgeapi.OwnerOrg})
+	f.Add(gitlabtest.Namespace{ID: 71, Path: "tools/small", Name: "Small", Kind: forgeapi.OwnerOrg})
 	merge := func(id int64, n int, title, state, checks string, mergeable bool) {
 		status := map[bool]string{true: "MERGEABLE", false: "NOT_APPROVED"}[mergeable]
 		f.MergeRequests.Add(id, &gitlabtest.MergeRequest{
@@ -46,7 +48,7 @@ func gitLab(t *testing.T) *elsewhere {
 	return &elsewhere{
 		conn: conn, opts: opts, group: "tools",
 		repo: func(id int64, path string) {
-			f.AddProject(&gitlabtest.Project{ID: id, Path: path, Name: path[strings.Index(path, "/")+1:], DefaultBranch: "main", Visibility: "private", AccessLevel: 40, CreatedAt: ago(90 * day), LastActivityAt: ago(day)})
+			f.AddProject(&gitlabtest.Project{ID: id, Path: path, Name: path[strings.LastIndex(path, "/")+1:], DefaultBranch: "main", Visibility: "private", AccessLevel: 40, CreatedAt: ago(90 * day), LastActivityAt: ago(day)})
 		},
 		pull: func(id int64, _ string, n int, title, checks string, mergeable bool) {
 			merge(id, n, title, "opened", checks, mergeable)
@@ -56,6 +58,7 @@ func gitLab(t *testing.T) *elsewhere {
 				ID: run, IID: run, Ref: "main", SHA: sha(run), Source: "push", Status: map[bool]string{true: "success", false: "failed"}[passed], CreatedAt: ago(age), UpdatedAt: ago(age),
 			})
 		},
+		say: func(route string, status int) { f.Answer(route, status, nil, `{"message":"no"}`) },
 		fail: func() {
 			f.Answer("POST /graphql", http.StatusBadGateway, nil, "")
 			f.Answer("GET /merge_requests", http.StatusBadGateway, nil, "")
@@ -104,6 +107,7 @@ func giteaOf(product forgeapi.Product, version string) func(t *testing.T) *elsew
 				}
 				f.Checks.AddRun(path, one)
 			},
+			say:  func(route string, status int) { f.Answer(route, status, nil, `{"message":"no"}`) },
 			fail: func() { f.Answer("GET /repos/issues/search", http.StatusBadGateway, nil, "") },
 		}
 	}
@@ -201,6 +205,7 @@ func TestASiteThatDoesNotFit(t *testing.T) {
 	}{
 		"no address":        {app.SiteConnect{Server: "code.example", Key: "k"}, `"path":"server"`},
 		"with a name in it": {app.SiteConnect{Server: "https://me:pw@code.example", Key: "k"}, `"path":"server"`},
+		"no such port":      {app.SiteConnect{Server: "https://code.example:99999", Key: "k"}, `"path":"server"`},
 		"plain http":        {app.SiteConnect{Server: "http://code.example", Key: "k"}, "site_unencrypted"},
 		"no such account":   {app.SiteConnect{Server: "https://code.example", Key: "k", Accounts: []string{"nobody"}}, `"account":"nobody"`},
 	} {
@@ -242,5 +247,74 @@ func TestASiteTooOldToTell(t *testing.T) {
 	}
 	if got := w.problems(t); len(got) != 0 {
 		t.Errorf("the problems = %q", got)
+	}
+}
+
+// TestTwoKeysForOneRepository holds that a repository two connections can see
+// is read once, stays when it changes hands, and never vanishes in between.
+func TestTwoKeysForOneRepository(t *testing.T) {
+	w := newWorld(t)
+	e := gitLab(t)
+	e.repo(1, "tools/small/app")
+	e.pull(1, "tools/small/app", 1, "good", "success", true)
+	w.other = map[string]*elsewhere{"https://code.example": e}
+	for _, group := range []string{"tools", "tools/small"} {
+		connected(t, w.call(t, "POST", "/api/sites", app.SiteConnect{Server: "https://code.example", Key: "k", Accounts: []string{group}}))
+	}
+	for range 2 {
+		w.mustRead(t, 1)
+		w.mustRead(t, 2)
+		w.expect(t, "read by both", "good: ready")
+		if got := w.waiting(t, "?site=1").lines(); len(got) != 1 {
+			t.Errorf("it left the connection that had it first: %q", got)
+		}
+	}
+	if a := w.call(t, "DELETE", "/api/sites/1", nil); a.status != http.StatusNoContent {
+		t.Fatalf("remove = %d %s", a.status, a.body)
+	}
+	w.mustRead(t, 2)
+	w.expect(t, "the other has it now", "good: ready")
+}
+
+// TestAnAccountThatIsGone holds that one account of a key that cannot be read
+// is named, keeps what was read of it, and holds nobody else up.
+func TestAnAccountThatIsGone(t *testing.T) {
+	w := newWorld(t)
+	e := giteaLike(forgeapi.ProductForgejo)(t)
+	e.repo(1, "ann/app")
+	e.repo(2, "tools/kit")
+	e.pull(1, "ann/app", 1, "mine", "success", true)
+	e.pull(2, "tools/kit", 2, "of the group", "success", true)
+	w.other = map[string]*elsewhere{"https://code.example": e}
+	connected(t, w.call(t, "POST", "/api/sites", app.SiteConnect{Server: "https://code.example", Key: "k", Accounts: []string{"tools", "ann"}}))
+	w.mustRead(t, 1)
+	w.expect(t, "at first", "mine: ready", "of the group: ready")
+	e.say("GET /orgs/tools", http.StatusNotFound)
+	e.say("GET /users/tools", http.StatusNotFound)
+	e.say("GET /users/tools/repos", http.StatusNotFound)
+	e.pull(1, "ann/app", 3, "new", "success", true)
+	if got := w.read(t, 1); !slices.Equal(got, []string{"failed unknown_account", "failed unknown_account"}) {
+		t.Fatalf("the readings = %q\n%s", got, w.log.text())
+	}
+	list := w.expect(t, "one account is gone", "mine: ready", "new: ready", "of the group: ready")
+	if !slices.Equal(list.Missing, []string{"code.example/tools: pulls", "code.example/tools: runs"}) {
+		t.Errorf("missing = %q", list.Missing)
+	}
+}
+
+// TestManyPullRequests holds that a site that is asked for the checks of each
+// one is asked for all of them.
+func TestManyPullRequests(t *testing.T) {
+	w := newWorld(t)
+	e := giteaLike(forgeapi.ProductForgejo)(t)
+	e.repo(1, "ann/app")
+	for n := range 45 {
+		e.pull(1, "ann/app", n+1, "broken", "failure", false)
+	}
+	w.other = map[string]*elsewhere{"https://code.example": e}
+	connected(t, w.call(t, "POST", "/api/sites", app.SiteConnect{Server: "https://code.example:443/", Key: "k"}))
+	w.mustRead(t, 1)
+	if list := w.waiting(t, "?reason=checks_fail&limit=1"); *list.Total != 45 || len(list.Missing) != 0 {
+		t.Errorf("%d of 45 failed, missing %q", *list.Total, list.Missing)
 	}
 }

@@ -22,8 +22,8 @@ type Connection struct {
 	// Asked are the permissions the App was made with, against which a missing
 	// one shows.
 	Asked map[string]string `json:"asked"`
-	// Accounts are the accounts that are read with a pasted key; empty with an
-	// App, which reads its own.
+	// Accounts are the accounts somebody named for a pasted key; empty for the
+	// one behind the key or the App, whatever it is called today.
 	Accounts []string `json:"accounts,omitempty"`
 	// Certificate is the site's own authority, as PEM, where it has one.
 	Certificate string `json:"certificate,omitempty"`
@@ -50,7 +50,7 @@ type Connection struct {
 
 // Read are the accounts that are read.
 func (c *Connection) Read() []string {
-	if c.App != 0 {
+	if c.App != 0 || len(c.Accounts) == 0 {
 		return []string{c.Account}
 	}
 	return c.Accounts
@@ -115,6 +115,8 @@ const (
 	ChecksFailing    Checks = "failing"
 	ChecksPending    Checks = "pending"
 	ChecksNotAllowed Checks = "not_allowed"
+	// ChecksUnread is never stored: what was known of the same version stands.
+	ChecksUnread Checks = "unread"
 )
 
 // Pull is an open pull request.
@@ -151,6 +153,9 @@ type Workflow struct {
 	URL     string   `json:"url,omitempty"`
 	// Branch is the main branch the verdict is about.
 	Branch string `json:"branch,omitempty"`
+	// Seen is when the newest run of it began, whatever became of it; only where
+	// the site has no list of workflows.
+	Seen time.Time `json:"seen,omitzero"`
 	// SwitchedOff says that GitHub switched it off because nothing happened in
 	// the repository for 60 days.
 	SwitchedOff bool `json:"switched_off,omitempty"`
@@ -194,7 +199,10 @@ type Reading struct {
 	Tried time.Time `json:"tried"`          // when the last one began
 	Whole time.Time `json:"whole,omitzero"` // when the last one began that read everything
 	Code  string    `json:"code,omitempty"` // why the last one was not whole
-	// Lacks are the permissions the App was made for and does not have.
+	// Accounts are those that could not be read, by name.
+	Accounts []string `json:"accounts,omitempty"`
+	// Lacks are the permissions the App was made for and does not have, or what
+	// a pasted key may not see.
 	Lacks []string `json:"lacks,omitempty"`
 }
 

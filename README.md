@@ -92,7 +92,9 @@ jq -n --rawfile key token.txt '{server: "https://git.example", key: $key, accoun
 The answer says what the site is, whose token it is, and how many repositories of each account it can see. If that is right, do the same without `try: true`, and delete the file. Leave `accounts` out for your own alone; a GitLab group includes its subgroups.
 
 - **A site at home** may have a private address. With a certificate of your own, give its authority along: add `--rawfile ca ca.pem` and `certificate: $ca`. Plain `http` needs `unencrypted: true`, and whoever listens on the way can then read the token.
-- **GitHub works this way too,** with a token in place of an App. An App is better: its key is no person's, it has an allowance of its own, and it can see the checks of private repositories.
+- **GitHub works this way too,** with a fine-grained token (Settings, Developer settings): choose the account that owns the repositories, then all or some of them, and give read for Actions, Commit statuses, Issues, Metadata and Pull requests. An App is better: its key is no person's, it has an allowance of its own, and it can see the checks of private repositories, which GitHub shows no such token.
+- **Two connections that see the same repository,** such as a group and one of its subgroups, read it once. It counts for the one that had it first.
+- **Whoever may connect sites** (`sites.manage`) makes the app ask any address they name, also in your home network. Give that permission to nobody who should not reach it.
 - **What a site cannot tell** stands in `missing_sources`: Forgejo before 12 and Gitea before 28 do not say enough about their runs. Gitea and Forgejo do not say that a pull request will merge by itself, so it can stand as `ready`. On both a deleted workflow that failed last goes from the list after 35 days.
 
 ## Read the list

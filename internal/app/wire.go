@@ -82,7 +82,8 @@ type SiteReading struct {
 	Whole *time.Time `json:"whole"` // The last one that read everything.
 	// Why the last one did not read everything: not_offered by this site,
 	// key_refused, not_installed,
-	// suspended, not_allowed, waiting for the site's limit, unreachable,
+	// suspended, not_allowed, unknown_account, waiting for the site's limit,
+	// unreachable,
 	// incomplete, took_too_long or failed.
 	Code string `json:"code,omitempty"`
 }
