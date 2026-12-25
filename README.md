@@ -91,7 +91,7 @@ Each entry says why it waits, the most urgent reason first:
 - **As long as no account is connected, `missing` says so.**
 - **`as_of` says how old the list is at most, `missing` what could not be read:** an account, one repository, or a permission the App lacks. An empty list with something in `missing` does not mean that nothing waits.
 - **A workflow that did not run in the 35 days before you connected** is judged at its next run.
-- `waiting.list` takes `reason`, `site`, `limit` and `next`.
+- `waiting.list` takes `reason` (one or several), `site`, `limit` and `next`: `call waiting.list '{"reason": ["main_fails", "checks_fail"]}'`.
 - For an organisation, say who you are, or `from_others` never comes: `call sites.save '{"id": 2, "you": "your-login"}'`.
 
 Pull requests are read every two minutes and workflows every ten. `call read_pulls.start '{"id": 1}'` and `read_runs.start` read at once. forge-scout uses at most half of what GitHub allows your App in an hour, and asks only for what changed where GitHub can say so.

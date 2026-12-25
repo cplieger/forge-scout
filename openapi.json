@@ -6331,12 +6331,15 @@
             }
           },
           {
-            "description": "Only what waits for this reason, among others.",
+            "description": "Only what waits for one of these reasons, among others.",
             "in": "query",
             "name": "reason",
             "required": false,
             "schema": {
-              "$ref": "#/components/schemas/Reason"
+              "items": {
+                "$ref": "#/components/schemas/Reason"
+              },
+              "type": "array"
             }
           },
           {

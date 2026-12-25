@@ -100,8 +100,8 @@ type SiteKey struct {
 
 type waitingAsk struct {
 	api.Page
-	Reason waiting.Reason `query:"reason,optional"` // Only what waits for this reason, among others.
-	Site   uint64         `query:"site,optional"`   // Only of this site.
+	Reason []waiting.Reason `query:"reason,optional"` // Only what waits for one of these reasons, among others.
+	Site   uint64           `query:"site,optional"`   // Only of this site.
 }
 
 type siteRef struct {
