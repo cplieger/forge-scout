@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -177,18 +176,7 @@ func (s *scout) close() (err error) {
 // openKey opens the key file of the stored secrets, and makes one only for an
 // app that has no data yet: a new one beside old data could open none of it.
 func openKey(data string) (*sealed.KeyFile, error) {
-	path := filepath.Join(data, "key", "forge-scout.key")
-	key, err := sealed.OpenKeyFile(path)
-	if !errors.Is(err, fs.ErrNotExist) {
-		return key, err
-	}
-	for _, name := range []string{"accounts.db", "app.db"} {
-		if _, there := os.Stat(filepath.Join(data, name)); !errors.Is(there, fs.ErrNotExist) {
-			return nil, fmt.Errorf("%s is missing, and the data beside it cannot be read without it: bring back its copy. "+
-				"Without a copy, move the data away and start anew", path)
-		}
-	}
-	return sealed.CreateKeyFile(path)
+	return sealed.KeyFileFor(filepath.Join(data, "key", "forge-scout.key"), filepath.Join(data, "accounts.db"), filepath.Join(data, "app.db"))
 }
 
 func gitHub(address string) forgeapi.Connection { return forgeapi.Connection{WebBaseURL: address} }
