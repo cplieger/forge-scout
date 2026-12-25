@@ -16,7 +16,7 @@ One direction: read a site, store it, give reasons, serve the list.
 
 ## Rules
 
-- **A list is whole or it is not used.** What could not be read is named in `missing`, never shown as nothing.
+- **A list is whole or it is not used.** What could not be read is named in `missing_sources`, never shown as nothing.
 - **Nothing is deleted because it was not seen,** unless GitHub counts the list or says so when asked for the entry itself.
 - **A reading that began earlier never overwrites one that began later.**
 - **Unknown is never shown as passing.**

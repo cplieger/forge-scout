@@ -88,8 +88,8 @@ Each entry says why it waits, the most urgent reason first:
 
 - **A pull request that will merge by itself does not wait,** unless a check fails.
 - **A run that was cancelled or skipped says nothing** about the main branch, and neither does one that a pull request started.
-- **As long as no account is connected, `missing` says so.**
-- **`as_of` says how old the list is at most, `missing` what could not be read:** an account, one repository, or a permission the App lacks. An empty list with something in `missing` does not mean that nothing waits.
+- **As long as no account is connected, `missing_sources` says so.**
+- **`as_of` says how old the list is at most, `missing_sources` what could not be read:** an account, one repository, or a permission the App lacks. An empty list with something in `missing_sources` does not mean that nothing waits.
 - **A workflow that did not run in the 35 days before you connected** is judged at its next run.
 - `waiting.list` takes `reason` (one or several), `site`, `limit` and `next`: `call waiting.list '{"reason": ["main_fails", "checks_fail"]}'`.
 - For an organisation, say who you are, or `from_others` never comes: `call sites.save '{"id": 2, "you": "your-login"}'`.
