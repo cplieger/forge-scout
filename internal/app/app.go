@@ -1,0 +1,449 @@
+// Package app is forge-scout's own calls: what waits, and the sites it is read
+// from.
+package app
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cplieger/access/rights"
+	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/forge-scout/internal/github"
+	"github.com/cplieger/forge-scout/internal/reading"
+	"github.com/cplieger/forge-scout/internal/store"
+	"github.com/cplieger/forge-scout/internal/waiting"
+	"github.com/cplieger/forgeapi/connect"
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/appsetup"
+	"github.com/cplieger/go/api"
+	"github.com/cplieger/go/core/masked"
+	"github.com/cplieger/go/parts/jobs"
+	"github.com/cplieger/go/process/job"
+)
+
+// The permissions of the app's own calls.
+const (
+	ReadItems   = "items.read"
+	ReadSites   = "sites.read"
+	manageSites = "sites.manage"
+)
+
+// Permissions are what a person or a key can be allowed.
+var Permissions = []rights.Permission{
+	{Name: ReadItems, About: "See what waits, with titles from private repositories."},
+	{Name: ReadSites, About: "See the connected sites, and read them again now."},
+	{Name: manageSites, About: "Connect and remove sites.", Grave: true, Fresh: true},
+}
+
+// The jobs, each once for every site.
+const (
+	readPulls = "read_pulls"
+	readRuns  = "read_runs"
+)
+
+// The refusals.
+var (
+	noSite    = api.Code{Name: "no_such_site", Status: 404, About: "No site has this number."}
+	siteTaken = api.Code{Name: "site_taken", Status: 409, About: "This account is connected already. Give its App a new key with sites.new_key, or remove it first."}
+	otherApp  = api.Code{Name: "other_app", Status: 409, About: "This key belongs to another App."}
+	keyFailed = api.Code{Name: "key_not_checked", Status: 502, About: "GitHub gave no answer about this key, so the old one stays. Try again."}
+	badKey    = api.Code{Name: "key_refused", Status: 422, About: "GitHub does not take this key, so the old one stays."}
+)
+
+// App is the app's own part. Fields are set once.
+type App struct {
+	Reader *reading.Reader
+	// Address is the app's own https address, "" while it is not set.
+	Address string
+	Waiting *api.Kind
+	Sites   *api.Kind
+	runner  *job.Runner
+}
+
+// Kinds are the jobs that read.
+func (a *App) Kinds() []job.Kind {
+	kind := func(name string, every, limit time.Duration, work func(context.Context, *job.Run) error) job.Kind {
+		return job.Kind{
+			Name: name, Work: work, Cadence: job.Every(every), Targets: a.Reader.Targets, Limit: limit, Keep: 3,
+			Lane: func(target string) string { return name + "." + target },
+		}
+	}
+	return []job.Kind{
+		kind(readPulls, 2*time.Minute, 5*time.Minute, a.Reader.Pulls),
+		kind(readRuns, 10*time.Minute, 30*time.Minute, a.Reader.Runs),
+	}
+}
+
+// Calls are the app's calls. runner runs the jobs of Kinds.
+func (a *App) Calls(runner *job.Runner, changes *api.Changes) ([]api.Call, error) {
+	a.runner = runner
+	made, err := connect.Calls(connect.Config{
+		Setups: appsetup.New(a.Reader.Options...), Needs: manageSites, Ask: a.ask, Store: a.store,
+		Address: func() string { return a.Address }, Codes: []api.Code{siteTaken}, Changes: changes, Log: a.Reader.Log,
+	})
+	if err != nil {
+		return nil, err
+	}
+	again := func(kind, path, about string) api.Call {
+		return jobs.Start(runner, kind, path, ReadSites, about, func(ctx context.Context, in siteRef) (string, any, error) {
+			_, err := a.site(ctx, in.ID)
+			return strconv.FormatUint(in.ID, 10), nil, err
+		}, noSite)
+	}
+	return append(made,
+		api.Call{
+			Name: "waiting.list", Method: "GET", Path: "/api/waiting", Needs: ReadItems, Shows: []string{"waiting"}, Codes: []api.Code{api.InvalidNext},
+			About:  "Lists what waits for you, the most urgent first: failing main branches, pull requests with failed checks, from others or ready to merge, and what nobody touched for a month. as_of and missing say how fresh that is.",
+			Handle: api.Do(a.waiting),
+		},
+		api.Call{
+			Name: "sites.list", Method: "GET", Path: "/api/sites", Needs: ReadSites, Shows: []string{"sites"},
+			About: "Lists the accounts that are read, and how the last readings went.", Handle: api.Do(a.sites),
+		},
+		api.Call{
+			Name: "sites.save", Method: "PUT", Path: "/api/sites/{id}", Needs: manageSites, Codes: []api.Code{noSite},
+			About: "Says for whom an account is read.", Handle: api.Do(a.save),
+		},
+		api.Call{
+			Name: "sites.new_key", Method: "PUT", Path: "/api/sites/{id}/key", Needs: manageSites, Codes: []api.Code{noSite, otherApp, badKey, keyFailed},
+			About: "Gives a site's App a new key, made on its page at GitHub. GitHub is asked first whether it fits.", Handle: api.Do(a.newKey),
+		},
+		api.Call{
+			Name: "sites.remove", Method: "DELETE", Path: "/api/sites/{id}", Needs: manageSites, Codes: []api.Code{noSite},
+			About: "Removes an account with its key and everything read from it. The App stays at GitHub; its owner deletes it there.", Handle: api.Do(a.remove),
+		},
+		again(readPulls, "/api/sites/{id}/read-pulls", "Reads the pull requests of an account again now."),
+		again(readRuns, "/api/sites/{id}/read-runs", "Reads the workflows of an account again now."),
+	), nil
+}
+
+const (
+	reads  = "read"
+	writes = "write"
+	pulls  = "pull_requests"
+)
+
+// may is what an App of a person's own is made for: reading.
+var may = map[string]string{"metadata": reads, pulls: reads, "issues": reads, "checks": reads, "statuses": reads, "actions": reads}
+
+// wishes are what a person can add.
+var wishes = map[string]map[string]string{
+	"settle": {pulls: writes, "issues": writes},
+	"rerun":  {"actions": writes},
+	"merge":  {pulls: writes, "contents": writes, "workflows": writes},
+}
+
+const homepage = "https://github.com/cplieger/forge-scout"
+
+// ask is the App for what a person wants.
+func (a *App) ask(_ context.Context, want *connect.GitHubAppWant) (appsetup.Ask, error) {
+	server := strings.TrimSuffix(want.Server, "/")
+	if server == "" {
+		server = "https://github.com"
+	}
+	if server != "https://github.com" {
+		return appsetup.Ask{}, api.Faulty("server", "not_allowed", "https://github.com")
+	}
+	permissions := maps.Clone(may)
+	for i, wish := range want.Wishes {
+		more, ok := wishes[wish]
+		if !ok {
+			return appsetup.Ask{}, api.Faulty("wishes["+strconv.Itoa(i)+"]", "not_allowed", "merge", "rerun", "settle")
+		}
+		maps.Copy(permissions, more)
+	}
+	name := "forge-scout-" + want.Account
+	if len(name) > 34 { // GitHub takes no longer one
+		name = strings.TrimRight(name[:34], "-")
+	}
+	return appsetup.Ask{Site: a.Reader.Site(server), Name: name, Homepage: homepage, Permissions: permissions}, nil
+}
+
+// store keeps an App somebody accepted, and begins to read with it.
+func (a *App) store(ctx context.Context, app appsetup.App) error { //nolint:gocritic // hugeParam: connect fixes it
+	key, err := a.Reader.Sealer.Seal(reading.Key(app.ID), []byte(app.Key.Reveal()))
+	if err != nil {
+		return err
+	}
+	var id uint64
+	err = a.Reader.DB.Update(ctx, func(tx *bolttable.Tx) error {
+		server, numbered := store.ServerNumber(tx, app.WebBaseURL)
+		if numbered != nil {
+			return numbered
+		}
+		if id, numbered = store.Connections.NextID(tx); numbered != nil {
+			return numbered
+		}
+		return store.Connections.Insert(tx, id, &store.Connection{
+			Added: time.Now(), Asked: app.Permissions, Key: key, ClientID: app.ClientID, AppName: app.Name, InstallURL: app.InstallURL,
+			Account: app.OwnerLogin, Server: server, App: app.ID, Owner: app.OwnerID, Org: app.OwnerIsOrg,
+		})
+	})
+	if errors.Is(err, bolttable.ErrConflict) {
+		return api.Refuse(siteTaken, "")
+	}
+	if err != nil {
+		return err
+	}
+	a.Sites.Changed()
+	a.read(ctx, id)
+	return nil
+}
+
+// read begins both readings of a site. When they cannot begin now, the clock
+// begins them.
+func (a *App) read(ctx context.Context, id uint64) {
+	by := job.ByTime
+	if who := api.Caller(ctx); who != nil {
+		by = who.ID
+	}
+	for _, kind := range []string{readPulls, readRuns} {
+		if _, _, err := a.runner.Start(ctx, kind, strconv.FormatUint(id, 10), by, nil); err != nil {
+			a.Reader.Log.Warn("a reading did not begin", "reading", kind, "error", err)
+		}
+	}
+}
+
+func (a *App) site(ctx context.Context, id uint64) (conn store.Connection, err error) {
+	err = a.Reader.DB.View(ctx, func(tx *bolttable.ReadTx) error {
+		var found bool
+		if conn, found, err = store.Connections.Get(tx, id); err == nil && !found {
+			err = api.Refuse(noSite, "")
+		}
+		return err
+	})
+	return conn, err
+}
+
+func (a *App) sites(ctx context.Context, _ struct{}) (SiteList, error) {
+	out := SiteList{Items: []SiteEntry{}}
+	err := a.Reader.DB.View(ctx, func(tx *bolttable.ReadTx) error {
+		return store.Connections.Scan(tx, bolttable.Range{}, func(id uint64, c *store.Connection) (bool, error) {
+			e, err := siteEntry(tx, id, c)
+			out.Items = append(out.Items, e)
+			return true, err
+		})
+	})
+	return out, err
+}
+
+func siteEntry(tx *bolttable.ReadTx, id uint64, c *store.Connection) (SiteEntry, error) {
+	server, _, err := store.Servers.Get(tx, c.Server)
+	repos, repoErr := store.ReposOf(tx, id)
+	pulls, _, pullErr := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: store.Pulls})
+	runs, _, runErr := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: store.Runs})
+	return SiteEntry{
+		ID: id, Server: server.Address, Account: c.Account, Organization: c.Org, AppName: c.AppName, AppNumber: c.App,
+		InstallLink: c.InstallURL, Added: c.Added, You: c.Person(), Permissions: c.Asked, Repositories: len(repos), Pulls: readingOf(pulls), Runs: readingOf(runs),
+	}, errors.Join(err, repoErr, pullErr, runErr)
+}
+
+// change is one save of a site.
+func (a *App) change(ctx context.Context, id uint64, edit func(*store.Connection)) error {
+	err := a.Reader.DB.Update(ctx, func(tx *bolttable.Tx) error {
+		conn, found, err := store.Connections.Get(tx.Read(), id)
+		if err != nil {
+			return err
+		}
+		if !found {
+			return api.Refuse(noSite, "")
+		}
+		edit(&conn)
+		return store.Connections.Put(tx, id, &conn)
+	})
+	if err == nil {
+		a.Sites.Changed()
+		a.Waiting.Changed()
+	}
+	return err
+}
+
+type siteEdit struct {
+	siteRef
+	Body SiteEdit
+}
+
+func (a *App) save(ctx context.Context, in siteEdit) (api.None, error) {
+	return api.None{}, a.change(ctx, in.ID, func(c *store.Connection) { c.You = in.Body.You })
+}
+
+type siteKey struct {
+	siteRef
+	Body SiteKey
+}
+
+func (a *App) newKey(ctx context.Context, in siteKey) (api.None, error) {
+	key := masked.NewSecret(in.Body.Key)
+	conn, err := a.site(ctx, in.ID)
+	if err != nil {
+		return api.None{}, err
+	}
+	var server store.Server
+	err = a.Reader.DB.View(ctx, func(tx *bolttable.ReadTx) (err error) {
+		server, _, err = store.Servers.Get(tx, conn.Server)
+		return err
+	})
+	if err != nil {
+		return api.None{}, err
+	}
+	err = appsetup.CheckKey(ctx, a.Reader.Site(server.Address), github.AppOf(server.Address, &conn), key, a.Reader.Options...)
+	switch _, refused := errors.AsType[*forgeapi.Error](err); {
+	case errors.Is(err, appsetup.ErrOtherApp):
+		return api.None{}, api.Refuse(otherApp, "")
+	case refused && github.Code(err) == github.CodeKeyRefused:
+		return api.None{}, api.Refuse(badKey, "")
+	case refused:
+		return api.None{}, api.Refuse(keyFailed, "")
+	case err != nil:
+		return api.None{}, err
+	}
+	text, err := a.Reader.Sealer.Seal(reading.Key(conn.App), []byte(key.Reveal()))
+	if err != nil {
+		return api.None{}, err
+	}
+	if err := a.change(ctx, in.ID, func(c *store.Connection) { c.Key = text }); err != nil {
+		return api.None{}, err
+	}
+	a.Reader.Forget(in.ID)
+	a.read(ctx, in.ID)
+	return api.None{}, nil
+}
+
+func (a *App) remove(ctx context.Context, in siteRef) (api.None, error) {
+	err := a.Reader.DB.Update(ctx, func(tx *bolttable.Tx) error {
+		found, err := store.DropConnection(tx, in.ID)
+		if err == nil && !found {
+			err = api.Refuse(noSite, "")
+		}
+		return err
+	})
+	if err == nil {
+		a.Reader.Removed(in.ID)
+		a.Sites.Changed()
+		a.Waiting.Changed()
+	}
+	return api.None{}, err
+}
+
+// waiting answers one page of what waits. The position of a page is its last
+// entry's place in the order, so that entries which come and go in between
+// neither repeat nor hide another.
+func (a *App) waiting(ctx context.Context, in waitingAsk) (api.List[WaitingItem], error) {
+	out := api.List[WaitingItem]{Items: []WaitingItem{}}
+	after, err := placeOf(in.Position)
+	if err != nil {
+		return out, err
+	}
+	var all []waiting.Item
+	err = a.Reader.DB.View(ctx, func(tx *bolttable.ReadTx) (err error) {
+		if out.Freshness, err = fresh(tx, in.Site); err != nil {
+			return err
+		}
+		all, err = waiting.All(tx, time.Now())
+		return err
+	})
+	if err != nil {
+		return out, err
+	}
+	reasons := map[string]int{}
+	total := 0
+	for i := range all {
+		item := &all[i]
+		if in.Site != 0 && item.Connection != in.Site {
+			continue
+		}
+		for _, r := range item.Reasons {
+			reasons[string(r)]++
+		}
+		if in.Reason == "" || slices.Contains(item.Reasons, in.Reason) {
+			total++
+			add(&out, item, after, in.Limit)
+		}
+	}
+	out.Total, out.Counts = &total, map[string]map[string]int{"reason": reasons}
+	return out, nil
+}
+
+// add puts an item that stands behind after on the page, or says where the
+// next page begins when this one is full.
+func add(page *api.List[WaitingItem], item, after *waiting.Item, limit int) {
+	switch {
+	case after != nil && waiting.Before(item, after) <= 0:
+	case len(page.Items) < limit:
+		page.Items = append(page.Items, entry(item))
+	case page.Next == nil:
+		next := placeAfter(&page.Items[limit-1])
+		page.Next = &next
+	}
+}
+
+// place is where an entry stands in the order.
+type place struct {
+	Since  time.Time      `json:"s"`
+	Reason waiting.Reason `json:"r"`
+	ID     string         `json:"i"`
+}
+
+func placeAfter(last *WaitingItem) string {
+	p := place{Reason: last.Reasons[0], ID: last.ID}
+	if last.Since != nil {
+		p.Since = *last.Since
+	}
+	text, _ := json.Marshal(p) // a time and two words
+	return string(text)
+}
+
+// placeOf is the place a page says it ended at, nil for the start.
+func placeOf(position string) (*waiting.Item, error) {
+	if position == "" {
+		return nil, nil //nolint:nilnil // no position is the start
+	}
+	var p place
+	if err := json.Unmarshal([]byte(position), &p); err != nil || !slices.Contains(p.Reason.Values(), string(p.Reason)) {
+		return nil, api.Refuse(api.InvalidNext, "")
+	}
+	return &waiting.Item{Since: p.Since, Reasons: []waiting.Reason{p.Reason}, ID: p.ID}, nil
+}
+
+// fresh says how old the readings are and what is missing, for one site or
+// for all.
+func fresh(tx *bolttable.ReadTx, only uint64) (api.Freshness, error) {
+	var out api.Freshness
+	sites, err := store.All(tx, store.Connections, bolttable.Range{})
+	if err != nil {
+		return out, err
+	}
+	for id := range sites {
+		if only != 0 && id != only {
+			continue
+		}
+		site := sites[id]
+		if err := freshSite(tx, id, site.Account, &out); err != nil {
+			return out, err
+		}
+	}
+	slices.Sort(out.Missing)
+	return out, nil
+}
+
+func freshSite(tx *bolttable.ReadTx, id uint64, account string, out *api.Freshness) error {
+	for _, kind := range []string{store.Pulls, store.Runs} {
+		r, _, err := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: kind})
+		if err != nil {
+			return err
+		}
+		if whole := when(r.Whole); whole != nil && (out.AsOf == nil || whole.Before(*out.AsOf)) {
+			out.AsOf = whole
+		}
+		if r.Code != "" || r.Whole.IsZero() {
+			out.Missing = append(out.Missing, account+": "+kind)
+		}
+	}
+	return nil
+}

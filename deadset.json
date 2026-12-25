@@ -1,0 +1,13 @@
+{
+  "target": {
+    "kind": "application"
+  },
+  "roots": {
+    "patterns": [
+      "go://github.com/cplieger/forge-scout/internal/app#Site*",
+      "go://github.com/cplieger/forge-scout/internal/app#Site*.*",
+      "go://github.com/cplieger/forge-scout/internal/app#Waiting*",
+      "go://github.com/cplieger/forge-scout/internal/app#Waiting*.*"
+    ]
+  }
+}
