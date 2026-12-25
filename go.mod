@@ -6,7 +6,7 @@ require (
 	github.com/cplieger/access v1.0.0-dev.44
 	github.com/cplieger/bolttable/v2 v2.0.0-dev.35
 	github.com/cplieger/forgeapi/connect v1.0.0-dev.55
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.104
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.105
 	github.com/cplieger/go/api v1.0.0-dev.10
 	github.com/cplieger/go/core v1.0.0-dev.3
 	github.com/cplieger/go/parts v1.0.0-dev.4
