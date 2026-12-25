@@ -3,6 +3,7 @@ package main
 import (
 	"encoding/json"
 	"errors"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -316,7 +317,7 @@ func TestTheKeyFile(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(data, "key")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openKey(data); err == nil || !strings.Contains(err.Error(), "bring back its copy") {
+	if _, err := openKey(data); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("data without its key = %v", err)
 	}
 	if _, err := os.Stat(filepath.Join(data, "key", "forge-scout.key")); err == nil {
