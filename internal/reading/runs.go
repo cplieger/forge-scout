@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/forge-scout/internal/days"
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forgeapi/v3"
@@ -136,7 +137,7 @@ func (r *Reader) readRuns(ctx context.Context, p *pass, id store.RepoID, site *f
 		if all {
 			now.RunsOlder = p.began
 		}
-		if err := store.Repositories.Put(tx, id, &now); err != nil {
+		if err := errors.Join(store.Repositories.Put(tx, id, &now), days.Runs(tx, id, &now, runs, since, p.began)); err != nil {
 			return err
 		}
 		if !listed {

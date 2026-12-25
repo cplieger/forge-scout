@@ -193,6 +193,37 @@ type Failures struct {
 	AtLeast bool `json:"at_least,omitempty"`
 }
 
+// DayID names what was counted of a repository on a day, such as 2026-12-31.
+type DayID struct {
+	Day string
+	RepoID
+}
+
+// Day is how much there was in a repository on one day.
+type Day struct {
+	Open *Counted `json:"open,omitempty"` // nil where nobody counted it
+	Runs *Ended   `json:"runs,omitempty"` // nil where nobody read them
+	// Path is what the repository was called.
+	Path       string `json:"path"`
+	Connection uint64 `json:"connection"`
+}
+
+// Counted is what was open at the last count of a day.
+type Counted struct {
+	Waiting map[string]int `json:"waiting,omitempty"` // by the most urgent reason
+	// Missing are the readings that were too old then.
+	Missing []string `json:"missing,omitempty"`
+	Pulls   int      `json:"pulls,omitempty"`
+	Issues  int      `json:"issues,omitempty"`
+}
+
+// Ended is how the runs ended that began on a day.
+type Ended struct {
+	Passed int `json:"passed,omitempty"`
+	Failed int `json:"failed,omitempty"`
+	Other  int `json:"other,omitempty"` // cancelled, skipped and the like
+}
+
 // ReadingID names one of a connection's readings.
 type ReadingID struct {
 	Kind       string // one of Kinds
@@ -230,6 +261,7 @@ var (
 
 	Connections = table(kept, "connections", bolttable.Uint64Key{}, bolttable.JSON[Connection]())
 	Servers     = table(kept, "servers", bolttable.Uint64Key{}, bolttable.JSON[Server]())
+	Days        = table(kept, "days", dayKey, bolttable.JSON[Day]())
 	Jobs        = bolttable.Must(jobtable.Define(kept, "forge-scout.jobs"))
 
 	Repositories = table(fetched, "repositories", repoKey, bolttable.JSON[Repository]())
@@ -287,6 +319,14 @@ var (
 			}
 			return id, err
 		})
+	dayKey = bolttable.OrderedKey("forge-scout.day",
+		func(dst []byte, id DayID) []byte { return appendRepo(ordkey.AppendString(dst, id.Day), id.RepoID) },
+		func(r *ordkey.Reader) (id DayID, err error) {
+			if id.Day, err = r.ReadString(); err == nil {
+				id.RepoID, err = readRepo(r)
+			}
+			return id, err
+		})
 	readingKey = bolttable.OrderedKey("forge-scout.reading",
 		func(dst []byte, id ReadingID) []byte {
 			return ordkey.AppendString(ordkey.AppendUint64(dst, id.Connection), id.Kind)
@@ -301,6 +341,11 @@ var (
 
 // InRepo is the range of everything that belongs to a repository.
 func InRepo(id RepoID) bolttable.Range { return bolttable.Range{Prefix: appendRepo(nil, id)} }
+
+// Between is the range of the days from first on that come before end.
+func Between(first, end string) bolttable.Range {
+	return bolttable.Range{From: ordkey.AppendString(nil, first), To: ordkey.AppendString(nil, end)}
+}
 
 // ServerNumber is the number of the site at address, given now if it has none.
 func ServerNumber(tx *bolttable.Tx, address string) (uint64, error) {
@@ -359,7 +404,22 @@ func dropAll[K comparable, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], rg
 	return err
 }
 
-// DropConnection deletes a connection and what was read with it.
+// dropDays deletes the days that were counted with connection.
+func dropDays(tx *bolttable.Tx, connection uint64) error {
+	all, err := All(tx.Read(), Days, bolttable.Range{})
+	for id, day := range all {
+		if err != nil {
+			break
+		}
+		if day.Connection == connection {
+			_, err = Days.Delete(tx, id)
+		}
+	}
+	return err
+}
+
+// DropConnection deletes a connection and what was read with it, the days
+// counted with it included.
 func DropConnection(tx *bolttable.Tx, id uint64) (found bool, err error) {
 	repos, err := ReposOf(tx.Read(), id)
 	if err != nil {
@@ -369,6 +429,9 @@ func DropConnection(tx *bolttable.Tx, id uint64) (found bool, err error) {
 		if err := DropRepo(tx, repo); err != nil {
 			return false, err
 		}
+	}
+	if err := dropDays(tx, id); err != nil {
+		return false, err
 	}
 	for _, kind := range Kinds {
 		if _, err := Readings.Delete(tx, ReadingID{Connection: id, Kind: kind}); err != nil {

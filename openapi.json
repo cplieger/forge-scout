@@ -1275,6 +1275,105 @@
         "required": [],
         "type": "object"
       },
+      "NumbersDay": {
+        "description": "NumbersDay is how much there was on one day.",
+        "properties": {
+          "day": {
+            "description": "Such as 2026-12-31, in UTC.",
+            "type": "string"
+          },
+          "issues": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "missing": {
+            "description": "What was not read of every repository, so that its number is too low:\npulls, issues or runs.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pull_requests": {
+            "description": "What was open at the last count of the day.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "repositories": {
+            "description": "In how many repositories what is open was counted.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "runs": {
+            "$ref": "#/components/schemas/NumbersRuns",
+            "description": "How the runs ended that began on this day, on every branch."
+          },
+          "waiting": {
+            "additionalProperties": {
+              "maximum": 9007199254740991,
+              "minimum": -9007199254740991,
+              "type": "integer"
+            },
+            "description": "What waited, by its most urgent reason.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "day",
+          "pull_requests",
+          "issues",
+          "waiting",
+          "runs",
+          "repositories",
+          "missing"
+        ],
+        "type": "object"
+      },
+      "NumbersList": {
+        "description": "NumbersList is how much there was on each day.",
+        "properties": {
+          "items": {
+            "description": "The oldest day first. A day on which nothing was counted is left out.",
+            "items": {
+              "$ref": "#/components/schemas/NumbersDay"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "NumbersRuns": {
+        "description": "NumbersRuns is how runs ended.",
+        "properties": {
+          "failed": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "other": {
+            "description": "Cancelled, skipped and the like.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "passed": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "passed",
+          "failed",
+          "other"
+        ],
+        "type": "object"
+      },
       "Passkey": {
         "description": "Passkey is one passkey of the caller.",
         "properties": {
@@ -4863,6 +4962,92 @@
           "other_caller"
         ],
         "x-permission": "signed_in"
+      }
+    },
+    "/api/numbers": {
+      "get": {
+        "description": "Lists for each day how many pull requests and issues were open, what waited and why, and how the runs ended. Counted every hour, kept for 25 months.",
+        "operationId": "numbers.list",
+        "parameters": [
+          {
+            "description": "The first day, such as 2026-12-01; left out for 30 days before the last.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "maxLength": 10,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only this one, such as ann/app.",
+            "in": "query",
+            "name": "repository",
+            "required": false,
+            "schema": {
+              "maxLength": 300,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only of this site.",
+            "in": "query",
+            "name": "site",
+            "required": false,
+            "schema": {
+              "maximum": 9007199254740991,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "The last day; left out for today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "maxLength": 10,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NumbersList"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "numbers"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "no_such_site",
+          "other_caller"
+        ],
+        "x-permission": "items.read"
       }
     },
     "/api/openapi.json": {

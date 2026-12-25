@@ -62,6 +62,7 @@ type Item struct {
 	Flow       *store.Workflow
 	Repository *store.Repository
 	ID         string
+	Repo       store.RepoID
 	Kind       Kind
 	Reasons    []Reason // the most urgent first
 	Number     int64    // of a pull request or an issue
@@ -89,7 +90,7 @@ func All(r *bolttable.ReadTx, now time.Time) ([]Item, error) {
 	var out []Item
 	add := func(item *Item, id store.RepoID, reasons []Reason, since time.Time) {
 		if repo, known := repos[id]; known && len(reasons) > 0 {
-			item.Reasons, item.Since, item.Repository, item.Connection = reasons, since, &repo, repo.Connection
+			item.Reasons, item.Since, item.Repository, item.Connection, item.Repo = reasons, since, &repo, repo.Connection, id
 			out = append(out, *item)
 		}
 	}
