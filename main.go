@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -137,7 +138,7 @@ func (s *scout) open(ctx context.Context, set *settings, sealer *sealed.Sealer, 
 	}); err != nil {
 		return err
 	}
-	if s.db, err = store.Open(ctx, filepath.Join(set.data, "app.db"), bolttable.Options{}); err != nil {
+	if s.db, err = store.Open(ctx, filepath.Join(set.data, "app.db"), bolttable.Options{Key: bolttable.Key{ID: sealer.ID(), Has: sealer.Has}}); err != nil {
 		return err
 	}
 	a := &app.App{Address: set.url, Waiting: changes.Kind("waiting", app.ReadItems), Sites: changes.Kind("sites", app.ReadSites)}
@@ -173,6 +174,23 @@ func (s *scout) close() (err error) {
 	return err
 }
 
+// openKey opens the key file of the stored secrets, and makes one only for an
+// app that has no data yet: a new one beside old data could open none of it.
+func openKey(data string) (*sealed.KeyFile, error) {
+	path := filepath.Join(data, "key", "forge-scout.key")
+	key, err := sealed.OpenKeyFile(path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return key, err
+	}
+	for _, name := range []string{"accounts.db", "app.db"} {
+		if _, there := os.Stat(filepath.Join(data, name)); !errors.Is(there, fs.ErrNotExist) {
+			return nil, fmt.Errorf("%s is missing, and the data beside it cannot be read without it: bring back its copy. "+
+				"Without a copy, move the data away and start anew", path)
+		}
+	}
+	return sealed.CreateKeyFile(path)
+}
+
 func gitHub(address string) forgeapi.Connection { return forgeapi.Connection{WebBaseURL: address} }
 
 // help names the setting for what stands in front of the calls and refuses.
@@ -184,7 +202,7 @@ var help = map[string]string{ //nolint:gosec // G101: names of settings, no secr
 
 func run(ctx context.Context, set *settings) (err error) {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	key, err := sealed.CreateKeyFile(filepath.Join(set.data, "key", "forge-scout.key"))
+	key, err := openKey(set.data)
 	if err != nil {
 		return err
 	}

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -295,4 +297,29 @@ func TestOnlyChosenRepositories(t *testing.T) {
 	w.connect(t, ann, 11, false)
 	w.mustRead(t, 1)
 	w.expect(t, "one chosen", "chosen: ready")
+}
+
+// TestTheKeyFile holds that a missing key is only made for an app without data,
+// and that data restored without its key says what helps.
+func TestTheKeyFile(t *testing.T) {
+	data := t.TempDir()
+	first, err := openKey(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, err := openKey(data); err != nil || again.Sealer().ID() != first.Sealer().ID() {
+		t.Errorf("the second start = %v, want the same key", err)
+	}
+	if err := os.WriteFile(filepath.Join(data, "app.db"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(data, "key")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := openKey(data); err == nil || !strings.Contains(err.Error(), "bring back its copy") {
+		t.Errorf("data without its key = %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(data, "key", "forge-scout.key")); err == nil {
+		t.Error("a new key was made beside old data")
+	}
 }

@@ -156,7 +156,7 @@ None of these makes the container unhealthy: a restart repairs none of them.
 
 ## What is where, and who can see it
 
-- `data/app.db` holds the sites and what was read, titles of private repositories included. The keys of your Apps lie in it sealed, and `data/key` holds the key that opens them. Whoever has the whole folder has both, so keep copies of it where only you can read them.
+- `data/app.db` holds the sites and what was read, titles of private repositories included. The keys of your Apps lie in it sealed, and `data/key` holds the key that opens them. Whoever has the whole folder has both, so keep copies of it where only you can read them. **Copy `data/key` too:** without it the rest cannot be read, and forge-scout does not start.
 - `data/accounts.db` holds the people and keys that may use forge-scout.
 - The App can only read. The token forge-scout makes with its key lives an hour and only in memory.
 - forge-scout sends nothing anywhere but to GitHub.
