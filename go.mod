@@ -5,8 +5,8 @@ go 1.27.5
 require (
 	github.com/cplieger/access v1.0.0-dev.41
 	github.com/cplieger/bolttable/v2 v2.0.0-dev.34
-	github.com/cplieger/forgeapi/connect v1.0.0-dev.53
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.103
+	github.com/cplieger/forgeapi/connect v1.0.0-dev.54
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.104
 	github.com/cplieger/go/api v1.0.0-dev.4
 	github.com/cplieger/go/core v1.0.0-dev.1
 	github.com/cplieger/go/parts v1.0.0-dev.1
@@ -33,7 +33,3 @@ require (
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
 )
-
-replace github.com/cplieger/forgeapi/v3 => ../connect-calls
-
-replace github.com/cplieger/forgeapi/connect => ../connect-calls/connect
