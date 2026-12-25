@@ -28,6 +28,9 @@ func OpenKey(ctx context.Context, site forgeapi.Connection, conn *store.Connecti
 	site.Credential = source
 	c, err := forgeapi.Open(ctx, site, onlyReading(opts)...)
 	if err != nil {
+		if NoForge(err) && answersWithoutKey(ctx, site, opts) {
+			return nil, errKeyRefused
+		}
 		return nil, err
 	}
 	me, err := c.Whoami(ctx)
@@ -41,6 +44,24 @@ func OpenKey(ctx context.Context, site forgeapi.Connection, conn *store.Connecti
 		out.accounts = []string{me.Login}
 	}
 	return out, nil
+}
+
+// NoForge reports that the address is of none of the four.
+func NoForge(err error) bool {
+	fail, ok := errors.AsType[*forgeapi.Error](err)
+	return ok && fail.Code == forgeapi.CodeFamilyUndetected
+}
+
+// answersWithoutKey reports that the site says what it is when no key is sent.
+// Gitea and Forgejo refuse even that question with a wrong one.
+func answersWithoutKey(ctx context.Context, site forgeapi.Connection, opts []forgeapi.Option) bool { //nolint:gocritic // hugeParam: as Open
+	site.Credential, site.Anonymous = nil, true
+	c, err := forgeapi.Open(ctx, site, onlyReading(opts)...)
+	if err != nil {
+		return false
+	}
+	c.Close()
+	return true
 }
 
 // productOf is what a site runs, in the words of the calls.

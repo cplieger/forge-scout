@@ -298,7 +298,7 @@ func (a *App) fits(ctx context.Context, address string, conn *store.Connection, 
 	switch _, refused := errors.AsType[*forgeapi.Error](err); {
 	case errors.Is(err, appsetup.ErrOtherApp):
 		return api.Refuse(otherApp, "")
-	case refused && sites.Code(err) == sites.CodeKeyRefused:
+	case sites.Code(err) == sites.CodeKeyRefused:
 		return api.Refuse(badKey, "")
 	case refused:
 		return api.Refuse(keyFailed, "")

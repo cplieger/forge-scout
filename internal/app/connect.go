@@ -105,9 +105,11 @@ func addressOf(typed string, plain bool) (string, error) {
 func siteRefusal(err error) error {
 	fail, ok := errors.AsType[*forgeapi.Error](err)
 	switch {
+	case sites.Code(err) == sites.CodeKeyRefused:
+		return api.Refuse(siteRefuses, "")
 	case !ok:
 		return err
-	case fail.Code == forgeapi.CodeFamilyUndetected:
+	case sites.NoForge(err):
 		return api.Refuse(noForge, "")
 	case fail.Code == forgeapi.CodeConnectionInvalid:
 		return api.Faulty("certificate", "malformed") // the address was looked at before
@@ -115,7 +117,7 @@ func siteRefusal(err error) error {
 		return api.Refuse(noAnswer, "")
 	}
 	switch sites.Code(err) {
-	case sites.CodeKeyRefused, sites.CodeNotAllowed:
+	case sites.CodeNotAllowed:
 		return api.Refuse(siteRefuses, "")
 	case sites.CodeUnreachable:
 		return api.Refuse(noAnswer, "")

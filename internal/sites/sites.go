@@ -39,6 +39,8 @@ var (
 	errNotInstalled = errors.New("the App is not installed on its account")
 	// ErrIncomplete is a reading that has to be repeated to be whole.
 	ErrIncomplete = errors.New("it changed while it was read")
+	// errKeyRefused is a site that answers without the key and not with it.
+	errKeyRefused = errors.New("the site refuses the key")
 	// errSuspended is an App whose owner stopped it.
 	errSuspended = errors.New("the App is suspended by its owner")
 )
@@ -49,6 +51,8 @@ func Code(err error) string {
 	switch {
 	case errors.Is(err, errNotInstalled):
 		return CodeNotInstalled
+	case errors.Is(err, errKeyRefused):
+		return CodeKeyRefused
 	case errors.Is(err, errSuspended):
 		return CodeSuspended
 	case errors.Is(err, errNotOffered):
