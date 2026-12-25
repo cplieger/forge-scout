@@ -227,7 +227,7 @@ func run(ctx context.Context, set *settings) (err error) {
 	if err != nil {
 		return err
 	}
-	log.Info("forge-scout runs", "version", version, "https", server.HTTPS, "plain", server.Plain)
+	log.Info("forge-scout runs", "version", version, "https", server.HTTPS.String(), "plain", server.Plain.String())
 	ctx, stop := context.WithCancel(ctx)
 	defer stop()
 	var side sync.WaitGroup
