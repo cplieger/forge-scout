@@ -1797,7 +1797,7 @@
         "type": "object"
       },
       "Secret": {
-        "description": "Secret is a text that can be set and replaced, never read back. An answer\nsays {\"set\":true} or {}. What is sent back like that, or left out, leaves it\nas it is; {\"value\":\"...\"} sets it and {\"clear\":true} removes it. It prints\nand logs without its text.",
+        "description": "Secret is a text that can be set and replaced, never read back. An answer\nsays {\"set\":true} or {}. What is sent back like that, or left out, leaves it\nas it is; {\"value\":\"...\"} sets it and {\"clear\":true} removes it.\n\nIt prints and logs without its text.",
         "properties": {
           "clear": {
             "type": "boolean"

@@ -3,13 +3,13 @@ module github.com/cplieger/forge-scout
 go 1.27.5
 
 require (
-	github.com/cplieger/access v1.0.0-dev.43
-	github.com/cplieger/bolttable/v2 v2.0.0-dev.34
+	github.com/cplieger/access v1.0.0-dev.44
+	github.com/cplieger/bolttable/v2 v2.0.0-dev.35
 	github.com/cplieger/forgeapi/connect v1.0.0-dev.55
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.104
 	github.com/cplieger/go/api v1.0.0-dev.6
 	github.com/cplieger/go/core v1.0.0-dev.3
-	github.com/cplieger/go/parts v1.0.0-dev.3
+	github.com/cplieger/go/parts v1.0.0-dev.4
 	github.com/cplieger/go/process v1.0.0-dev.5
 )
 
