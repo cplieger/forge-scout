@@ -1,0 +1,337 @@
+// Package store is what forge-scout keeps in its one file: the connections a
+// person made, and beside them what was read from the sites, which can be
+// thrown away and read again.
+package store
+
+import (
+	"context"
+	"maps"
+	"strings"
+	"time"
+
+	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/bolttable/v2/ordkey"
+	"github.com/cplieger/go/parts/jobtable"
+)
+
+// Connection is one account of a site and the GitHub App it is read with. It
+// is found by its number, which no other connection ever gets.
+type Connection struct {
+	Added time.Time `json:"added"`
+	// Asked are the permissions the App was made with, against which a missing
+	// one shows.
+	Asked map[string]string `json:"asked"`
+	// Key is the App's private key, sealed.
+	Key        string `json:"key"`
+	ClientID   string `json:"client_id"`
+	AppName    string `json:"app_name"`
+	InstallURL string `json:"install_url,omitempty"`
+	// Account is the login as the site said it last; Owner stays when the
+	// account is renamed.
+	Account string `json:"account"`
+	// You is the login of the person this installation belongs to, so that
+	// what they opened themselves is not shown as somebody else's. Empty while
+	// nobody said it.
+	You    string `json:"you,omitempty"`
+	Server uint64 `json:"server"`
+	App    int64  `json:"app"`
+	Owner  int64  `json:"owner"`
+	Org    bool   `json:"org,omitempty"`
+}
+
+// Person is the login of the one the account is read for, "" while nobody said
+// it. A personal account is its person's.
+func (c *Connection) Person() string {
+	if c.You == "" && !c.Org {
+		return c.Account
+	}
+	return c.You
+}
+
+// Server is one site, by its web address. The number stands in the key of
+// everything read from it, since two sites can both have a repository 42.
+type Server struct {
+	Address string `json:"address"`
+}
+
+// RepoID names a repository for good: the site, and the site's own number,
+// which a rename and a move keep.
+type RepoID struct {
+	Server uint64
+	Repo   int64
+}
+
+// Repository is a repository a connection reads. An archived one is not kept.
+type Repository struct {
+	// Read is when the reading began that wrote this.
+	Read time.Time `json:"read"`
+	// RunsRead is when the last whole reading of its runs began, zero before
+	// the first.
+	RunsRead time.Time `json:"runs_read,omitzero"`
+	// RunsPending is when the oldest run began that was not finished then.
+	RunsPending time.Time `json:"runs_pending,omitzero"`
+	Path        string    `json:"path"`
+	Branch      string    `json:"branch"` // the main one
+	// RunsOlder is when the runs that lie further back than an ordinary
+	// reading goes were asked for last.
+	RunsOlder time.Time `json:"runs_older,omitzero"`
+	// RunsCode says why its runs were not read the last time, "" when they were.
+	RunsCode   string `json:"runs_code,omitempty"`
+	Connection uint64 `json:"connection"`
+	Private    bool   `json:"private,omitempty"`
+}
+
+// PullID names a pull request.
+type PullID struct {
+	RepoID
+	Number int64
+}
+
+// Checks is what the checks of a pull request say together.
+type Checks string
+
+// The answers. ChecksUnknown is never shown as passing.
+const (
+	ChecksUnknown    Checks = "unknown"
+	ChecksNone       Checks = "none"
+	ChecksPassing    Checks = "passing"
+	ChecksFailing    Checks = "failing"
+	ChecksPending    Checks = "pending"
+	ChecksNotAllowed Checks = "not_allowed"
+)
+
+// Pull is an open pull request.
+type Pull struct {
+	Read    time.Time `json:"read"`
+	Created time.Time `json:"created"`
+	Updated time.Time `json:"updated"`
+	Title   string    `json:"title"`
+	Author  string    `json:"author"`
+	URL     string    `json:"url"`
+	Head    string    `json:"head"`
+	Target  string    `json:"target"`
+	Checks  Checks    `json:"checks"`
+	Machine bool      `json:"machine,omitempty"` // a machine opened it
+	Draft   bool      `json:"draft,omitempty"`
+	// Mergeable says that the site would merge it as it stands, and Merges that
+	// it will do so by itself.
+	Mergeable bool `json:"mergeable,omitempty"`
+	Merges    bool `json:"merges,omitempty"`
+}
+
+// WorkflowID names a workflow by its file, since its name can change.
+type WorkflowID struct {
+	RepoID
+	Path string
+}
+
+// Workflow is a workflow and how it stands on the main branch.
+type Workflow struct {
+	Read time.Time `json:"read"`
+	// Verdict is the newest finished run there, nil before the first.
+	Verdict *Verdict `json:"verdict,omitempty"`
+	Name    string   `json:"name"`
+	URL     string   `json:"url,omitempty"`
+	// Branch is the main branch the verdict is about.
+	Branch string `json:"branch,omitempty"`
+	// SwitchedOff says that GitHub switched it off because nothing happened in
+	// the repository for 60 days.
+	SwitchedOff bool `json:"switched_off,omitempty"`
+}
+
+// Verdict is how a run ended, and the failures it stands in.
+type Verdict struct {
+	Created time.Time `json:"created"`
+	// Before are the failures the run followed, nil where nobody saw what was
+	// before it. They are needed when the same run is started again.
+	Before  *Failures `json:"before,omitempty"`
+	URL     string    `json:"url"`
+	Now     Failures  `json:"now"`
+	Run     int64     `json:"run"`
+	Failing bool      `json:"failing,omitempty"`
+}
+
+// Failures are failed runs one after another, without a good one between.
+type Failures struct {
+	Since time.Time `json:"since,omitzero"`
+	Count int       `json:"count,omitempty"`
+	// AtLeast says that nobody saw the first one.
+	AtLeast bool `json:"at_least,omitempty"`
+}
+
+// ReadingID names one of a connection's readings.
+type ReadingID struct {
+	Kind       string // Pulls or Runs
+	Connection uint64
+}
+
+// The readings of a connection.
+const (
+	Pulls = "pulls"
+	Runs  = "runs"
+)
+
+// Reading is how a reading went last.
+type Reading struct {
+	Tried time.Time `json:"tried"`          // when the last one began
+	Whole time.Time `json:"whole,omitzero"` // when the last one began that read everything
+	Code  string    `json:"code,omitempty"` // why the last one was not whole
+	// Lacks are the permissions the App was made for and does not have.
+	Lacks []string `json:"lacks,omitempty"`
+}
+
+// The tables. What stands in kept is in every copy; what stands in fetched may
+// be emptied by an update and is read again.
+var (
+	schema  = bolttable.Must(bolttable.NewSchema("forge-scout"))
+	kept    = bolttable.Must(schema.Namespace("kept", bolttable.NamespaceOptions{ID: "forge-scout"}))
+	fetched = bolttable.Must(schema.Namespace("fetched", bolttable.NamespaceOptions{ID: "forge-scout.fetched", Clearable: true}))
+
+	Connections = table(kept, "connections", bolttable.Uint64Key{}, bolttable.JSON[Connection]())
+	Servers     = table(kept, "servers", bolttable.Uint64Key{}, bolttable.JSON[Server]())
+	Jobs        = bolttable.Must(jobtable.Define(kept, "forge-scout.jobs"))
+
+	Repositories = table(fetched, "repositories", repoKey, bolttable.JSON[Repository]())
+	PullRequests = table(fetched, "pulls", pullKey, bolttable.JSON[Pull]())
+	Workflows    = table(fetched, "workflows", workflowKey, bolttable.JSON[Workflow]())
+	Readings     = table(fetched, "readings", readingKey, bolttable.JSON[Reading]())
+
+	// byAccount holds that an account is connected once.
+	_ = bolttable.Must(bolttable.DefineIndex(Connections, "account", bolttable.IndexOptions{Unique: true},
+		func(_ uint64, c *Connection) ([]bolttable.Entry, error) {
+			return []bolttable.Entry{{Key: ordkey.AppendInt64(ordkey.AppendUint64(nil, c.Server), c.Owner)}}, nil
+		}))
+	byAddress = bolttable.Must(bolttable.DefineIndex(Servers, "address", bolttable.IndexOptions{Unique: true},
+		func(_ uint64, s *Server) ([]bolttable.Entry, error) {
+			return []bolttable.Entry{{Key: []byte(s.Address)}}, nil
+		}))
+)
+
+func table[K, V any](ns *bolttable.Namespace, name string, key bolttable.KeyCodec[K], value bolttable.Codec[V]) *bolttable.Table[K, V] {
+	return bolttable.Must(bolttable.DefineTable(ns, name, key, value, bolttable.TableOptions{ID: "forge-scout." + name}))
+}
+
+func appendRepo(dst []byte, id RepoID) []byte {
+	return ordkey.AppendInt64(ordkey.AppendUint64(dst, id.Server), id.Repo)
+}
+
+func readRepo(r *ordkey.Reader) (id RepoID, err error) {
+	if id.Server, err = r.ReadUint64(); err == nil {
+		id.Repo, err = r.ReadInt64()
+	}
+	return id, err
+}
+
+var (
+	repoKey = bolttable.OrderedKey("forge-scout.repository", appendRepo, readRepo)
+	pullKey = bolttable.OrderedKey("forge-scout.pull",
+		func(dst []byte, id PullID) []byte { return ordkey.AppendInt64(appendRepo(dst, id.RepoID), id.Number) },
+		func(r *ordkey.Reader) (id PullID, err error) {
+			if id.RepoID, err = readRepo(r); err == nil {
+				id.Number, err = r.ReadInt64()
+			}
+			return id, err
+		})
+	workflowKey = bolttable.OrderedKey("forge-scout.workflow",
+		func(dst []byte, id WorkflowID) []byte {
+			return ordkey.AppendString(appendRepo(dst, id.RepoID), id.Path)
+		},
+		func(r *ordkey.Reader) (id WorkflowID, err error) {
+			if id.RepoID, err = readRepo(r); err == nil {
+				id.Path, err = r.ReadString()
+			}
+			return id, err
+		})
+	readingKey = bolttable.OrderedKey("forge-scout.reading",
+		func(dst []byte, id ReadingID) []byte {
+			return ordkey.AppendString(ordkey.AppendUint64(dst, id.Connection), id.Kind)
+		},
+		func(r *ordkey.Reader) (id ReadingID, err error) {
+			if id.Connection, err = r.ReadUint64(); err == nil {
+				id.Kind, err = r.ReadString()
+			}
+			return id, err
+		})
+)
+
+// InRepo is the range of everything that belongs to a repository.
+func InRepo(id RepoID) bolttable.Range { return bolttable.Range{Prefix: appendRepo(nil, id)} }
+
+// ServerNumber is the number of the site at address, given now if it has none.
+func ServerNumber(tx *bolttable.Tx, address string) (uint64, error) {
+	address = strings.ToLower(strings.TrimSuffix(address, "/"))
+	hit, found, err := byAddress.Lookup(tx.Read(), []byte(address))
+	if err != nil || found {
+		return hit.RowKey, err
+	}
+	n, err := Servers.NextID(tx)
+	if err != nil {
+		return 0, err
+	}
+	return n, Servers.Put(tx, n, &Server{Address: address})
+}
+
+// All are the records of t in rg.
+func All[K comparable, V any](r *bolttable.ReadTx, t *bolttable.Table[K, V], rg bolttable.Range) (map[K]V, error) {
+	out := map[K]V{}
+	err := t.Scan(r, rg, func(k K, v *V) (bool, error) {
+		out[k] = *v
+		return true, nil
+	})
+	return out, err
+}
+
+// ReposOf are the repositories connection reads.
+func ReposOf(r *bolttable.ReadTx, connection uint64) (map[RepoID]Repository, error) {
+	out, err := All(r, Repositories, bolttable.Range{})
+	maps.DeleteFunc(out, func(_ RepoID, repo Repository) bool { return repo.Connection != connection }) //nolint:gocritic // hugeParam: maps fixes it
+	return out, err
+}
+
+// DropRepo deletes a repository with everything read from it.
+func DropRepo(tx *bolttable.Tx, id RepoID) error {
+	if err := dropAll(tx, PullRequests, InRepo(id)); err != nil {
+		return err
+	}
+	if err := dropAll(tx, Workflows, InRepo(id)); err != nil {
+		return err
+	}
+	_, err := Repositories.Delete(tx, id)
+	return err
+}
+
+func dropAll[K comparable, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], rg bolttable.Range) error {
+	all, err := All(tx.Read(), t, rg)
+	for k := range all {
+		if err != nil {
+			break
+		}
+		_, err = t.Delete(tx, k)
+	}
+	return err
+}
+
+// DropConnection deletes a connection and what was read with it.
+func DropConnection(tx *bolttable.Tx, id uint64) (found bool, err error) {
+	repos, err := ReposOf(tx.Read(), id)
+	if err != nil {
+		return false, err
+	}
+	for repo := range repos {
+		if err := DropRepo(tx, repo); err != nil {
+			return false, err
+		}
+	}
+	for _, kind := range []string{Pulls, Runs} {
+		if _, err := Readings.Delete(tx, ReadingID{Connection: id, Kind: kind}); err != nil {
+			return false, err
+		}
+	}
+	return Connections.Delete(tx, id)
+}
+
+// Open opens the file at path.
+func Open(ctx context.Context, path string, opts bolttable.Options) (*bolttable.DB, error) { //nolint:gocritic // hugeParam: bolttable's own
+	opts.Name = "forge-scout"
+	return bolttable.Open(ctx, path, schema, opts)
+}
