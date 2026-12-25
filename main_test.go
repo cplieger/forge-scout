@@ -21,8 +21,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/app"
+	"github.com/cplieger/forgeapi/connect"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/go/api"
 	"github.com/cplieger/go/core/sealed"
 )
 
@@ -141,15 +144,17 @@ func (w *world) call(t *testing.T, method, path string, body any) answer {
 	return answer{status: res.StatusCode, header: res.Header, body: string(text)}
 }
 
-func (w *world) get(t *testing.T, path string, to any) {
+func get[T any](t *testing.T, w *world, path string) T {
 	t.Helper()
+	var out T
 	a := w.call(t, "GET", path, nil)
 	if a.status != http.StatusOK {
 		t.Fatalf("GET %s = %d %s", path, a.status, a.body)
 	}
-	if err := json.Unmarshal([]byte(a.body), to); err != nil {
+	if err := json.Unmarshal([]byte(a.body), &out); err != nil {
 		t.Fatal(err)
 	}
+	return out
 }
 
 // connect makes an App of owner in GitHub's form, accepts it and, if install,
@@ -178,12 +183,7 @@ func (w *world) connect(t *testing.T, owner forgeapi.Owner, number int64, instal
 	if back := w.call(t, "GET", "/api/github-apps/return?code="+code+"&state="+to.Query().Get("state"), nil); back.status != http.StatusOK || !strings.Contains(back.body, "The App is made") {
 		t.Fatalf("the way back = %d %s", back.status, back.body)
 	}
-	var list struct {
-		Items []struct {
-			ID string `json:"id"`
-		} `json:"items"`
-	}
-	w.get(t, "/api/github-apps/waiting", &list)
+	list := get[connect.GitHubAppList](t, w, "/api/github-apps/waiting")
 	if len(list.Items) != 1 {
 		t.Fatalf("what waits for a yes = %+v", list)
 	}
@@ -221,43 +221,25 @@ func (w *world) mustRead(t *testing.T, site int) {
 	}
 }
 
-type item struct {
-	Since      time.Time `json:"since"`
-	ID         string    `json:"id"`
-	Kind       string    `json:"kind"`
-	Repository string    `json:"repository"`
-	Title      string    `json:"title"`
-	Link       string    `json:"link"`
-	Reasons    []string  `json:"reasons"`
-	Failures   struct {
-		Count   int  `json:"count"`
-		AtLeast bool `json:"at_least"`
-	} `json:"failures"`
-}
-
 type list struct {
-	AsOf    *time.Time                `json:"as_of"`
-	Next    *string                   `json:"next"`
-	Counts  map[string]map[string]int `json:"counts"`
-	Items   []item                    `json:"items"`
-	Missing []string                  `json:"missing"`
-	Total   int                       `json:"total"`
+	api.List[app.WaitingItem]
 }
 
 // lines is the list as short lines: title, then the reasons.
 func (l *list) lines() []string {
 	out := make([]string, len(l.Items))
 	for i := range l.Items {
-		out[i] = l.Items[i].Title + ": " + strings.Join(l.Items[i].Reasons, " ")
+		out[i] = l.Items[i].Title + ":"
+		for _, r := range l.Items[i].Reasons {
+			out[i] += " " + string(r)
+		}
 	}
 	return out
 }
 
 func (w *world) waiting(t *testing.T, query string) *list {
 	t.Helper()
-	l := &list{}
-	w.get(t, "/api/waiting"+query, l)
-	return l
+	return &list{get[api.List[app.WaitingItem]](t, w, "/api/waiting"+query)}
 }
 
 func (w *world) expect(t *testing.T, what string, want ...string) *list {
@@ -348,8 +330,8 @@ func TestTheThinLine(t *testing.T) {
 
 	want := []string{"CI: main_fails", "broken: checks_fail", "from bob: from_others", "good: ready", "of the organisation: ready", "CI: switched_off", "forgotten: idle"}
 	l := w.expect(t, "at first", want...)
-	if l.AsOf == nil || len(l.Missing) != 0 || l.Total != len(want) || l.Counts["reason"]["ready"] != 2 {
-		t.Errorf("as_of %v, missing %v, total %d, counts %v", l.AsOf, l.Missing, l.Total, l.Counts)
+	if l.AsOf == nil || len(l.Missing) != 0 || *l.Total != len(want) || l.Counts["reason"]["ready"] != 2 {
+		t.Errorf("as_of %v, missing %v, total %d, counts %v", l.AsOf, l.Missing, *l.Total, l.Counts)
 	}
 	if f := &l.Items[0]; f.Failures.Count != 2 || f.Failures.AtLeast || f.Since.Sub(ago(4*day)).Abs() > time.Minute || f.Link != "https://example.org/runs/102" {
 		t.Errorf("the failing workflow = %+v", *f)
@@ -372,11 +354,16 @@ func TestTheThinLine(t *testing.T) {
 		t.Errorf("one reason of one site = %q", got)
 	}
 
-	if a := w.call(t, "PUT", "/api/sites/2", map[string]any{"you": "dora"}); a.status != http.StatusNoContent {
+	if a := w.call(t, "PUT", "/api/sites/2", app.SiteEdit{You: "dora"}); a.status != http.StatusNoContent {
 		t.Fatalf("say who I am = %d %s", a.status, a.body)
 	}
 	if got := w.waiting(t, "?reason=from_others&site=2"); len(got.Items) != 1 {
 		t.Errorf("from others in the organisation = %q", got.lines())
+	}
+	sites := get[app.SiteList](t, w, "/api/sites").Items
+	if len(sites) != 2 || sites[0].Account != "ann" || sites[0].You != "ann" || sites[0].Repositories != 1 || sites[1].You != "dora" || !sites[1].Organization ||
+		sites[1].Runs.Whole == nil || sites[1].Runs.Code != "" {
+		t.Errorf("the sites = %+v", sites)
 	}
 	if text := w.log.text(); strings.Contains(text, "PRIVATE KEY") || strings.Contains(text, "level=ERROR") {
 		t.Errorf("the log:\n%s", text)

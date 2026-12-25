@@ -8,18 +8,15 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/cplieger/forge-scout/internal/app"
+	"github.com/cplieger/forgeapi/connect"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/go/parts/problems"
 )
 
 func (w *world) problems(t *testing.T) []string {
 	t.Helper()
-	var list struct {
-		Items []struct {
-			Code string `json:"code"`
-			ID   string `json:"id"`
-		} `json:"items"`
-	}
-	w.get(t, "/api/problems", &list)
+	list := get[problems.ProblemList](t, w, "/api/problems")
 	out := []string{}
 	for _, p := range list.Items {
 		out = append(out, p.Code+" "+p.ID)
@@ -162,10 +159,10 @@ func TestARefusedKey(t *testing.T) {
 	if got := w.problems(t); !slices.Equal(got, []string{"key_refused 1"}) {
 		t.Errorf("the problems = %q", got)
 	}
-	if a := w.call(t, "PUT", "/api/sites/1/key", map[string]any{"key": "no key"}); a.status != http.StatusUnprocessableEntity {
+	if a := w.call(t, "PUT", "/api/sites/1/key", app.SiteKey{Key: "no key"}); a.status != http.StatusUnprocessableEntity {
 		t.Errorf("a text that is no key = %d %s", a.status, a.body)
 	}
-	if a := w.call(t, "PUT", "/api/sites/1/key", map[string]any{"key": appKey()}); a.status != http.StatusNoContent {
+	if a := w.call(t, "PUT", "/api/sites/1/key", app.SiteKey{Key: appKey()}); a.status != http.StatusNoContent {
 		t.Errorf("a new key = %d %s", a.status, a.body)
 	}
 }
@@ -179,14 +176,8 @@ func TestOneAccountOnce(t *testing.T) {
 	w.connect(t, ann, 11, true)
 	w.mustRead(t, 1)
 
-	body, err := json.Marshal(map[string]any{"account": "ann", "app": "11", "key": appKey()})
-	if err != nil {
-		t.Fatal(err)
-	}
-	var made struct {
-		ID string `json:"id"`
-	}
-	a := w.call(t, "POST", "/api/github-apps/bring", json.RawMessage(body))
+	var made connect.GitHubAppWaiting
+	a := w.call(t, "POST", "/api/github-apps/bring", connect.GitHubAppByHand{Account: "ann", App: "11", Key: appKey()})
 	if err := json.Unmarshal([]byte(a.body), &made); err != nil || made.ID == "" {
 		t.Fatalf("bring = %d %s", a.status, a.body)
 	}
