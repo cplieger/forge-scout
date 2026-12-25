@@ -259,7 +259,11 @@ func (w *world) expect(t *testing.T, what string, want ...string) *list {
 
 const day = 24 * time.Hour
 
-func ago(d time.Duration) time.Time { return time.Now().Add(-d).UTC().Truncate(time.Second) }
+// begun is the one moment all dates of the tests count from, so that two of the
+// same age are the same.
+var begun = time.Now().UTC().Truncate(time.Second)
+
+func ago(d time.Duration) time.Time { return begun.Add(-d) }
 
 func (w *world) repo(owner forgeapi.Owner, id int64, name string, more ...func(*githubtest.Repo)) {
 	r := &githubtest.Repo{ID: id, Name: name, Owner: owner, DefaultBranch: "main", UpdatedAt: ago(day)}

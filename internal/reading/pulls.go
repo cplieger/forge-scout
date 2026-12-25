@@ -38,22 +38,13 @@ const others = time.Hour
 // it, so that was taken from the key. Only a list with a gap deletes nothing.
 func saveRepos(tx *bolttable.Tx, p *pass, now map[store.RepoID]forgeapi.Repository) error {
 	for id := range now {
-		repo, had, err := store.Repositories.Get(tx.Read(), id)
+		site := now[id]
+		ours, err := saveRepo(tx, p, id, &site)
 		if err != nil {
 			return err
 		}
-		if had && repo.Connection != p.id && p.began.Sub(repo.Read) < others {
+		if !ours {
 			delete(now, id)
-			continue
-		}
-		if repo.Read.After(p.began) {
-			continue
-		}
-		site := now[id]
-		seen(&repo, &site)
-		repo.Read, repo.Connection = p.began, p.id
-		if err := store.Repositories.Put(tx, id, &repo); err != nil {
-			return err
 		}
 	}
 	if len(p.accounts) > 0 {
@@ -67,6 +58,23 @@ func saveRepos(tx *bolttable.Tx, p *pass, now map[store.RepoID]forgeapi.Reposito
 		err = store.DropRepo(tx, id)
 	}
 	return err
+}
+
+// saveRepo keeps one repository, unless another connection reads it: then it is
+// not ours.
+func saveRepo(tx *bolttable.Tx, p *pass, id store.RepoID, site *forgeapi.Repository) (ours bool, err error) {
+	repo, had, err := store.Repositories.Get(tx.Read(), id)
+	if err != nil || had && repo.Connection != p.id && p.began.Sub(repo.Read) < others {
+		return false, err
+	}
+	if !had || p.began.Before(repo.Found) { // readings begin beside each other
+		repo.Found = p.began
+	}
+	if !repo.Read.After(p.began) {
+		seen(&repo, site)
+		repo.Read, repo.Connection = p.began, p.id
+	}
+	return true, store.Repositories.Put(tx, id, &repo)
 }
 
 // gap is the error of a pass that could not see every account. It also notes

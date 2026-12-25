@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"maps"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -42,11 +43,12 @@ var Permissions = []rights.Permission{
 	{Name: manageSites, About: "Connect and remove sites. The app asks whatever address is named for one, also in your home network.", Grave: true, Fresh: true},
 }
 
-// The jobs, each once for every site.
+// The jobs, the reading ones each once for every site.
 const (
 	readPulls  = "read_pulls"
 	readIssues = "read_issues"
 	readRuns   = "read_runs"
+	countDay   = "count_day"
 )
 
 // The refusals.
@@ -69,7 +71,7 @@ type App struct {
 	runner  *job.Runner
 }
 
-// Kinds are the jobs that read.
+// Kinds are the jobs.
 func (a *App) Kinds() []job.Kind {
 	kind := func(name string, every, limit time.Duration, work func(context.Context, *job.Run) error) job.Kind {
 		return job.Kind{
@@ -81,6 +83,7 @@ func (a *App) Kinds() []job.Kind {
 		kind(readPulls, 2*time.Minute, 5*time.Minute, a.Reader.Pulls),
 		kind(readIssues, 2*time.Minute, 5*time.Minute, a.Reader.Issues),
 		kind(readRuns, 10*time.Minute, 30*time.Minute, a.Reader.Runs),
+		{Name: countDay, Work: a.count, Cadence: job.Every(time.Hour), Limit: 5 * time.Minute, Keep: 3},
 	}
 }
 
@@ -103,12 +106,16 @@ func (a *App) Calls(runner *job.Runner, changes *api.Changes) ([]api.Call, error
 	}
 	return append(made,
 		api.Call{
-			Name: "waiting.list", Method: "GET", Path: "/api/waiting", Needs: ReadItems, Shows: []string{"waiting"}, Codes: []api.Code{api.InvalidNext, noSite},
+			Name: "waiting.list", Method: http.MethodGet, Path: "/api/waiting", Needs: ReadItems, Shows: []string{"waiting"}, Codes: []api.Code{api.InvalidNext, noSite},
 			About:  "Lists what waits for you, the most urgent first: failing main branches, pull requests with failed checks or ready to merge, pull requests and issues from others, and what nobody touched for a month. as_of and missing_sources say how fresh that is.",
 			Handle: api.Do(a.waiting),
 		},
 		api.Call{
-			Name: "sites.list", Method: "GET", Path: "/api/sites", Needs: ReadSites, Shows: []string{"sites"},
+			Name: "numbers.list", Method: http.MethodGet, Path: "/api/numbers", Needs: ReadItems, Codes: []api.Code{noSite},
+			About: "Lists for each day how many pull requests and issues were open, what waited and why, and how the runs ended. Counted every hour, kept for 25 months.", Handle: api.Do(a.numbers),
+		},
+		api.Call{
+			Name: "sites.list", Method: http.MethodGet, Path: "/api/sites", Needs: ReadSites, Shows: []string{"sites"},
 			About: "Lists the accounts that are read, and how the last readings went.", Handle: api.Do(a.sites),
 		},
 		api.Call{
