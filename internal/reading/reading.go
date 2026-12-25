@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/cplieger/bolttable/v2"
-	"github.com/cplieger/forge-scout/internal/github"
+	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/core/masked"
@@ -35,15 +35,15 @@ const (
 
 // Problems are the open problems a reading can have, one for each connection.
 var Problems = []problem.ProblemKind{
-	{Code: github.CodeKeyRefused, Grave: true, Where: "sites.new_key", About: "GitHub refuses the App's key, so nothing of this account is read. Make a new key on the App's page at GitHub and give it to sites.new_key. If the App was deleted, remove the site and connect it again."},
-	{Code: github.CodeNotInstalled, Grave: true, Where: "sites.list", About: "The App is made, but not installed on its account, so it reaches no repository. Open the install link of the site and choose the repositories."},
-	{Code: github.CodeSuspended, Grave: true, About: "The App's owner suspended it at GitHub. They can end that on the App's page in the settings of the account."},
-	{Code: github.CodeNotAllowed, About: "The App lacks a permission, so a part is not read. The site's entry in sites.list says which one; the account's owner agrees to it at GitHub."},
-	{Code: github.CodeUnreachable, About: "GitHub does not answer. What is shown is as old as it says."},
+	{Code: sites.CodeKeyRefused, Grave: true, Where: "sites.new_key", About: "The site refuses the key, so nothing of it is read. Make a new one, for a GitHub App on the App's page, else where the site keeps your access tokens, and give it to sites.new_key. If the App was deleted, remove the site and connect it again."},
+	{Code: sites.CodeNotInstalled, Grave: true, Where: "sites.list", About: "The App is made, but not installed on its account, so it reaches no repository. Open the install link of the site and choose the repositories."},
+	{Code: sites.CodeSuspended, Grave: true, About: "The App's owner suspended it at GitHub. They can end that on the App's page in the settings of the account."},
+	{Code: sites.CodeNotAllowed, About: "The key or the App lacks a permission, so a part is not read. The list names that part in missing_sources; sites.list names what an App lacks."},
+	{Code: sites.CodeUnreachable, About: "The site does not answer. What is shown is as old as it says."},
 }
 
 // ofAccount are the problems of a whole account, of which it has one at a time.
-var ofAccount = []string{github.CodeKeyRefused, github.CodeNotInstalled, github.CodeSuspended}
+var ofAccount = []string{sites.CodeKeyRefused, sites.CodeNotInstalled, sites.CodeSuspended}
 
 // Reader reads. Fields are set once, before the first reading.
 type Reader struct {
@@ -52,9 +52,8 @@ type Reader struct {
 	Problems *problem.List
 	Changed  func() // something that is shown may be different now
 	Log      *slog.Logger
-	// Site is how a site is reached; Options go with every request.
-	Site    func(address string) forgeapi.Connection
-	Options []forgeapi.Option
+	// Site is how the site at an address is reached.
+	Site func(address string) (forgeapi.Connection, []forgeapi.Option)
 
 	mu      sync.Mutex
 	clients map[uint64]opened
@@ -63,13 +62,16 @@ type Reader struct {
 // opened is a client and the sealed key it was opened with: with another key
 // in the store it is of no use any more.
 type opened struct {
-	*github.Client
+	*sites.Client
 	key string
 }
 
-// Key names what a stored App key is sealed for.
-func Key(app int64) sealed.Purpose {
-	return sealed.Purpose("forge-scout.app-key." + strconv.FormatInt(app, 10))
+// Purpose names what the key of conn is sealed for: it opens for nothing else.
+func Purpose(conn *store.Connection) sealed.Purpose {
+	if conn.App != 0 {
+		return sealed.Purpose("forge-scout.app-key." + strconv.FormatInt(conn.App, 10))
+	}
+	return sealed.Purpose(fmt.Sprintf("forge-scout.site-key.%d.%d", conn.Server, conn.Owner))
 }
 
 // Forget lets go of what is remembered about a connection, because it was
@@ -92,18 +94,18 @@ func (r *Reader) Removed(connection uint64) {
 		r.Problems.Clear(c, account)
 	}
 	for _, kind := range []string{store.Pulls, store.Runs} {
-		r.Problems.Clear(github.CodeNotAllowed, account+"."+kind)
-		r.Problems.Clear(github.CodeUnreachable, account+"."+kind)
+		r.Problems.Clear(sites.CodeNotAllowed, account+"."+kind)
+		r.Problems.Clear(sites.CodeUnreachable, account+"."+kind)
 	}
 }
 
 // client is the open client of a connection. It is kept, because it remembers
 // what GitHub answered and how much may still be asked.
-func (r *Reader) client(ctx context.Context, id uint64, conn *store.Connection) (*github.Client, error) {
+func (r *Reader) client(ctx context.Context, id uint64, conn *store.Connection) (*sites.Client, error) {
 	r.mu.Lock()
-	was, open := r.clients[id]
+	was, known := r.clients[id]
 	r.mu.Unlock()
-	if open && was.key == conn.Key {
+	if known && was.key == conn.Key {
 		return was.Client, nil
 	}
 	var server store.Server
@@ -114,17 +116,22 @@ func (r *Reader) client(ctx context.Context, id uint64, conn *store.Connection) 
 	if err != nil {
 		return nil, err
 	}
-	key, err := r.Sealer.Open(Key(conn.App), conn.Key)
+	key, err := r.Sealer.Open(Purpose(conn), conn.Key)
 	if err != nil {
-		return nil, fmt.Errorf("the stored key of %s: %w", conn.AppName, err)
+		return nil, fmt.Errorf("the stored key of %s: %w", conn.Account, err)
 	}
-	c, err := github.Open(ctx, r.Site(server.Address), conn, masked.NewSecret(string(key)), r.Options...)
+	open := sites.OpenKey
+	if conn.App != 0 {
+		open = sites.Open
+	}
+	site, opts := r.Site(server.Address)
+	c, err := open(ctx, site, conn, masked.NewSecret(string(key)), opts...)
 	if err != nil {
 		return nil, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if was, open = r.clients[id]; open {
+	if was, known = r.clients[id]; known {
 		if was.key == conn.Key { // the other reading was quicker
 			c.Close()
 			return was.Client, nil
@@ -167,7 +174,7 @@ func (r *Reader) Runs(ctx context.Context, w *job.Run) error {
 // pass is one reading of one connection.
 type pass struct {
 	began  time.Time
-	client *github.Client
+	client *sites.Client
 	run    *job.Run
 	conn   store.Connection
 	id     uint64
@@ -200,19 +207,23 @@ func (r *Reader) run(ctx context.Context, w *job.Run, kind string, read func(con
 }
 
 func jobError(err error) error {
-	if err == nil {
+	if err == nil || sites.NotOffered(err) {
 		return nil
 	}
-	return job.Fail(github.Code(err), err)
+	return job.Fail(sites.Code(err), err)
 }
 
 // note keeps how a reading went, and opens or ends the problem it showed.
 func (r *Reader) note(ctx context.Context, p *pass, kind string, failed error) error {
 	code := ""
 	if failed != nil {
-		code = github.Code(failed)
-		r.Log.Warn("a reading was not whole", "account", p.conn.Account, "reading", kind, "code", code, "error", failed)
-		if code == github.CodeKeyRefused || code == github.CodeNotInstalled || code == github.CodeSuspended {
+		code = sites.Code(failed)
+		level := slog.LevelWarn
+		if sites.NotOffered(failed) {
+			level = slog.LevelDebug // it says so every time
+		}
+		r.Log.Log(ctx, level, "a reading was not whole", "account", p.conn.Account, "reading", kind, "code", code, "error", failed)
+		if code == sites.CodeKeyRefused || code == sites.CodeNotInstalled || code == sites.CodeSuspended {
 			r.Forget(p.id) // look for the installation anew next time
 		}
 	}
@@ -231,7 +242,9 @@ func (r *Reader) note(ctx context.Context, p *pass, kind string, failed error) e
 func noteIn(tx *bolttable.Tx, p *pass, conn *store.Connection, kind, code string) error {
 	if code == "" && conn.Account != p.client.Login { // it was renamed
 		conn.Account = p.client.Login
-		if failed := store.Connections.Put(tx, p.id, conn); failed != nil {
+		// The new name can be read by another connection already; then the old
+		// one stays here.
+		if failed := store.Connections.Put(tx, p.id, conn); failed != nil && !errors.Is(failed, bolttable.ErrConflict) {
 			return failed
 		}
 	}
@@ -261,20 +274,20 @@ func (r *Reader) show(p *pass, kind, code string) {
 		for _, c := range ofAccount {
 			r.Problems.Clear(c, account)
 		}
-		r.Problems.Clear(github.CodeUnreachable, part)
+		r.Problems.Clear(sites.CodeUnreachable, part)
 		if len(p.client.Missing) > 0 {
-			r.Problems.Set(github.CodeNotAllowed, part, about)
+			r.Problems.Set(sites.CodeNotAllowed, part, about)
 		} else {
-			r.Problems.Clear(github.CodeNotAllowed, part)
+			r.Problems.Clear(sites.CodeNotAllowed, part)
 		}
-	case github.CodeKeyRefused, github.CodeNotInstalled, github.CodeSuspended:
+	case sites.CodeKeyRefused, sites.CodeNotInstalled, sites.CodeSuspended:
 		for _, c := range ofAccount {
 			if c != code {
 				r.Problems.Clear(c, account)
 			}
 		}
 		r.Problems.Set(code, account, about)
-	case github.CodeNotAllowed, github.CodeUnreachable:
+	case sites.CodeNotAllowed, sites.CodeUnreachable:
 		r.Problems.Set(code, part, about)
 	}
 }

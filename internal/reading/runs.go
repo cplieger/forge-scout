@@ -1,6 +1,7 @@
 package reading
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -8,7 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/bolttable/v2"
-	"github.com/cplieger/forge-scout/internal/github"
+	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/actions"
@@ -39,7 +40,7 @@ func (r *Reader) runs(ctx context.Context, p *pass) error {
 		side.Go(func() {
 			defer func() { <-places }()
 			err := r.repoRuns(ctx, p, id, repos[id].Ref)
-			if err != nil && github.Ends(err) {
+			if err != nil && sites.Ends(err) {
 				stop(err)
 			}
 			mu.Lock()
@@ -85,10 +86,10 @@ func (r *Reader) past(ctx context.Context, id store.RepoID) (was past, err error
 // the verdicts from before stay, and the repository says why.
 func (r *Reader) repoRuns(ctx context.Context, p *pass, id store.RepoID, ref forgeapi.RepoRef) error {
 	err := r.readRuns(ctx, p, id, ref)
-	if errors.Is(err, github.ErrIncomplete) { // it has another main branch since a moment ago
+	if errors.Is(err, sites.ErrIncomplete) { // it has another main branch since a moment ago
 		err = r.readRuns(ctx, p, id, ref)
 	}
-	if err == nil || github.Ends(err) {
+	if err == nil || sites.Ends(err) {
 		return err
 	}
 	return errors.Join(err, r.save(ctx, p, func(tx *bolttable.Tx) error {
@@ -96,7 +97,7 @@ func (r *Reader) repoRuns(ctx context.Context, p *pass, id store.RepoID, ref for
 		if getErr != nil || !found || repo.Connection != p.id {
 			return getErr
 		}
-		repo.RunsCode = github.Code(err)
+		repo.RunsCode = sites.Code(err)
 		return store.Repositories.Put(tx, id, &repo)
 	}))
 }
@@ -106,7 +107,7 @@ func (r *Reader) readRuns(ctx context.Context, p *pass, id store.RepoID, ref for
 	if err != nil {
 		return err
 	}
-	flows, err := p.client.Workflows(ctx, ref)
+	flows, listed, err := p.client.Workflows(ctx, ref)
 	if err != nil {
 		return err
 	}
@@ -128,7 +129,7 @@ func (r *Reader) readRuns(ctx context.Context, p *pass, id store.RepoID, ref for
 		case err != nil || !found || now.Connection != p.id || now.RunsRead.After(p.began):
 			return err
 		case now.Branch != was.repo.Branch:
-			return github.ErrIncomplete
+			return sites.ErrIncomplete
 		}
 		now.RunsRead, now.RunsPending, now.RunsCode = p.began, pending, ""
 		if all {
@@ -136,6 +137,9 @@ func (r *Reader) readRuns(ctx context.Context, p *pass, id store.RepoID, ref for
 		}
 		if err := store.Repositories.Put(tx, id, &now); err != nil {
 			return err
+		}
+		if !listed {
+			return saveSeen(tx, id, verdicts, now.Branch, p.began)
 		}
 		return saveFlows(tx, id, flows, verdicts, now.Branch, p.began)
 	})
@@ -159,6 +163,33 @@ func olderRuns(ctx context.Context, p *pass, ref forgeapi.RepoRef, verdicts map[
 		}
 	}
 	return out, nil
+}
+
+// saveSeen keeps the workflows of a site that has no list of them, as their
+// runs tell. One that did not run for as long as a first reading looks back is
+// deleted: nobody says whether its file is still there.
+func saveSeen(tx *bolttable.Tx, repo store.RepoID, verdicts map[string]*store.Verdict, branch string, began time.Time) error {
+	had, err := store.All(tx.Read(), store.Workflows, store.InRepo(repo))
+	if err != nil {
+		return err
+	}
+	for path, v := range verdicts {
+		id := store.WorkflowID{RepoID: repo, Path: path}
+		had[id] = store.Workflow{Name: cmp.Or(v.Name, "Pipeline"), Branch: branch, Verdict: v}
+	}
+	for id := range had {
+		flow := had[id]
+		flow.Read = began
+		if flow.Branch != branch || flow.Verdict == nil || began.Sub(flow.Verdict.Created) > firstLook {
+			_, err = store.Workflows.Delete(tx, id)
+		} else {
+			err = store.Workflows.Put(tx, id, &flow)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // saveFlows keeps the workflows GitHub names and deletes the others: their

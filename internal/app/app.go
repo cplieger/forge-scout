@@ -3,6 +3,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -14,8 +15,8 @@ import (
 
 	"github.com/cplieger/access/rights"
 	"github.com/cplieger/bolttable/v2"
-	"github.com/cplieger/forge-scout/internal/github"
 	"github.com/cplieger/forge-scout/internal/reading"
+	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forge-scout/internal/waiting"
 	"github.com/cplieger/forgeapi/connect"
@@ -49,11 +50,12 @@ const (
 
 // The refusals.
 var (
-	noSite    = api.Code{Name: "no_such_site", Status: 404, About: "No site has this number."}
-	siteTaken = api.Code{Name: "site_taken", Status: 409, About: "This account is connected already. Give its App a new key with sites.new_key, or remove it first."}
-	otherApp  = api.Code{Name: "other_app", Status: 409, About: "This key belongs to another App."}
-	keyFailed = api.Code{Name: "key_not_checked", Status: 502, About: "GitHub gave no answer about this key, so the old one stays. Try again."}
-	badKey    = api.Code{Name: "key_refused", Status: 422, About: "GitHub does not take this key, so the old one stays."}
+	noSite      = api.Code{Name: "no_such_site", Status: 404, About: "No site has this number."}
+	siteTaken   = api.Code{Name: "site_taken", Status: 409, About: "This account is connected already. Give its App a new key with sites.new_key, or remove it first."}
+	otherApp    = api.Code{Name: "other_app", Status: 409, About: "This key belongs to another App."}
+	otherPerson = api.Code{Name: "other_person", Status: 409, About: "This key belongs to somebody else than the one before. Remove the site and connect it anew."}
+	keyFailed   = api.Code{Name: "key_not_checked", Status: 502, About: "The site gave no answer about this key, so the old one stays. Try again."}
+	badKey      = api.Code{Name: "key_refused", Status: 422, About: "The site does not take this key, so the old one stays."}
 )
 
 // App is the app's own part. Fields are set once.
@@ -83,8 +85,9 @@ func (a *App) Kinds() []job.Kind {
 // Calls are the app's calls. runner runs the jobs of Kinds.
 func (a *App) Calls(runner *job.Runner, changes *api.Changes) ([]api.Call, error) {
 	a.runner = runner
+	_, gitHub := a.Reader.Site(gitHubCom)
 	made, err := connect.Calls(connect.Config{
-		Setups: appsetup.New(a.Reader.Options...), Needs: manageSites, Ask: a.ask, Store: a.store,
+		Setups: appsetup.New(gitHub...), Needs: manageSites, Ask: a.ask, Store: a.store,
 		Address: func() string { return a.Address }, Codes: []api.Code{siteTaken}, Changes: changes, Log: a.Reader.Log,
 	})
 	if err != nil {
@@ -107,12 +110,17 @@ func (a *App) Calls(runner *job.Runner, changes *api.Changes) ([]api.Call, error
 			About: "Lists the accounts that are read, and how the last readings went.", Handle: api.Do(a.sites),
 		},
 		api.Call{
+			Name: "sites.connect", Method: "POST", Path: "/api/sites", Needs: manageSites, Codes: connecting,
+			About:  "Connects a GitLab, Gitea, Forgejo or GitHub with a key you made there. The site is asked first what it is, whose key it is and what it can see; with try nothing is kept. For GitHub an App of your own is the better way: github_apps.start or github_apps.by_hand.",
+			Handle: api.Do(a.connect),
+		},
+		api.Call{
 			Name: "sites.save", Method: "PUT", Path: "/api/sites/{id}", Needs: manageSites, Codes: []api.Code{noSite},
 			About: "Says for whom an account is read.", Handle: api.Do(a.save),
 		},
 		api.Call{
-			Name: "sites.new_key", Method: "PUT", Path: "/api/sites/{id}/key", Needs: manageSites, Codes: []api.Code{noSite, otherApp, badKey, keyFailed},
-			About: "Gives a site's App a new key, made on its page at GitHub. GitHub is asked first whether it fits.", Handle: api.Do(a.newKey),
+			Name: "sites.new_key", Method: "PUT", Path: "/api/sites/{id}/key", Needs: manageSites, Codes: []api.Code{noSite, otherApp, otherPerson, badKey, keyFailed},
+			About: "Gives a site a new key: of the same GitHub App, or of the same person. The site is asked first whether it fits.", Handle: api.Do(a.newKey),
 		},
 		api.Call{
 			Name: "sites.remove", Method: "DELETE", Path: "/api/sites/{id}", Needs: manageSites, Codes: []api.Code{noSite},
@@ -128,16 +136,18 @@ const reads = "read"
 // may is what an App of a person's own is made for: reading.
 var may = map[string]string{"metadata": reads, "pull_requests": reads, "issues": reads, "checks": reads, "statuses": reads, "actions": reads}
 
+const gitHubCom = "https://github.com"
+
 const homepage = "https://github.com/cplieger/forge-scout"
 
 // ask is the App for what a person wants.
 func (a *App) ask(_ context.Context, want *connect.GitHubAppWant) (appsetup.Ask, error) {
 	server := strings.TrimSuffix(want.Server, "/")
 	if server == "" {
-		server = "https://github.com"
+		server = gitHubCom
 	}
-	if server != "https://github.com" {
-		return appsetup.Ask{}, api.Faulty("server", "not_allowed", "https://github.com")
+	if server != gitHubCom {
+		return appsetup.Ask{}, api.Faulty("server", "not_allowed", gitHubCom)
 	}
 	if len(want.Wishes) > 0 {
 		return appsetup.Ask{}, api.Faulty("wishes", "not_allowed") // it only reads as yet
@@ -146,38 +156,17 @@ func (a *App) ask(_ context.Context, want *connect.GitHubAppWant) (appsetup.Ask,
 	if len(name) > 34 { // GitHub takes no longer one
 		name = strings.TrimRight(name[:34], "-")
 	}
-	return appsetup.Ask{Site: a.Reader.Site(server), Name: name, Homepage: homepage, Permissions: maps.Clone(may)}, nil
+	site, _ := a.Reader.Site(server)
+	return appsetup.Ask{Site: site, Name: name, Homepage: homepage, Permissions: maps.Clone(may)}, nil
 }
 
 // store keeps an App somebody accepted, and begins to read with it.
 func (a *App) store(ctx context.Context, app appsetup.App) error { //nolint:gocritic // hugeParam: connect fixes it
-	key, err := a.Reader.Sealer.Seal(reading.Key(app.ID), []byte(app.Key.Reveal()))
-	if err != nil {
-		return err
-	}
-	var id uint64
-	err = a.Reader.DB.Update(ctx, func(tx *bolttable.Tx) error {
-		server, numbered := store.ServerNumber(tx, app.WebBaseURL)
-		if numbered != nil {
-			return numbered
-		}
-		if id, numbered = store.Connections.NextID(tx); numbered != nil {
-			return numbered
-		}
-		return store.Connections.Insert(tx, id, &store.Connection{
-			Added: time.Now(), Asked: app.Permissions, Key: key, ClientID: app.ClientID, AppName: app.Name, InstallURL: app.InstallURL,
-			Account: app.OwnerLogin, Server: server, App: app.ID, Owner: app.OwnerID, Org: app.OwnerIsOrg,
-		})
-	})
-	if errors.Is(err, bolttable.ErrConflict) {
-		return api.Refuse(siteTaken, "")
-	}
-	if err != nil {
-		return err
-	}
-	a.Sites.Changed()
-	a.read(ctx, id)
-	return nil
+	_, err := a.keep(ctx, app.WebBaseURL, &store.Connection{
+		Added: time.Now(), Asked: app.Permissions, ClientID: app.ClientID, AppName: app.Name, InstallURL: app.InstallURL, Product: "github",
+		Account: app.OwnerLogin, App: app.ID, Owner: app.OwnerID, Org: app.OwnerIsOrg,
+	}, app.Key)
+	return err
 }
 
 // read begins both readings of a site. When they cannot begin now, the clock
@@ -223,7 +212,7 @@ func siteEntry(tx *bolttable.ReadTx, id uint64, c *store.Connection) (SiteEntry,
 	pulls, _, pullErr := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: store.Pulls})
 	runs, _, runErr := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: store.Runs})
 	return SiteEntry{
-		ID: id, Server: server.Address, Account: c.Account, Organization: c.Org, AppName: c.AppName, AppNumber: c.App,
+		ID: id, Server: server.Address, Account: c.Account, Organization: c.Org, Product: cmp.Or(c.Product, "github"), Accounts: c.Read(), AppName: c.AppName, AppNumber: c.App,
 		InstallLink: c.InstallURL, Added: c.Added, You: c.Person(), Permissions: c.Asked, MissingPermissions: slices.Concat([]string{}, pulls.Lacks), Repositories: len(repos), Pulls: readingOf(pulls), Runs: readingOf(runs),
 	}, errors.Join(err, repoErr, pullErr, runErr)
 }
@@ -276,18 +265,10 @@ func (a *App) newKey(ctx context.Context, in siteKey) (api.None, error) {
 	if err != nil {
 		return api.None{}, err
 	}
-	err = appsetup.CheckKey(ctx, a.Reader.Site(server.Address), github.AppOf(server.Address, &conn), key, a.Reader.Options...)
-	switch _, refused := errors.AsType[*forgeapi.Error](err); {
-	case errors.Is(err, appsetup.ErrOtherApp):
-		return api.None{}, api.Refuse(otherApp, "")
-	case refused && github.Code(err) == github.CodeKeyRefused:
-		return api.None{}, api.Refuse(badKey, "")
-	case refused:
-		return api.None{}, api.Refuse(keyFailed, "")
-	case err != nil:
-		return api.None{}, err
+	if failed := a.fits(ctx, server.Address, &conn, key); failed != nil {
+		return api.None{}, failed
 	}
-	text, err := a.Reader.Sealer.Seal(reading.Key(conn.App), []byte(key.Reveal()))
+	text, err := a.Reader.Sealer.Seal(reading.Purpose(&conn), []byte(key.Reveal()))
 	if err != nil {
 		return api.None{}, err
 	}
@@ -297,6 +278,32 @@ func (a *App) newKey(ctx context.Context, in siteKey) (api.None, error) {
 	a.Reader.Forget(in.ID)
 	a.read(ctx, in.ID)
 	return api.None{}, nil
+}
+
+// fits asks the site whether key is of the same App or person as before.
+func (a *App) fits(ctx context.Context, address string, conn *store.Connection, key masked.Secret) error {
+	site, opts := a.Reader.Site(address)
+	var err error
+	if conn.App != 0 {
+		err = appsetup.CheckKey(ctx, site, sites.AppOf(address, conn), key, opts...)
+	} else {
+		var client *sites.Client
+		if client, err = sites.OpenKey(ctx, site, conn, key, opts...); err == nil {
+			client.Close()
+			if client.ID != conn.Owner {
+				return api.Refuse(otherPerson, "")
+			}
+		}
+	}
+	switch _, refused := errors.AsType[*forgeapi.Error](err); {
+	case errors.Is(err, appsetup.ErrOtherApp):
+		return api.Refuse(otherApp, "")
+	case refused && sites.Code(err) == sites.CodeKeyRefused:
+		return api.Refuse(badKey, "")
+	case refused:
+		return api.Refuse(keyFailed, "")
+	}
+	return err
 }
 
 func (a *App) remove(ctx context.Context, in siteRef) (api.None, error) {
@@ -399,27 +406,42 @@ func placeOf(position string) (*waiting.Item, error) {
 // for all.
 func fresh(tx *bolttable.ReadTx, only uint64) (api.Freshness, error) {
 	var out api.Freshness
-	sites, err := store.All(tx, store.Connections, bolttable.Range{})
+	connected, err := store.All(tx, store.Connections, bolttable.Range{})
 	if err != nil {
 		return out, err
 	}
-	if _, known := sites[only]; only != 0 && !known {
+	if _, known := connected[only]; only != 0 && !known {
 		return out, api.Refuse(noSite, "")
 	}
-	if len(sites) == 0 { // an empty list must not look as if nothing waited
+	if len(connected) == 0 { // an empty list must not look as if nothing waited
 		out.Missing = []string{"no account is connected"}
 	}
-	for id := range sites {
+	for id := range connected {
 		if only != 0 && id != only {
 			continue
 		}
-		site := sites[id]
-		if err := freshSite(tx, id, site.Account, &out); err != nil {
+		site := connected[id]
+		name, err := nameOf(tx, &site)
+		if err != nil {
+			return out, err
+		}
+		if err := freshSite(tx, id, name, &out); err != nil {
 			return out, err
 		}
 	}
 	slices.Sort(out.Missing)
 	return out, nil
+}
+
+// nameOf is how a site is called in a sentence: the account, and in front of it
+// the site's address where it is not github.com.
+func nameOf(tx *bolttable.ReadTx, c *store.Connection) (string, error) {
+	server, _, err := store.Servers.Get(tx, c.Server)
+	host := strings.TrimPrefix(strings.TrimPrefix(server.Address, "https://"), "http://")
+	if host == "github.com" {
+		return c.Account, err
+	}
+	return host + "/" + c.Account, err
 }
 
 func freshSite(tx *bolttable.ReadTx, id uint64, account string, out *api.Freshness) error {
@@ -461,7 +483,7 @@ func gapsOf(tx *bolttable.ReadTx, id uint64, account, kind string, r *store.Read
 // refused names the repositories of a site whose runs could not be read, when
 // it is them and not the whole site: at most 20, else it is.
 func refused(tx *bolttable.ReadTx, site uint64, kind, code string) ([]string, error) {
-	if kind != store.Runs || github.OfAll(code) {
+	if kind != store.Runs || sites.OfAll(code) {
 		return nil, nil
 	}
 	repos, err := store.ReposOf(tx, site)

@@ -2159,6 +2159,107 @@
         ],
         "type": "object"
       },
+      "SiteAccount": {
+        "description": "SiteAccount is an account, and how much of it the key can see.",
+        "properties": {
+          "account": {
+            "type": "string"
+          },
+          "repositories": {
+            "description": "With 0 the name may be right and the key too narrow.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "account",
+          "repositories"
+        ],
+        "type": "object"
+      },
+      "SiteConnect": {
+        "description": "SiteConnect is a site and a key a person made there.",
+        "properties": {
+          "accounts": {
+            "description": "The people, organisations or groups whose repositories are read; left\nout for the one the key belongs to. A group includes its subgroups.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 50,
+            "type": "array"
+          },
+          "certificate": {
+            "description": "The certificate of an authority of your own that the site's comes from,\nas PEM.",
+            "maxLength": 60000,
+            "type": "string"
+          },
+          "key": {
+            "description": "An access token that can read. GitLab: the scope read_api. Gitea and\nForgejo: read for repository, issue, organization and user.",
+            "maxLength": 2000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "server": {
+            "description": "The address you open the site at, such as https://gitlab.example.",
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "try": {
+            "description": "Only ask the site; keep nothing.",
+            "type": "boolean"
+          },
+          "unencrypted": {
+            "description": "Ask over plain http. The key can then be read on the way.",
+            "type": "boolean"
+          },
+          "you": {
+            "description": "The login of the person this is read for; left out for whose key it is.",
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "key"
+        ],
+        "type": "object"
+      },
+      "SiteConnected": {
+        "description": "SiteConnected is what the site answered.",
+        "properties": {
+          "accounts": {
+            "items": {
+              "$ref": "#/components/schemas/SiteAccount"
+            },
+            "type": "array"
+          },
+          "id": {
+            "description": "Its number from now on; left out after a try.",
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "login": {
+            "description": "Whose key it is.",
+            "type": "string"
+          },
+          "product": {
+            "type": "string"
+          },
+          "server": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "server",
+          "product",
+          "login",
+          "accounts"
+        ],
+        "type": "object"
+      },
       "SiteEdit": {
         "description": "SiteEdit is what can be changed at a site.",
         "properties": {
@@ -2179,12 +2280,20 @@
           "account": {
             "type": "string"
           },
+          "accounts": {
+            "description": "The accounts that are read. With an App it is its own.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "added": {
             "description": "When it was connected.",
             "format": "date-time",
             "type": "string"
           },
           "app_name": {
+            "description": "Of a GitHub App; left out for a pasted key.",
             "type": "string"
           },
           "app_number": {
@@ -2218,6 +2327,10 @@
             "description": "What the App was made for.",
             "type": "object"
           },
+          "product": {
+            "description": "What the site runs: github, gitlab, gitea or forgejo.",
+            "type": "string"
+          },
           "pulls": {
             "$ref": "#/components/schemas/SiteReading"
           },
@@ -2243,8 +2356,8 @@
           "server",
           "account",
           "organization",
-          "app_name",
-          "app_number",
+          "product",
+          "accounts",
           "added",
           "you",
           "permissions",
@@ -2256,10 +2369,10 @@
         "type": "object"
       },
       "SiteKey": {
-        "description": "SiteKey is a new key for the same App.",
+        "description": "SiteKey is a new key for the same App or person.",
         "properties": {
           "key": {
-            "description": "The whole content of the key file GitHub gave.",
+            "description": "The whole content of the key file GitHub gave, or the new token.",
             "maxLength": 20000,
             "minLength": 1,
             "type": "string"
@@ -2289,7 +2402,7 @@
         "description": "SiteReading is how one kind of reading goes.",
         "properties": {
           "code": {
-            "description": "Why the last one did not read everything: key_refused, not_installed,\nsuspended, not_allowed, waiting for the site's limit, unreachable,\nincomplete, took_too_long or failed.",
+            "description": "Why the last one did not read everything: not_offered by this site,\nkey_refused, not_installed,\nsuspended, not_allowed, waiting for the site's limit, unreachable,\nincomplete, took_too_long or failed.",
             "type": "string"
           },
           "tried": {
@@ -6028,6 +6141,69 @@
         "x-shows": [
           "sites"
         ]
+      },
+      "post": {
+        "description": "Connects a GitLab, Gitea, Forgejo or GitHub with a key you made there. The site is asked first what it is, whose key it is and what it can see; with try nothing is kept. For GitHub an App of your own is the better way: github_apps.start or github_apps.by_hand.",
+        "operationId": "sites.connect",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SiteConnect"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteConnected"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "sites"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "unknown_account",
+          "too_slow",
+          "site_taken",
+          "other_caller",
+          "too_large",
+          "wrong_content_type",
+          "not_a_forge",
+          "site_refuses_key",
+          "site_unencrypted",
+          "site_unreachable",
+          "site_failed"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "sites.manage"
       }
     },
     "/api/sites/{id}": {
@@ -6142,7 +6318,7 @@
     },
     "/api/sites/{id}/key": {
       "put": {
-        "description": "Gives a site's App a new key, made on its page at GitHub. GitHub is asked first whether it fits.",
+        "description": "Gives a site a new key: of the same GitHub App, or of the same person. The site is asked first whether it fits.",
         "operationId": "sites.new_key",
         "parameters": [
           {
@@ -6196,6 +6372,7 @@
           "no_such_site",
           "too_slow",
           "other_app",
+          "other_person",
           "other_caller",
           "too_large",
           "wrong_content_type",
@@ -6547,12 +6724,12 @@
     {
       "code": "key_not_checked",
       "status": 502,
-      "about": "GitHub gave no answer about this key, so the old one stays. Try again."
+      "about": "The site gave no answer about this key, so the old one stays. Try again."
     },
     {
       "code": "key_refused",
       "status": 422,
-      "about": "GitHub does not take this key, so the old one stays."
+      "about": "The site does not take this key, so the old one stays."
     },
     {
       "code": "key_too_strong_for_http",
@@ -6643,6 +6820,11 @@
       "about": "Write the address without //, dots and an escaped slash."
     },
     {
+      "code": "not_a_forge",
+      "status": 422,
+      "about": "This address answers, but it is no GitHub, GitLab, Gitea or Forgejo. Take the address you open the site at."
+    },
+    {
       "code": "not_found",
       "status": 404,
       "about": "Nothing is at this address."
@@ -6676,6 +6858,11 @@
       "code": "other_caller",
       "status": 409,
       "about": "This was meant for somebody else, who is no longer the one signed in. Nothing was done. Load the page anew."
+    },
+    {
+      "code": "other_person",
+      "status": 409,
+      "about": "This key belongs to somebody else than the one before. Remove the site and connect it anew."
     },
     {
       "code": "other_site",
@@ -6720,9 +6907,29 @@
       "about": "Send a key or sign in."
     },
     {
+      "code": "site_failed",
+      "status": 502,
+      "about": "The site gave no usable answer. Try again."
+    },
+    {
+      "code": "site_refuses_key",
+      "status": 422,
+      "about": "The site does not take this key, or it may not read who you are."
+    },
+    {
       "code": "site_taken",
       "status": 409,
       "about": "This account is connected already. Give its App a new key with sites.new_key, or remove it first."
+    },
+    {
+      "code": "site_unencrypted",
+      "status": 422,
+      "about": "Whoever listens on the way would get the key. If you want that all the same, such as within one machine, say unencrypted."
+    },
+    {
+      "code": "site_unreachable",
+      "status": 502,
+      "about": "The site does not answer at this address, or its certificate is not known here. Give a certificate of your own along in certificate."
     },
     {
       "code": "stopping",
@@ -6769,6 +6976,14 @@
       "code": "two_credentials",
       "status": 400,
       "about": "Send a key or a session cookie, one of them."
+    },
+    {
+      "code": "unknown_account",
+      "status": 404,
+      "about": "The site knows no such account, or this key cannot see it.",
+      "values": {
+        "account": "string"
+      }
     },
     {
       "code": "use_login_service",

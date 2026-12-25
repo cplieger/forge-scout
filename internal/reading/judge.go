@@ -9,6 +9,10 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 )
 
+// pipeline stands for the file of a workflow at a site that has one for each
+// repository and does not name it, as GitLab.
+const pipeline = "pipeline"
+
 // judge goes through runs, oldest first, and answers how each workflow, by its
 // file, stands on the main branch, and when the oldest run began that is not
 // finished. before are the verdicts so far. All runs created since since are
@@ -25,7 +29,7 @@ func judge(before map[string]*store.Verdict, runs []forgeapi.Run, branch string,
 	for i := range runs {
 		run := &runs[i]
 		switch {
-		case run.Branch != branch || run.Trigger == forgeapi.TriggerPullRequest || run.WorkflowPath == "":
+		case run.Branch != branch || run.Trigger == forgeapi.TriggerPullRequest:
 			continue
 		case run.State != forgeapi.RunCompleted:
 			pending = cmp.Or(pending, run.CreatedAt)
@@ -33,7 +37,7 @@ func judge(before map[string]*store.Verdict, runs []forgeapi.Run, branch string,
 		case run.Conclusion != forgeapi.CheckPassing && run.Conclusion != forgeapi.CheckFailing:
 			continue
 		}
-		path := run.WorkflowPath
+		path := cmp.Or(run.WorkflowPath, pipeline)
 		v, seen := verdicts[path]
 		if !seen {
 			v = before[path]
@@ -70,7 +74,7 @@ func after(v *store.Verdict, run *forgeapi.Run, unbroken bool) *store.Verdict {
 		now := v.Now
 		before = &now
 	}
-	next := &store.Verdict{Created: run.CreatedAt, Before: before, URL: run.WebURL, Run: run.Ref.ID, Failing: failing}
+	next := &store.Verdict{Created: run.CreatedAt, Before: before, URL: run.WebURL, Name: run.Name, Run: run.Ref.ID, Failing: failing}
 	if failing {
 		next.Now = store.Failures{Since: run.CreatedAt, Count: 1, AtLeast: before == nil}
 		if before != nil && before.Count > 0 {

@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/cplieger/bolttable/v2"
-	"github.com/cplieger/forge-scout/internal/github"
+	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forgeapi/v3"
 )
@@ -67,7 +67,7 @@ func (r *Reader) pulls(ctx context.Context, p *pass) error {
 	if err != nil {
 		return err
 	}
-	listed, err := p.client.Pulls(ctx)
+	listed, refused, err := p.client.Pulls(ctx)
 	if err != nil {
 		return err
 	}
@@ -83,10 +83,10 @@ func (r *Reader) pulls(ctx context.Context, p *pass) error {
 		return err
 	}
 	left := askFor(ctx, p, repos, missed, now)
-	if left != nil && github.Ends(left) {
+	if left != nil && sites.Ends(left) {
 		return left
 	}
-	return errors.Join(left, r.save(ctx, p, func(tx *bolttable.Tx) error { return savePulls(tx, p, now) }))
+	return errors.Join(refused, left, r.save(ctx, p, func(tx *bolttable.Tx) error { return savePulls(tx, p, now) }))
 }
 
 // unnamed are the stored pull requests of repos that now does not name.
@@ -108,12 +108,12 @@ func (r *Reader) unnamed(ctx context.Context, repos map[store.RepoID]forgeapi.Re
 func askFor(ctx context.Context, p *pass, repos map[store.RepoID]forgeapi.Repository, ids []store.PullID, now map[store.PullID]*store.Pull) error {
 	var bad []error
 	if len(ids) > oneByOne {
-		ids, bad = ids[:oneByOne], append(bad, github.ErrIncomplete)
+		ids, bad = ids[:oneByOne], append(bad, sites.ErrIncomplete)
 	}
 	for _, id := range ids {
 		pull, open, err := p.client.Pull(ctx, repos[id.RepoID].Ref, int(id.Number))
 		switch {
-		case err != nil && github.Ends(err):
+		case err != nil && sites.Ends(err):
 			return err
 		case err != nil:
 			bad = append(bad, err)
@@ -157,7 +157,7 @@ func savePulls(tx *bolttable.Tx, p *pass, now map[store.PullID]*store.Pull) erro
 func pullOf(p *forgeapi.PullRequest, began time.Time) *store.Pull {
 	return &store.Pull{
 		Read: began, Created: p.CreatedAt, Updated: p.UpdatedAt, Title: p.Title, Author: p.Author, URL: p.WebURL, Head: p.HeadSHA, Target: p.TargetBranch,
-		Checks: github.ChecksOf(p), Machine: p.AuthorKind == forgeapi.AccountKindBot, Draft: p.Draft,
+		Checks: sites.ChecksOf(p), Machine: p.AuthorKind == forgeapi.AccountKindBot, Draft: p.Draft,
 		Mergeable: p.Action.Mergeable == forgeapi.SupportYes && p.Action.MergeBlocked == forgeapi.MergeBlockNone,
 		Merges:    p.Action.AutoMergeArmed == forgeapi.SupportYes,
 	}

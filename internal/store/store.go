@@ -14,14 +14,21 @@ import (
 	"github.com/cplieger/go/parts/jobtable"
 )
 
-// Connection is one account of a site and the GitHub App it is read with. It
-// is found by its number, which no other connection ever gets.
+// Connection is what is read from a site with one key: the account of a GitHub
+// App, or the accounts somebody named for a key of theirs. It is found by its
+// number, which no other connection ever gets.
 type Connection struct {
 	Added time.Time `json:"added"`
 	// Asked are the permissions the App was made with, against which a missing
 	// one shows.
 	Asked map[string]string `json:"asked"`
-	// Key is the App's private key, sealed.
+	// Accounts are the accounts that are read with a pasted key; empty with an
+	// App, which reads its own.
+	Accounts []string `json:"accounts,omitempty"`
+	// Certificate is the site's own authority, as PEM, where it has one.
+	Certificate string `json:"certificate,omitempty"`
+	Product     string `json:"product,omitempty"` // what the site runs
+	// Key is the App's private key or the pasted one, sealed.
 	Key        string `json:"key"`
 	ClientID   string `json:"client_id"`
 	AppName    string `json:"app_name"`
@@ -37,6 +44,16 @@ type Connection struct {
 	App    int64  `json:"app"`
 	Owner  int64  `json:"owner"`
 	Org    bool   `json:"org,omitempty"`
+	// Unencrypted says that the site is asked over plain http.
+	Unencrypted bool `json:"unencrypted,omitempty"`
+}
+
+// Read are the accounts that are read.
+func (c *Connection) Read() []string {
+	if c.App != 0 {
+		return []string{c.Account}
+	}
+	return c.Accounts
 }
 
 // Person is the login of the one the account is read for, "" while nobody said
@@ -148,6 +165,7 @@ type Verdict struct {
 	URL     string    `json:"url"`
 	Now     Failures  `json:"now"`
 	Run     int64     `json:"run"`
+	Name    string    `json:"name,omitempty"` // the workflow, as the run calls it
 	Failing bool      `json:"failing,omitempty"`
 }
 
@@ -196,10 +214,13 @@ var (
 	Workflows    = table(fetched, "workflows", workflowKey, bolttable.JSON[Workflow]())
 	Readings     = table(fetched, "readings", readingKey, bolttable.JSON[Reading]())
 
-	// byAccount holds that an account is connected once.
-	_ = bolttable.Must(bolttable.DefineIndex(Connections, "account", bolttable.IndexOptions{Unique: true},
-		func(_ uint64, c *Connection) ([]bolttable.Entry, error) {
-			return []bolttable.Entry{{Key: ordkey.AppendInt64(ordkey.AppendUint64(nil, c.Server), c.Owner)}}, nil
+	// An account is read once, whichever way.
+	_ = bolttable.Must(bolttable.DefineIndex(Connections, "account", bolttable.IndexOptions{Unique: true, Revision: "2"},
+		func(_ uint64, c *Connection) (out []bolttable.Entry, err error) {
+			for _, account := range c.Read() {
+				out = append(out, bolttable.Entry{Key: ordkey.AppendString(ordkey.AppendUint64(nil, c.Server), strings.ToLower(account))})
+			}
+			return out, nil
 		}))
 	byAddress = bolttable.Must(bolttable.DefineIndex(Servers, "address", bolttable.IndexOptions{Unique: true},
 		func(_ uint64, s *Server) ([]bolttable.Entry, error) {

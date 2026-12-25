@@ -53,13 +53,16 @@ type WaitingFailures struct {
 
 // SiteEntry is an account that is read, and how that goes.
 type SiteEntry struct {
-	ID           uint64    `json:"id"`
-	Server       string    `json:"server"`
-	Account      string    `json:"account"`
-	Organization bool      `json:"organization"`
-	AppName      string    `json:"app_name"`
-	AppNumber    int64     `json:"app_number"`
-	Added        time.Time `json:"added"` // When it was connected.
+	ID           uint64 `json:"id"`
+	Server       string `json:"server"`
+	Account      string `json:"account"`
+	Organization bool   `json:"organization"`
+	Product      string `json:"product"` // What the site runs: github, gitlab, gitea or forgejo.
+	// The accounts that are read. With an App it is its own.
+	Accounts  []string  `json:"accounts"`
+	AppName   string    `json:"app_name,omitempty"` // Of a GitHub App; left out for a pasted key.
+	AppNumber int64     `json:"app_number,omitempty"`
+	Added     time.Time `json:"added"` // When it was connected.
 	// Where the account's owner installs the App and chooses repositories.
 	InstallLink string `json:"install_link,omitempty"`
 	// The login of the person this is read for: what they opened themselves
@@ -77,7 +80,8 @@ type SiteEntry struct {
 type SiteReading struct {
 	Tried *time.Time `json:"tried"` // The last one began then; null before the first.
 	Whole *time.Time `json:"whole"` // The last one that read everything.
-	// Why the last one did not read everything: key_refused, not_installed,
+	// Why the last one did not read everything: not_offered by this site,
+	// key_refused, not_installed,
 	// suspended, not_allowed, waiting for the site's limit, unreachable,
 	// incomplete, took_too_long or failed.
 	Code string `json:"code,omitempty"`
@@ -93,9 +97,45 @@ type SiteEdit struct {
 	You string `json:"you" max:"100"` // The login of the person this is read for; empty for nobody.
 }
 
-// SiteKey is a new key for the same App.
+// SiteConnect is a site and a key a person made there.
+type SiteConnect struct {
+	// The address you open the site at, such as https://gitlab.example.
+	Server string `json:"server" min:"1" max:"300"`
+	// An access token that can read. GitLab: the scope read_api. Gitea and
+	// Forgejo: read for repository, issue, organization and user.
+	Key string `json:"key" min:"1" max:"2000"`
+	// The people, organisations or groups whose repositories are read; left
+	// out for the one the key belongs to. A group includes its subgroups.
+	Accounts []string `json:"accounts,omitempty" max:"50"`
+	// The login of the person this is read for; left out for whose key it is.
+	You string `json:"you,omitempty" max:"100"`
+	// The certificate of an authority of your own that the site's comes from,
+	// as PEM.
+	Certificate string `json:"certificate,omitempty" max:"60000"`
+	// Ask over plain http. The key can then be read on the way.
+	Unencrypted bool `json:"unencrypted,omitempty"`
+	Try         bool `json:"try,omitempty"` // Only ask the site; keep nothing.
+}
+
+// SiteConnected is what the site answered.
+type SiteConnected struct {
+	ID       uint64        `json:"id,omitempty"` // Its number from now on; left out after a try.
+	Server   string        `json:"server"`
+	Product  string        `json:"product"`
+	Login    string        `json:"login"` // Whose key it is.
+	Accounts []SiteAccount `json:"accounts"`
+}
+
+// SiteAccount is an account, and how much of it the key can see.
+type SiteAccount struct {
+	Account string `json:"account"`
+	// With 0 the name may be right and the key too narrow.
+	Repositories int `json:"repositories"`
+}
+
+// SiteKey is a new key for the same App or person.
 type SiteKey struct {
-	Key string `json:"key" min:"1" max:"20000"` // The whole content of the key file GitHub gave.
+	Key string `json:"key" min:"1" max:"20000"` // The whole content of the key file GitHub gave, or the new token.
 }
 
 type waitingAsk struct {
