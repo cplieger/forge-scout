@@ -4,7 +4,6 @@ package waiting
 
 import (
 	"cmp"
-	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -64,6 +63,8 @@ type Item struct {
 	Flow       *store.Workflow
 	Repository *store.Repository
 	ID         string
+	Mark       time.Time // when something happened in it last
+	Hidden     bool
 	Repo       store.RepoID
 	Kind       Kind
 	Reasons    []Reason // the most urgent first
@@ -98,7 +99,7 @@ func All(r *bolttable.ReadTx, now time.Time) ([]Item, error) {
 	}
 	err = store.PullRequests.Scan(r, bolttable.Range{}, func(id store.NumberID, pull *store.Pull) (bool, error) {
 		reasons, since := ofPull(pull, you[repos[id.RepoID].Connection], now)
-		add(&Item{ID: fmt.Sprintf("pull.%d.%d.%d", id.Server, id.Repo, id.Number), Kind: pullRequest, Number: id.Number, Pull: pull}, id.RepoID, reasons, since)
+		add(&Item{ID: id.Name(store.PullName), Mark: pull.Updated, Kind: pullRequest, Number: id.Number, Pull: pull}, id.RepoID, reasons, since)
 		return true, nil
 	})
 	if err != nil {
@@ -106,7 +107,7 @@ func All(r *bolttable.ReadTx, now time.Time) ([]Item, error) {
 	}
 	err = store.OpenIssues.Scan(r, bolttable.Range{}, func(id store.NumberID, one *store.Issue) (bool, error) {
 		reasons, since := ofIssue(one, you[repos[id.RepoID].Connection], now)
-		add(&Item{ID: fmt.Sprintf("issue.%d.%d.%d", id.Server, id.Repo, id.Number), Kind: issue, Number: id.Number, Issue: one}, id.RepoID, reasons, since)
+		add(&Item{ID: id.Name(store.IssueName), Mark: one.Updated, Kind: issue, Number: id.Number, Issue: one}, id.RepoID, reasons, since)
 		return true, nil
 	})
 	if err != nil {
@@ -114,11 +115,45 @@ func All(r *bolttable.ReadTx, now time.Time) ([]Item, error) {
 	}
 	err = store.Workflows.Scan(r, bolttable.Range{}, func(id store.WorkflowID, flow *store.Workflow) (bool, error) {
 		reasons, since := ofWorkflow(flow, repos[id.RepoID].Branch)
-		add(&Item{ID: fmt.Sprintf("workflow.%d.%d.%s", id.Server, id.Repo, id.Path), Kind: workflow, Flow: flow}, id.RepoID, reasons, since)
+		add(&Item{ID: id.Name(), Mark: failingSince(flow), Kind: workflow, Flow: flow}, id.RepoID, reasons, since)
 		return true, nil
 	})
+	if err != nil {
+		return nil, err
+	}
+	hidden, err := store.All(r, store.HiddenOnes, bolttable.Range{})
+	for i := range out {
+		h, was := hidden[out[i].ID]
+		out[i].Hidden = was && still(&h, &out[i])
+	}
 	slices.SortFunc(out, func(a, b Item) int { return Before(&a, &b) }) //nolint:gocritic // hugeParam: slices fixes it
 	return out, err
+}
+
+// still reports that i stands as it did when somebody hid it: nothing happened
+// in it, and it waits for no other reason. That time went by is none.
+func still(h *store.Hidden, i *Item) bool {
+	if h.ForGood {
+		return true
+	}
+	return h.Mark.Equal(i.Mark) && !slices.ContainsFunc(i.Reasons, func(r Reason) bool { return r != idle && !slices.Contains(h.Reasons, string(r)) })
+}
+
+// Hide is what to keep of i when who hides it now.
+func (i *Item) Hide(who string, now time.Time, forGood bool) *store.Hidden {
+	h := &store.Hidden{At: now, Mark: i.Mark, By: who, ForGood: forGood}
+	for _, r := range i.Reasons {
+		h.Reasons = append(h.Reasons, string(r))
+	}
+	return h
+}
+
+// failingSince is when the failures of w began, which a good run ends.
+func failingSince(w *store.Workflow) time.Time {
+	if w.Verdict == nil {
+		return time.Time{}
+	}
+	return w.Verdict.Now.Since
 }
 
 // owners is the login of the person behind each connection.

@@ -104,7 +104,7 @@ func tally(r *bolttable.ReadTx, counts map[store.RepoID]*store.Counted, now time
 	}
 	all, err := waiting.All(r, now)
 	for i := range all {
-		if open := counts[all[i].Repo]; open != nil {
+		if open := counts[all[i].Repo]; open != nil && !all[i].Hidden {
 			more(open.Waiting, string(all[i].Kind), string(all[i].Reasons[0]), 1)
 		}
 	}

@@ -83,6 +83,7 @@ type SiteEntry struct {
 	// What it was made for and may not do: somebody took it away at GitHub.
 	MissingPermissions []string    `json:"missing_permissions"`
 	Repositories       int         `json:"repositories"` // How many it reads.
+	LeftOut            []string    `json:"left_out"`     // Those somebody does not want to see.
 	Pulls              SiteReading `json:"pulls"`
 	Issues             SiteReading `json:"issues"`
 	Runs               SiteReading `json:"runs"`
@@ -108,6 +109,10 @@ type SiteList struct {
 // SiteEdit is what can be changed at a site.
 type SiteEdit struct {
 	You string `json:"you" max:"100"` // The login of the person this is read for; empty for nobody.
+	// The repositories that are left out from now on, such as ann/old: not read,
+	// not listed, not counted. Left away it stays as it is; an empty list takes
+	// all in again.
+	LeaveOut *[]string `json:"leave_out,omitempty" max:"1000"`
 }
 
 // SiteConnect is a site and a key a person made there.
@@ -155,6 +160,7 @@ type waitingAsk struct {
 	api.Page
 	Reason []waiting.Reason `query:"reason,optional"` // Only what waits for one of these reasons, among others.
 	Site   uint64           `query:"site,optional"`   // Only of this site.
+	Hidden bool             `query:"hidden,optional"` // Only what somebody hid.
 }
 
 type siteRef struct {

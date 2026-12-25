@@ -53,7 +53,7 @@ func unnamed[V any](ctx context.Context, r *Reader, table *bolttable.Table[store
 // one, and deletes what it holds nil for. Between the reading and now its
 // repository can have been taken from the key, or a later reading been quicker:
 // then that stands.
-func saveOpen[V any](tx *bolttable.Tx, p *pass, table *bolttable.Table[store.NumberID, V], now map[store.NumberID]*V, read func(*V) time.Time, with func(now, was *V) *V) error {
+func saveOpen[V any](tx *bolttable.Tx, p *pass, table *bolttable.Table[store.NumberID, V], now map[store.NumberID]*V, kind string, read func(*V) time.Time, with func(now, was *V) *V) error {
 	for id, entry := range now {
 		repo, _, err := store.Repositories.Get(tx.Read(), id.RepoID)
 		if err != nil {
@@ -67,7 +67,7 @@ func saveOpen[V any](tx *bolttable.Tx, p *pass, table *bolttable.Table[store.Num
 			continue
 		}
 		if entry == nil {
-			_, err = table.Delete(tx, id)
+			err = store.Drop(tx, table, id, id.Name(kind))
 		} else {
 			err = table.Put(tx, id, with(entry, &was))
 		}

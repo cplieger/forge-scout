@@ -24,7 +24,9 @@ func (r *Reader) repos(ctx context.Context, p *pass) (map[store.RepoID]forgeapi.
 	p.accounts = gaps
 	now := make(map[store.RepoID]forgeapi.Repository, len(listed))
 	for i := range listed {
-		now[store.RepoID{Server: p.conn.Server, Repo: listed[i].ForgeID}] = listed[i]
+		if _, out := p.conn.LeftOut[listed[i].ForgeID]; !out {
+			now[store.RepoID{Server: p.conn.Server, Repo: listed[i].ForgeID}] = listed[i]
+		}
 	}
 	return now, r.save(ctx, p, func(tx *bolttable.Tx) error { return saveRepos(tx, p, now) })
 }
@@ -136,7 +138,7 @@ func (r *Reader) pulls(ctx context.Context, p *pass) error {
 		}
 	}
 	return errors.Join(p.gap(gaps...), refused, left, r.save(ctx, p, func(tx *bolttable.Tx) error {
-		return saveOpen(tx, p, store.PullRequests, now, func(was *store.Pull) time.Time { return was.Read }, withChecks)
+		return saveOpen(tx, p, store.PullRequests, now, store.PullName, func(was *store.Pull) time.Time { return was.Read }, withChecks)
 	}))
 }
 

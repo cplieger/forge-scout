@@ -39,7 +39,7 @@ func (r *Reader) issues(ctx context.Context, p *pass) error {
 		return issueOf(&issue, p.began), nil
 	})
 	return errors.Join(p.gap(gaps...), refused, left, r.save(ctx, p, func(tx *bolttable.Tx) error {
-		return saveOpen(tx, p, store.OpenIssues, now, func(was *store.Issue) time.Time { return was.Read }, func(issue, _ *store.Issue) *store.Issue { return issue })
+		return saveOpen(tx, p, store.OpenIssues, now, store.IssueName, func(was *store.Issue) time.Time { return was.Read }, func(issue, _ *store.Issue) *store.Issue { return issue })
 	}))
 }
 

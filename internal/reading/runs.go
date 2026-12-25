@@ -191,7 +191,7 @@ func saveSeen(tx *bolttable.Tx, repo store.RepoID, runs []forgeapi.Run, verdicts
 		flow := had[id]
 		flow.Read = began
 		if flow.Branch != branch || flow.Verdict == nil || id.Path != pipeline && began.Sub(flow.Seen) > firstLook {
-			_, err = store.Workflows.Delete(tx, id)
+			err = store.Drop(tx, store.Workflows, id, id.Name())
 		} else {
 			err = store.Workflows.Put(tx, id, &flow)
 		}
@@ -231,7 +231,7 @@ func saveFlows(tx *bolttable.Tx, repo store.RepoID, listed []actions.Workflow, v
 		}
 	}
 	for id := range had {
-		if _, err := store.Workflows.Delete(tx, id); err != nil {
+		if err := store.Drop(tx, store.Workflows, id, id.Name()); err != nil {
 			return err
 		}
 	}

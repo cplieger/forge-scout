@@ -32,6 +32,7 @@ import (
 // The permissions of the app's own calls.
 const (
 	ReadItems   = "items.read"
+	hideItems   = "items.hide"
 	ReadSites   = "sites.read"
 	manageSites = "sites.manage"
 )
@@ -39,6 +40,7 @@ const (
 // Permissions are what a person or a key can be allowed.
 var Permissions = []rights.Permission{
 	{Name: ReadItems, About: "See what waits, with titles from private repositories."},
+	{Name: hideItems, About: "Hide what waits, for everybody, and show it again."},
 	{Name: ReadSites, About: "See the connected sites, and read them again now."},
 	{Name: manageSites, About: "Connect and remove sites. The app asks whatever address is named for one, also in your home network.", Grave: true, Fresh: true},
 }
@@ -53,6 +55,7 @@ const (
 
 // The refusals.
 var (
+	noEntry     = api.Code{Name: "no_such_entry", Status: 404, About: "Nothing that waits has this id. It may be closed by now."}
 	noSite      = api.Code{Name: "no_such_site", Status: 404, About: "No site has this number."}
 	siteTaken   = api.Code{Name: "site_taken", Status: 409, About: "This account is connected already. Give its App a new key with sites.new_key, or remove it first."}
 	otherApp    = api.Code{Name: "other_app", Status: 409, About: "This key belongs to another App."}
@@ -111,6 +114,14 @@ func (a *App) Calls(runner *job.Runner, changes *api.Changes) ([]api.Call, error
 			Handle: api.Do(a.waiting),
 		},
 		api.Call{
+			Name: "waiting.hide", Method: http.MethodPost, Path: "/api/waiting/{id}/hide", Needs: hideItems, Codes: []api.Code{noEntry},
+			About: "Hides an entry for everybody, until something happens in it or it waits for another reason.", Handle: api.Do(a.hide),
+		},
+		api.Call{
+			Name: "waiting.show", Method: http.MethodPost, Path: "/api/waiting/{id}/show", Needs: hideItems, Codes: []api.Code{noEntry},
+			About: "Shows a hidden entry again.", Handle: api.Do(a.show),
+		},
+		api.Call{
 			Name: "numbers.list", Method: http.MethodGet, Path: "/api/numbers", Needs: ReadItems, Codes: []api.Code{noSite},
 			About: "Lists for each day how many pull requests and issues were open, what waited and why, and how the runs ended. Counted every hour, kept for 25 months.", Handle: api.Do(a.numbers),
 		},
@@ -125,7 +136,7 @@ func (a *App) Calls(runner *job.Runner, changes *api.Changes) ([]api.Call, error
 		},
 		api.Call{
 			Name: "sites.save", Method: "PUT", Path: "/api/sites/{id}", Needs: manageSites, Codes: []api.Code{noSite},
-			About: "Says for whom an account is read.", Handle: api.Do(a.save),
+			About: "Says for whom an account is read, and which repositories are left out.", Handle: api.Do(a.save),
 		},
 		api.Call{
 			Name: "sites.new_key", Method: "PUT", Path: "/api/sites/{id}/key", Needs: manageSites, Codes: []api.Code{noSite, otherApp, otherPerson, badKey, keyFailed},
@@ -224,7 +235,7 @@ func siteEntry(tx *bolttable.ReadTx, id uint64, c *store.Connection) (SiteEntry,
 	runs, _, runErr := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: store.Runs})
 	return SiteEntry{
 		ID: id, Server: server.Address, Account: c.Account, Organization: c.Org, Product: cmp.Or(c.Product, "github"), Accounts: c.Read(), AppName: c.AppName, AppNumber: c.App,
-		InstallLink: c.InstallURL, Added: c.Added, You: c.Person(), Permissions: c.Asked, MissingPermissions: slices.Concat([]string{}, pulls.Lacks), Repositories: len(repos), Pulls: readingOf(pulls), Issues: readingOf(issues), Runs: readingOf(runs),
+		InstallLink: c.InstallURL, Added: c.Added, You: c.Person(), Permissions: c.Asked, MissingPermissions: slices.Concat([]string{}, pulls.Lacks), Repositories: len(repos), LeftOut: slices.Sorted(maps.Values(c.LeftOut)), Pulls: readingOf(pulls), Issues: readingOf(issues), Runs: readingOf(runs),
 	}, errors.Join(err, repoErr, pullErr, issueErr, runErr)
 }
 
@@ -254,7 +265,7 @@ type siteEdit struct {
 }
 
 func (a *App) save(ctx context.Context, in siteEdit) (api.None, error) {
-	return api.None{}, a.change(ctx, in.ID, func(c *store.Connection) { c.You = in.Body.You })
+	return api.None{}, a.saveSite(ctx, in)
 }
 
 type siteKey struct {
@@ -354,22 +365,31 @@ func (a *App) waiting(ctx context.Context, in waitingAsk) (api.List[WaitingItem]
 		return out, err
 	}
 	reasons := map[string]int{}
-	total := 0
+	total, hidden := 0, 0
 	for i := range all {
 		item := &all[i]
 		if in.Site != 0 && item.Connection != in.Site {
 			continue
 		}
-		for _, r := range item.Reasons {
-			reasons[string(r)]++
+		if item.Hidden {
+			hidden++
 		}
-		if len(in.Reason) == 0 || slices.ContainsFunc(item.Reasons, func(r waiting.Reason) bool { return slices.Contains(in.Reason, r) }) {
+		if item.Hidden == in.Hidden && in.counts(item, reasons) {
 			total++
 			add(&out, item, after, in.Limit)
 		}
 	}
-	out.Total, out.Counts = &total, map[string]map[string]int{"reason": reasons}
+	out.Total, out.Counts = &total, map[string]map[string]int{"reason": reasons, "hidden": {"yes": hidden}}
 	return out, nil
+}
+
+// counts adds the reasons of item to reasons, and answers whether it has one
+// that is asked for.
+func (in *waitingAsk) counts(item *waiting.Item, reasons map[string]int) bool {
+	for _, r := range item.Reasons {
+		reasons[string(r)]++
+	}
+	return len(in.Reason) == 0 || slices.ContainsFunc(item.Reasons, func(r waiting.Reason) bool { return slices.Contains(in.Reason, r) })
 }
 
 // add puts an item that stands behind after on the page, or says where the

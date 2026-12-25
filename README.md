@@ -117,6 +117,8 @@ Each entry says why it waits, the most urgent reason first:
 - **As long as no account is connected, `missing_sources` says so.**
 - **`as_of` says how old the list is at most, `missing_sources` what could not be read:** an account, one repository, or a permission the App lacks. An empty list with something in `missing_sources` does not mean that nothing waits.
 - **A workflow that did not run in the 35 days before you connected** is judged at its next run.
+- **Hide** what you know about: `call waiting.hide '{"id": "issue.1.42.7"}'`, with the `id` from the list. It comes back when something happens in it, such as an answer, a new version or a new failure, or when it waits for another reason. With `for_good` it stays away whatever comes. `waiting.show` brings it back, and `waiting.list` with `hidden: true` lists the hidden ones; how many there are always stands under `counts`.
+- **Leave out** a repository: `call sites.save '{"id": 1, "you": "your-login", "leave_out": ["ann/old"]}'`. It is not read, listed or counted any more, also when it is renamed. The list you give takes the place of the one before. With an App you can choose the repositories at GitHub instead.
 - `waiting.list` takes `reason` (one or several), `site`, `limit` and `next`: `call waiting.list '{"reason": ["main_fails", "checks_fail"]}'`.
 - For an organisation, say who you are, or `from_others` never comes: `call sites.save '{"id": 2, "you": "your-login"}'`.
 

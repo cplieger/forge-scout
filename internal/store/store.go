@@ -5,6 +5,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"maps"
@@ -43,11 +44,14 @@ type Connection struct {
 	// You is the login of the person this installation belongs to, so that
 	// what they opened themselves is not shown as somebody else's. Empty while
 	// nobody said it.
-	You    string `json:"you,omitempty"`
-	Server uint64 `json:"server"`
-	App    int64  `json:"app"`
-	Owner  int64  `json:"owner"`
-	Org    bool   `json:"org,omitempty"`
+	You string `json:"you,omitempty"`
+	// LeftOut are the repositories somebody does not want to see, by the site's
+	// number, with what each was called then.
+	LeftOut map[int64]string `json:"left_out,omitempty"`
+	Server  uint64           `json:"server"`
+	App     int64            `json:"app"`
+	Owner   int64            `json:"owner"`
+	Org     bool             `json:"org,omitempty"`
 	// Unencrypted says that the site is asked over plain http.
 	Unencrypted bool `json:"unencrypted,omitempty"`
 }
@@ -162,10 +166,38 @@ type Issue struct {
 	Machine   bool     `json:"machine,omitempty"` // a machine opened it
 }
 
+// Hidden is an entry somebody hid, and how it stood then.
+type Hidden struct {
+	At time.Time `json:"at"`
+	// Mark is when something happened in it last.
+	Mark time.Time `json:"mark,omitzero"`
+	By   string    `json:"by"`
+	// Reasons are those it waited for.
+	Reasons []string `json:"reasons"`
+	// ForGood hides it whatever comes.
+	ForGood bool `json:"for_good,omitempty"`
+}
+
+// Name is what an entry is called in the list and in Entries.
+func (id NumberID) Name(kind string) string {
+	return fmt.Sprintf("%s.%d.%d.%d", kind, id.Server, id.Repo, id.Number)
+}
+
+// The kinds of entries with a number, as Name takes them.
+const (
+	PullName  = "pull"
+	IssueName = "issue"
+)
+
 // WorkflowID names a workflow by its file, since its name can change.
 type WorkflowID struct {
 	RepoID
 	Path string
+}
+
+// Name is what a workflow is called in the list.
+func (id WorkflowID) Name() string {
+	return fmt.Sprintf("workflow.%d.%d.%s", id.Server, id.Repo, id.Path)
 }
 
 // Workflow is a workflow and how it stands on the main branch.
@@ -281,6 +313,7 @@ var (
 	Connections = table(kept, "connections", bolttable.Uint64Key{}, bolttable.JSON[Connection]())
 	Servers     = table(kept, "servers", bolttable.Uint64Key{}, bolttable.JSON[Server]())
 	Days        = table(kept, "days", dayKey, bolttable.JSON[Day]())
+	HiddenOnes  = table(kept, "hidden", bolttable.StringKey{}, bolttable.JSON[Hidden]())
 	Jobs        = bolttable.Must(jobtable.Define(kept, "forge-scout.jobs"))
 
 	Repositories = table(fetched, "repositories", repoKey, bolttable.JSON[Repository]())
@@ -399,26 +432,27 @@ func ReposOf(r *bolttable.ReadTx, connection uint64) (map[RepoID]Repository, err
 
 // DropRepo deletes a repository with everything read from it.
 func DropRepo(tx *bolttable.Tx, id RepoID) error {
-	if err := dropAll(tx, PullRequests, InRepo(id)); err != nil {
-		return err
-	}
-	if err := dropAll(tx, OpenIssues, InRepo(id)); err != nil {
-		return err
-	}
-	if err := dropAll(tx, Workflows, InRepo(id)); err != nil {
-		return err
-	}
+	pulls := dropAll(tx, PullRequests, InRepo(id), func(k NumberID) string { return k.Name(PullName) })
+	issues := dropAll(tx, OpenIssues, InRepo(id), func(k NumberID) string { return k.Name(IssueName) })
+	flows := dropAll(tx, Workflows, InRepo(id), WorkflowID.Name)
 	_, err := Repositories.Delete(tx, id)
-	return err
+	return errors.Join(pulls, issues, flows, err)
 }
 
-func dropAll[K comparable, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], rg bolttable.Range) error {
+// Drop deletes an entry that is no more, and with it that somebody hid it.
+func Drop[K, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], id K, name string) error {
+	_, err := t.Delete(tx, id)
+	_, hidden := HiddenOnes.Delete(tx, name)
+	return errors.Join(err, hidden)
+}
+
+func dropAll[K comparable, V any](tx *bolttable.Tx, t *bolttable.Table[K, V], rg bolttable.Range, name func(K) string) error {
 	all, err := All(tx.Read(), t, rg)
 	for k := range all {
 		if err != nil {
 			break
 		}
-		_, err = t.Delete(tx, k)
+		err = Drop(tx, t, k, name(k))
 	}
 	return err
 }

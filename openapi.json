@@ -781,6 +781,17 @@
         ],
         "type": "object"
       },
+      "HideAsk": {
+        "description": "HideAsk is how an entry is hidden.",
+        "properties": {
+          "for_good": {
+            "description": "Whatever happens in it.",
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
       "HowStarted": {
         "description": "HowStarted is what Start did. In answers new words may come.",
         "enum": [
@@ -2530,6 +2541,17 @@
       "SiteEdit": {
         "description": "SiteEdit is what can be changed at a site.",
         "properties": {
+          "leave_out": {
+            "description": "The repositories that are left out from now on, such as ann/old: not read,\nnot listed, not counted. Left away it stays as it is; an empty list takes\nall in again.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 1000,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "you": {
             "description": "The login of the person this is read for; empty for nobody.",
             "maxLength": 100,
@@ -2579,6 +2601,13 @@
           },
           "issues": {
             "$ref": "#/components/schemas/SiteReading"
+          },
+          "left_out": {
+            "description": "Those somebody does not want to see.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
           },
           "missing_permissions": {
             "description": "What it was made for and may not do: somebody took it away at GitHub.",
@@ -2633,6 +2662,7 @@
           "permissions",
           "missing_permissions",
           "repositories",
+          "left_out",
           "pulls",
           "issues",
           "runs"
@@ -6986,7 +7016,7 @@
         "x-permission": "sites.manage"
       },
       "put": {
-        "description": "Says for whom an account is read.",
+        "description": "Says for whom an account is read, and which repositories are left out.",
         "operationId": "sites.save",
         "parameters": [
           {
@@ -7297,6 +7327,15 @@
         "operationId": "waiting.list",
         "parameters": [
           {
+            "description": "Only what somebody hid.",
+            "in": "query",
+            "name": "hidden",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
             "description": "At most so many items; 50 when left out.",
             "in": "query",
             "name": "limit",
@@ -7382,6 +7421,116 @@
         "x-shows": [
           "waiting"
         ]
+      }
+    },
+    "/api/waiting/{id}/hide": {
+      "post": {
+        "description": "Hides an entry for everybody, until something happens in it or it waits for another reason.",
+        "operationId": "waiting.hide",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 1000,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HideAsk"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "waiting"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_entry",
+          "too_slow",
+          "other_caller",
+          "too_large",
+          "wrong_content_type"
+        ],
+        "x-max-bytes": 65536,
+        "x-permission": "items.hide"
+      }
+    },
+    "/api/waiting/{id}/show": {
+      "post": {
+        "description": "Shows a hidden entry again.",
+        "operationId": "waiting.show",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 1000,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "waiting"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_entry",
+          "other_caller"
+        ],
+        "x-permission": "items.hide"
       }
     }
   },
@@ -7606,6 +7755,11 @@
       "code": "no_such_copy",
       "status": 404,
       "about": "No complete copy has this name."
+    },
+    {
+      "code": "no_such_entry",
+      "status": 404,
+      "about": "Nothing that waits has this id. It may be closed by now."
     },
     {
       "code": "no_such_job",
@@ -7925,6 +8079,12 @@
       "about": "Replace the data by a copy.",
       "fresh": true,
       "grave": true,
+      "people_only": false
+    },
+    "items.hide": {
+      "about": "Hide what waits, for everybody, and show it again.",
+      "fresh": false,
+      "grave": false,
       "people_only": false
     },
     "items.read": {
