@@ -17,13 +17,12 @@ import (
 const (
 	// fresh is how old a reading may be for what it read to count as today's.
 	fresh = 3 * time.Hour
-	// kept is how many months a day stays.
+	// kept is how many months a day stays, beside the month that runs.
 	kept = 25
-	form = time.DateOnly
 )
 
 // Name is the day t is in, in UTC, as every site counts.
-func Name(t time.Time) string { return t.UTC().Format(form) }
+func Name(t time.Time) string { return t.UTC().Format(time.DateOnly) }
 
 // Count writes what there is now into today's records, so that the last count
 // of a day stands, and deletes the days that are too old. What was not read
@@ -41,7 +40,7 @@ func Count(tx *bolttable.Tx, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		counts[id] = &store.Counted{Waiting: map[string]int{}, Missing: missing}
+		counts[id] = &store.Counted{Waiting: map[string]map[string]int{}, Missing: missing}
 	}
 	if err := tally(r, counts, now); err != nil {
 		return err
@@ -57,10 +56,12 @@ func Count(tx *bolttable.Tx, now time.Time) error {
 			return err
 		}
 	}
-	return forget(tx, Name(now.UTC().AddDate(0, -kept, 0)))
+	year, month, _ := now.UTC().Date()
+	return forget(tx, Name(time.Date(year, month-kept, 1, 0, 0, 0, 0, time.UTC)))
 }
 
-// stale are the readings of repo that are too old to count.
+// stale is what cannot be counted of repo: a reading that is too old or from
+// before the repository was found, and what the key may not see.
 func stale(r *bolttable.ReadTx, repo *store.Repository, now time.Time) (out []string, err error) {
 	for _, kind := range store.Kinds {
 		whole := repo.RunsRead
@@ -70,8 +71,11 @@ func stale(r *bolttable.ReadTx, repo *store.Repository, now time.Time) (out []st
 				return nil, err
 			}
 			whole = reading.Whole
+			if kind == store.Pulls { // all readings go with the same key
+				out = append(out, reading.Lacks...)
+			}
 		}
-		if now.Sub(whole) > fresh {
+		if now.Sub(whole) > fresh || whole.Before(repo.Found) {
 			out = append(out, kind)
 		}
 	}
@@ -101,15 +105,23 @@ func tally(r *bolttable.ReadTx, counts map[store.RepoID]*store.Counted, now time
 	all, err := waiting.All(r, now)
 	for i := range all {
 		if open := counts[all[i].Repo]; open != nil {
-			open.Waiting[string(all[i].Reasons[0])]++
+			more(open.Waiting, string(all[i].Kind), string(all[i].Reasons[0]), 1)
 		}
 	}
 	return err
 }
 
+func more(counts map[string]map[string]int, kind, reason string, n int) {
+	if counts[kind] == nil {
+		counts[kind] = map[string]int{}
+	}
+	counts[kind][reason] += n
+}
+
 // Runs writes how the runs of a repository ended, for each day from since on,
-// which is the start of one. runs are all that were created since then.
-func Runs(tx *bolttable.Tx, id store.RepoID, repo *store.Repository, runs []forgeapi.Run, since, now time.Time) error {
+// which is the start of one. runs are all that were created since then; where
+// they are switched off by now, the days that had some keep them.
+func Runs(tx *bolttable.Tx, id store.RepoID, repo *store.Repository, runs []forgeapi.Run, off bool, since, now time.Time) error {
 	byDay := map[string]store.Ended{}
 	for at := since; !at.After(now); at = at.AddDate(0, 0, 1) {
 		byDay[Name(at)] = store.Ended{}
@@ -117,13 +129,14 @@ func Runs(tx *bolttable.Tx, id store.RepoID, repo *store.Repository, runs []forg
 	for i := range runs {
 		name := Name(runs[i].CreatedAt)
 		ended, asked := byDay[name]
-		if !asked || runs[i].State != forgeapi.RunCompleted {
+		switch {
+		case !asked:
 			continue
-		}
-		switch runs[i].Conclusion {
-		case forgeapi.CheckPassing:
+		case runs[i].State != forgeapi.RunCompleted:
+			ended.Unfinished++
+		case runs[i].Conclusion == forgeapi.CheckPassing:
 			ended.Passed++
-		case forgeapi.CheckFailing:
+		case runs[i].Conclusion == forgeapi.CheckFailing:
 			ended.Failed++
 		default:
 			ended.Other++
@@ -131,7 +144,11 @@ func Runs(tx *bolttable.Tx, id store.RepoID, repo *store.Repository, runs []forg
 		byDay[name] = ended
 	}
 	for name, ended := range byDay {
-		if err := change(tx, store.DayID{Day: name, RepoID: id}, repo, func(day *store.Day) { day.Runs = &ended }); err != nil {
+		if err := change(tx, store.DayID{Day: name, RepoID: id}, repo, func(day *store.Day) {
+			if !off || day.Runs == nil {
+				day.Runs = &ended
+			}
+		}); err != nil {
 			return err
 		}
 	}
@@ -145,9 +162,11 @@ func change(tx *bolttable.Tx, id store.DayID, repo *store.Repository, edit func(
 		return err
 	}
 	was := day
-	day.Path, day.Connection = repo.Path, repo.Connection
+	if !had { // what a day was stays, whoever reads the repository later
+		day.Path, day.Connection = repo.Path, repo.Connection
+	}
 	edit(&day)
-	if had && day.Path == was.Path && day.Connection == was.Connection && same(day.Runs, was.Runs) && sameOpen(day.Open, was.Open) {
+	if had && same(day.Runs, was.Runs) && sameOpen(day.Open, was.Open) {
 		return nil
 	}
 	return store.Days.Put(tx, id, &day)
@@ -156,7 +175,7 @@ func change(tx *bolttable.Tx, id store.DayID, repo *store.Repository, edit func(
 func same(a, b *store.Ended) bool { return a == b || a != nil && b != nil && *a == *b }
 
 func sameOpen(a, b *store.Counted) bool {
-	return a == b || a != nil && b != nil && a.Pulls == b.Pulls && a.Issues == b.Issues && maps.Equal(a.Waiting, b.Waiting) && slices.Equal(a.Missing, b.Missing)
+	return a == b || a != nil && b != nil && a.Pulls == b.Pulls && a.Issues == b.Issues && maps.EqualFunc(a.Waiting, b.Waiting, maps.Equal[map[string]int, map[string]int]) && slices.Equal(a.Missing, b.Missing)
 }
 
 // forget deletes the days before first.
@@ -181,18 +200,19 @@ type Sum struct {
 	Open         store.Counted // as far as it was counted
 	Runs         store.Ended   // as far as they were read
 	Repositories int           // how many of them were counted
+	RunsOf       int           // in how many the runs were read
 }
 
 // Sums adds up the days from first to last, both included, of what want takes.
 // A day nobody counted is not there.
-func Sums(r *bolttable.ReadTx, first, last string, want func(*store.Day) bool) ([]Sum, error) {
+func Sums(r *bolttable.ReadTx, first, last string, want func(store.RepoID, *store.Day) bool) ([]Sum, error) {
 	var out []Sum
 	err := store.Days.Scan(r, store.Between(first, last+"~"), func(id store.DayID, day *store.Day) (bool, error) {
-		if !want(day) {
+		if !want(id.RepoID, day) {
 			return true, nil
 		}
 		if len(out) == 0 || out[len(out)-1].Day != id.Day {
-			out = append(out, Sum{Day: id.Day, Open: store.Counted{Waiting: map[string]int{}}})
+			out = append(out, Sum{Day: id.Day, Open: store.Counted{Waiting: map[string]map[string]int{}}})
 		}
 		add(&out[len(out)-1], day)
 		return true, nil
@@ -201,26 +221,25 @@ func Sums(r *bolttable.ReadTx, first, last string, want func(*store.Day) bool) (
 }
 
 func add(sum *Sum, day *store.Day) {
-	missing := []string{}
-	if day.Runs == nil {
-		missing = append(missing, store.Runs)
-	} else {
+	if day.Runs != nil {
+		sum.RunsOf++
 		sum.Runs.Passed += day.Runs.Passed
 		sum.Runs.Failed += day.Runs.Failed
 		sum.Runs.Other += day.Runs.Other
+		sum.Runs.Unfinished += day.Runs.Unfinished
 	}
 	if day.Open == nil {
-		missing = append(missing, store.Pulls, store.Issues)
-	} else {
-		sum.Repositories++
-		sum.Open.Pulls += day.Open.Pulls
-		sum.Open.Issues += day.Open.Issues
-		for reason, n := range day.Open.Waiting {
-			sum.Open.Waiting[reason] += n
-		}
-		missing = append(missing, day.Open.Missing...)
+		return
 	}
-	for _, kind := range missing {
+	sum.Repositories++
+	sum.Open.Pulls += day.Open.Pulls
+	sum.Open.Issues += day.Open.Issues
+	for kind, reasons := range day.Open.Waiting {
+		for reason, n := range reasons {
+			more(sum.Open.Waiting, kind, reason, n)
+		}
+	}
+	for _, kind := range day.Open.Missing {
 		if !slices.Contains(sum.Open.Missing, kind) {
 			sum.Open.Missing = append(sum.Open.Missing, kind)
 		}

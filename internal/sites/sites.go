@@ -329,12 +329,12 @@ func (c *Client) Workflows(ctx context.Context, repo forgeapi.RepoRef) (flows []
 }
 
 // Runs are the runs of repo created since since. A repository that has them
-// switched off has none: its record says so, or that there is no such list.
-func (c *Client) Runs(ctx context.Context, repo *forgeapi.Repository, since time.Time) ([]forgeapi.Run, error) {
+// switched off, as its record or the missing list says, has none now: off.
+func (c *Client) Runs(ctx context.Context, repo *forgeapi.Repository, since time.Time) (runs []forgeapi.Run, off bool, err error) {
 	if has, _ := repo.Affordances.Support(forgeapi.CapHasRuns); has == forgeapi.SupportNo {
-		return nil, nil
+		return nil, true, nil
 	}
-	runs, err := whole(ctx, func(ctx context.Context) ([]forgeapi.Run, error) {
+	runs, err = whole(ctx, func(ctx context.Context) ([]forgeapi.Run, error) {
 		return forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Run], error) {
 			return c.c.ListRuns(ctx, repo.Ref, opts...)
 		}, func(r forgeapi.Run) int64 { return r.Ref.ID }, forgeapi.WithSince(since)) //nolint:gocritic // hugeParam: ListAll fixes it
@@ -342,11 +342,11 @@ func (c *Client) Runs(ctx context.Context, repo *forgeapi.Repository, since time
 	fail, ok := errors.AsType[*forgeapi.Error](err)
 	switch {
 	case ok && (fail.Code == forgeapi.CodeCapabilityUnsupported || fail.Code == forgeapi.CodeRunUndated):
-		return nil, errors.Join(errNotOffered, err)
+		return nil, false, errors.Join(errNotOffered, err)
 	case !c.hub && notThere(err):
-		return nil, nil
+		return nil, true, nil
 	}
-	return runs, err
+	return runs, false, err
 }
 
 // whole asks once more for a list that changed while it was read, or came with

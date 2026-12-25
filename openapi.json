@@ -1288,7 +1288,7 @@
             "type": "integer"
           },
           "missing": {
-            "description": "What was not read of every repository, so that its number is too low:\npulls, issues or runs.",
+            "description": "What could not be read of all of them, so that what was open or waited is\nnot to be relied on: pulls, issues, runs, or a permission.",
             "items": {
               "type": "string"
             },
@@ -1312,11 +1312,14 @@
           },
           "waiting": {
             "additionalProperties": {
-              "maximum": 9007199254740991,
-              "minimum": -9007199254740991,
-              "type": "integer"
+              "additionalProperties": {
+                "maximum": 9007199254740991,
+                "minimum": -9007199254740991,
+                "type": "integer"
+              },
+              "type": "object"
             },
-            "description": "What waited, by its most urgent reason.",
+            "description": "What waited: for each kind how many there were for each reason. One with\nseveral reasons counts for the most urgent.",
             "type": "object"
           }
         },
@@ -1365,12 +1368,26 @@
             "maximum": 9007199254740991,
             "minimum": -9007199254740991,
             "type": "integer"
+          },
+          "repositories": {
+            "description": "In how many repositories the runs were read. With 0 nobody knows.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "unfinished": {
+            "description": "Had not ended when they were read last, up to two days later.",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
           }
         },
         "required": [
           "passed",
           "failed",
-          "other"
+          "other",
+          "unfinished",
+          "repositories"
         ],
         "type": "object"
       },
@@ -4980,7 +4997,7 @@
             }
           },
           {
-            "description": "Only this one, such as ann/app.",
+            "description": "Only this one, such as ann/app, also from when it had another name.",
             "in": "query",
             "name": "repository",
             "required": false,

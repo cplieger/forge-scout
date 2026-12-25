@@ -82,6 +82,9 @@ type RepoID struct {
 type Repository struct {
 	// Read is when the reading began that wrote this.
 	Read time.Time `json:"read"`
+	// Found is when the reading began that saw it first: none before it holds
+	// anything of this repository.
+	Found time.Time `json:"found,omitzero"`
 	// RunsRead is when the last whole reading of its runs began, zero before
 	// the first.
 	RunsRead time.Time `json:"runs_read,omitzero"`
@@ -203,15 +206,19 @@ type DayID struct {
 type Day struct {
 	Open *Counted `json:"open,omitempty"` // nil where nobody counted it
 	Runs *Ended   `json:"runs,omitempty"` // nil where nobody read them
-	// Path is what the repository was called.
+	// Path is what the repository was called when the day was written first, and
+	// Connection the one that read it then.
 	Path       string `json:"path"`
 	Connection uint64 `json:"connection"`
 }
 
 // Counted is what was open at the last count of a day.
 type Counted struct {
-	Waiting map[string]int `json:"waiting,omitempty"` // by the most urgent reason
-	// Missing are the readings that were too old then.
+	// Waiting is what waited: how many of each kind for each reason, the most
+	// urgent one counts.
+	Waiting map[string]map[string]int `json:"waiting,omitempty"`
+	// Missing are the readings that were too old then, and what the key could
+	// not see.
 	Missing []string `json:"missing,omitempty"`
 	Pulls   int      `json:"pulls,omitempty"`
 	Issues  int      `json:"issues,omitempty"`
@@ -222,6 +229,8 @@ type Ended struct {
 	Passed int `json:"passed,omitempty"`
 	Failed int `json:"failed,omitempty"`
 	Other  int `json:"other,omitempty"` // cancelled, skipped and the like
+	// Unfinished had not ended when they were read last.
+	Unfinished int `json:"unfinished,omitempty"`
 }
 
 // ReadingID names one of a connection's readings.
