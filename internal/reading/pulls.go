@@ -82,7 +82,7 @@ func (r *Reader) pulls(ctx context.Context, p *pass) error {
 	if err != nil {
 		return err
 	}
-	left := r.askFor(ctx, p, repos, missed, now)
+	left := askFor(ctx, p, repos, missed, now)
 	if left != nil && github.Ends(left) {
 		return left
 	}
@@ -105,7 +105,7 @@ func (r *Reader) unnamed(ctx context.Context, repos map[store.RepoID]forgeapi.Re
 // askFor asks for each of ids by itself, since the list comes from GitHub's
 // search, which can lag behind. It puts what is open into now, and nil for
 // what is not.
-func (r *Reader) askFor(ctx context.Context, p *pass, repos map[store.RepoID]forgeapi.Repository, ids []store.PullID, now map[store.PullID]*store.Pull) error {
+func askFor(ctx context.Context, p *pass, repos map[store.RepoID]forgeapi.Repository, ids []store.PullID, now map[store.PullID]*store.Pull) error {
 	var bad []error
 	if len(ids) > oneByOne {
 		ids, bad = ids[:oneByOne], append(bad, github.ErrIncomplete)

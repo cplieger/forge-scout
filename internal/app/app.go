@@ -425,23 +425,31 @@ func freshSite(tx *bolttable.ReadTx, id uint64, account string, out *api.Freshne
 		if whole := when(r.Whole); whole != nil && (out.AsOf == nil || whole.Before(*out.AsOf)) {
 			out.AsOf = whole
 		}
-		if r.Code != "" || r.Whole.IsZero() {
-			gaps, err := refused(tx, id, kind, r.Code)
-			if err != nil {
-				return err
-			}
-			if len(gaps) == 0 {
-				gaps = []string{account + ": " + kind}
-			}
-			out.Missing = append(out.Missing, gaps...)
+		gaps, err := gapsOf(tx, id, account, kind, &r)
+		if err != nil {
+			return err
 		}
-		for _, permission := range r.Lacks {
-			if gap := account + ": " + permission; !slices.Contains(out.Missing, gap) {
-				out.Missing = append(out.Missing, gap)
-			}
-		}
+		out.Missing = append(out.Missing, gaps...)
 	}
 	return nil
+}
+
+// gapsOf names what the last reading of a kind did not bring.
+func gapsOf(tx *bolttable.ReadTx, id uint64, account, kind string, r *store.Reading) (gaps []string, err error) {
+	if r.Code != "" || r.Whole.IsZero() {
+		if gaps, err = refused(tx, id, kind, r.Code); err != nil {
+			return nil, err
+		}
+		if len(gaps) == 0 {
+			gaps = []string{account + ": " + kind}
+		}
+	}
+	if kind == store.Pulls { // both readings go through the same App
+		for _, permission := range r.Lacks {
+			gaps = append(gaps, account+": "+permission)
+		}
+	}
+	return gaps, nil
 }
 
 // refused names the repositories of a site whose runs could not be read, when
