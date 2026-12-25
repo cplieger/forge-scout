@@ -2201,6 +2201,13 @@
             "description": "Where the account's owner installs the App and chooses repositories.",
             "type": "string"
           },
+          "missing_permissions": {
+            "description": "What it was made for and may not do: somebody took it away at GitHub.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
           "organization": {
             "type": "boolean"
           },
@@ -2241,6 +2248,7 @@
           "added",
           "you",
           "permissions",
+          "missing_permissions",
           "repositories",
           "pulls",
           "runs"
@@ -2281,7 +2289,7 @@
         "description": "SiteReading is how one kind of reading goes.",
         "properties": {
           "code": {
-            "description": "Why the last one did not read everything: key_refused, not_installed,\nsuspended, not_allowed, waiting for the site's limit, unreachable,\nincomplete or failed.",
+            "description": "Why the last one did not read everything: key_refused, not_installed,\nsuspended, not_allowed, waiting for the site's limit, unreachable,\nincomplete, took_too_long or failed.",
             "type": "string"
           },
           "tried": {

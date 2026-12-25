@@ -64,11 +64,13 @@ type SiteEntry struct {
 	InstallLink string `json:"install_link,omitempty"`
 	// The login of the person this is read for: what they opened themselves
 	// is not somebody else's. Empty for an organisation until it is said.
-	You          string            `json:"you"`
-	Permissions  map[string]string `json:"permissions"`  // What the App was made for.
-	Repositories int               `json:"repositories"` // How many it reads.
-	Pulls        SiteReading       `json:"pulls"`
-	Runs         SiteReading       `json:"runs"`
+	You         string            `json:"you"`
+	Permissions map[string]string `json:"permissions"` // What the App was made for.
+	// What it was made for and may not do: somebody took it away at GitHub.
+	MissingPermissions []string    `json:"missing_permissions"`
+	Repositories       int         `json:"repositories"` // How many it reads.
+	Pulls              SiteReading `json:"pulls"`
+	Runs               SiteReading `json:"runs"`
 }
 
 // SiteReading is how one kind of reading goes.
@@ -77,7 +79,7 @@ type SiteReading struct {
 	Whole *time.Time `json:"whole"` // The last one that read everything.
 	// Why the last one did not read everything: key_refused, not_installed,
 	// suspended, not_allowed, waiting for the site's limit, unreachable,
-	// incomplete or failed.
+	// incomplete, took_too_long or failed.
 	Code string `json:"code,omitempty"`
 }
 

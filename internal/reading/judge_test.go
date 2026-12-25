@@ -44,11 +44,12 @@ func TestJudge(t *testing.T) {
 		"the same run read again":              {before: failing(2, 2, 2, 1, false), runs: []forgeapi.Run{ended(2, 2, fail)}, run: 2, failing: true, now: store.Failures{Since: hour(2), Count: 1}},
 		"runs may be missing in between":       {before: good, since: 5, unseen: true, runs: []forgeapi.Run{ended(6, 6, fail)}, run: 6, failing: true, now: store.Failures{Since: hour(6), Count: 1, AtLeast: true}},
 		"the list reaches back to the last":    {before: good, since: 1, unseen: true, runs: []forgeapi.Run{ended(1, 1, pass), ended(6, 6, fail)}, run: 6, failing: true, now: store.Failures{Since: hour(6), Count: 1}},
+		"the first of two failures passes":     {before: failing(3, 3, 2, 2, false), since: 1, runs: []forgeapi.Run{ended(2, 2, pass), ended(3, 3, fail)}, run: 3, failing: true, now: store.Failures{Since: hour(3), Count: 1}},
 		"two runs of one moment, by their ids": {runs: []forgeapi.Run{ended(4, 1, fail), ended(3, 1, pass)}, run: 4, failing: true, now: store.Failures{Since: hour(1), Count: 1}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			said := judge(map[string]*store.Verdict{"ci.yaml": c.before}, c.runs, "main", hour(c.since), !c.unseen)
-			got := said.verdicts["ci.yaml"]
+			said, _ := judge(map[string]*store.Verdict{"ci.yaml": c.before}, c.runs, "main", hour(c.since), !c.unseen)
+			got := said["ci.yaml"]
 			if got == nil {
 				got = c.before
 			}
@@ -65,8 +66,8 @@ func TestTheSameRunStartedAgain(t *testing.T) {
 	var v *store.Verdict
 	for _, how := range []forgeapi.CheckState{forgeapi.CheckFailing, forgeapi.CheckPassing, forgeapi.CheckFailing} {
 		runs := []forgeapi.Run{ended(1, 1, forgeapi.CheckFailing), ended(2, 2, how)}
-		if next := judge(map[string]*store.Verdict{"ci.yaml": v}, runs, "main", hour(0), true).verdicts["ci.yaml"]; next != nil {
-			v = next
+		if said, _ := judge(map[string]*store.Verdict{"ci.yaml": v}, runs, "main", hour(0), true); said["ci.yaml"] != nil {
+			v = said["ci.yaml"]
 		}
 	}
 	if want := (store.Failures{Since: hour(1), Count: 2, AtLeast: true}); !v.Failing || v.Now != want {
@@ -78,22 +79,17 @@ func TestLookFrom(t *testing.T) {
 	now := time.Date(2026, 3, 20, 15, 0, 0, 0, time.UTC)
 	days := func(n int) time.Time { return now.AddDate(0, 0, -n) }
 	midnight := func(n int) time.Time { return days(n).Truncate(24 * time.Hour) }
-	failed := func(n int) map[string]*store.Verdict {
-		return map[string]*store.Verdict{"a": {Created: days(n), Failing: true}, "b": {Created: days(30)}, "c": nil}
-	}
 	for name, c := range map[string]struct {
-		repo  store.Repository
-		flows map[string]*store.Verdict
-		want  time.Time
+		repo store.Repository
+		want time.Time
 	}{
 		"the first time":              {want: midnight(35)},
 		"as usual":                    {repo: store.Repository{RunsRead: days(0)}, want: midnight(2)},
 		"after a week away":           {repo: store.Repository{RunsRead: days(7)}, want: midnight(7)},
 		"one was not finished":        {repo: store.Repository{RunsRead: days(0), RunsPending: days(5)}, want: midnight(5)},
-		"one fails since ten days":    {repo: store.Repository{RunsRead: days(0)}, flows: failed(10), want: midnight(10)},
-		"nothing older than the most": {repo: store.Repository{RunsRead: days(0)}, flows: failed(90), want: midnight(35)},
+		"nothing older than the most": {repo: store.Repository{RunsRead: days(0), RunsPending: days(90)}, want: midnight(35)},
 	} {
-		if got := lookFrom(now, &c.repo, c.flows); !got.Equal(c.want) {
+		if got := lookFrom(now, &c.repo); !got.Equal(c.want) {
 			t.Errorf("%s: from %v, want %v", name, got, c.want)
 		}
 	}

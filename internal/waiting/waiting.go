@@ -85,8 +85,7 @@ func All(r *bolttable.ReadTx, now time.Time) ([]Item, error) {
 	}
 	var out []Item
 	add := func(item *Item, id store.RepoID, reasons []Reason, since time.Time) {
-		if len(reasons) > 0 {
-			repo := repos[id]
+		if repo, known := repos[id]; known && len(reasons) > 0 {
 			item.Reasons, item.Since, item.Repository, item.Connection = reasons, since, &repo, repo.Connection
 			out = append(out, *item)
 		}

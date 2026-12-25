@@ -28,9 +28,9 @@ import (
 const (
 	// atOnce is how many repositories are read beside each other.
 	atOnce = 4
-	// gone is how many whole readings in a row must miss something before it
-	// is deleted: a list can miss an entry that changes while it is read.
-	gone = 2
+	// oneByOne is how many pull requests a reading asks for by themselves,
+	// because the list no longer names them. The next one asks for the rest.
+	oneByOne = 50
 )
 
 // Problems are the open problems a reading can have, one for each connection.
@@ -57,7 +57,14 @@ type Reader struct {
 	Options []forgeapi.Option
 
 	mu      sync.Mutex
-	clients map[uint64]*github.Client
+	clients map[uint64]opened
+}
+
+// opened is a client and the sealed key it was opened with: with another key
+// in the store it is of no use any more.
+type opened struct {
+	*github.Client
+	key string
 }
 
 // Key names what a stored App key is sealed for.
@@ -69,10 +76,10 @@ func Key(app int64) sealed.Purpose {
 // removed or has another key.
 func (r *Reader) Forget(connection uint64) {
 	r.mu.Lock()
-	c := r.clients[connection]
+	c, open := r.clients[connection]
 	delete(r.clients, connection)
 	r.mu.Unlock()
-	if c != nil {
+	if open {
 		c.Close()
 	}
 }
@@ -94,10 +101,10 @@ func (r *Reader) Removed(connection uint64) {
 // what GitHub answered and how much may still be asked.
 func (r *Reader) client(ctx context.Context, id uint64, conn *store.Connection) (*github.Client, error) {
 	r.mu.Lock()
-	c := r.clients[id]
+	was, open := r.clients[id]
 	r.mu.Unlock()
-	if c != nil {
-		return c, nil
+	if open && was.key == conn.Key {
+		return was.Client, nil
 	}
 	var server store.Server
 	err := r.DB.View(ctx, func(tx *bolttable.ReadTx) (err error) {
@@ -111,20 +118,23 @@ func (r *Reader) client(ctx context.Context, id uint64, conn *store.Connection) 
 	if err != nil {
 		return nil, fmt.Errorf("the stored key of %s: %w", conn.AppName, err)
 	}
-	c, err = github.Open(ctx, r.Site(server.Address), conn, masked.NewSecret(string(key)), r.Options...)
+	c, err := github.Open(ctx, r.Site(server.Address), conn, masked.NewSecret(string(key)), r.Options...)
 	if err != nil {
 		return nil, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if was := r.clients[id]; was != nil { // the other reading was quicker
-		c.Close()
-		return was, nil
+	if was, open = r.clients[id]; open {
+		if was.key == conn.Key { // the other reading was quicker
+			c.Close()
+			return was.Client, nil
+		}
+		was.Close()
 	}
 	if r.clients == nil {
-		r.clients = map[uint64]*github.Client{}
+		r.clients = map[uint64]opened{}
 	}
-	r.clients[id] = c
+	r.clients[id] = opened{Client: c, key: conn.Key}
 	return c, nil
 }
 
@@ -180,8 +190,11 @@ func (r *Reader) run(ctx context.Context, w *job.Run, kind string, read func(con
 	if p.client, err = r.client(ctx, id, &p.conn); err == nil {
 		err = read(ctx, p)
 	}
-	if ctx.Err() != nil {
-		return ctx.Err() // the app stops, or the job was cancelled: that says nothing about the site
+	if ended := ctx.Err(); ended != nil {
+		if !errors.Is(ended, context.DeadlineExceeded) {
+			return ended // the app stops, or somebody cancelled: that says nothing about the site
+		}
+		err, ctx = ended, context.WithoutCancel(ctx)
 	}
 	return errors.Join(r.note(ctx, p, kind, err), jobError(err))
 }
@@ -203,20 +216,22 @@ func (r *Reader) note(ctx context.Context, p *pass, kind string, failed error) e
 			r.Forget(p.id) // look for the installation anew next time
 		}
 	}
-	r.show(p, kind, code)
-	err := r.DB.Update(ctx, func(tx *bolttable.Tx) error { return noteIn(tx, p, kind, code) })
+	err := r.DB.Update(ctx, func(tx *bolttable.Tx) error {
+		conn, found, err := store.Connections.Get(tx.Read(), p.id)
+		if err != nil || !found {
+			return err // and no problem of a site that is no more
+		}
+		r.show(p, kind, code)
+		return noteIn(tx, p, &conn, kind, code)
+	})
 	r.Changed()
 	return err
 }
 
-func noteIn(tx *bolttable.Tx, p *pass, kind, code string) error {
-	conn, found, err := store.Connections.Get(tx.Read(), p.id)
-	if err != nil || !found {
-		return err
-	}
+func noteIn(tx *bolttable.Tx, p *pass, conn *store.Connection, kind, code string) error {
 	if code == "" && conn.Account != p.client.Login { // it was renamed
 		conn.Account = p.client.Login
-		if failed := store.Connections.Put(tx, p.id, &conn); failed != nil {
+		if failed := store.Connections.Put(tx, p.id, conn); failed != nil {
 			return failed
 		}
 	}
@@ -226,6 +241,9 @@ func noteIn(tx *bolttable.Tx, p *pass, kind, code string) error {
 		return err
 	}
 	reading.Tried, reading.Code = p.began, code
+	if p.client != nil {
+		reading.Lacks = p.client.Missing
+	}
 	if code == "" {
 		reading.Whole = p.began
 	}

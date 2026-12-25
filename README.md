@@ -88,7 +88,8 @@ Each entry says why it waits, the most urgent reason first:
 
 - **A pull request that will merge by itself does not wait,** unless a check fails.
 - **A run that was cancelled or skipped says nothing** about the main branch, and neither does one that a pull request started.
-- **`as_of` says how old the list is at most, `missing` what could not be read.** An empty list with something in `missing` does not mean that nothing waits.
+- **`as_of` says how old the list is at most, `missing` what could not be read:** an account, one repository, or a permission the App lacks. An empty list with something in `missing` does not mean that nothing waits.
+- **A workflow that did not run in the 35 days before you connected** is judged at its next run.
 - `waiting.list` takes `reason`, `site`, `limit` and `next`.
 - For an organisation, say who you are, or `from_others` never comes: `call sites.save '{"id": 2, "you": "your-login"}'`.
 
@@ -125,7 +126,7 @@ Everything else is a call.
 | --- | --- |
 | `not_installed` | The App is made, but not installed: step 2.4. The link is in `sites.list` |
 | `key_refused` | GitHub refuses the key. Make a new one on the App's page and give it to `sites.new_key` |
-| `not_allowed` | The App lacks a permission, or you have not agreed to it yet at GitHub |
+| `not_allowed` | The App lacks a permission. `sites.list` names it under `missing_permissions`; give it back on the App's page at GitHub |
 | `unreachable` | GitHub does not answer. What is shown stays, with its age |
 
 None of these makes the container unhealthy: a restart repairs none of them.
@@ -134,7 +135,7 @@ None of these makes the container unhealthy: a restart repairs none of them.
 
 - `data/app.db` holds the sites and what was read, titles of private repositories included. The keys of your Apps lie in it sealed, and `data/key` holds the key that opens them. Whoever has the whole folder has both, so keep copies of it where only you can read them.
 - `data/accounts.db` holds the people and keys that may use forge-scout.
-- The token forge-scout reads with can only read, even if you made the App with more rights. It lives an hour and only in memory.
+- The App can only read. The token forge-scout makes with its key lives an hour and only in memory.
 - forge-scout sends nothing anywhere but to GitHub.
 
 To leave: `call sites.remove '{"id": 1}'`, then delete the App at GitHub under Settings, Developer settings, GitHub Apps.

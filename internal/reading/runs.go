@@ -82,96 +82,117 @@ func (r *Reader) past(ctx context.Context, id store.RepoID) (was past, err error
 }
 
 // repoRuns reads the workflows and runs of one repository. When that fails,
-// the verdicts from before stay.
+// the verdicts from before stay, and the repository says why.
 func (r *Reader) repoRuns(ctx context.Context, p *pass, id store.RepoID, ref forgeapi.RepoRef) error {
+	err := r.readRuns(ctx, p, id, ref)
+	if errors.Is(err, github.ErrIncomplete) { // it has another main branch since a moment ago
+		err = r.readRuns(ctx, p, id, ref)
+	}
+	if err == nil || github.Ends(err) {
+		return err
+	}
+	return errors.Join(err, r.save(ctx, p, func(tx *bolttable.Tx) error {
+		repo, found, getErr := store.Repositories.Get(tx.Read(), id)
+		if getErr != nil || !found || repo.Connection != p.id {
+			return getErr
+		}
+		repo.RunsCode = github.Code(err)
+		return store.Repositories.Put(tx, id, &repo)
+	}))
+}
+
+func (r *Reader) readRuns(ctx context.Context, p *pass, id store.RepoID, ref forgeapi.RepoRef) error {
 	was, err := r.past(ctx, id)
 	if err != nil {
 		return err
 	}
-	since := lookFrom(p.began, &was.repo, was.verdicts)
 	flows, err := p.client.Workflows(ctx, ref)
 	if err != nil {
 		return err
 	}
+	since := lookFrom(p.began, &was.repo)
 	runs, err := p.client.Runs(ctx, ref, since)
 	if err != nil {
 		return err
 	}
+	all := p.began.Sub(was.repo.RunsOlder) >= time.Hour
+	older, err := olderRuns(ctx, p, ref, was.verdicts, since, all)
+	if err != nil {
+		return err
+	}
 	whole := !was.repo.RunsRead.IsZero() && !since.After(was.repo.RunsRead)
-	said := judge(was.verdicts, runs, was.repo.Branch, since, whole)
+	verdicts, pending := judge(was.verdicts, append(older, runs...), was.repo.Branch, since, whole)
 	return r.save(ctx, p, func(tx *bolttable.Tx) error {
 		now, found, err := store.Repositories.Get(tx.Read(), id)
-		if err != nil || !found || now.RunsRead.After(p.began) || now.Branch != was.repo.Branch {
+		switch {
+		case err != nil || !found || now.Connection != p.id || now.RunsRead.After(p.began):
 			return err
+		case now.Branch != was.repo.Branch:
+			return github.ErrIncomplete
 		}
-		now.RunsRead, now.RunsPending = p.began, said.pending
+		now.RunsRead, now.RunsPending, now.RunsCode = p.began, pending, ""
+		if all {
+			now.RunsOlder = p.began
+		}
 		if err := store.Repositories.Put(tx, id, &now); err != nil {
 			return err
 		}
-		return saveFlows(tx, id, byPath(flows), &said, now.Branch, p.began)
+		return saveFlows(tx, id, flows, verdicts, now.Branch, p.began)
 	})
 }
 
-// byPath is flows by their file, those whose file is gone with nil.
-func byPath(flows []actions.Workflow) map[string]*actions.Workflow {
-	out := make(map[string]*actions.Workflow, len(flows))
-	for i := range flows {
-		w := &flows[i]
-		if w.State != actions.WorkflowDeleted {
-			out[w.Path] = w
-		} else if _, again := out[w.Path]; !again { // a new workflow can have the file of an old one
-			out[w.Path] = nil
+// olderRuns asks singly for the runs that verdicts stand on and that were
+// created before since, because each can have been started again. Failing ones
+// always, the others only if all: they are many and seldom change.
+func olderRuns(ctx context.Context, p *pass, ref forgeapi.RepoRef, verdicts map[string]*store.Verdict, since time.Time, all bool) ([]forgeapi.Run, error) {
+	var out []forgeapi.Run
+	for _, v := range verdicts {
+		if v == nil || !v.Created.Before(since) || p.began.Sub(v.Created) > again || !v.Failing && !all {
+			continue
+		}
+		run, found, err := p.client.Run(ctx, ref, v.Run)
+		if err != nil {
+			return nil, err
+		}
+		if found && run.State == forgeapi.RunCompleted {
+			out = append(out, run)
 		}
 	}
-	return out
+	return out, nil
 }
 
-// saveFlows keeps the workflows of a repository: those GitHub names, and those
-// it never named but that ran. One whose file is gone is deleted.
-func saveFlows(tx *bolttable.Tx, repo store.RepoID, listed map[string]*actions.Workflow, said *judged, branch string, began time.Time) error {
+// saveFlows keeps the workflows GitHub names and deletes the others: their
+// files are gone, whatever runs of them remain.
+func saveFlows(tx *bolttable.Tx, repo store.RepoID, listed []actions.Workflow, verdicts map[string]*store.Verdict, branch string, began time.Time) error {
 	had, err := store.All(tx.Read(), store.Workflows, store.InRepo(repo))
 	if err != nil {
 		return err
 	}
-	paths := map[string]bool{}
-	for id := range had {
-		paths[id.Path] = true
-	}
-	for path := range listed {
-		paths[path] = true
-	}
-	for path := range said.verdicts {
-		paths[path] = true
-	}
-	for path := range paths {
-		id := store.WorkflowID{RepoID: repo, Path: path}
-		flow := had[id]
-		site, named := listed[path]
-		if site == nil && (named || flow.Listed) {
-			_, err = store.Workflows.Delete(tx, id)
-		} else {
-			update(&flow, site, said.verdicts[path], said.names[path], branch)
-			flow.Read = began
-			err = store.Workflows.Put(tx, id, &flow)
+	for i := range listed {
+		site := &listed[i]
+		if site.State == actions.WorkflowDeleted {
+			continue
 		}
-		if err != nil {
+		id := store.WorkflowID{RepoID: repo, Path: site.Path}
+		flow := had[id]
+		delete(had, id)
+		if flow.Branch != branch {
+			flow.Branch, flow.Verdict = branch, nil
+		}
+		if v := verdicts[site.Path]; v != nil {
+			flow.Verdict = v
+		}
+		// Its own name: a run can carry a title in place of it.
+		flow.Read, flow.Name, flow.URL = began, site.Name, site.WebURL
+		flow.SwitchedOff = site.State == actions.WorkflowDisabledInactivity
+		if err := store.Workflows.Put(tx, id, &flow); err != nil {
+			return err
+		}
+	}
+	for id := range had {
+		if _, err := store.Workflows.Delete(tx, id); err != nil {
 			return err
 		}
 	}
 	return nil
-}
-
-// update brings flow to what was read: site is what GitHub says about it, nil
-// for nothing, and v its new verdict, nil when the old one stands.
-func update(flow *store.Workflow, site *actions.Workflow, v *store.Verdict, name, branch string) {
-	if flow.Branch != branch {
-		flow.Branch, flow.Verdict = branch, nil
-	}
-	if v != nil {
-		flow.Verdict, flow.Name = v, name
-	}
-	if site != nil { // its own name: a run can carry a title in place of it
-		flow.Listed, flow.Name, flow.URL = true, site.Name, site.WebURL
-		flow.SwitchedOff = site.State == actions.WorkflowDisabledInactivity
-	}
 }

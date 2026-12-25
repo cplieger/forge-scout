@@ -2,17 +2,38 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/url"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/forge-scout/internal/app"
+	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forgeapi/connect"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/parts/problems"
 )
+
+// age changes the stored repositories, as time would.
+func (w *world) age(t *testing.T, change func(*store.Repository)) {
+	t.Helper()
+	err := w.scout.db.Update(t.Context(), func(tx *bolttable.Tx) error {
+		repos, err := store.All(tx.Read(), store.Repositories, bolttable.Range{})
+		for id := range repos {
+			repo := repos[id]
+			change(&repo)
+			err = errors.Join(err, store.Repositories.Put(tx, id, &repo))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
 
 func (w *world) problems(t *testing.T) []string {
 	t.Helper()
@@ -25,9 +46,10 @@ func (w *world) problems(t *testing.T) []string {
 	return out
 }
 
-// TestWhatIsGoneGoes holds that an entry goes after two whole readings missed
-// it, and that a reading that failed takes nothing away.
-func TestWhatIsGoneGoes(t *testing.T) {
+// TestWhatIsClosedGoes holds that an entry goes as soon as GitHub says that it
+// is closed, that one the search only lost stays, and that a reading that
+// failed takes nothing away.
+func TestWhatIsClosedGoes(t *testing.T) {
 	w := newWorld(t)
 	w.repo(ann, 1, "app")
 	w.pull("ann/app", 1, "stays")
@@ -40,18 +62,15 @@ func TestWhatIsGoneGoes(t *testing.T) {
 	merged.State = "MERGED"
 	w.hub.Pulls.Set("ann/app", &merged)
 	w.mustRead(t, 1)
-	w.expect(t, "missed once", "stays: ready", "is merged: ready")
-	w.mustRead(t, 1)
-	w.expect(t, "missed twice", "stays: ready")
+	w.expect(t, "merged", "stays: ready")
 
-	stays := w.hub.Pulls.Get("ann/app", 1)
-	stays.State = "CLOSED"
-	w.hub.Pulls.Set("ann/app", &stays)
+	w.hub.AnswerDocument("PRMine", http.StatusOK, `{"data":{"search":{"issueCount":0,"pageInfo":{"hasNextPage":false,"endCursor":null},"nodes":[]},"rateLimit":{"cost":1,"remaining":4999,"limit":5000,"resetAt":"2030-01-01T00:00:00Z"}}}`)
+	w.mustRead(t, 1)
+	w.expect(t, "the search lost it", "stays: ready")
+
 	w.hub.AnswerDocument("PRMine", http.StatusBadGateway, "")
-	for range 3 {
-		if got := w.read(t, 1); got[0] != "failed unreachable" {
-			t.Fatalf("a reading GitHub does not answer = %q\n%s", got, w.log.text())
-		}
+	if got := w.read(t, 1); got[0] != "failed unreachable" {
+		t.Fatalf("a reading GitHub does not answer = %q\n%s", got, w.log.text())
 	}
 	l := w.expect(t, "unreachable", "stays: ready")
 	if !slices.Equal(l.Missing, []string{"ann: pulls"}) || l.AsOf == nil {
@@ -60,6 +79,70 @@ func TestWhatIsGoneGoes(t *testing.T) {
 	if got := w.problems(t); !slices.Equal(got, []string{"unreachable 1.pulls"}) {
 		t.Errorf("the problems = %q", got)
 	}
+}
+
+// TestAnOldRunStartedAgain holds that a run which passed a week ago, is
+// started again and fails, shows.
+func TestAnOldRunStartedAgain(t *testing.T) {
+	w := newWorld(t)
+	w.repo(ann, 1, "app")
+	w.workflow("ann/app", "active")
+	w.run("ann/app", 1, 1, 8*day, "success")
+	w.connect(t, ann, 11, true)
+	w.mustRead(t, 1)
+	w.expect(t, "it passed")
+	w.run("ann/app", 1, 1, 8*day, "failure")
+	w.age(t, func(r *store.Repository) { r.RunsOlder = ago(2 * time.Hour) }) // the passed ones are asked for once an hour
+	w.mustRead(t, 1)
+	w.expect(t, "it failed", "CI: main_fails")
+}
+
+// TestAWorkflowThatIsGone holds that a deleted workflow does not come back
+// with the runs that remain of it.
+func TestAWorkflowThatIsGone(t *testing.T) {
+	w := newWorld(t)
+	w.repo(ann, 1, "app")
+	w.workflow("ann/app", "active")
+	w.run("ann/app", 1, 1, day, "failure")
+	w.connect(t, ann, 11, true)
+	w.mustRead(t, 1)
+	w.expect(t, "at first", "CI: main_fails")
+	w.workflow("ann/app", "deleted")
+	for range 3 {
+		w.mustRead(t, 1)
+		w.expect(t, "deleted")
+	}
+}
+
+// TestAnotherMainBranch holds that a branch is judged by its own runs.
+func TestAnotherMainBranch(t *testing.T) {
+	w := newWorld(t)
+	w.repo(ann, 1, "app")
+	w.workflow("ann/app", "active")
+	w.run("ann/app", 1, 1, 20*day, "failure", func(r *githubtest.WorkflowRun) { r.HeadBranch = "next" })
+	w.run("ann/app", 1, 2, day, "success")
+	w.connect(t, ann, 11, true)
+	w.mustRead(t, 1)
+	w.expect(t, "main passes")
+	w.repo(ann, 1, "app", func(r *githubtest.Repo) { r.DefaultBranch = "next" })
+	w.mustRead(t, 1)
+	w.expect(t, "next fails since long", "CI: main_fails")
+}
+
+// TestARepositoryTakenFromTheApp holds that nothing of it is left at once, not
+// even from a reading that began before.
+func TestARepositoryTakenFromTheApp(t *testing.T) {
+	w := newWorld(t)
+	w.repo(ann, 1, "app")
+	w.repo(ann, 2, "secret", func(r *githubtest.Repo) { r.Private = true })
+	w.pull("ann/app", 1, "open")
+	w.pull("ann/secret", 2, "private title")
+	w.connect(t, ann, 11, true)
+	w.mustRead(t, 1)
+	w.expect(t, "at first", "open: ready", "private title: ready")
+	w.hub.Apps.AddInstallation(&githubtest.Installation{ID: 1100, Account: ann, Permissions: holds, Selected: true, Repos: []int64{1}})
+	w.mustRead(t, 1)
+	w.expect(t, "taken away", "open: ready")
 }
 
 // TestARunStartedAgain holds that a failing workflow stops waiting once the
@@ -130,7 +213,7 @@ func TestOneRepositoryThatRefuses(t *testing.T) {
 		t.Fatalf("the readings = %q\n%s", got, w.log.text())
 	}
 	l := w.expect(t, "one refused", "CI: main_fails")
-	if !slices.Equal(l.Missing, []string{"ann: runs"}) {
+	if !slices.Equal(l.Missing, []string{"ann/closed: runs"}) {
 		t.Errorf("missing = %q", l.Missing)
 	}
 	if got := w.problems(t); !slices.Equal(got, []string{"not_allowed 1.runs"}) {

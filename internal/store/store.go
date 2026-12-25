@@ -72,9 +72,13 @@ type Repository struct {
 	RunsPending time.Time `json:"runs_pending,omitzero"`
 	Path        string    `json:"path"`
 	Branch      string    `json:"branch"` // the main one
-	Connection  uint64    `json:"connection"`
-	Missed      int       `json:"missed,omitempty"`
-	Private     bool      `json:"private,omitempty"`
+	// RunsOlder is when the runs that lie further back than an ordinary
+	// reading goes were asked for last.
+	RunsOlder time.Time `json:"runs_older,omitzero"`
+	// RunsCode says why its runs were not read the last time, "" when they were.
+	RunsCode   string `json:"runs_code,omitempty"`
+	Connection uint64 `json:"connection"`
+	Private    bool   `json:"private,omitempty"`
 }
 
 // PullID names a pull request.
@@ -107,7 +111,6 @@ type Pull struct {
 	Head    string    `json:"head"`
 	Target  string    `json:"target"`
 	Checks  Checks    `json:"checks"`
-	Missed  int       `json:"missed,omitempty"`
 	Machine bool      `json:"machine,omitempty"` // a machine opened it
 	Draft   bool      `json:"draft,omitempty"`
 	// Mergeable says that the site would merge it as it stands, and Merges that
@@ -134,9 +137,6 @@ type Workflow struct {
 	// SwitchedOff says that GitHub switched it off because nothing happened in
 	// the repository for 60 days.
 	SwitchedOff bool `json:"switched_off,omitempty"`
-	// Listed says that the site named it once: when it no longer does, its
-	// file is gone.
-	Listed bool `json:"listed,omitempty"`
 }
 
 // Verdict is how a run ended, and the failures it stands in.
@@ -176,6 +176,8 @@ type Reading struct {
 	Tried time.Time `json:"tried"`          // when the last one began
 	Whole time.Time `json:"whole,omitzero"` // when the last one began that read everything
 	Code  string    `json:"code,omitempty"` // why the last one was not whole
+	// Lacks are the permissions the App was made for and does not have.
+	Lacks []string `json:"lacks,omitempty"`
 }
 
 // The tables. What stands in kept is in every copy; what stands in fetched may

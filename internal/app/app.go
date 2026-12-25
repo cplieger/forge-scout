@@ -123,21 +123,10 @@ func (a *App) Calls(runner *job.Runner, changes *api.Changes) ([]api.Call, error
 	), nil
 }
 
-const (
-	reads  = "read"
-	writes = "write"
-	pulls  = "pull_requests"
-)
+const reads = "read"
 
 // may is what an App of a person's own is made for: reading.
-var may = map[string]string{"metadata": reads, pulls: reads, "issues": reads, "checks": reads, "statuses": reads, "actions": reads}
-
-// wishes are what a person can add.
-var wishes = map[string]map[string]string{
-	"settle": {pulls: writes, "issues": writes},
-	"rerun":  {"actions": writes},
-	"merge":  {pulls: writes, "contents": writes, "workflows": writes},
-}
+var may = map[string]string{"metadata": reads, "pull_requests": reads, "issues": reads, "checks": reads, "statuses": reads, "actions": reads}
 
 const homepage = "https://github.com/cplieger/forge-scout"
 
@@ -150,19 +139,14 @@ func (a *App) ask(_ context.Context, want *connect.GitHubAppWant) (appsetup.Ask,
 	if server != "https://github.com" {
 		return appsetup.Ask{}, api.Faulty("server", "not_allowed", "https://github.com")
 	}
-	permissions := maps.Clone(may)
-	for i, wish := range want.Wishes {
-		more, ok := wishes[wish]
-		if !ok {
-			return appsetup.Ask{}, api.Faulty("wishes["+strconv.Itoa(i)+"]", "not_allowed", "merge", "rerun", "settle")
-		}
-		maps.Copy(permissions, more)
+	if len(want.Wishes) > 0 {
+		return appsetup.Ask{}, api.Faulty("wishes", "not_allowed") // it only reads as yet
 	}
 	name := "forge-scout-" + want.Account
 	if len(name) > 34 { // GitHub takes no longer one
 		name = strings.TrimRight(name[:34], "-")
 	}
-	return appsetup.Ask{Site: a.Reader.Site(server), Name: name, Homepage: homepage, Permissions: permissions}, nil
+	return appsetup.Ask{Site: a.Reader.Site(server), Name: name, Homepage: homepage, Permissions: maps.Clone(may)}, nil
 }
 
 // store keeps an App somebody accepted, and begins to read with it.
@@ -240,7 +224,7 @@ func siteEntry(tx *bolttable.ReadTx, id uint64, c *store.Connection) (SiteEntry,
 	runs, _, runErr := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: store.Runs})
 	return SiteEntry{
 		ID: id, Server: server.Address, Account: c.Account, Organization: c.Org, AppName: c.AppName, AppNumber: c.App,
-		InstallLink: c.InstallURL, Added: c.Added, You: c.Person(), Permissions: c.Asked, Repositories: len(repos), Pulls: readingOf(pulls), Runs: readingOf(runs),
+		InstallLink: c.InstallURL, Added: c.Added, You: c.Person(), Permissions: c.Asked, MissingPermissions: slices.Concat([]string{}, pulls.Lacks), Repositories: len(repos), Pulls: readingOf(pulls), Runs: readingOf(runs),
 	}, errors.Join(err, repoErr, pullErr, runErr)
 }
 
@@ -442,8 +426,39 @@ func freshSite(tx *bolttable.ReadTx, id uint64, account string, out *api.Freshne
 			out.AsOf = whole
 		}
 		if r.Code != "" || r.Whole.IsZero() {
-			out.Missing = append(out.Missing, account+": "+kind)
+			gaps, err := refused(tx, id, kind, r.Code)
+			if err != nil {
+				return err
+			}
+			if len(gaps) == 0 {
+				gaps = []string{account + ": " + kind}
+			}
+			out.Missing = append(out.Missing, gaps...)
+		}
+		for _, permission := range r.Lacks {
+			if gap := account + ": " + permission; !slices.Contains(out.Missing, gap) {
+				out.Missing = append(out.Missing, gap)
+			}
 		}
 	}
 	return nil
+}
+
+// refused names the repositories of a site whose runs could not be read, when
+// it is them and not the whole site: at most 20, else it is.
+func refused(tx *bolttable.ReadTx, site uint64, kind, code string) ([]string, error) {
+	if kind != store.Runs || github.OfAll(code) {
+		return nil, nil
+	}
+	repos, err := store.ReposOf(tx, site)
+	var out []string
+	for id := range repos {
+		if repo := repos[id]; repo.RunsCode != "" {
+			out = append(out, repo.Path+": "+kind)
+		}
+	}
+	if len(out) > 20 {
+		out = nil
+	}
+	return out, err
 }

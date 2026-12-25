@@ -30,12 +30,15 @@ const (
 	codeWaiting      = "waiting"
 	CodeUnreachable  = "unreachable"
 	codeIncomplete   = "incomplete"
+	codeTooLong      = "took_too_long"
 	codeFailed       = "failed"
 )
 
 var (
 	// errNotInstalled is an App nobody installed on its account yet.
 	errNotInstalled = errors.New("the App is not installed on its account")
+	// ErrIncomplete is a reading that has to be repeated to be whole.
+	ErrIncomplete = errors.New("it changed while it was read")
 	// errSuspended is an App whose owner stopped it.
 	errSuspended = errors.New("the App is suspended by its owner")
 )
@@ -48,6 +51,10 @@ func Code(err error) string {
 		return CodeNotInstalled
 	case errors.Is(err, errSuspended):
 		return CodeSuspended
+	case errors.Is(err, ErrIncomplete):
+		return codeIncomplete
+	case errors.Is(err, context.DeadlineExceeded):
+		return codeTooLong
 	case !ok:
 		return codeFailed
 	case fail.Kind == forgeapi.KindUnauthorized, fail.Code == forgeapi.CodeAppKeyInvalid, fail.Code == forgeapi.CodeCredentialChanged:
@@ -66,12 +73,16 @@ func Code(err error) string {
 
 // Ends reports that err stands for everything asked with the same key: there
 // is no use in asking for the next repository.
-func Ends(err error) bool {
-	switch Code(err) {
-	case CodeKeyRefused, CodeNotInstalled, CodeSuspended, codeWaiting, CodeUnreachable:
+func Ends(err error) bool { return OfAll(Code(err)) || errors.Is(err, context.Canceled) }
+
+// OfAll reports that code is the trouble of a whole account, and not of one of
+// its repositories.
+func OfAll(code string) bool {
+	switch code {
+	case CodeKeyRefused, CodeNotInstalled, CodeSuspended, codeWaiting, CodeUnreachable, codeTooLong:
 		return true
 	}
-	return errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
+	return false
 }
 
 // Client reads one account.
@@ -183,6 +194,30 @@ func (c *Client) Pulls(ctx context.Context) ([]forgeapi.PullRequest, error) {
 			return pullKey{p.RepoForgeID, p.Ref.Number}
 		}, forgeapi.WithOwner(c.Login), forgeapi.WithReviews(false))
 	})
+}
+
+// Pull is one pull request, and whether it is still open. One that is not
+// there any more is not open.
+func (c *Client) Pull(ctx context.Context, repo forgeapi.RepoRef, number int) (pull forgeapi.PullRequest, open bool, err error) {
+	pull, err = c.c.ReadPR(ctx, repo, forgeapi.PRRef{Number: number}, forgeapi.WithReviews(false))
+	if notThere(err) {
+		return pull, false, nil
+	}
+	return pull, pull.State == forgeapi.PRStateOpen, err
+}
+
+func notThere(err error) bool {
+	fail, ok := errors.AsType[*forgeapi.Error](err)
+	return ok && fail.Kind == forgeapi.KindNotFound
+}
+
+// Run is one run, which the site may have deleted.
+func (c *Client) Run(ctx context.Context, repo forgeapi.RepoRef, id int64) (run forgeapi.Run, found bool, err error) {
+	run, err = c.c.ReadRun(ctx, repo, forgeapi.RunRef{ID: id})
+	if notThere(err) {
+		return run, false, nil
+	}
+	return run, err == nil, err
 }
 
 // Workflows are the workflows of repo.
