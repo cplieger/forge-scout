@@ -198,24 +198,48 @@ To leave: `call sites.remove '{"id": 1}'`, then delete the App at GitHub under S
 
 Every night at 3:30 UTC forge-scout makes a copy of its data in `data/copies`, a folder for each, and keeps those of seven days. `call copy.start` makes one now, and `call copies.list` shows them. When one fails, that is an open problem in `call problems.list`.
 
-- **Put them on another disk:** mount a folder and name it in `FORGE_SCOUT_COPIES`. A copy on the same disk does not help when the disk breaks.
+- **Put them on another disk,** or they are lost with the first one. Add this to `compose.yaml`, then `call copy.start`, and look whether the folder of the new copy is really on that disk:
+
+  ```yaml
+      environment:
+        FORGE_SCOUT_COPIES: /copies
+      volumes:
+        - ./data:/data
+        - /mnt/other-disk/forge-scout:/copies # must belong to 1000:1000 too
+  ```
+
 - **A copy needs no key file,** so it also works on a new machine. For that the keys of your sites lie in it in readable form: keep it where only you can read it, or let your backup program encrypt it.
 - What was read from the sites is not in it. forge-scout reads that again.
+- `call copies.check '{"name": "20261224T033000Z"}'` reads a copy whole and says whether it is good.
 
 **Bring one back** while the app runs: `call copies.restore '{"name": "20261224T033000Z"}'`. The app ends and starts again with it. What was saved since is lost, and the people and keys stay as they are.
 
-On a new machine, or when the app does not start, do it with the app stopped. Without a name the first command lists the copies:
+On a new machine, or when the app does not start, do it with the app stopped. First list the copies, with the version of forge-scout that made each; use that version or a newer one:
 
 ```sh
 docker compose stop
-docker compose run --rm forge-scout restore 20261224T033000Z
-docker compose run --rm forge-scout restore-accounts 20261224T033000Z
+docker compose run --rm forge-scout restore
+```
+
+Then bring one back. If a command says that something is wrong, stop there: what it did not replace is still as it was.
+
+```sh
+docker compose run --rm forge-scout restore 20261224T033000Z &&
+docker compose run --rm forge-scout restore-accounts 20261224T033000Z &&
 docker compose up -d
 ```
 
-Leave `restore-accounts` out if only the data is broken. After it nobody can sign in and no key works, since the copy can hold a password you changed for a good reason; `docker compose logs` says how to wake them. The commands with `docker exec` work at once.
+- **Leave `restore-accounts` out** if only the data is broken. After it nobody can sign in and no key works, since the copy can hold a password you changed for a good reason; `docker compose logs` says how to wake them. The commands with `docker exec` work at once.
+- **If the folder `data/key` is lost,** you need both, also when the rest is still there: nothing else opens it.
 
-`docker compose run --rm forge-scout go-back` returns to the data from before the last update, for the version you had then.
+**After an update that went wrong,** go back to the data from before it, together with the version you had. What was saved since is lost:
+
+```sh
+docker compose stop
+docker compose run --rm forge-scout go-back
+```
+
+It says for each of the two files how old the data is now. "No file from before an update" for one of them is no harm: the update did not change that one. Then name the old version in `compose.yaml` and start it.
 
 ## Contributing
 

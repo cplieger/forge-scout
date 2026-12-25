@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -179,12 +180,17 @@ func TestALostKeyFile(t *testing.T) {
 	if _, err := openKey(data); err == nil {
 		t.Fatal("the app made a new key beside old data")
 	}
-	key, err := keyForRestore(data)
+	log := &safeLog{}
+	key, err := keyForRestore(data, slog.New(slog.NewTextHandler(log, nil)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	again, err := keyForRestore(data)
-	if err != nil || again.ID() != key.ID() {
-		t.Errorf("the second file of the copy gets another key: %v", err)
+	if !strings.Contains(log.text(), "restore-accounts") {
+		t.Errorf("nobody says that the other file needs the lost key: %q", log.text())
+	}
+	log = &safeLog{}
+	again, err := keyForRestore(data, slog.New(slog.NewTextHandler(log, nil)))
+	if err != nil || again.ID() != key.ID() || log.text() != "" {
+		t.Errorf("the second file of the copy gets another key: %v, %q", err, log.text())
 	}
 }

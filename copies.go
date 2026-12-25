@@ -74,7 +74,7 @@ func stoppedCommands(set *settings) []command.Stopped {
 		stopped.Restore("restore", "Puts the data of a copy in the place of the app's: sites, their keys and the numbers per day. Without a name it lists the copies.", set.set(), stopped.File{
 			Name: appFile,
 			Restore: func(ctx context.Context, from string) error {
-				key, err := keyForRestore(set.data)
+				key, err := keyForRestore(set.data, log)
 				if err != nil {
 					return err
 				}
@@ -84,7 +84,7 @@ func stoppedCommands(set *settings) []command.Stopped {
 		stopped.Restore("restore-accounts", "Puts the people and keys of a copy in the place of the app's. Nobody can sign in afterwards until you wake them: the app's log says how.", set.set(), stopped.File{
 			Name: accountsFile,
 			Restore: func(ctx context.Context, from string) error {
-				key, err := keyForRestore(set.data)
+				key, err := keyForRestore(set.data, log)
 				if err != nil {
 					return err
 				}
@@ -96,9 +96,12 @@ func stoppedCommands(set *settings) []command.Stopped {
 }
 
 // keyForRestore is the key file, a new one where it is lost: a copy needs none.
-func keyForRestore(data string) (*sealed.KeyFile, error) {
-	if _, err := os.Stat(keyFile(data)); errors.Is(err, fs.ErrNotExist) {
-		return sealed.CreateKeyFile(keyFile(data))
+// Data that lies there already does need the lost one.
+func keyForRestore(data string, log *slog.Logger) (*sealed.KeyFile, error) {
+	key, err := openKey(data)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return key, err
 	}
-	return openKey(data)
+	log.Warn("the key file was missing and a new one is made. It opens none of the old data, so bring both back before you start the app: restore and restore-accounts", "file", keyFile(data))
+	return sealed.CreateKeyFile(keyFile(data))
 }
