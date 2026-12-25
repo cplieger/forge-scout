@@ -1,6 +1,7 @@
 package days
 
 import (
+	"log/slog"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -9,6 +10,7 @@ import (
 	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/go/core/sealed"
 )
 
 var (
@@ -24,7 +26,7 @@ type book struct {
 // newBook is a store with one repository of connection 1, read whole at noon.
 func newBook(t *testing.T) *book {
 	t.Helper()
-	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "app.db"), bolttable.Options{})
+	db, err := store.Open(t.Context(), filepath.Join(t.TempDir(), "app.db"), sealed.NewEphemeral(), "test", slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

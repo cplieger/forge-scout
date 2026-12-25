@@ -305,6 +305,125 @@
         ],
         "type": "object"
       },
+      "Copy": {
+        "description": "Copy is one complete copy of the app's data.",
+        "properties": {
+          "app": {
+            "type": "string"
+          },
+          "files": {
+            "items": {
+              "$ref": "#/components/schemas/CopyFile"
+            },
+            "type": "array"
+          },
+          "made": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "name": {
+            "description": "the time it was made, and its folder's name",
+            "type": "string"
+          },
+          "version": {
+            "description": "of the app that made it",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "app",
+          "version",
+          "made",
+          "files"
+        ],
+        "type": "object"
+      },
+      "CopyFile": {
+        "description": "CopyFile is one file of a copy.",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sha256": {
+            "type": "string"
+          },
+          "size": {
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "store": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreContents"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "what is in it, for a store of records"
+          }
+        },
+        "required": [
+          "name",
+          "size",
+          "sha256"
+        ],
+        "type": "object"
+      },
+      "CopyList": {
+        "description": "CopyList is every complete copy, the newest first, and how the last tries\nwent.",
+        "properties": {
+          "failed": {
+            "description": "When making a copy failed last, left out when the last one worked. The\napp's log says why.",
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Copy"
+            },
+            "type": "array"
+          },
+          "last_restore": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LastRestore"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Left out when there was none."
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      },
+      "CopyPlaced": {
+        "description": "CopyPlaced says what happens after a restore was asked for.",
+        "properties": {
+          "copy": {
+            "$ref": "#/components/schemas/Copy"
+          },
+          "until": {
+            "description": "The app ends now and starts again with the copy. If nobody starts it by\nthis time, the copy is left where it is and the data stays as it was.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "copy",
+          "until"
+        ],
+        "type": "object"
+      },
       "Enrolled": {
         "description": "Enrolled is the answer to an Enrolment.",
         "properties": {
@@ -901,6 +1020,35 @@
           "workflow"
         ],
         "type": "string"
+      },
+      "LastRestore": {
+        "description": "LastRestore is how the last restore ended, or the one that waits for the\napp's start.",
+        "properties": {
+          "copy": {
+            "description": "The copy it takes or took.",
+            "type": "string"
+          },
+          "ended": {
+            "format": "date-time",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "placed": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "copy",
+          "placed"
+        ],
+        "type": "object"
       },
       "LogLine": {
         "description": "LogLine is one line of the security log.",
@@ -2583,6 +2731,89 @@
         ],
         "type": "object"
       },
+      "StoreContents": {
+        "description": "StoreContents is what a store file or a copy of one holds.",
+        "properties": {
+          "app": {
+            "description": "the version of the app that made the copy",
+            "type": "string"
+          },
+          "copy": {
+            "description": "a copy, not a store in use",
+            "type": "boolean"
+          },
+          "made": {
+            "description": "when the copy was made",
+            "format": "date-time",
+            "type": "string"
+          },
+          "schema": {
+            "description": "the kind of store, such as the app's name",
+            "type": "string"
+          },
+          "tables": {
+            "items": {
+              "$ref": "#/components/schemas/TableContents"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "schema",
+          "copy",
+          "tables"
+        ],
+        "type": "object"
+      },
+      "TableContents": {
+        "description": "TableContents is one table of a store or a copy.",
+        "properties": {
+          "bad_lists": {
+            "description": "The lists and totals kept beside the records that are damaged; the records\nthemselves are whole.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "damaged": {
+            "description": "those that are not what was stored",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "form": {
+            "description": "the number of its records' form; an update raises it",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          },
+          "group": {
+            "description": "the group of tables it belongs to",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "left_out": {
+            "description": "its records are not in the copy: they can be fetched again, or the app keeps them out",
+            "type": "boolean"
+          },
+          "records": {
+            "description": "the damaged ones included",
+            "maximum": 9007199254740991,
+            "minimum": -9007199254740991,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "group",
+          "form",
+          "records",
+          "damaged"
+        ],
+        "type": "object"
+      },
       "TakeOver": {
         "description": "TakeOver makes somebody's key the caller's own.",
         "properties": {
@@ -2949,6 +3180,257 @@
           "sites.manage"
         ],
         "x-permission": "signed_in"
+      }
+    },
+    "/api/copies": {
+      "get": {
+        "description": "Lists the copies of the data, whether the last one failed, and how the last restore ended.",
+        "operationId": "copies.list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyList"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "copies"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_caller"
+        ],
+        "x-permission": "copies.read"
+      },
+      "post": {
+        "description": "Makes a copy of all data now, beside the one of each night. The keys of your sites lie in it in readable form.",
+        "operationId": "copy.start",
+        "parameters": [],
+        "responses": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartedJob"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "copy"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "job_running",
+          "other_caller",
+          "too_many_jobs",
+          "stopping"
+        ],
+        "x-permission": "copies.make"
+      }
+    },
+    "/api/copies/waiting": {
+      "delete": {
+        "description": "Takes back a copy that lies ready, when the app did not restart.",
+        "operationId": "copies.take_back",
+        "parameters": [],
+        "responses": {
+          "204": {
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "copies"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "nothing_to_take_back",
+          "other_caller"
+        ],
+        "x-permission": "copies.restore"
+      }
+    },
+    "/api/copies/{name}/check": {
+      "post": {
+        "description": "Reads a copy whole and says what is in it.",
+        "operationId": "copies.check",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Copy"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "copies"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_copy",
+          "copy_damaged",
+          "copy_too_new",
+          "copy_other_key",
+          "other_caller",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long"
+        ],
+        "x-hold-ms": 900000,
+        "x-permission": "copies.read"
+      }
+    },
+    "/api/copies/{name}/restore": {
+      "post": {
+        "description": "Checks a copy, lays it ready and restarts the app, which then goes on with the copy's data. What was saved since is lost; the replaced file is kept. Accounts do not come back with it, that is a command on the server.",
+        "operationId": "copies.restore",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "name",
+            "required": true,
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CopyPlaced"
+                }
+              }
+            },
+            "description": "Done."
+          },
+          "default": {
+            "$ref": "#/components/responses/Error"
+          }
+        },
+        "security": [
+          {
+            "bearerKey": []
+          },
+          {
+            "sessionCookie": []
+          }
+        ],
+        "tags": [
+          "copies"
+        ],
+        "x-codes": [
+          "two_credentials",
+          "sign_in_needed",
+          "not_set_up",
+          "key_too_strong_for_http",
+          "permission_needed",
+          "fresh_sign_in_needed",
+          "other_site",
+          "no_such_copy",
+          "copy_damaged",
+          "copy_too_new",
+          "copy_other_key",
+          "other_caller",
+          "too_many_waiting",
+          "stopping",
+          "took_too_long",
+          "no_space"
+        ],
+        "x-hold-ms": 900000,
+        "x-permission": "copies.restore"
       }
     },
     "/api/github-apps": {
@@ -6931,6 +7413,21 @@
       "about": "It changed since you read it. Read again."
     },
     {
+      "code": "copy_damaged",
+      "status": 409,
+      "about": "The copy is not what it was when it was made. Take another one."
+    },
+    {
+      "code": "copy_other_key",
+      "status": 409,
+      "about": "This copy was sealed with another key file. Bring that key file along, or take a copy this installation made."
+    },
+    {
+      "code": "copy_too_new",
+      "status": 409,
+      "about": "A newer version of the app made this copy. Install that version first."
+    },
+    {
       "code": "encryption_needed",
       "status": 403,
       "about": "Use the https address of this app, at the port in detail.port.",
@@ -7099,6 +7596,16 @@
       "about": "A key is not signed in, so it cannot sign out. Withdraw it instead."
     },
     {
+      "code": "no_space",
+      "status": 507,
+      "about": "The disk has not enough free space for this."
+    },
+    {
+      "code": "no_such_copy",
+      "status": 404,
+      "about": "No complete copy has this name."
+    },
+    {
       "code": "no_such_job",
       "status": 404,
       "about": "No job has this id, or it is no longer kept."
@@ -7162,6 +7669,11 @@
       "code": "not_your_key",
       "status": 403,
       "about": "Only the person a key belongs to, or a command on the server, gives it more, a later end or a new secret: the secret acts in their name. Take the key over first."
+    },
+    {
+      "code": "nothing_to_take_back",
+      "status": 409,
+      "about": "No copy lies ready."
     },
     {
       "code": "other_app",
@@ -7395,6 +7907,24 @@
     "unknown_permission": "The app has no such permission."
   },
   "x-permissions": {
+    "copies.make": {
+      "about": "Make a copy of all data, readable secrets included.",
+      "fresh": true,
+      "grave": true,
+      "people_only": false
+    },
+    "copies.read": {
+      "about": "See the copies of the data and check them.",
+      "fresh": false,
+      "grave": false,
+      "people_only": false
+    },
+    "copies.restore": {
+      "about": "Replace the data by a copy.",
+      "fresh": true,
+      "grave": true,
+      "people_only": false
+    },
     "items.read": {
       "about": "See what waits, with titles from private repositories.",
       "fresh": false,
