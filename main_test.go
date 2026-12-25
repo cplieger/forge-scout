@@ -297,6 +297,12 @@ func (w *world) workflow(repo, state string) {
 
 func TestTheThinLine(t *testing.T) {
 	w := newWorld(t)
+	if l := w.expect(t, "nothing connected"); !slices.Equal(l.Missing, []string{"no account is connected"}) {
+		t.Errorf("with no account the list does not say so: missing = %q", l.Missing)
+	}
+	if a := w.call(t, "GET", "/api/waiting?site=1", nil); a.status != http.StatusNotFound {
+		t.Errorf("a site that is not there = %d %s", a.status, a.body)
+	}
 	w.repo(ann, 1, "app")
 	w.repo(ann, 2, "old", func(r *githubtest.Repo) { r.Archived = true })
 	w.repo(octo, 3, "tool", func(r *githubtest.Repo) { r.Private = true })
