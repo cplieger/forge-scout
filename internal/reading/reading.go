@@ -67,14 +67,6 @@ type opened struct {
 	key string
 }
 
-// Purpose names what the key of conn is sealed for: it opens for nothing else.
-func Purpose(conn *store.Connection) sealed.Purpose {
-	if conn.App != 0 {
-		return sealed.Purpose("forge-scout.app-key." + strconv.FormatInt(conn.App, 10))
-	}
-	return sealed.Purpose(fmt.Sprintf("forge-scout.site-key.%d.%d", conn.Server, conn.Owner))
-}
-
 // Forget lets go of what is remembered about a connection, because it was
 // removed or has another key.
 func (r *Reader) Forget(connection uint64) {
@@ -117,7 +109,7 @@ func (r *Reader) client(ctx context.Context, id uint64, conn *store.Connection) 
 	if err != nil {
 		return nil, err
 	}
-	key, err := r.Sealer.Open(Purpose(conn), conn.Key)
+	key, err := r.Sealer.Open(conn.Purpose(), conn.Key)
 	if err != nil {
 		return nil, fmt.Errorf("the stored key of %s: %w", conn.Account, err)
 	}

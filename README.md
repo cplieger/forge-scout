@@ -167,6 +167,7 @@ Every call is an address like this one. `docker exec forge-scout /forge-scout ca
 | `FORGE_SCOUT_URL` | The `https` address you and your programs use for the app. Other names are refused |
 | `FORGE_SCOUT_PROXIES` | The addresses of the proxies in front of it, with commas. Each must send `X-Forwarded-For` and `X-Forwarded-Proto` |
 | `FORGE_SCOUT_PROXY_SECRET` | At least 32 random characters that the proxy sends as `X-Proxy-Secret`, where Docker hides its address |
+| `FORGE_SCOUT_COPIES` | The folder for the [copies of the data](#copies-of-the-data), in place of `data/copies` |
 | `FORGE_SCOUT_HOME` | Further networks that count as home, such as `100.64.0.0/10` |
 
 Everything else is a call.
@@ -186,12 +187,35 @@ None of these makes the container unhealthy: a restart repairs none of them. It 
 
 ## What is where, and who can see it
 
-- `data/app.db` holds the sites and what was read, titles of private repositories included. The keys of your sites lie in it sealed, and `data/key` holds the key that opens them. Whoever has the whole folder has both, so keep copies of it where only you can read them. **Copy `data/key` too:** without it the rest cannot be read, and forge-scout does not start.
+- `data/app.db` holds the sites and what was read, titles of private repositories included. The keys of your sites lie in it sealed, and `data/key` holds the key that opens them. Whoever has the whole folder has both, so keep it where only you can read it. For copies see below.
 - `data/accounts.db` holds the people and keys that may use forge-scout.
 - With GitHub, the App can only read. The token forge-scout makes with its key lives an hour and only in memory.
 - forge-scout sends nothing anywhere but to the sites you connect.
 
 To leave: `call sites.remove '{"id": 1}'`, then delete the App at GitHub under Settings, Developer settings, GitHub Apps.
+
+## Copies of the data
+
+Every night at 3:30 UTC forge-scout makes a copy of its data in `data/copies`, a folder for each, and keeps those of seven days. `call copy.start` makes one now, and `call copies.list` shows them. When one fails, that is an open problem in `call problems.list`.
+
+- **Put them on another disk:** mount a folder and name it in `FORGE_SCOUT_COPIES`. A copy on the same disk does not help when the disk breaks.
+- **A copy needs no key file,** so it also works on a new machine. For that the keys of your sites lie in it in readable form: keep it where only you can read it, or let your backup program encrypt it.
+- What was read from the sites is not in it. forge-scout reads that again.
+
+**Bring one back** while the app runs: `call copies.restore '{"name": "20261224T033000Z"}'`. The app ends and starts again with it. What was saved since is lost, and the people and keys stay as they are.
+
+On a new machine, or when the app does not start, do it with the app stopped. Without a name the first command lists the copies:
+
+```sh
+docker compose stop
+docker compose run --rm forge-scout restore 20261224T033000Z
+docker compose run --rm forge-scout restore-accounts 20261224T033000Z
+docker compose up -d
+```
+
+Leave `restore-accounts` out if only the data is broken. After it nobody can sign in and no key works, since the copy can hold a password you changed for a good reason; `docker compose logs` says how to wake them. The commands with `docker exec` work at once.
+
+`docker compose run --rm forge-scout go-back` returns to the data from before the last update, for the version you had then.
 
 ## Contributing
 

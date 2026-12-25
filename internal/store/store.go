@@ -5,12 +5,16 @@ package store
 
 import (
 	"context"
+	"fmt"
+	"log/slog"
 	"maps"
+	"strconv"
 	"strings"
 	"time"
 
 	"github.com/cplieger/bolttable/v2"
 	"github.com/cplieger/bolttable/v2/ordkey"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/parts/jobtable"
 )
 
@@ -450,8 +454,64 @@ func DropConnection(tx *bolttable.Tx, id uint64) (found bool, err error) {
 	return Connections.Delete(tx, id)
 }
 
-// Open opens the file at path.
-func Open(ctx context.Context, path string, opts bolttable.Options) (*bolttable.DB, error) { //nolint:gocritic // hugeParam: bolttable's own
-	opts.Name = "forge-scout"
-	return bolttable.Open(ctx, path, schema, opts)
+// Purpose names what the key of the connection is sealed for: it opens for
+// nothing else.
+func (c *Connection) Purpose() sealed.Purpose {
+	if c.App != 0 {
+		return sealed.Purpose("forge-scout.app-key." + strconv.FormatInt(c.App, 10))
+	}
+	return sealed.Purpose(fmt.Sprintf("forge-scout.site-key.%d.%d", c.Server, c.Owner))
+}
+
+// Open opens the file at path. key opens what is sealed in it, and version is
+// the app's.
+func Open(ctx context.Context, path string, key *sealed.Sealer, version string, log *slog.Logger) (*bolttable.DB, error) {
+	return bolttable.Open(ctx, path, schema, options(key, version, log))
+}
+
+// Restore puts the copy at from in the place of the file at path, while no
+// program has it open. It needs no old key: key is the one the app has now.
+func Restore(ctx context.Context, path, from string, key *sealed.Sealer, version string, log *slog.Logger) error {
+	_, err := bolttable.Restore(ctx, path, from, schema, options(key, version, log))
+	return err
+}
+
+func options(key *sealed.Sealer, version string, log *slog.Logger) bolttable.Options {
+	return bolttable.Options{
+		Name: "forge-scout", App: version, Logger: log, Key: bolttable.Key{ID: key.ID(), Has: key.Has},
+		Copied:   func(_ context.Context, tx *bolttable.Tx) error { return eachKey(tx, key, opened) },
+		Restored: func(_ context.Context, tx *bolttable.Tx) error { return eachKey(tx, key, closed) },
+	}
+}
+
+// openMark stands before a key that lies open in a copy, so that a new machine
+// can use the copy without the old key file. No sealed value begins like it.
+const openMark = "open:"
+
+func opened(key *sealed.Sealer, p sealed.Purpose, text string) (string, error) {
+	plain, err := key.Open(p, text)
+	return openMark + string(plain), err
+}
+
+// closed seals what lies open. Data from before an update is sealed already.
+func closed(key *sealed.Sealer, p sealed.Purpose, text string) (string, error) {
+	plain, open := strings.CutPrefix(text, openMark)
+	if !open {
+		return text, nil
+	}
+	return key.Seal(p, []byte(plain))
+}
+
+func eachKey(tx *bolttable.Tx, key *sealed.Sealer, change func(*sealed.Sealer, sealed.Purpose, string) (string, error)) error {
+	all, err := All(tx.Read(), Connections, bolttable.Range{})
+	for id := range all {
+		if err != nil {
+			break
+		}
+		conn := all[id]
+		if conn.Key, err = change(key, conn.Purpose(), conn.Key); err == nil {
+			err = Connections.Put(tx, id, &conn)
+		}
+	}
+	return err
 }

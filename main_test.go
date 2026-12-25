@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -76,11 +77,17 @@ func (l *safeLog) text() string {
 
 func newWorld(t *testing.T) *world {
 	t.Helper()
-	w := &world{hub: githubtest.NewTLS(t, forgeapi.ProductGitHubCom), log: &safeLog{}, set: &settings{data: t.TempDir(), url: address}, seal: sealed.NewEphemeral()}
+	w := &world{hub: githubtest.NewTLS(t, forgeapi.ProductGitHubCom), log: &safeLog{}, set: testSettings(t), seal: sealed.NewEphemeral()}
 	w.hub.Owners.Add(ann)
 	w.hub.Owners.Add(octo)
 	w.start(t)
 	return w
+}
+
+func testSettings(t *testing.T) *settings {
+	t.Helper()
+	data := t.TempDir()
+	return &settings{data: data, copies: filepath.Join(data, "copies"), url: address}
 }
 
 func (w *world) start(t *testing.T) {

@@ -279,7 +279,7 @@ func (a *App) newKey(ctx context.Context, in siteKey) (api.None, error) {
 	if failed := a.fits(ctx, server.Address, &conn, key); failed != nil {
 		return api.None{}, failed
 	}
-	text, err := a.Reader.Sealer.Seal(reading.Purpose(&conn), []byte(key.Reveal()))
+	text, err := a.Reader.Sealer.Seal(conn.Purpose(), []byte(key.Reveal()))
 	if err != nil {
 		return api.None{}, err
 	}

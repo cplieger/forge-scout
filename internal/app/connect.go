@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/cplieger/bolttable/v2"
-	"github.com/cplieger/forge-scout/internal/reading"
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forgeapi/v3"
@@ -85,7 +84,7 @@ func (a *App) keep(ctx context.Context, address string, conn *store.Connection, 
 		if conn.Server, err = store.ServerNumber(tx, address); err != nil {
 			return err
 		}
-		if conn.Key, err = a.Reader.Sealer.Seal(reading.Purpose(conn), []byte(key.Reveal())); err != nil {
+		if conn.Key, err = a.Reader.Sealer.Seal(conn.Purpose(), []byte(key.Reveal())); err != nil {
 			return err
 		}
 		if id, err = store.Connections.NextID(tx); err != nil {

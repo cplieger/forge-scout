@@ -19,6 +19,7 @@ import (
 	"github.com/cplieger/access/door"
 	"github.com/cplieger/access/rights"
 	"github.com/cplieger/bolttable/v2"
+	"github.com/cplieger/bolttable/v2/copies"
 	"github.com/cplieger/forge-scout/internal/app"
 	"github.com/cplieger/forge-scout/internal/reading"
 	"github.com/cplieger/forge-scout/internal/store"
@@ -26,6 +27,7 @@ import (
 	"github.com/cplieger/go/api"
 	"github.com/cplieger/go/api/serve"
 	"github.com/cplieger/go/core/sealed"
+	copycalls "github.com/cplieger/go/parts/copies"
 	"github.com/cplieger/go/parts/jobs"
 	"github.com/cplieger/go/parts/problems"
 	"github.com/cplieger/go/process/command"
@@ -37,6 +39,8 @@ import (
 
 // version is the app's, set when it is built.
 var version = "dev"
+
+const appName = "forge-scout"
 
 // callsVersion is the version of the calls, see api.Compare.
 const callsVersion = "0.1"
@@ -67,7 +71,7 @@ func start(ctx context.Context, args []string) int {
 	case len(args) == 2 && args[0] == "describe":
 		return failed(os.Stderr, describe(ctx, args[1]))
 	case len(args) > 0:
-		return command.Run(ctx, command.Env{In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Describe: description, Socket: set.socket()}, args)
+		return command.Run(ctx, command.Env{In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Describe: description, Socket: set.socket(), Stopped: stoppedCommands(&set)}, args)
 	}
 	return failed(os.Stderr, run(ctx, &set))
 }
@@ -83,6 +87,7 @@ func failed(to io.Writer, err error) int {
 // settings are what the container says. Everything else is set by calls.
 type settings struct {
 	data, url, proxySecret string
+	copies                 string // the folder they are made in
 	https, plain           string
 	proxies, home          []string
 }
@@ -97,8 +102,9 @@ func settingsFrom(env func(string) string) settings {
 	list := func(name string) []string {
 		return strings.FieldsFunc(env(name), func(r rune) bool { return r == ',' || r == ' ' })
 	}
+	data := or("FORGE_SCOUT_DATA", "/data")
 	return settings{
-		data: or("FORGE_SCOUT_DATA", "/data"), url: strings.TrimSuffix(env("FORGE_SCOUT_URL"), "/"), proxySecret: env("FORGE_SCOUT_PROXY_SECRET"),
+		data: data, copies: or("FORGE_SCOUT_COPIES", filepath.Join(data, "copies")), url: strings.TrimSuffix(env("FORGE_SCOUT_URL"), "/"), proxySecret: env("FORGE_SCOUT_PROXY_SECRET"),
 		proxies: list("FORGE_SCOUT_PROXIES"), home: list("FORGE_SCOUT_HOME"),
 		https: or("FORGE_SCOUT_HTTPS", ":8443"), plain: or("FORGE_SCOUT_PLAIN", ":8080"),
 	}
@@ -113,12 +119,13 @@ type scout struct {
 	runner   *job.Runner
 	problems *problem.List
 	api      *api.API
+	restart  func() // ends the app, so that its container starts it again
 }
 
 // openScout opens the files in the data folder and makes the calls. site is how
 // the site at an address is reached.
 func openScout(ctx context.Context, set *settings, sealer *sealed.Sealer, log *slog.Logger, site func(string) (forgeapi.Connection, []forgeapi.Option)) (*scout, error) {
-	s := &scout{}
+	s := &scout{restart: func() {}}
 	if err := s.open(ctx, set, sealer, log, site); err != nil {
 		return nil, errors.Join(err, s.close())
 	}
@@ -131,18 +138,21 @@ func (s *scout) open(ctx context.Context, set *settings, sealer *sealed.Sealer, 
 		{Name: jobs.Read.Name, About: jobs.Read.About},
 		{Name: jobs.Stop.Name, About: jobs.Stop.About},
 		{Name: problems.Read.Name, About: problems.Read.About},
+		{Name: copycalls.Read.Name, About: copycalls.Read.About},
+		{Name: copycalls.Make.Name, About: copycalls.Make.About, Grave: true, Fresh: true},
+		{Name: copycalls.Restore.Name, About: copycalls.Restore.About, Grave: true, Fresh: true},
 	})
 	if s.door, err = door.Open(ctx, door.Options{
-		Path: filepath.Join(set.data, "accounts.db"), App: "forgescout", Site: set.url, Sealer: sealer, Permissions: own, Changes: changes, Log: log,
+		Path: set.file(accountsFile), App: "forgescout", Site: set.url, Sealer: sealer, Permissions: own, Changes: changes, Log: log,
 	}); err != nil {
 		return err
 	}
-	if s.db, err = store.Open(ctx, filepath.Join(set.data, "app.db"), bolttable.Options{Key: bolttable.Key{ID: sealer.ID(), Has: sealer.Has}}); err != nil {
+	if s.db, err = store.Open(ctx, set.file(appFile), sealer, version, log); err != nil {
 		return err
 	}
 	a := &app.App{Address: set.url, Waiting: changes.Kind("waiting", app.ReadItems), Sites: changes.Kind("sites", app.ReadSites)}
 	var problemCalls, jobCalls []api.Call
-	s.problems, problemCalls = problems.New(problem.Config{Log: log, Kinds: append(slices.Clone(reading.Problems),
+	s.problems, problemCalls = problems.New(problem.Config{Log: log, Kinds: append(slices.Clone(reading.Problems), copyProblem,
 		problem.ProblemKind{Code: serve.CallersUnseen, About: serve.CallersUnseenAbout})}, changes)
 	a.Reader = &reading.Reader{
 		DB: s.db, Sealer: sealer, Problems: s.problems, Log: log,
@@ -152,7 +162,8 @@ func (s *scout) open(ctx context.Context, set *settings, sealer *sealed.Sealer, 
 		},
 		Changed: func() { a.Waiting.Changed(); a.Sites.Changed() },
 	}
-	if s.runner, jobCalls, err = jobs.New(ctx, job.Config{Store: store.Jobs.In(s.db), Kinds: a.Kinds(), Log: log}, changes); err != nil {
+	copySet := set.set(copies.Store{DB: s.db, Name: appFile}, s.door.Store())
+	if s.runner, jobCalls, err = jobs.New(ctx, job.Config{Store: store.Jobs.In(s.db), Kinds: append(a.Kinds(), copying(copySet, s.problems)), Log: log}, changes); err != nil {
 		return err
 	}
 	calls, err := a.Calls(s.runner, changes)
@@ -160,9 +171,9 @@ func (s *scout) open(ctx context.Context, set *settings, sealer *sealed.Sealer, 
 		return err
 	}
 	s.api, err = api.New(api.Config{
-		Title: "forge-scout", Version: callsVersion, Description: description, Changes: changes, Log: log,
+		Title: appName, Version: callsVersion, Description: description, Changes: changes, Log: log,
 		Permissions: s.door.Permissions(), Guard: s.door.Guard, GuardCodes: door.GuardCodes(), FieldCodes: door.FieldCodes(),
-		Calls: slices.Concat(s.door.Calls(), jobCalls, problemCalls, calls),
+		Calls: slices.Concat(s.door.Calls(), jobCalls, problemCalls, s.copyCalls(copySet, log), calls),
 	})
 	return err
 }
@@ -180,8 +191,10 @@ func (s *scout) close() (err error) {
 // openKey opens the key file of the stored secrets, and makes one only for an
 // app that has no data yet: a new one beside old data could open none of it.
 func openKey(data string) (*sealed.KeyFile, error) {
-	return sealed.KeyFileFor(filepath.Join(data, "key", "forge-scout.key"), filepath.Join(data, "accounts.db"), filepath.Join(data, "app.db"))
+	return sealed.KeyFileFor(keyFile(data), filepath.Join(data, accountsFile), filepath.Join(data, appFile))
 }
+
+func keyFile(data string) string { return filepath.Join(data, "key", "forge-scout.key") }
 
 func plainSite(address string) (forgeapi.Connection, []forgeapi.Option) {
 	return forgeapi.Connection{WebBaseURL: address}, nil
@@ -209,7 +222,7 @@ func run(ctx context.Context, set *settings) (err error) {
 	numbers := measure.New("forge_scout", version, log)
 	s.problems.Numbers(numbers)
 	conf := serve.Config{
-		Name: "forge-scout", Data: set.data, HTTPS: set.https, Plain: set.plain, Ops: ops, Cookies: s.door.Cookies(),
+		Name: appName, Data: set.data, HTTPS: set.https, Plain: set.plain, Ops: ops, Cookies: s.door.Cookies(),
 		Proxies: set.proxies, ProxySecret: set.proxySecret, Home: set.home, Count: numbers.Requests(), Metrics: numbers, Ready: s.db.Err, Log: log,
 		// A key GitHub refuses is a problem to show; only what a restart repairs stands here.
 		Health: health.Handler(health.Check{Name: "a reading does not end", OK: s.runner.OK}, health.Check{Name: "the store cannot be written", OK: func() bool { return s.db.Err() == nil }}),
@@ -219,6 +232,8 @@ func run(ctx context.Context, set *settings) (err error) {
 	if set.url != "" {
 		conf.PublicURLs = []string{set.url}
 	}
+	ctx, s.restart = context.WithCancel(ctx)
+	defer s.restart()
 	server, err := serve.Open(ctx, s.api, conf)
 	if err != nil {
 		return err
@@ -241,12 +256,12 @@ func run(ctx context.Context, set *settings) (err error) {
 
 // describe writes the description of the calls to path.
 func describe(ctx context.Context, path string) error {
-	dir, err := os.MkdirTemp("", "forge-scout")
+	dir, err := os.MkdirTemp("", appName)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	s, err := openScout(ctx, &settings{data: dir}, sealed.NewEphemeral(), slog.New(slog.DiscardHandler), plainSite)
+	s, err := openScout(ctx, &settings{data: dir, copies: filepath.Join(dir, "copies")}, sealed.NewEphemeral(), slog.New(slog.DiscardHandler), plainSite)
 	if err != nil {
 		return err
 	}
