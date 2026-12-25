@@ -183,13 +183,13 @@ func TestAnAppNobodyInstalled(t *testing.T) {
 	w.repo(ann, 1, "app")
 	w.pull("ann/app", 1, "good")
 	w.connect(t, ann, 11, false)
-	if got := w.read(t, 1); !slices.Equal(got, []string{"failed not_installed", "failed not_installed"}) {
+	if got := w.read(t, 1); !slices.Equal(got, []string{"failed not_installed", "failed not_installed", "failed not_installed"}) {
 		t.Fatalf("the readings = %q\n%s", got, w.log.text())
 	}
 	if got := w.problems(t); !slices.Equal(got, []string{"not_installed 1"}) {
 		t.Errorf("the problems = %q", got)
 	}
-	if l := w.expect(t, "not installed"); l.AsOf != nil || !slices.Equal(l.Missing, []string{"ann: pulls", "ann: runs"}) {
+	if l := w.expect(t, "not installed"); l.AsOf != nil || !slices.Equal(l.Missing, []string{"ann: issues", "ann: pulls", "ann: runs"}) {
 		t.Errorf("as_of %v, missing %q", l.AsOf, l.Missing)
 	}
 	w.install(ann, 11)
@@ -212,7 +212,7 @@ func TestOneRepositoryThatRefuses(t *testing.T) {
 	w.run("ann/app", 1, 1, day, "failure")
 	w.hub.Answer("GET /repos/ann/closed/actions/runs", http.StatusForbidden, nil, `{"message":"Resource not accessible by integration"}`)
 	w.connect(t, ann, 11, true)
-	if got := w.read(t, 1); !slices.Equal(got, []string{"done", "failed not_allowed"}) {
+	if got := w.read(t, 1); !slices.Equal(got, []string{"done", "done", "failed not_allowed"}) {
 		t.Fatalf("the readings = %q\n%s", got, w.log.text())
 	}
 	l := w.expect(t, "one refused", "CI: main_fails")
@@ -236,10 +236,10 @@ func TestARefusedKey(t *testing.T) {
 	w.stop() // a restart, so that the key has to prove itself again
 	w.hub.Answer("GET /app/installations", http.StatusUnauthorized, nil, `{"message":"A JSON web token could not be decoded"}`)
 	w.start(t)
-	if got := w.read(t, 1); !slices.Equal(got, []string{"failed key_refused", "failed key_refused"}) {
+	if got := w.read(t, 1); !slices.Equal(got, []string{"failed key_refused", "failed key_refused", "failed key_refused"}) {
 		t.Fatalf("the readings = %q\n%s", got, w.log.text())
 	}
-	if l := w.expect(t, "refused", "good: ready"); l.AsOf == nil || len(l.Missing) != 2 {
+	if l := w.expect(t, "refused", "good: ready"); l.AsOf == nil || len(l.Missing) != 3 {
 		t.Errorf("as_of %v, missing %q", l.AsOf, l.Missing)
 	}
 	if got := w.problems(t); !slices.Equal(got, []string{"key_refused 1"}) {
@@ -322,5 +322,64 @@ func TestTheKeyFile(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(data, "key", "forge-scout.key")); err == nil {
 		t.Error("a new key was made beside old data")
+	}
+}
+
+// TestIssues holds which issues wait, that one which is closed, deleted or
+// moved goes, and that none goes because the site does not answer.
+func TestIssues(t *testing.T) {
+	w := newWorld(t)
+	w.repo(ann, 1, "app")
+	w.repo(ann, 2, "chosen by nobody", func(r *githubtest.Repo) { r.Archived = true })
+	w.issue("ann/app", 1, "from bob", "bob")
+	w.issue("ann/app", 2, "my own", "ann")
+	w.issue("ann/app", 3, "from a robot", "robot", func(i *githubtest.Issue) { i.AuthorType = "Bot" })
+	w.issue("ann/app", 4, "forgotten", "ann", func(i *githubtest.Issue) { i.UpdatedAt = ago(40 * day) })
+	w.issue("ann/app", 5, "both", "bob", func(i *githubtest.Issue) { i.CreatedAt, i.UpdatedAt = ago(50*day), ago(40*day) })
+	w.connect(t, ann, 11, true)
+	w.mustRead(t, 1)
+	l := w.expect(t, "at first", "both: from_others idle", "from bob: from_others", "forgotten: idle")
+	if i := l.Items[1]; i.Kind != "issue" || i.Issue == nil || i.Issue.Number != 1 || i.Issue.Author != "bob" || i.Pull != nil || i.Repository != "ann/app" || i.Link == "" {
+		t.Errorf("an issue = %+v", i)
+	}
+	closeIssue(t, w.hub.Client(t, "token"), "ann/app", 1)
+	w.mustRead(t, 1)
+	w.expect(t, "one is closed", "both: from_others idle", "forgotten: idle")
+
+	w.repo(ann, 3, "other")
+	w.issue("ann/other", 9, "moved here", "bob")
+	closeIssue(t, w.hub.Client(t, "token"), "ann/app", 4) // so that the search does not name them
+	closeIssue(t, w.hub.Client(t, "token"), "ann/app", 5)
+	w.hub.Answer("GET /repos/ann/app/issues/4", http.StatusMovedPermanently, http.Header{"Location": {"/repos/ann/other/issues/9"}}, "")
+	w.hub.Answer("GET /repos/ann/app/issues/5", http.StatusGone, nil, `{"message":"This issue was deleted"}`)
+	w.mustRead(t, 1)
+	w.expect(t, "one moved, one is deleted", "moved here: from_others")
+
+	w.hub.Answer("POST /graphql", http.StatusBadGateway, nil, "")
+	if got := w.read(t, 1); got[1] != "failed unreachable" {
+		t.Fatalf("the readings = %q", got)
+	}
+	if l := w.expect(t, "no answer", "moved here: from_others"); !slices.Contains(l.Missing, "ann: issues") {
+		t.Errorf("missing = %q", l.Missing)
+	}
+}
+
+// TestOneIssueThatCannotBeRead holds that one bad answer about a single entry
+// keeps nothing of the list back.
+func TestOneIssueThatCannotBeRead(t *testing.T) {
+	w := newWorld(t)
+	w.repo(ann, 1, "app")
+	w.issue("ann/app", 1, "first issue", "bob")
+	w.connect(t, ann, 11, true)
+	w.mustRead(t, 1)
+	closeIssue(t, w.hub.Client(t, "token"), "ann/app", 1)
+	w.issue("ann/app", 3, "second issue", "bob")
+	w.hub.Answer("GET /repos/ann/app/issues/1", http.StatusBadGateway, nil, "")
+	if got := w.read(t, 1); !slices.Equal(got, []string{"done", "failed unreachable", "done"}) {
+		t.Fatalf("the readings = %q", got)
+	}
+	l := w.expect(t, "one cannot be asked", "first issue: from_others", "second issue: from_others")
+	if !slices.Equal(l.Missing, []string{"ann: issues"}) {
+		t.Errorf("missing = %q", l.Missing)
 	}
 }

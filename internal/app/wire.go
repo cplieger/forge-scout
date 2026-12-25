@@ -27,6 +27,8 @@ type WaitingItem struct {
 	Read time.Time `json:"read"`
 	// Of a pull request.
 	Pull *WaitingPull `json:"pull,omitempty"`
+	// Of an issue.
+	Issue *WaitingIssue `json:"issue,omitempty"`
 	// Of a failing workflow.
 	Failures *WaitingFailures `json:"failures,omitempty"`
 }
@@ -42,6 +44,15 @@ type WaitingPull struct {
 	Head    string       `json:"head"`   // The version that was read.
 	Target  string       `json:"target"` // The branch it goes into.
 	Updated time.Time    `json:"updated"`
+}
+
+// WaitingIssue is what an issue has beyond every entry.
+type WaitingIssue struct {
+	Number int64  `json:"number"`
+	Author string `json:"author"`
+	// A machine opened it.
+	Machine bool      `json:"machine"`
+	Updated time.Time `json:"updated"`
 }
 
 // WaitingFailures are the failed runs since the last good one.
@@ -73,6 +84,7 @@ type SiteEntry struct {
 	MissingPermissions []string    `json:"missing_permissions"`
 	Repositories       int         `json:"repositories"` // How many it reads.
 	Pulls              SiteReading `json:"pulls"`
+	Issues             SiteReading `json:"issues"`
 	Runs               SiteReading `json:"runs"`
 }
 
@@ -168,6 +180,10 @@ func entry(i *waiting.Item) WaitingItem {
 	if p := i.Pull; p != nil {
 		out.Title, out.Link, out.Read = p.Title, p.URL, p.Read
 		out.Pull = &WaitingPull{Number: i.Number, Author: p.Author, Machine: p.Machine, Draft: p.Draft, Checks: p.Checks, Head: p.Head, Target: p.Target, Updated: p.Updated}
+	}
+	if one := i.Issue; one != nil {
+		out.Title, out.Link, out.Read = one.Title, one.URL, one.Read
+		out.Issue = &WaitingIssue{Number: i.Number, Author: one.Author, Machine: one.Machine, Updated: one.Updated}
 	}
 	if w := i.Flow; w != nil {
 		out.Title, out.Link, out.Read = w.Name, w.URL, w.Read

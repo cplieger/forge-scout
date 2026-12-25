@@ -43,25 +43,28 @@ type Kind string
 // The kinds.
 const (
 	pullRequest Kind = "pull_request"
+	issue       Kind = "issue"
 	workflow    Kind = "workflow"
 )
 
 // Values are the kinds there are.
-func (Kind) Values() []string { return []string{string(pullRequest), string(workflow)} }
+func (Kind) Values() []string { return []string{string(pullRequest), string(issue), string(workflow)} }
 
-// idleAfter is how long nothing must have happened in a pull request.
+// idleAfter is how long nothing must have happened in a pull request or
+// an issue.
 const idleAfter = 30 * 24 * time.Hour
 
 // Item is one thing that waits.
 type Item struct {
 	Since      time.Time // of the first reason
 	Pull       *store.Pull
+	Issue      *store.Issue
 	Flow       *store.Workflow
 	Repository *store.Repository
 	ID         string
 	Kind       Kind
 	Reasons    []Reason // the most urgent first
-	Number     int64    // of a pull request
+	Number     int64    // of a pull request or an issue
 	Connection uint64
 }
 
@@ -90,9 +93,17 @@ func All(r *bolttable.ReadTx, now time.Time) ([]Item, error) {
 			out = append(out, *item)
 		}
 	}
-	err = store.PullRequests.Scan(r, bolttable.Range{}, func(id store.PullID, pull *store.Pull) (bool, error) {
+	err = store.PullRequests.Scan(r, bolttable.Range{}, func(id store.NumberID, pull *store.Pull) (bool, error) {
 		reasons, since := ofPull(pull, you[repos[id.RepoID].Connection], now)
 		add(&Item{ID: fmt.Sprintf("pull.%d.%d.%d", id.Server, id.Repo, id.Number), Kind: pullRequest, Number: id.Number, Pull: pull}, id.RepoID, reasons, since)
+		return true, nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	err = store.OpenIssues.Scan(r, bolttable.Range{}, func(id store.NumberID, one *store.Issue) (bool, error) {
+		reasons, since := ofIssue(one, you[repos[id.RepoID].Connection], now)
+		add(&Item{ID: fmt.Sprintf("issue.%d.%d.%d", id.Server, id.Repo, id.Number), Kind: issue, Number: id.Number, Issue: one}, id.RepoID, reasons, since)
 		return true, nil
 	})
 	if err != nil {
@@ -140,6 +151,19 @@ func ofPull(p *store.Pull, you string, now time.Time) (reasons []Reason, since t
 	}
 	if now.Sub(p.Updated) >= idleAfter {
 		add(idle, p.Updated)
+	}
+	return reasons, since
+}
+
+func ofIssue(i *store.Issue, you string, now time.Time) (reasons []Reason, since time.Time) {
+	if !i.Machine && you != "" && !strings.EqualFold(i.Author, you) {
+		reasons, since = append(reasons, fromOthers), i.Created
+	}
+	if now.Sub(i.Updated) >= idleAfter {
+		if len(reasons) == 0 {
+			since = i.Updated
+		}
+		reasons = append(reasons, idle)
 	}
 	return reasons, since
 }

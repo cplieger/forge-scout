@@ -22,11 +22,12 @@ type elsewhere struct {
 	opts  []forgeapi.Option
 	repo  func(id int64, path string)
 	pull  func(id int64, path string, number int, title, checks string, mergeable bool)
-	bare  func() // a repository of ann with everything switched off
+	issue func(id int64, path string, number int, title, author string)
+	site  func() *forgeapi.Client // to change something there
+	bare  func()                  // a repository of ann with everything switched off
 	run   func(id int64, path string, run int64, age time.Duration, passed bool)
 	fail  func()
 	say   func(route string, status int) // instead of what it holds
-	group string
 }
 
 func sha(n int64) string { return fmt.Sprintf("%040x", n+1000) }
@@ -47,12 +48,15 @@ func gitLab(t *testing.T) *elsewhere {
 	}
 	conn, opts := f.Connection()
 	return &elsewhere{
-		conn: conn, opts: opts, group: "tools",
+		conn: conn, opts: opts, site: func() *forgeapi.Client { return f.Client(t, "token") },
 		repo: func(id int64, path string) {
-			f.AddProject(&gitlabtest.Project{ID: id, Path: path, Name: path[strings.LastIndex(path, "/")+1:], DefaultBranch: "main", Visibility: "private", AccessLevel: 40, CreatedAt: ago(90 * day), LastActivityAt: ago(day)})
+			f.AddProject(&gitlabtest.Project{ID: id, Path: path, Name: path[strings.LastIndex(path, "/")+1:], DefaultBranch: "main", Visibility: "private", AccessLevel: 40, IssuesEnabled: true, CreatedAt: ago(90 * day), LastActivityAt: ago(day)})
 		},
 		bare: func() {
 			f.AddProject(&gitlabtest.Project{ID: 9, Path: "ann/bare", Name: "bare", DefaultBranch: "main", Visibility: "private", AccessLevel: 50, NoMergeRequests: true, NoBuilds: true})
+		},
+		issue: func(id int64, _ string, n int, title, author string) {
+			f.Issues.Add(id, &gitlabtest.Issue{ID: 500 + int64(n), IID: n, Title: title, State: "opened", IssueType: "issue", Author: author, CreatedAt: ago(3 * day), UpdatedAt: ago(2 * day)})
 		},
 		pull: func(id int64, _ string, n int, title, checks string, mergeable bool) {
 			merge(id, n, title, "opened", checks, mergeable)
@@ -85,11 +89,14 @@ func giteaOf(product forgeapi.Product, version string) func(t *testing.T) *elsew
 		f.AddOrg(giteatest.Org{ID: 7, Login: "tools", Visibility: "private"})
 		conn, opts := f.Connection()
 		return &elsewhere{
-			conn: conn, opts: opts, group: "tools",
+			conn: conn, opts: opts, site: func() *forgeapi.Client { return f.Client(t, "token") },
 			repo: func(id int64, path string) {
 				owner, name, _ := strings.Cut(path, "/")
 				f.AddRepo(&giteatest.Repo{ID: id, Owner: owner, Name: name, DefaultBranch: "main", Private: true, Push: true, HasIssues: true, CreatedAt: ago(90 * day), UpdatedAt: ago(day)})
 				f.Pulls.AddBranch(path, &giteatest.Branch{Name: "main"})
+			},
+			issue: func(_ int64, path string, n int, title, author string) {
+				f.Issues.Add(path, &giteatest.Issue{ID: 500 + int64(n), Number: n, Title: title, State: "open", Author: author, CreatedAt: ago(3 * day), UpdatedAt: ago(2 * day)})
 			},
 			pull: func(_ int64, path string, n int, title, checks string, mergeable bool) {
 				f.Checks.AddCommit(path, &giteatest.Commit{SHA: sha(int64(n))})
@@ -142,6 +149,10 @@ func TestASiteByItsKey(t *testing.T) {
 			e.run(2, "tools/kit", 101, 2*day, false)
 			e.run(1, "ann/app", 102, day, true)
 
+			e.issue(1, "ann/app", 11, "asked by bob", "bob")
+			e.issue(2, "tools/kit", 12, "asked in the group", "bob")
+			e.issue(2, "tools/kit", 13, "my own", "ann")
+
 			ask := app.SiteConnect{Server: "https://code.example/", Key: "a-token", Accounts: []string{"ann", "tools"}, Try: true}
 			got := connected(t, w.call(t, "POST", "/api/sites", ask))
 			want := []app.SiteAccount{{Account: "ann", Repositories: mine}, {Account: "tools", Repositories: 2}}
@@ -156,7 +167,7 @@ func TestASiteByItsKey(t *testing.T) {
 				t.Fatalf("connected = %+v", got)
 			}
 			w.mustRead(t, 1)
-			list := w.expect(t, "at first", failing(name)+": main_fails", "broken: checks_fail", "good: ready", "in the group: ready")
+			list := w.expect(t, "at first", failing(name)+": main_fails", "broken: checks_fail", "asked by bob: from_others", "asked in the group: from_others", "good: ready", "in the group: ready")
 			if len(list.Missing) != 0 || list.AsOf == nil {
 				t.Errorf("missing %q, as_of %v", list.Missing, list.AsOf)
 			}
@@ -165,14 +176,15 @@ func TestASiteByItsKey(t *testing.T) {
 			}
 
 			e.run(2, "tools/kit", 103, day/2, true)
+			closeIssue(t, e.site(), "tools/kit", 12)
 			w.mustRead(t, 1)
-			w.expect(t, "it passes again", "broken: checks_fail", "good: ready", "in the group: ready")
+			w.expect(t, "it passes again", "broken: checks_fail", "asked by bob: from_others", "good: ready", "in the group: ready")
 
 			e.fail()
 			if got := w.read(t, 1); got[0] != "failed unreachable" {
 				t.Fatalf("a site that does not answer = %q\n%s", got, w.log.text())
 			}
-			list = w.expect(t, "stopped", "broken: checks_fail", "good: ready", "in the group: ready")
+			list = w.expect(t, "stopped", "broken: checks_fail", "asked by bob: from_others", "good: ready", "in the group: ready")
 			if !slices.Contains(list.Missing, "code.example/ann: pulls") {
 				t.Errorf("missing = %q", list.Missing)
 			}
@@ -180,6 +192,17 @@ func TestASiteByItsKey(t *testing.T) {
 				t.Error("the log holds the key")
 			}
 		})
+	}
+}
+
+func closeIssue(t *testing.T, c *forgeapi.Client, repo string, number int) {
+	t.Helper()
+	ref, err := forgeapi.RepoAt(c.Caps().Family, repo)
+	if err == nil {
+		_, err = c.CloseIssue(t.Context(), ref, forgeapi.IssueRef{Number: number}, forgeapi.IssueClose{})
+	}
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -302,11 +325,33 @@ func TestAnAccountThatIsGone(t *testing.T) {
 	e.say("GET /users/tools", http.StatusNotFound)
 	e.say("GET /users/tools/repos", http.StatusNotFound)
 	e.pull(1, "ann/app", 3, "new", "success", true)
-	if got := w.read(t, 1); !slices.Equal(got, []string{"failed unknown_account", "failed unknown_account"}) {
+	if got := w.read(t, 1); !slices.Equal(got, []string{"failed unknown_account", "failed unknown_account", "failed unknown_account"}) {
 		t.Fatalf("the readings = %q\n%s", got, w.log.text())
 	}
 	list := w.expect(t, "one account is gone", "mine: ready", "new: ready", "of the group: ready")
-	if !slices.Equal(list.Missing, []string{"code.example/tools: pulls", "code.example/tools: runs"}) {
+	if !slices.Equal(list.Missing, []string{"code.example/tools: issues", "code.example/tools: pulls", "code.example/tools: runs"}) {
+		t.Errorf("missing = %q", list.Missing)
+	}
+}
+
+// TestAnAccountWhoseListIsRefused holds that the gap has the name of the
+// account it is in, and that the other one is read.
+func TestAnAccountWhoseListIsRefused(t *testing.T) {
+	w := newWorld(t)
+	e := gitLab(t)
+	e.repo(1, "ann/app")
+	e.repo(2, "tools/kit")
+	e.pull(1, "ann/app", 1, "good", "success", true)
+	e.issue(1, "ann/app", 2, "asked", "bob")
+	e.say("GET /groups/70/issues", http.StatusForbidden)
+	e.say("GET /groups/70/merge_requests", http.StatusForbidden)
+	w.other = map[string]*elsewhere{"https://code.example": e}
+	connected(t, w.call(t, "POST", "/api/sites", app.SiteConnect{Server: "https://code.example", Key: "k", Accounts: []string{"ann", "tools"}}))
+	if got := w.read(t, 1); !slices.Equal(got, []string{"failed not_allowed", "failed not_allowed", "done"}) {
+		t.Fatalf("the readings = %q\n%s", got, w.log.text())
+	}
+	list := w.expect(t, "one group refuses", "asked: from_others", "good: ready")
+	if !slices.Equal(list.Missing, []string{"code.example/tools: issues", "code.example/tools: pulls"}) {
 		t.Errorf("missing = %q", list.Missing)
 	}
 }
