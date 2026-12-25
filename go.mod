@@ -3,14 +3,14 @@ module github.com/cplieger/forge-scout
 go 1.27.5
 
 require (
-	github.com/cplieger/access v1.0.0-dev.41
+	github.com/cplieger/access v1.0.0-dev.42
 	github.com/cplieger/bolttable/v2 v2.0.0-dev.34
-	github.com/cplieger/forgeapi/connect v1.0.0-dev.54
+	github.com/cplieger/forgeapi/connect v1.0.0-dev.55
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.104
-	github.com/cplieger/go/api v1.0.0-dev.4
+	github.com/cplieger/go/api v1.0.0-dev.5
 	github.com/cplieger/go/core v1.0.0-dev.1
 	github.com/cplieger/go/parts v1.0.0-dev.2
-	github.com/cplieger/go/process v1.0.0-dev.2
+	github.com/cplieger/go/process v1.0.0-dev.4
 )
 
 require (
@@ -19,7 +19,7 @@ require (
 	github.com/cplieger/go/health/v2 v2.1.0-dev.15 // indirect
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.66 // indirect
 	github.com/cplieger/go/jsonx/v2 v2.0.0-dev.2 // indirect
-	github.com/cplieger/go/outbound v1.0.0-dev.2 // indirect
+	github.com/cplieger/go/outbound v1.0.0-dev.4 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.1 // indirect
 	github.com/cplieger/go/slogx v1.2.0-dev.6 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.18 // indirect

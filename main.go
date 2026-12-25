@@ -175,6 +175,13 @@ func (s *scout) close() (err error) {
 
 func gitHub(address string) forgeapi.Connection { return forgeapi.Connection{WebBaseURL: address} }
 
+// help names the setting for what stands in front of the calls and refuses.
+var help = map[string]string{ //nolint:gosec // G101: names of settings, no secret
+	"host_not_allowed":   "Set FORGE_SCOUT_URL to this address.",
+	"home_unproven":      "Such a network is named in FORGE_SCOUT_HOME.",
+	"proxy_secret_wrong": "In the app it is FORGE_SCOUT_PROXY_SECRET.",
+}
+
 func run(ctx context.Context, set *settings) (err error) {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
 	key, err := sealed.CreateKeyFile(filepath.Join(set.data, "key", "forge-scout.key"))
@@ -192,6 +199,7 @@ func run(ctx context.Context, set *settings) (err error) {
 	conf := serve.Config{
 		Name: "forge-scout", Data: set.data, HTTPS: set.https, Plain: set.plain, Ops: ops, Cookies: s.door.Cookies(),
 		Proxies: set.proxies, ProxySecret: set.proxySecret, Home: set.home, Count: numbers.Requests(), Metrics: numbers, Ready: s.db.Err, Log: log,
+		Help:  help,
 		Blind: func() { s.problems.Set(serve.CallersUnseen, "", nil) },
 	}
 	if set.url != "" {
