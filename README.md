@@ -243,7 +243,7 @@ docker compose stop
 docker compose run --rm forge-scout go-back
 ```
 
-It says for each of the two files how old the data is now. "No file from before an update" for one of them is no harm: the update did not change that one. Then name the old version in `compose.yaml` and start it.
+It takes back only what the last update changed, and says which file stays. Then name the old version in `compose.yaml` and start it.
 
 ## Contributing
 

@@ -3452,6 +3452,7 @@
           "fresh_sign_in_needed",
           "other_site",
           "no_such_copy",
+          "copy_waits",
           "copy_damaged",
           "copy_too_new",
           "copy_other_key",
@@ -7577,6 +7578,11 @@
       "code": "copy_too_new",
       "status": 409,
       "about": "A newer version of the app made this copy. Install that version first."
+    },
+    {
+      "code": "copy_waits",
+      "status": 409,
+      "about": "A copy is being laid ready, or lies ready and the app is about to start with it. Wait for the start, or take that copy back first."
     },
     {
       "code": "encryption_needed",
