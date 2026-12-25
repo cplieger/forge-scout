@@ -45,7 +45,7 @@ func (r *Reader) issues(ctx context.Context, p *pass) error {
 
 func issueOf(i *forgeapi.Issue, began time.Time) *store.Issue {
 	return &store.Issue{
-		Read: began, Created: i.CreatedAt, Updated: i.UpdatedAt, Title: i.Title, Author: i.Author, URL: i.WebURL,
+		Read: began, Created: i.CreatedAt, Updated: i.UpdatedAt, Title: i.Title, Author: i.Author, URL: i.WebURL, Assignees: i.Assignees,
 		Machine: i.AuthorKind == forgeapi.AccountKindBot,
 	}
 }

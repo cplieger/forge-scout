@@ -105,6 +105,8 @@ Each entry says why it waits, the most urgent reason first:
 | --- | --- |
 | `main_fails` | The newest finished run of a workflow failed on the main branch. `failures` says how many in a row, and `since` when the first one was |
 | `checks_fail` | A check of the pull request failed |
+| `review_asked` | Your review of the pull request is asked, by your name. That a team of yours is asked is not seen yet |
+| `assigned` | The issue is assigned to you, or a pull request that somebody else opened |
 | `from_others` | Somebody else opened the pull request or the issue, no machine and no draft |
 | `ready` | The site would merge it now, and no check speaks against it |
 | `switched_off` | GitHub switched the workflow off, because nothing happened in the repository for 60 days |

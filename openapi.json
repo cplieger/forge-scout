@@ -2027,6 +2027,8 @@
         "enum": [
           "main_fails",
           "checks_fail",
+          "review_asked",
+          "assigned",
           "from_others",
           "ready",
           "switched_off",

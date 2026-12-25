@@ -136,9 +136,13 @@ type Pull struct {
 	URL     string    `json:"url"`
 	Head    string    `json:"head"`
 	Target  string    `json:"target"`
-	Checks  Checks    `json:"checks"`
-	Machine bool      `json:"machine,omitempty"` // a machine opened it
-	Draft   bool      `json:"draft,omitempty"`
+	// Reviewers are the logins of those whose review is still asked for, and
+	// Assignees of those it is assigned to.
+	Reviewers []string `json:"reviewers,omitempty"`
+	Assignees []string `json:"assignees,omitempty"`
+	Checks    Checks   `json:"checks"`
+	Machine   bool     `json:"machine,omitempty"` // a machine opened it
+	Draft     bool     `json:"draft,omitempty"`
 	// Mergeable says that the site would merge it as it stands, and Merges that
 	// it will do so by itself.
 	Mergeable bool `json:"mergeable,omitempty"`
@@ -153,7 +157,9 @@ type Issue struct {
 	Title   string    `json:"title"`
 	Author  string    `json:"author"`
 	URL     string    `json:"url"`
-	Machine bool      `json:"machine,omitempty"` // a machine opened it
+	// Assignees are the logins of those it is assigned to.
+	Assignees []string `json:"assignees,omitempty"`
+	Machine   bool     `json:"machine,omitempty"` // a machine opened it
 }
 
 // WorkflowID names a workflow by its file, since its name can change.

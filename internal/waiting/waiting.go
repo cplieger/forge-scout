@@ -20,13 +20,15 @@ type Reason string
 const (
 	MainFails   Reason = "main_fails"
 	checksFail  Reason = "checks_fail"
+	reviewAsked Reason = "review_asked"
+	assigned    Reason = "assigned"
 	fromOthers  Reason = "from_others"
 	ready       Reason = "ready"
 	switchedOff Reason = "switched_off"
 	idle        Reason = "idle"
 )
 
-var order = []Reason{MainFails, checksFail, fromOthers, ready, switchedOff, idle}
+var order = []Reason{MainFails, checksFail, reviewAsked, assigned, fromOthers, ready, switchedOff, idle}
 
 // Values are the reasons there are.
 func (Reason) Values() []string {
@@ -130,7 +132,8 @@ func owners(r *bolttable.ReadTx) (map[uint64]string, error) {
 }
 
 // ofPull is why p waits for you. One that the site will merge by itself waits
-// for nobody, unless its checks fail.
+// for nobody, unless its checks fail or your review is asked. That it is
+// assigned to you says nothing when you opened it.
 func ofPull(p *store.Pull, you string, now time.Time) (reasons []Reason, since time.Time) {
 	add := func(r Reason, t time.Time) {
 		if len(reasons) == 0 {
@@ -141,10 +144,16 @@ func ofPull(p *store.Pull, you string, now time.Time) (reasons []Reason, since t
 	if p.Checks == store.ChecksFailing {
 		add(checksFail, p.Updated)
 	}
+	if among(p.Reviewers, you) {
+		add(reviewAsked, p.Updated)
+	}
 	if p.Merges {
 		return reasons, since
 	}
-	if !p.Draft && !p.Machine && you != "" && !strings.EqualFold(p.Author, you) {
+	if among(p.Assignees, you) && foreign(p.Author, you) {
+		add(assigned, p.Updated)
+	}
+	if !p.Draft && !p.Machine && foreign(p.Author, you) {
 		add(fromOthers, p.Created)
 	}
 	if !p.Draft && p.Mergeable && (p.Checks == store.ChecksPassing || p.Checks == store.ChecksNone) {
@@ -157,16 +166,31 @@ func ofPull(p *store.Pull, you string, now time.Time) (reasons []Reason, since t
 }
 
 func ofIssue(i *store.Issue, you string, now time.Time) (reasons []Reason, since time.Time) {
-	if !i.Machine && you != "" && !strings.EqualFold(i.Author, you) {
-		reasons, since = append(reasons, fromOthers), i.Created
+	add := func(r Reason, t time.Time) {
+		if len(reasons) == 0 {
+			since = t
+		}
+		reasons = append(reasons, r)
+	}
+	if among(i.Assignees, you) {
+		add(assigned, i.Updated)
+	}
+	if !i.Machine && foreign(i.Author, you) {
+		add(fromOthers, i.Created)
 	}
 	if now.Sub(i.Updated) >= idleAfter {
-		if len(reasons) == 0 {
-			since = i.Updated
-		}
-		reasons = append(reasons, idle)
+		add(idle, i.Updated)
 	}
 	return reasons, since
+}
+
+// foreign reports that author is somebody else than you; nobody is, while you
+// are unknown.
+func foreign(author, you string) bool { return you != "" && !strings.EqualFold(author, you) }
+
+// among reports that you are one of logins; nobody is, while you are unknown.
+func among(logins []string, you string) bool {
+	return you != "" && slices.ContainsFunc(logins, func(l string) bool { return strings.EqualFold(l, you) })
 }
 
 func ofWorkflow(w *store.Workflow, main string) (reasons []Reason, since time.Time) {

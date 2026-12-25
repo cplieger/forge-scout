@@ -23,8 +23,9 @@ type elsewhere struct {
 	repo  func(id int64, path string)
 	pull  func(id int64, path string, number int, title, checks string, mergeable bool)
 	issue func(id int64, path string, number int, title, author string)
-	site  func() *forgeapi.Client // to change something there
-	bare  func()                  // a repository of ann with everything switched off
+	site  func() *forgeapi.Client     // to change something there
+	mine  func(id int64, path string) // what is asked of ann there
+	bare  func()                      // a repository of ann with everything switched off
 	run   func(id int64, path string, run int64, age time.Duration, passed bool)
 	fail  func()
 	say   func(route string, status int) // instead of what it holds
@@ -51,6 +52,16 @@ func gitLab(t *testing.T) *elsewhere {
 		conn: conn, opts: opts, site: func() *forgeapi.Client { return f.Client(t, "token") },
 		repo: func(id int64, path string) {
 			f.AddProject(&gitlabtest.Project{ID: id, Path: path, Name: path[strings.LastIndex(path, "/")+1:], DefaultBranch: "main", Visibility: "private", AccessLevel: 40, IssuesEnabled: true, CreatedAt: ago(90 * day), LastActivityAt: ago(day)})
+		},
+		mine: func(id int64, _ string) {
+			one := gitlabtest.MergeRequest{State: "opened", Author: "bob", SourceBranch: "topic", TargetBranch: "main", DetailedMergeStatus: "NOT_APPROVED", CreatedAt: ago(3 * day), UpdatedAt: ago(2 * day)}
+			one.IID, one.Title, one.HeadSHA, one.Reviewers = 21, "please review", sha(21), []gitlabtest.Reviewer{{UserID: 5, Username: "ann", State: "UNREVIEWED"}}
+			f.MergeRequests.Add(id, &one)
+			one.IID, one.Title, one.HeadSHA, one.Reviewers = 22, "reviewed", sha(22), []gitlabtest.Reviewer{{UserID: 5, Username: "ann", State: "APPROVED"}}
+			f.MergeRequests.Add(id, &one)
+			one.IID, one.Title, one.HeadSHA, one.Reviewers, one.Assignees = 23, "please finish", sha(23), nil, []string{"ann"}
+			f.MergeRequests.Add(id, &one)
+			f.Issues.Add(id, &gitlabtest.Issue{ID: 524, IID: 24, Title: "please do", State: "opened", IssueType: "issue", Author: "ann", Assignees: []string{"ann"}, CreatedAt: ago(3 * day), UpdatedAt: ago(2 * day)})
 		},
 		bare: func() {
 			f.AddProject(&gitlabtest.Project{ID: 9, Path: "ann/bare", Name: "bare", DefaultBranch: "main", Visibility: "private", AccessLevel: 50, NoMergeRequests: true, NoBuilds: true})
@@ -94,6 +105,16 @@ func giteaOf(product forgeapi.Product, version string) func(t *testing.T) *elsew
 				owner, name, _ := strings.Cut(path, "/")
 				f.AddRepo(&giteatest.Repo{ID: id, Owner: owner, Name: name, DefaultBranch: "main", Private: true, Push: true, HasIssues: true, CreatedAt: ago(90 * day), UpdatedAt: ago(day)})
 				f.Pulls.AddBranch(path, &giteatest.Branch{Name: "main"})
+			},
+			mine: func(_ int64, path string) {
+				one := giteatest.PullRequest{State: "open", Author: "bob", HeadRef: "topic", BaseRef: "main", BaseSHA: sha(0), MergeBase: sha(0), CreatedAt: ago(3 * day), UpdatedAt: ago(2 * day)}
+				for n, title := range map[int]string{21: "please review", 22: "reviewed", 23: "please finish"} {
+					one.Number, one.Title, one.HeadSHA = n, title, sha(int64(n))
+					one.Requested, one.Assignees = map[int][]string{21: {"ann"}}[n], map[int][]string{23: {"ann"}}[n]
+					f.Checks.AddCommit(path, &giteatest.Commit{SHA: one.HeadSHA})
+					f.Pulls.Add(path, &one)
+				}
+				f.Issues.Add(path, &giteatest.Issue{ID: 524, Number: 24, Title: "please do", State: "open", Author: "ann", Assignees: []string{"ann"}, CreatedAt: ago(3 * day), UpdatedAt: ago(2 * day)})
 			},
 			issue: func(_ int64, path string, n int, title, author string) {
 				f.Issues.Add(path, &giteatest.Issue{ID: 500 + int64(n), Number: n, Title: title, State: "open", Author: author, CreatedAt: ago(3 * day), UpdatedAt: ago(2 * day)})
@@ -203,6 +224,29 @@ func closeIssue(t *testing.T, c *forgeapi.Client, repo string, number int) {
 	}
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestAskedOfYou holds that what is asked of a person by name stands before what
+// merely came from somebody else, on every site.
+func TestAskedOfYou(t *testing.T) {
+	for name, site := range map[string]func(*testing.T) *elsewhere{
+		"gitlab": gitLab, "gitea": giteaLike(forgeapi.ProductGitea), "forgejo": giteaLike(forgeapi.ProductForgejo),
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := newWorld(t)
+			e := site(t)
+			w.other = map[string]*elsewhere{"https://code.example": e}
+			e.repo(1, "ann/app")
+			e.mine(1, "ann/app")
+			connected(t, w.call(t, "POST", "/api/sites", app.SiteConnect{Server: "https://code.example", Key: "k"}))
+			w.mustRead(t, 1)
+			w.expect(t, "asked of ann", "please review: review_asked from_others", "please do: assigned", "please finish: assigned from_others", "reviewed: from_others")
+			if a := w.call(t, "PUT", "/api/sites/1", app.SiteEdit{You: "carl"}); a.status != http.StatusNoContent {
+				t.Fatalf("read for carl = %d %s", a.status, a.body)
+			}
+			w.expect(t, "asked of nobody else", "please do: from_others", "please review: from_others", "reviewed: from_others", "please finish: from_others")
+		})
 	}
 }
 

@@ -156,6 +156,7 @@ func withChecks(pull, was *store.Pull) *store.Pull {
 func pullOf(p *forgeapi.PullRequest, began time.Time) *store.Pull {
 	return &store.Pull{
 		Read: began, Created: p.CreatedAt, Updated: p.UpdatedAt, Title: p.Title, Author: p.Author, URL: p.WebURL, Head: p.HeadSHA, Target: p.TargetBranch,
+		Reviewers: p.Reviewers, Assignees: p.Assignees,
 		Checks: sites.ChecksOf(p), Machine: p.AuthorKind == forgeapi.AccountKindBot, Draft: p.Draft,
 		Mergeable: p.Action.Mergeable == forgeapi.SupportYes && p.Action.MergeBlocked == forgeapi.MergeBlockNone,
 		Merges:    p.Action.AutoMergeArmed == forgeapi.SupportYes,

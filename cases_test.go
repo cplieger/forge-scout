@@ -383,3 +383,21 @@ func TestOneIssueThatCannotBeRead(t *testing.T) {
 		t.Errorf("missing = %q", l.Missing)
 	}
 }
+
+// TestAskedOfYouAtGitHub holds the same for GitHub, and that a pull request
+// which merges by itself waits for the review it still needs.
+func TestAskedOfYouAtGitHub(t *testing.T) {
+	w := newWorld(t)
+	w.repo(ann, 1, "app")
+	blocked := func(more func(*githubtest.PullRequest)) func(*githubtest.PullRequest) {
+		return func(p *githubtest.PullRequest) { p.Author, p.MergeState = "bob", "BLOCKED"; more(p) }
+	}
+	w.pull("ann/app", 1, "please review", blocked(func(p *githubtest.PullRequest) { p.Requested, p.AutoMerge = []string{"Ann"}, true }))
+	w.pull("ann/app", 2, "please finish", blocked(func(p *githubtest.PullRequest) { p.Assignees = []string{"ann"} }))
+	w.pull("ann/app", 3, "for carl", blocked(func(p *githubtest.PullRequest) { p.Requested, p.Assignees = []string{"carl"}, []string{"carl"} }))
+	w.pull("ann/app", 4, "my own", func(p *githubtest.PullRequest) { p.Assignees, p.MergeState = []string{"ann"}, "BLOCKED" })
+	w.issue("ann/app", 5, "please do", "ann", func(i *githubtest.Issue) { i.Assignees = []string{"ann"} })
+	w.connect(t, ann, 11, true)
+	w.mustRead(t, 1)
+	w.expect(t, "asked of ann", "please review: review_asked", "please do: assigned", "please finish: assigned from_others", "for carl: from_others")
+}
