@@ -205,8 +205,10 @@ func run(ctx context.Context, set *settings) (err error) {
 	conf := serve.Config{
 		Name: "forge-scout", Data: set.data, HTTPS: set.https, Plain: set.plain, Ops: ops, Cookies: s.door.Cookies(),
 		Proxies: set.proxies, ProxySecret: set.proxySecret, Home: set.home, Count: numbers.Requests(), Metrics: numbers, Ready: s.db.Err, Log: log,
-		Help:  help,
-		Blind: func() { s.problems.Set(serve.CallersUnseen, "", nil) },
+		// A key GitHub refuses is a problem to show; only what a restart repairs stands here.
+		Health: health.Handler(health.Check{Name: "a reading does not end", OK: s.runner.OK}, health.Check{Name: "the store cannot be written", OK: func() bool { return s.db.Err() == nil }}),
+		Help:   help,
+		Blind:  func() { s.problems.Set(serve.CallersUnseen, "", nil) },
 	}
 	if set.url != "" {
 		conf.PublicURLs = []string{set.url}

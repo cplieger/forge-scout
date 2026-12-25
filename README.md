@@ -124,7 +124,7 @@ An agent on the same machine that may use `docker exec` needs nothing more: it c
    curl --cacert data/tls-public/bundle.pem -H "Authorization: Bearer $KEY" https://nas.example:8443/api/waiting
    ```
 
-Every call is an address like this one. `docker exec forge-scout /forge-scout calls` lists the calls with what each needs, and a program finds their addresses with its key at `/api/openapi.json` or, for reading, at `/api/reference`.
+Every call is an address like this one. `docker exec forge-scout /forge-scout calls` lists the calls with what each needs, and an agent finds those its key may use, with their addresses, at `/api/reference?mine=true` (for programs: `/api/openapi.json?mine=true`).
 
 **To take a key back:** `call keys.list '{}'` shows its number, `call keys.withdraw '{"id": 123}'` ends it. The first key also makes a person called `admin`, whom it belongs to. Nobody can sign in as `admin` until you make a one-time code for them.
 
@@ -152,7 +152,7 @@ Everything else is a call.
 | `not_allowed` | The App lacks a permission. `sites.list` names it under `missing_permissions`; give it back on the App's page at GitHub |
 | `unreachable` | GitHub does not answer. What is shown stays, with its age |
 
-None of these makes the container unhealthy: a restart repairs none of them.
+None of these makes the container unhealthy: a restart repairs none of them. It becomes unhealthy when a reading hangs for good or `app.db` can no longer be written.
 
 ## What is where, and who can see it
 
