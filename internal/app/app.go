@@ -98,7 +98,7 @@ func (a *App) Calls(runner *job.Runner, changes *api.Changes) ([]api.Call, error
 	}
 	return append(made,
 		api.Call{
-			Name: "waiting.list", Method: "GET", Path: "/api/waiting", Needs: ReadItems, Shows: []string{"waiting"}, Codes: []api.Code{api.InvalidNext},
+			Name: "waiting.list", Method: "GET", Path: "/api/waiting", Needs: ReadItems, Shows: []string{"waiting"}, Codes: []api.Code{api.InvalidNext, noSite},
 			About:  "Lists what waits for you, the most urgent first: failing main branches, pull requests with failed checks, from others or ready to merge, and what nobody touched for a month. as_of and missing say how fresh that is.",
 			Handle: api.Do(a.waiting),
 		},
@@ -402,6 +402,12 @@ func fresh(tx *bolttable.ReadTx, only uint64) (api.Freshness, error) {
 	sites, err := store.All(tx, store.Connections, bolttable.Range{})
 	if err != nil {
 		return out, err
+	}
+	if _, known := sites[only]; only != 0 && !known {
+		return out, api.Refuse(noSite, "")
+	}
+	if len(sites) == 0 { // an empty list must not look as if nothing waited
+		out.Missing = []string{"no account is connected"}
 	}
 	for id := range sites {
 		if only != 0 && id != only {

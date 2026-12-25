@@ -6385,6 +6385,7 @@
           "key_too_strong_for_http",
           "permission_needed",
           "fresh_sign_in_needed",
+          "no_such_site",
           "other_caller"
         ],
         "x-permission": "items.read",

@@ -42,7 +42,7 @@ It opens no port to your network this way. Everything below goes through `docker
 docker exec forge-scout /forge-scout call github_apps.by_hand '{"account": "your-login"}'
 ```
 
-For an organisation add `"organization": true`. The answer is a link. Open it in a browser that is signed in at GitHub, and:
+Type the login exactly: GitHub does not say if it is another one. For an organisation add `"organization": true`. The answer is a link. Open it in a browser that is signed in at GitHub, and:
 
 1. press **Create GitHub App** at the end of the form, which is filled in already;
 2. on the page that follows, note the **App ID**;
@@ -56,7 +56,7 @@ jq -n --rawfile key downloaded-key.pem '{account: "your-login", app: "123456", k
   docker exec -i forge-scout /forge-scout call github_apps.bring -
 ```
 
-Say `organization: true` here too if you did above. The answer shows whose App it is and what it may do, with an `id`. If that is right, accept it:
+Say `organization: true` here too if you did above. The number goes in quotes. The answer shows whose App it is and what it may do, with an `id`. If that is right, accept it within an hour:
 
 ```sh
 docker exec forge-scout /forge-scout call github_apps.accept '{"id": "THE-ID"}'
@@ -88,6 +88,7 @@ Each entry says why it waits, the most urgent reason first:
 
 - **A pull request that will merge by itself does not wait,** unless a check fails.
 - **A run that was cancelled or skipped says nothing** about the main branch, and neither does one that a pull request started.
+- **As long as no account is connected, `missing` says so.**
 - **`as_of` says how old the list is at most, `missing` what could not be read:** an account, one repository, or a permission the App lacks. An empty list with something in `missing` does not mean that nothing waits.
 - **A workflow that did not run in the 35 days before you connected** is judged at its next run.
 - `waiting.list` takes `reason`, `site`, `limit` and `next`.
@@ -99,19 +100,41 @@ Pull requests are read every two minutes and workflows every ten. `call read_pul
 
 ## Let a program or an agent in
 
-Every call is also an address, such as `GET /api/waiting`. `docker exec forge-scout /forge-scout calls` lists them all; a running app describes itself at `/api/openapi.json` and, for reading, at `/api/reference`.
+An agent on the same machine that may use `docker exec` needs nothing more: it can do all of the above. Give any other one a key of its own, which can only read:
 
-1. Publish the encrypted port in `compose.yaml`: `ports: ["8443:8443"]`. The certificate is the app's own.
-2. Make a key that can only read: `docker exec forge-scout /forge-scout call keys.make '{"name": "agent", "holds": ["items.read", "sites.read"]}'`. Its secret is shown once.
-3. Send it as `Authorization: Bearer ...`.
+1. Open the encrypted port and tell the app its address. In `compose.yaml`, below `container_name`:
 
-To connect sites from a browser in place of step 2 and 3 above, set `FORGE_SCOUT_URL` to the `https` address you open forge-scout at. `github_apps.start` then answers a link with one button, and GitHub sends you back by itself. The address needs to work only in your home network.
+   ```yaml
+       ports:
+         - "127.0.0.1:8443:8443" # this machine alone; without 127.0.0.1 your whole network
+       environment:
+         FORGE_SCOUT_URL: https://nas.example:8443 # the name you use for this machine
+   ```
+
+   Then run `docker compose up -d` again. A name that is not set there is refused (`host_not_allowed`).
+2. Make the key. Its secret is shown once:
+
+   ```sh
+   docker exec forge-scout /forge-scout call keys.make '{"name": "agent", "holds": ["items.read", "sites.read", "problems.read"]}'
+   ```
+
+3. The app makes its own certificate. Give the program the public half, `data/tls-public/bundle.pem`, so that it can check whom it talks to. Do not switch that check off: whoever answers in the app's place would get the key.
+
+   ```sh
+   curl --cacert data/tls-public/bundle.pem -H "Authorization: Bearer $KEY" https://nas.example:8443/api/waiting
+   ```
+
+Every call is an address like this one. `docker exec forge-scout /forge-scout calls` lists the calls with what each needs, and a program finds their addresses with its key at `/api/openapi.json` or, for reading, at `/api/reference`.
+
+**To take a key back:** `call keys.list '{}'` shows its number, `call keys.withdraw '{"id": 123}'` ends it. The first key also makes a person called `admin`, whom it belongs to. Nobody can sign in as `admin` until you make a one-time code for them.
+
+**With the address set, GitHub can send you back by itself** if your browser reaches it. Then `call github_apps.start '{"account": "your-login"}'` answers a link with one button in place of the steps 2 and 3 above, and afterwards `call github_apps.list` shows the App that waits for your yes.
 
 ## Settings
 
 | Variable | What it is |
 | --- | --- |
-| `FORGE_SCOUT_URL` | The `https` address people open the app at |
+| `FORGE_SCOUT_URL` | The `https` address you and your programs use for the app. Other names are refused |
 | `FORGE_SCOUT_PROXIES` | The addresses of the proxies in front of it, with commas. Each must send `X-Forwarded-For` and `X-Forwarded-Proto` |
 | `FORGE_SCOUT_PROXY_SECRET` | At least 32 random characters that the proxy sends as `X-Proxy-Secret`, where Docker hides its address |
 | `FORGE_SCOUT_HOME` | Further networks that count as home, such as `100.64.0.0/10` |
@@ -125,7 +148,7 @@ Everything else is a call.
 | Problem | What helps |
 | --- | --- |
 | `not_installed` | The App is made, but not installed: step 2.4. The link is in `sites.list` |
-| `key_refused` | GitHub refuses the key. Make a new one on the App's page and give it to `sites.new_key` |
+| `key_refused` | GitHub refuses the key. Make a new one on the App's page and give it in like the first one: `jq -n --rawfile key downloaded-key.pem '{id: 1, key: $key}' \| docker exec -i forge-scout /forge-scout call sites.new_key -` |
 | `not_allowed` | The App lacks a permission. `sites.list` names it under `missing_permissions`; give it back on the App's page at GitHub |
 | `unreachable` | GitHub does not answer. What is shown stays, with its age |
 
