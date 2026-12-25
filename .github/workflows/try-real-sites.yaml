@@ -1,0 +1,28 @@
+# Only on the branch try/real-sites, never merged: forge-scout against real
+# sites in throwaway containers. It holds no secret.
+name: try-real-sites
+on:
+  push:
+    branches: [try/real-sites]
+permissions:
+  contents: read
+concurrency:
+  group: try-real-sites
+  cancel-in-progress: true
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        site: [gitea, forgejo, gitlab]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - run: CGO_ENABLED=0 go build -o /tmp/forge-scout .
+      - run: bash tests/try-real-sites.sh ${{ matrix.site }}
