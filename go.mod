@@ -8,7 +8,7 @@ require (
 	github.com/cplieger/forgeapi/connect v1.0.0-dev.55
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.104
 	github.com/cplieger/go/api v1.0.0-dev.5
-	github.com/cplieger/go/core v1.0.0-dev.1
+	github.com/cplieger/go/core v1.0.0-dev.3
 	github.com/cplieger/go/parts v1.0.0-dev.2
 	github.com/cplieger/go/process v1.0.0-dev.4
 )
