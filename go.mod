@@ -9,7 +9,7 @@ require (
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.106
 	github.com/cplieger/go/api v1.0.0-dev.10
 	github.com/cplieger/go/core v1.0.0-dev.3
-	github.com/cplieger/go/parts v1.0.0-dev.4
+	github.com/cplieger/go/parts v1.0.0-dev.5
 	github.com/cplieger/go/process v1.0.0-dev.5
 )
 
