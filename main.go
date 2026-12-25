@@ -1,4 +1,4 @@
-// forge-scout lists what waits for you at GitHub.
+// forge-scout lists what waits for you at GitHub, GitLab, Gitea and Forgejo.
 package main
 
 import (
@@ -115,17 +115,17 @@ type scout struct {
 	api      *api.API
 }
 
-// openScout opens the files in the data folder and makes the calls. site and
-// more are how the sites are reached.
-func openScout(ctx context.Context, set *settings, sealer *sealed.Sealer, log *slog.Logger, site func(string) forgeapi.Connection, more ...forgeapi.Option) (*scout, error) {
+// openScout opens the files in the data folder and makes the calls. site is how
+// the site at an address is reached.
+func openScout(ctx context.Context, set *settings, sealer *sealed.Sealer, log *slog.Logger, site func(string) (forgeapi.Connection, []forgeapi.Option)) (*scout, error) {
 	s := &scout{}
-	if err := s.open(ctx, set, sealer, log, site, more); err != nil {
+	if err := s.open(ctx, set, sealer, log, site); err != nil {
 		return nil, errors.Join(err, s.close())
 	}
 	return s, nil
 }
 
-func (s *scout) open(ctx context.Context, set *settings, sealer *sealed.Sealer, log *slog.Logger, site func(string) forgeapi.Connection, more []forgeapi.Option) (err error) {
+func (s *scout) open(ctx context.Context, set *settings, sealer *sealed.Sealer, log *slog.Logger, site func(string) (forgeapi.Connection, []forgeapi.Option)) (err error) {
 	changes := api.NewChanges(version)
 	own := slices.Concat(app.Permissions, []rights.Permission{
 		{Name: jobs.Read.Name, About: jobs.Read.About},
@@ -145,7 +145,11 @@ func (s *scout) open(ctx context.Context, set *settings, sealer *sealed.Sealer, 
 	s.problems, problemCalls = problems.New(problem.Config{Log: log, Kinds: append(slices.Clone(reading.Problems),
 		problem.ProblemKind{Code: serve.CallersUnseen, About: serve.CallersUnseenAbout})}, changes)
 	a.Reader = &reading.Reader{
-		DB: s.db, Sealer: sealer, Problems: s.problems, Log: log, Site: site, Options: append([]forgeapi.Option{forgeapi.WithLogger(log)}, more...),
+		DB: s.db, Sealer: sealer, Problems: s.problems, Log: log,
+		Site: func(address string) (forgeapi.Connection, []forgeapi.Option) {
+			conn, opts := site(address)
+			return conn, append([]forgeapi.Option{forgeapi.WithLogger(log)}, opts...)
+		},
 		Changed: func() { a.Waiting.Changed(); a.Sites.Changed() },
 	}
 	if s.runner, jobCalls, err = jobs.New(ctx, job.Config{Store: store.Jobs.In(s.db), Kinds: a.Kinds(), Log: log}, changes); err != nil {
@@ -179,7 +183,9 @@ func openKey(data string) (*sealed.KeyFile, error) {
 	return sealed.KeyFileFor(filepath.Join(data, "key", "forge-scout.key"), filepath.Join(data, "accounts.db"), filepath.Join(data, "app.db"))
 }
 
-func gitHub(address string) forgeapi.Connection { return forgeapi.Connection{WebBaseURL: address} }
+func plainSite(address string) (forgeapi.Connection, []forgeapi.Option) {
+	return forgeapi.Connection{WebBaseURL: address}, nil
+}
 
 // help names the setting for what stands in front of the calls and refuses.
 var help = map[string]string{ //nolint:gosec // G101: names of settings, no secret
@@ -194,7 +200,7 @@ func run(ctx context.Context, set *settings) (err error) {
 	if err != nil {
 		return err
 	}
-	s, err := openScout(ctx, set, key.Sealer(), log, gitHub)
+	s, err := openScout(ctx, set, key.Sealer(), log, plainSite)
 	if err != nil {
 		return err
 	}
@@ -240,7 +246,7 @@ func describe(ctx context.Context, path string) error {
 		return err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	s, err := openScout(ctx, &settings{data: dir}, sealed.NewEphemeral(), slog.New(slog.DiscardHandler), gitHub)
+	s, err := openScout(ctx, &settings{data: dir}, sealed.NewEphemeral(), slog.New(slog.DiscardHandler), plainSite)
 	if err != nil {
 		return err
 	}

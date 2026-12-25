@@ -48,6 +48,7 @@ var (
 // world is forge-scout beside a GitHub made of software.
 type world struct {
 	hub   *githubtest.Fake
+	other map[string]*elsewhere // by address
 	scout *scout
 	log   *safeLog
 	set   *settings
@@ -87,7 +88,12 @@ func (w *world) start(t *testing.T) {
 	site, opts := w.hub.Connection()
 	site.Credential, site.Anonymous = nil, false
 	ctx, cancel := context.WithCancel(context.Background())
-	s, err := openScout(ctx, w.set, w.seal, slog.New(slog.NewTextHandler(w.log, nil)), func(string) forgeapi.Connection { return site }, opts...)
+	s, err := openScout(ctx, w.set, w.seal, slog.New(slog.NewTextHandler(w.log, nil)), func(address string) (forgeapi.Connection, []forgeapi.Option) {
+		if e := w.other[address]; e != nil {
+			return e.conn, e.opts
+		}
+		return site, opts
+	})
 	if err != nil {
 		cancel()
 		t.Fatal(err)

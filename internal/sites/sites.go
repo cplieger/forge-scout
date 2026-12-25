@@ -1,13 +1,12 @@
-// Package github asks GitHub, with the key of a GitHub App, for what
-// forge-scout shows. Everything goes through forgeapi, which counts the
+// Package sites asks GitHub, GitLab, Gitea and Forgejo for what forge-scout
+// shows, with the key of a GitHub App or with one a person pasted. Everything goes through forgeapi, which counts the
 // requests, keeps half of the allowance free, waits when GitHub says so and
 // asks only whether something changed where it can.
-package github
+package sites
 
 import (
 	"context"
 	"errors"
-	"math"
 	"net/http"
 	"strconv"
 	"time"
@@ -30,15 +29,22 @@ const (
 	codeWaiting      = "waiting"
 	CodeUnreachable  = "unreachable"
 	codeIncomplete   = "incomplete"
+	codeNoAccount    = "unknown_account"
 	codeTooLong      = "took_too_long"
+	codeNotOffered   = "not_offered"
 	codeFailed       = "failed"
 )
 
 var (
 	// errNotInstalled is an App nobody installed on its account yet.
 	errNotInstalled = errors.New("the App is not installed on its account")
+	// ErrNoAccount is an account that was there and is not any more, or that the
+	// key may no longer see.
+	ErrNoAccount = errors.New("an account cannot be read")
 	// ErrIncomplete is a reading that has to be repeated to be whole.
 	ErrIncomplete = errors.New("it changed while it was read")
+	// errKeyRefused is a site that answers without the key and not with it.
+	errKeyRefused = errors.New("the site refuses the key")
 	// errSuspended is an App whose owner stopped it.
 	errSuspended = errors.New("the App is suspended by its owner")
 )
@@ -49,8 +55,14 @@ func Code(err error) string {
 	switch {
 	case errors.Is(err, errNotInstalled):
 		return CodeNotInstalled
+	case errors.Is(err, errKeyRefused):
+		return CodeKeyRefused
 	case errors.Is(err, errSuspended):
 		return CodeSuspended
+	case errors.Is(err, errNotOffered):
+		return codeNotOffered
+	case errors.Is(err, ErrNoAccount):
+		return codeNoAccount
 	case errors.Is(err, ErrIncomplete):
 		return codeIncomplete
 	case errors.Is(err, context.DeadlineExceeded):
@@ -75,20 +87,29 @@ func Code(err error) string {
 // is no use in asking for the next repository.
 func Ends(err error) bool { return OfAll(Code(err)) || errors.Is(err, context.Canceled) }
 
+// NotOffered reports that the site has no such thing to tell. That is no
+// fault, and does not change until the site is updated.
+func NotOffered(err error) bool { return errors.Is(err, errNotOffered) }
+
 // OfAll reports that code is the trouble of a whole account, and not of one of
 // its repositories.
 func OfAll(code string) bool {
 	switch code {
-	case CodeKeyRefused, CodeNotInstalled, CodeSuspended, codeWaiting, CodeUnreachable, codeTooLong:
+	case CodeKeyRefused, CodeNotInstalled, CodeSuspended, codeWaiting, CodeUnreachable, codeNotOffered, codeTooLong:
 		return true
 	}
 	return false
 }
 
-// Client reads one account.
+// Client reads the accounts of one connection.
 type Client struct {
-	c     *forgeapi.Client
-	Login string // the account's login today
+	c        *forgeapi.Client
+	Login    string // of the App's account, or of whose key it is, as it is today
+	Product  string // what the site runs
+	ID       int64  // of that account
+	accounts []string
+	hub      bool // it is a GitHub
+	app      bool // it reads with an App's key
 	// Missing are the permissions the App was made for and does not have here.
 	Missing []string
 }
@@ -126,15 +147,14 @@ func open(ctx context.Context, site forgeapi.Connection, place *appsetup.Place, 
 	if err != nil {
 		return nil, err
 	}
-	opts = append([]forgeapi.Option{
-		forgeapi.WithMutations(false),
-		forgeapi.WithMutationReserve(math.MaxInt32), // more than any allowance: then half of it stays free
-	}, opts...)
-	c, err := forgeapi.Open(ctx, site, opts...)
+	c, err := forgeapi.Open(ctx, site, onlyReading(opts)...)
 	if err != nil {
 		return nil, err
 	}
-	return &Client{c: c, Login: place.Owner.Login, Missing: place.Missing}, nil
+	return &Client{
+		c: c, Login: place.Owner.Login, ID: place.Owner.ForgeID, Product: productOf(c.Caps()), Missing: place.Missing,
+		accounts: []string{place.Owner.Login}, hub: true, app: true,
+	}, nil
 }
 
 // readOnly is asked without what is missing altogether, all of it to read.
@@ -161,24 +181,48 @@ func AppOf(address string, conn *store.Connection) appsetup.App {
 	}
 }
 
+// Accounts are the accounts the client reads.
+func (c *Client) Accounts() []string { return c.accounts }
+
 // Close lets go of the client's lines.
 func (c *Client) Close() { c.c.Close() }
 
-// Repos are the repositories the installation may see, the archived ones left
-// out.
-func (c *Client) Repos(ctx context.Context) ([]forgeapi.Repository, error) {
-	all, err := whole(ctx, func(ctx context.Context) ([]forgeapi.Repository, error) {
-		return forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Repository], error) {
-			return apps.ListInstallationRepos(ctx, c.c, opts...)
-		}, func(r forgeapi.Repository) int64 { return r.ForgeID }) //nolint:gocritic // hugeParam: ListAll fixes it
-	})
-	out := all[:0]
+// Repos are the repositories the connection reads, the archived ones left out:
+// those the App was given, or all of its accounts that the key can see. gaps
+// are the accounts that could not be read, by name; the others are whole.
+func (c *Client) Repos(ctx context.Context) (out []forgeapi.Repository, gaps []string, err error) {
+	var all []forgeapi.Repository
+	if c.app {
+		all, err = c.given(ctx)
+	}
+	for _, account := range c.accounts {
+		if c.app {
+			break
+		}
+		some, failed := c.ReposOf(ctx, account)
+		if failed != nil && Ends(failed) {
+			return nil, nil, failed
+		}
+		if failed != nil {
+			gaps = append(gaps, account)
+		}
+		all = append(all, some...)
+	}
 	for i := range all {
 		if !all[i].Archived {
 			out = append(out, all[i])
 		}
 	}
-	return out, err
+	return out, gaps, err
+}
+
+// given are the repositories an App's installation may see.
+func (c *Client) given(ctx context.Context) ([]forgeapi.Repository, error) {
+	return whole(ctx, func(ctx context.Context) ([]forgeapi.Repository, error) {
+		return forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Repository], error) {
+			return apps.ListInstallationRepos(ctx, c.c, opts...)
+		}, func(r forgeapi.Repository) int64 { return r.ForgeID }) //nolint:gocritic // hugeParam: ListAll fixes it
+	})
 }
 
 type pullKey struct {
@@ -186,14 +230,37 @@ type pullKey struct {
 	number int
 }
 
-// Pulls are the open pull requests of the account, also of repositories that
-// are public but not chosen for the App: the caller leaves those out.
-func (c *Client) Pulls(ctx context.Context) ([]forgeapi.PullRequest, error) {
-	return whole(ctx, func(ctx context.Context) ([]forgeapi.PullRequest, error) {
-		return forgeapi.ListAll(ctx, c.c.ListMyPRs, func(p forgeapi.PullRequest) pullKey { //nolint:gocritic // hugeParam: ListAll fixes it
-			return pullKey{p.RepoForgeID, p.Ref.Number}
-		}, forgeapi.WithOwner(c.Login), forgeapi.WithReviews(false))
-	})
+func keyOf(p forgeapi.PullRequest) pullKey { //nolint:gocritic // hugeParam: ListAll fixes it
+	return pullKey{p.RepoForgeID, p.Ref.Number}
+}
+
+// Pulls are the open pull requests of the accounts in the repositories ours
+// takes: the list of an account also names public ones nobody chose. An err
+// that does not end everything names what did not answer; the rest is there.
+func (c *Client) Pulls(ctx context.Context, ours func(repo int64) bool) (out []forgeapi.PullRequest, err error) {
+	done := map[int64]bool{}
+	for _, account := range c.accounts {
+		rows, failed := whole(ctx, func(ctx context.Context) ([]forgeapi.PullRequest, error) {
+			opts := []forgeapi.ListOption{forgeapi.WithOwner(account)}
+			if c.hub {
+				opts = append(opts, forgeapi.WithReviews(false))
+			}
+			return forgeapi.ListAll(ctx, c.c.ListMyPRs, keyOf, opts...)
+		})
+		if failed == nil && !c.hub {
+			rows, failed = c.fullPulls(ctx, rows, ours, done)
+		}
+		if failed != nil && Ends(failed) {
+			return nil, failed
+		}
+		err = errors.Join(err, failed)
+		for i := range rows {
+			if ours(rows[i].RepoForgeID) {
+				out = append(out, rows[i])
+			}
+		}
+	}
+	return out, err
 }
 
 // Pull is one pull request, and whether it is still open. One that is not
@@ -220,22 +287,39 @@ func (c *Client) Run(ctx context.Context, repo forgeapi.RepoRef, id int64) (run 
 	return run, err == nil, err
 }
 
-// Workflows are the workflows of repo.
-func (c *Client) Workflows(ctx context.Context, repo forgeapi.RepoRef) ([]actions.Workflow, error) {
-	return whole(ctx, func(ctx context.Context) ([]actions.Workflow, error) {
+// Workflows are the workflows of repo. listed is false where the site has no
+// such list: then only the runs tell of them.
+func (c *Client) Workflows(ctx context.Context, repo forgeapi.RepoRef) (flows []actions.Workflow, listed bool, err error) {
+	if !c.hub {
+		return nil, false, nil
+	}
+	flows, err = whole(ctx, func(ctx context.Context) ([]actions.Workflow, error) {
 		return forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[actions.Workflow], error) {
 			return actions.ListWorkflows(ctx, c.c, repo, opts...)
 		}, func(w actions.Workflow) int64 { return w.ID }) //nolint:gocritic // hugeParam: ListAll fixes it
 	})
+	return flows, true, err
 }
 
-// Runs are the runs of repo created since since.
-func (c *Client) Runs(ctx context.Context, repo forgeapi.RepoRef, since time.Time) ([]forgeapi.Run, error) {
-	return whole(ctx, func(ctx context.Context) ([]forgeapi.Run, error) {
+// Runs are the runs of repo created since since. A repository that has them
+// switched off has none: its record says so, or that there is no such list.
+func (c *Client) Runs(ctx context.Context, repo *forgeapi.Repository, since time.Time) ([]forgeapi.Run, error) {
+	if has, _ := repo.Affordances.Support(forgeapi.CapHasRuns); has == forgeapi.SupportNo {
+		return nil, nil
+	}
+	runs, err := whole(ctx, func(ctx context.Context) ([]forgeapi.Run, error) {
 		return forgeapi.ListAll(ctx, func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Run], error) {
-			return c.c.ListRuns(ctx, repo, opts...)
+			return c.c.ListRuns(ctx, repo.Ref, opts...)
 		}, func(r forgeapi.Run) int64 { return r.Ref.ID }, forgeapi.WithSince(since)) //nolint:gocritic // hugeParam: ListAll fixes it
 	})
+	fail, ok := errors.AsType[*forgeapi.Error](err)
+	switch {
+	case ok && (fail.Code == forgeapi.CodeCapabilityUnsupported || fail.Code == forgeapi.CodeRunUndated):
+		return nil, errors.Join(errNotOffered, err)
+	case !c.hub && notThere(err):
+		return nil, nil
+	}
+	return runs, err
 }
 
 // whole asks once more for a list that changed while it was read, or came with
@@ -255,7 +339,7 @@ func ChecksOf(p *forgeapi.PullRequest) store.Checks {
 			return store.ChecksNotAllowed
 		}
 		if p.Action.Checks != forgeapi.CheckFailing { // a failed one stays failed, whatever was not read
-			return store.ChecksUnknown
+			return store.ChecksUnread
 		}
 	}
 	switch p.Action.Checks {
