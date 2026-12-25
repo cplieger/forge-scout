@@ -39,7 +39,7 @@ func (r *Reader) runs(ctx context.Context, p *pass) error {
 		}
 		side.Go(func() {
 			defer func() { <-places }()
-			err := r.repoRuns(ctx, p, id, repos[id].Ref)
+			err := r.repoRuns(ctx, p, id, repos[id])
 			if err != nil && sites.Ends(err) {
 				stop(err)
 			}
@@ -84,10 +84,10 @@ func (r *Reader) past(ctx context.Context, id store.RepoID) (was past, err error
 
 // repoRuns reads the workflows and runs of one repository. When that fails,
 // the verdicts from before stay, and the repository says why.
-func (r *Reader) repoRuns(ctx context.Context, p *pass, id store.RepoID, ref forgeapi.RepoRef) error {
-	err := r.readRuns(ctx, p, id, ref)
+func (r *Reader) repoRuns(ctx context.Context, p *pass, id store.RepoID, repo forgeapi.Repository) error { //nolint:gocritic // hugeParam: a map holds it by value
+	err := r.readRuns(ctx, p, id, &repo)
 	if errors.Is(err, sites.ErrIncomplete) { // it has another main branch since a moment ago
-		err = r.readRuns(ctx, p, id, ref)
+		err = r.readRuns(ctx, p, id, &repo)
 	}
 	if err == nil || sites.Ends(err) {
 		return err
@@ -102,7 +102,8 @@ func (r *Reader) repoRuns(ctx context.Context, p *pass, id store.RepoID, ref for
 	}))
 }
 
-func (r *Reader) readRuns(ctx context.Context, p *pass, id store.RepoID, ref forgeapi.RepoRef) error {
+func (r *Reader) readRuns(ctx context.Context, p *pass, id store.RepoID, site *forgeapi.Repository) error {
+	ref := site.Ref
 	was, err := r.past(ctx, id)
 	if err != nil {
 		return err
@@ -112,7 +113,7 @@ func (r *Reader) readRuns(ctx context.Context, p *pass, id store.RepoID, ref for
 		return err
 	}
 	since := lookFrom(p.began, &was.repo)
-	runs, err := p.client.Runs(ctx, ref, since)
+	runs, err := p.client.Runs(ctx, site, since)
 	if err != nil {
 		return err
 	}

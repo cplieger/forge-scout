@@ -22,6 +22,7 @@ type elsewhere struct {
 	opts  []forgeapi.Option
 	repo  func(id int64, path string)
 	pull  func(id int64, path string, number int, title, checks string, mergeable bool)
+	bare  func() // a repository of ann with everything switched off
 	run   func(id int64, path string, run int64, age time.Duration, passed bool)
 	fail  func()
 	say   func(route string, status int) // instead of what it holds
@@ -49,6 +50,9 @@ func gitLab(t *testing.T) *elsewhere {
 		conn: conn, opts: opts, group: "tools",
 		repo: func(id int64, path string) {
 			f.AddProject(&gitlabtest.Project{ID: id, Path: path, Name: path[strings.LastIndex(path, "/")+1:], DefaultBranch: "main", Visibility: "private", AccessLevel: 40, CreatedAt: ago(90 * day), LastActivityAt: ago(day)})
+		},
+		bare: func() {
+			f.AddProject(&gitlabtest.Project{ID: 9, Path: "ann/bare", Name: "bare", DefaultBranch: "main", Visibility: "private", AccessLevel: 50, NoMergeRequests: true, NoBuilds: true})
 		},
 		pull: func(id int64, _ string, n int, title, checks string, mergeable bool) {
 			merge(id, n, title, "opened", checks, mergeable)
@@ -126,6 +130,11 @@ func TestASiteByItsKey(t *testing.T) {
 			e.repo(1, "ann/app")
 			e.repo(2, "tools/kit")
 			e.repo(3, "tools/quiet")
+			mine := 1
+			if e.bare != nil {
+				e.bare()
+				mine++
+			}
 			e.pull(1, "ann/app", 1, "broken", "failure", false)
 			e.pull(1, "ann/app", 2, "good", "success", true)
 			e.pull(2, "tools/kit", 3, "in the group", "success", true)
@@ -135,7 +144,7 @@ func TestASiteByItsKey(t *testing.T) {
 
 			ask := app.SiteConnect{Server: "https://code.example/", Key: "a-token", Accounts: []string{"ann", "tools"}, Try: true}
 			got := connected(t, w.call(t, "POST", "/api/sites", ask))
-			want := []app.SiteAccount{{Account: "ann", Repositories: 1}, {Account: "tools", Repositories: 2}}
+			want := []app.SiteAccount{{Account: "ann", Repositories: mine}, {Account: "tools", Repositories: 2}}
 			if got.ID != 0 || got.Product != name || got.Login != "ann" || !slices.Equal(got.Accounts, want) {
 				t.Fatalf("a try = %+v", got)
 			}
