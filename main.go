@@ -1,273 +1,222 @@
-// forge-scout lists what waits for you at GitHub, GitLab, Gitea and Forgejo.
+// Package main is forge-scout: on a schedule it scans the repositories of the
+// configured owners on GitHub, GitLab, Gitea and Forgejo instances and emits
+// open pull requests, open issues, CI runs and GitHub code-scanning alerts as
+// structured JSON log lines.
+//
+// main is the composition root: config, the forge connections, the run state
+// store, the collector and the health status. All logic lives in internal/*.
 package main
 
 import (
 	"context"
-	_ "embed"
 	"errors"
 	"fmt"
-	"io"
 	"log/slog"
 	"os"
 	"os/signal"
-	"path/filepath"
-	"slices"
-	"strings"
-	"sync"
 	"syscall"
+	"time"
 
-	"github.com/cplieger/access/door"
-	"github.com/cplieger/access/rights"
-	"github.com/cplieger/bolttable/v2"
-	"github.com/cplieger/bolttable/v2/copies"
-	"github.com/cplieger/forge-scout/internal/app"
-	"github.com/cplieger/forge-scout/internal/reading"
-	"github.com/cplieger/forge-scout/internal/store"
-	"github.com/cplieger/forgeapi/v3"
-	"github.com/cplieger/go/api"
-	"github.com/cplieger/go/api/serve"
-	"github.com/cplieger/go/core/sealed"
-	copycalls "github.com/cplieger/go/parts/copies"
-	"github.com/cplieger/go/parts/jobs"
-	"github.com/cplieger/go/parts/problems"
-	"github.com/cplieger/go/process/command"
-	"github.com/cplieger/go/process/health"
-	"github.com/cplieger/go/process/job"
-	"github.com/cplieger/go/process/measure"
-	"github.com/cplieger/go/process/problem"
+	"github.com/cplieger/forge-scout/internal/collect"
+	"github.com/cplieger/forge-scout/internal/config"
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/forgeconn"
+	"github.com/cplieger/forge-scout/internal/ghquota"
+	"github.com/cplieger/forge-scout/internal/githubrest"
+	"github.com/cplieger/forge-scout/internal/runstate"
+	"github.com/cplieger/forge-scout/internal/spend"
+	"github.com/cplieger/forgeapi/v3/github"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/scheduler/v2"
+	"github.com/cplieger/go/slogx"
 )
 
-// version is the app's, set when it is built.
-var version = "dev"
+// stateDir is the volume the run state lives on.
+const stateDir = "/data"
 
-const appName = "forge-scout"
-
-// callsVersion is the version of the calls, see api.Compare.
-const callsVersion = "0.1"
-
-//go:generate go run . describe openapi.json
-
-// description is what describe wrote, so that the running app has the comments
-// of its types.
-//
-//go:embed openapi.json
-var description []byte
-
-// ops is where the app answers for its own health, inside its container.
-const ops = "127.0.0.1:9090"
+var markerPath = health.MarkerPath("forge-scout")
 
 func main() {
+	// The JSON handler is installed before anything logs, so config warnings
+	// are JSON too; the configured level is set after they are emitted.
+	logLevel := slogx.Setup(slogx.Options{Format: slogx.JSON, Output: os.Stdout})
+	base := scopeDefault()
+
+	if len(os.Args) > 1 {
+		os.Exit(subcommand(os.Args[1], logLevel, base))
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := start(ctx, os.Args[1:])
+	code := runDaemon(ctx, logLevel, base, stateDir, markerPath)
 	stop()
 	os.Exit(code)
 }
 
-func start(ctx context.Context, args []string) int {
-	set := settingsFrom(os.Getenv)
-	switch {
-	case len(args) == 1 && args[0] == "health":
-		return health.Command(ctx, os.Stderr, ops)
-	case len(args) == 2 && args[0] == "describe":
-		return failed(os.Stderr, describe(ctx, args[1]))
-	case len(args) > 0:
-		return command.Run(ctx, command.Env{In: os.Stdin, Out: os.Stdout, Err: os.Stderr, Describe: description, Socket: set.socket(), Stopped: stoppedCommands(&set)}, args)
-	}
-	return failed(os.Stderr, run(ctx, &set))
-}
-
-func failed(to io.Writer, err error) int {
-	if err == nil {
+// subcommand runs verb and returns its exit code; health exits the process
+// itself. An unknown verb is named by its position, never its value: a Compose
+// command slot can expand a secret.
+func subcommand(verb string, logLevel *slog.LevelVar, base *slog.Logger) int {
+	switch verb {
+	case "health":
+		health.RunProbe(markerPath, health.WithMaxAge(healthLease(config.ScanIntervalFromFile(config.Path())).Duration()))
 		return 0
-	}
-	fmt.Fprintln(to, "forge-scout:", err)
-	return 1
-}
-
-// settings are what the container says. Everything else is set by calls.
-type settings struct {
-	data, url, proxySecret string
-	copies                 string // the folder they are made in
-	https, plain           string
-	proxies, home          []string
-}
-
-func settingsFrom(env func(string) string) settings {
-	or := func(name, other string) string {
-		if v := env(name); v != "" {
-			return v
-		}
-		return other
-	}
-	list := func(name string) []string {
-		return strings.FieldsFunc(env(name), func(r rune) bool { return r == ',' || r == ' ' })
-	}
-	data := or("FORGE_SCOUT_DATA", "/data")
-	return settings{
-		data: data, copies: or("FORGE_SCOUT_COPIES", filepath.Join(data, "copies")), url: strings.TrimSuffix(env("FORGE_SCOUT_URL"), "/"), proxySecret: env("FORGE_SCOUT_PROXY_SECRET"),
-		proxies: list("FORGE_SCOUT_PROXIES"), home: list("FORGE_SCOUT_HOME"),
-		https: or("FORGE_SCOUT_HTTPS", ":8443"), plain: or("FORGE_SCOUT_PLAIN", ":8080"),
+	case "trigger":
+		return runTrigger(logLevel, base, stateDir)
+	default:
+		slog.Error("unknown subcommand", "position", 1, "valid", "health, trigger, or no argument for daemon")
+		return 2
 	}
 }
 
-func (s *settings) socket() string { return filepath.Join(s.data, "app.sock") }
-
-// scout is the app with everything it consists of.
-type scout struct {
-	db       *bolttable.DB
-	door     *door.Door
-	runner   *job.Runner
-	problems *problem.List
-	api      *api.API
-	restart  func() // ends the app, so that its container starts it again
+// healthLease is how stale the marker may grow: three intervals, plus one
+// scan at its limit between two refreshes.
+func healthLease(interval time.Duration) health.Lease {
+	return health.Lease{Interval: interval, Cycles: 3, Timeout: config.ScanLimit(interval), Attempts: 1}
 }
 
-// openScout opens the files in the data folder and makes the calls. site is how
-// the site at an address is reached.
-func openScout(ctx context.Context, set *settings, sealer *sealed.Sealer, log *slog.Logger, site func(string) (forgeapi.Connection, []forgeapi.Option)) (*scout, error) {
-	s := &scout{restart: func() {}}
-	if err := s.open(ctx, set, sealer, log, site); err != nil {
-		return nil, errors.Join(err, s.close())
-	}
-	return s, nil
+// scopeDefault scopes slog.Default as a line about no single connection, for
+// the libraries that log through it, and returns the unscoped logger.
+func scopeDefault() (base *slog.Logger) {
+	base = slog.Default()
+	slog.SetDefault(collect.Scope(base, forge.ProductUnknown, ""))
+	return base
 }
 
-func (s *scout) open(ctx context.Context, set *settings, sealer *sealed.Sealer, log *slog.Logger, site func(string) (forgeapi.Connection, []forgeapi.Option)) (err error) {
-	changes := api.NewChanges(version)
-	own := slices.Concat(app.Permissions, []rights.Permission{
-		{Name: jobs.Read.Name, About: jobs.Read.About},
-		{Name: jobs.Stop.Name, About: jobs.Stop.About},
-		{Name: problems.Read.Name, About: problems.Read.About},
-		{Name: copycalls.Read.Name, About: copycalls.Read.About},
-		{Name: copycalls.Make.Name, About: copycalls.Make.About, Grave: true, Fresh: true},
-		{Name: copycalls.Restore.Name, About: copycalls.Restore.About, Grave: true, Fresh: true},
-	})
-	if s.door, err = door.Open(ctx, door.Options{
-		Path: set.file(accountsFile), App: "forgescout", Site: set.url, Sealer: sealer, Permissions: own, Changes: changes, Log: log,
-	}); err != nil {
-		return err
+// Every function below takes base, the logger with neither forge nor
+// connection, and scopes each line it logs with collect.Scope.
+
+func runDaemon(ctx context.Context, logLevel *slog.LevelVar, base *slog.Logger, dir, marker string) int {
+	cfg, ok := loadConfig(logLevel, base, config.Path())
+	if !ok {
+		return 1
 	}
-	if s.db, err = store.Open(ctx, set.file(appFile), sealer, version, log); err != nil {
-		return err
+	store, ok := openStore(base, dir)
+	if !ok {
+		return 1
 	}
-	a := &app.App{Address: set.url, Waiting: changes.Kind("waiting", app.ReadItems), Sites: changes.Kind("sites", app.ReadSites)}
-	var problemCalls, jobCalls []api.Call
-	s.problems, problemCalls = problems.New(problem.Config{Log: log, Kinds: append(slices.Clone(reading.Problems), copyProblem,
-		problem.ProblemKind{Code: serve.CallersUnseen, About: serve.CallersUnseenAbout})}, changes)
-	a.Reader = &reading.Reader{
-		DB: s.db, Sealer: sealer, Problems: s.problems, Log: log,
-		Site: func(address string) (forgeapi.Connection, []forgeapi.Option) {
-			conn, opts := site(address)
-			return conn, append([]forgeapi.Option{forgeapi.WithLogger(log)}, opts...)
-		},
-		Changed: func() { a.Waiting.Changed(); a.Sites.Changed() },
-	}
-	copySet := set.set(copies.Store{DB: s.db, Name: appFile}, s.door.Store())
-	if s.runner, jobCalls, err = jobs.New(ctx, job.Config{Store: store.Jobs.In(s.db), Kinds: append(a.Kinds(), copying(copySet, s.problems)), Log: log}, changes); err != nil {
-		return err
-	}
-	calls, err := a.Calls(s.runner, changes)
-	if err != nil {
-		return err
-	}
-	s.api, err = api.New(api.Config{
-		Title: appName, Version: callsVersion, Description: description, Changes: changes, Log: log,
-		Permissions: s.door.Permissions(), Guard: s.door.Guard, GuardCodes: door.GuardCodes(), FieldCodes: door.FieldCodes(),
-		Calls: slices.Concat(s.door.Calls(), jobCalls, problemCalls, s.copyCalls(copySet, log), calls),
-	})
-	return err
+	defer store.Close()
+	log := collect.Scope(base, forge.ProductUnknown, "")
+
+	// The verdict is loop liveness only: a bad token or a blind signal is
+	// reported on the log channel, since a restart fixes neither.
+	st := health.NewStatus(health.WithMarker(marker))
+	// AfterFunc's goroutine may still be pending when the loop returns, so the
+	// defer is what removes the file before the process exits.
+	context.AfterFunc(ctx, st.BeginDrain)
+	defer st.BeginDrain()
+
+	collector := newCollector(ctx, &cfg, base, store)
+	defer collector.Close()
+	st.Set(true)
+	log.Info("scheduled mode", "interval", cfg.ScanInterval.String(), "jitter", fmt.Sprintf("±%d%%", config.ScanJitterPercent))
+	scheduler.RunLoop(ctx, func(ctx context.Context) {
+		collector.Scan(ctx)
+		st.Set(true)
+	}, scheduler.LoopOptions{Interval: cfg.ScanInterval, FireOnStart: true, Jitter: config.ScanJitter})
+	log.Info("shutdown complete", "cause", context.Cause(ctx))
+	return 0
 }
 
-func (s *scout) close() (err error) {
-	if s.door != nil {
-		err = s.door.Close()
+// runTrigger runs one scan and returns the exit code. It never touches the
+// health marker, which belongs to the daemon's loop.
+func runTrigger(logLevel *slog.LevelVar, base *slog.Logger, dir string) int {
+	cfg, ok := loadConfig(logLevel, base, config.Path())
+	if !ok {
+		return 1
 	}
-	if s.db != nil {
-		err = errors.Join(err, s.db.Close(context.Background()))
+	store, ok := openStore(base, dir)
+	if !ok {
+		return 1
 	}
-	return err
-}
-
-// openKey opens the key file of the stored secrets, and makes one only for an
-// app that has no data yet: a new one beside old data could open none of it.
-func openKey(data string) (*sealed.KeyFile, error) {
-	return sealed.KeyFileFor(keyFile(data), filepath.Join(data, accountsFile), filepath.Join(data, appFile))
-}
-
-func keyFile(data string) string { return filepath.Join(data, "key", "forge-scout.key") }
-
-func plainSite(address string) (forgeapi.Connection, []forgeapi.Option) {
-	return forgeapi.Connection{WebBaseURL: address}, nil
-}
-
-// help names the setting for what stands in front of the calls and refuses.
-var help = map[string]string{ //nolint:gosec // G101: names of settings, no secret
-	"host_not_allowed":   "Set FORGE_SCOUT_URL to this address.",
-	"home_unproven":      "Such a network is named in FORGE_SCOUT_HOME.",
-	"proxy_secret_wrong": "In the app it is FORGE_SCOUT_PROXY_SECRET.",
-}
-
-func run(ctx context.Context, set *settings) (err error) {
-	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	key, err := openKey(set.data)
-	if err != nil {
-		return err
-	}
-	s, err := openScout(ctx, set, key.Sealer(), log, plainSite)
-	if err != nil {
-		return err
-	}
-	defer func() { err = errors.Join(err, s.close()) }()
-
-	numbers := measure.New("forge_scout", version, log)
-	s.problems.Numbers(numbers)
-	conf := serve.Config{
-		Name: appName, Data: set.data, HTTPS: set.https, Plain: set.plain, Ops: ops, Cookies: s.door.Cookies(),
-		Proxies: set.proxies, ProxySecret: set.proxySecret, Home: set.home, Count: numbers.Requests(), Metrics: numbers, Ready: s.db.Err, Log: log,
-		// A key GitHub refuses is a problem to show; only what a restart repairs stands here.
-		Health: health.Handler(health.Check{Name: "a reading does not end", OK: s.runner.OK}, health.Check{Name: "the store cannot be written", OK: func() bool { return s.db.Err() == nil }}),
-		Help:   help,
-		Blind:  func() { s.problems.Set(serve.CallersUnseen, "", nil) },
-	}
-	if set.url != "" {
-		conf.PublicURLs = []string{set.url}
-	}
-	ctx, s.restart = context.WithCancel(ctx)
-	defer s.restart()
-	server, err := serve.Open(ctx, s.api, conf)
-	if err != nil {
-		return err
-	}
-	log.Info("forge-scout runs", "version", version, "https", server.HTTPS.String(), "plain", server.Plain.String())
-	ctx, stop := context.WithCancel(ctx)
+	defer store.Close()
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	var side sync.WaitGroup
-	side.Go(func() { s.runner.Run(ctx) })
-	side.Go(func() {
-		if failed := command.Serve(ctx, set.socket(), s.api.For(s.door.ServerGuard), log); failed != nil {
-			log.Error("the commands do not work", "error", failed)
-		}
-	})
-	err = server.Run()
-	stop()
-	side.Wait()
-	return err
+	collector := newCollector(ctx, &cfg, base, store)
+	defer collector.Close()
+	return trigger(ctx, collector, base)
 }
 
-// describe writes the description of the calls to path.
-func describe(ctx context.Context, path string) error {
-	dir, err := os.MkdirTemp("", appName)
+// trigger runs the one-shot scan and returns its exit code: 0 only for a
+// scan that read every signal of every connection whole.
+func trigger(ctx context.Context, collector *collect.Collector, base *slog.Logger) int {
+	log := collect.Scope(base, forge.ProductUnknown, "")
+	outcome := collector.Scan(ctx)
+	if outcome == collect.Interrupted {
+		log.Warn("trigger scan interrupted", "cause", context.Cause(ctx))
+		return 1
+	}
+	log.Info("trigger scan complete", "outcome", outcome.String())
+	if outcome != collect.Complete {
+		return 1
+	}
+	return 0
+}
+
+func loadConfig(logLevel *slog.LevelVar, base *slog.Logger, path string) (config.Config, bool) {
+	log := collect.Scope(base, forge.ProductUnknown, "")
+	cfg, warns, err := config.Load(path)
+	for _, w := range warns {
+		log.LogAttrs(context.Background(), slog.LevelWarn, w.Msg, w.Attrs...)
+	}
 	if err != nil {
-		return err
+		log.Error("invalid configuration", "path", path, "error", err)
+		return cfg, false
 	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	s, err := openScout(ctx, &settings{data: dir, copies: filepath.Join(dir, "copies")}, sealed.NewEphemeral(), slog.New(slog.DiscardHandler), plainSite)
-	if err != nil {
-		return err
+	logLevel.Set(cfg.LogLevel)
+	for i := range cfg.Connections {
+		c := &cfg.Connections[i]
+		collect.Scope(base, forge.ProductUnknown, c.Name).Info("connection configured",
+			"url", c.URL, "owners", len(c.Owners))
 	}
-	text, _, err := s.api.Generate()
-	if failed := errors.Join(err, s.close()); failed != nil {
-		return failed
+	log.Info("configuration loaded", "path", path, "connections", len(cfg.Connections),
+		"scan_interval", cfg.ScanInterval.String(), "lookback", cfg.Lookback.String())
+	return cfg, true
+}
+
+// openStore takes the run state directory for this process. A directory
+// another forge-scout process holds, or one it cannot lock, is refused before
+// any forge is read.
+func openStore(base *slog.Logger, dir string) (*runstate.Store, bool) {
+	store, err := runstate.Open(dir)
+	if err == nil {
+		return store, true
 	}
-	return os.WriteFile(path, text, 0o600) //nolint:gosec // G703: whoever builds the app names the file
+	log := collect.Scope(base, forge.ProductUnknown, "")
+	if errors.Is(err, runstate.ErrInUse) {
+		log.Error(runstate.ErrInUse.Error(), "path", dir)
+	} else {
+		log.Error("run state directory unusable", "path", dir, "error", err)
+	}
+	return nil, false
+}
+
+func newCollector(ctx context.Context, cfg *config.Config, base *slog.Logger, store *runstate.Store) *collect.Collector {
+	return collect.New(ctx, &collect.Deps{
+		Open:         opener(base),
+		Store:        store,
+		Logger:       base,
+		Connections:  cfg.Connections,
+		Lookback:     cfg.Lookback,
+		ScanInterval: cfg.ScanInterval,
+		ScanLimit:    config.ScanLimit(cfg.ScanInterval),
+	})
+}
+
+// opener opens one forge connection, and on GitHub its REST client for the
+// routes forgeapi does not model, the two sharing one quota meter.
+func opener(base *slog.Logger) collect.Opener {
+	return func(ctx context.Context, c *config.Connection, spent *spend.Meter) (collect.Conn, collect.GitHubReader, error) {
+		meter := ghquota.New(nil)
+		conn, err := forgeconn.Open(ctx, c, base.With("connection", c.Name), meter, spent)
+		if err != nil {
+			return nil, nil, err
+		}
+		if conn.Product() != forge.ProductGitHub {
+			return conn, nil, nil
+		}
+		api := githubrest.APIBase(c.URL, c.APIURL)
+		logger := collect.Scope(base, forge.ProductGitHub, c.Name)
+		hc := githubrest.HTTPClient(api, c.PrivateAddresses, c.AllowPlaintext, logger)
+		hc.Transport = spent.Observe(hc.Transport)
+		return conn, githubrest.New(hc, api, c.Token, github.APIVersion, meter, logger), nil
+	}
 }
