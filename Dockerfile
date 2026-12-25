@@ -7,9 +7,10 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY *.go openapi.json ./
 COPY internal/ internal/
+ARG BUILD_VERSION=dev
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /forge-scout .
+    CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${BUILD_VERSION}" -o /forge-scout .
 RUN mkdir -p /out/data
 COPY LICENSE NOTICE THIRD_PARTY_NOTICES.md ./
 COPY scripts/collect-licenses.sh scripts/
