@@ -98,8 +98,8 @@ type Repository struct {
 	Private    bool   `json:"private,omitempty"`
 }
 
-// PullID names a pull request.
-type PullID struct {
+// NumberID names a pull request or an issue.
+type NumberID struct {
 	RepoID
 	Number int64
 }
@@ -136,6 +136,17 @@ type Pull struct {
 	// it will do so by itself.
 	Mergeable bool `json:"mergeable,omitempty"`
 	Merges    bool `json:"merges,omitempty"`
+}
+
+// Issue is an open issue.
+type Issue struct {
+	Read    time.Time `json:"read"`
+	Created time.Time `json:"created"`
+	Updated time.Time `json:"updated"`
+	Title   string    `json:"title"`
+	Author  string    `json:"author"`
+	URL     string    `json:"url"`
+	Machine bool      `json:"machine,omitempty"` // a machine opened it
 }
 
 // WorkflowID names a workflow by its file, since its name can change.
@@ -184,15 +195,19 @@ type Failures struct {
 
 // ReadingID names one of a connection's readings.
 type ReadingID struct {
-	Kind       string // Pulls or Runs
+	Kind       string // one of Kinds
 	Connection uint64
 }
 
 // The readings of a connection.
 const (
-	Pulls = "pulls"
-	Runs  = "runs"
+	Pulls  = "pulls"
+	Issues = "issues"
+	Runs   = "runs"
 )
+
+// Kinds are all of them.
+var Kinds = []string{Pulls, Issues, Runs}
 
 // Reading is how a reading went last.
 type Reading struct {
@@ -219,6 +234,7 @@ var (
 
 	Repositories = table(fetched, "repositories", repoKey, bolttable.JSON[Repository]())
 	PullRequests = table(fetched, "pulls", pullKey, bolttable.JSON[Pull]())
+	OpenIssues   = table(fetched, "issues", pullKey, bolttable.JSON[Issue]())
 	Workflows    = table(fetched, "workflows", workflowKey, bolttable.JSON[Workflow]())
 	Readings     = table(fetched, "readings", readingKey, bolttable.JSON[Reading]())
 
@@ -254,8 +270,8 @@ func readRepo(r *ordkey.Reader) (id RepoID, err error) {
 var (
 	repoKey = bolttable.OrderedKey("forge-scout.repository", appendRepo, readRepo)
 	pullKey = bolttable.OrderedKey("forge-scout.pull",
-		func(dst []byte, id PullID) []byte { return ordkey.AppendInt64(appendRepo(dst, id.RepoID), id.Number) },
-		func(r *ordkey.Reader) (id PullID, err error) {
+		func(dst []byte, id NumberID) []byte { return ordkey.AppendInt64(appendRepo(dst, id.RepoID), id.Number) },
+		func(r *ordkey.Reader) (id NumberID, err error) {
 			if id.RepoID, err = readRepo(r); err == nil {
 				id.Number, err = r.ReadInt64()
 			}
@@ -322,6 +338,9 @@ func DropRepo(tx *bolttable.Tx, id RepoID) error {
 	if err := dropAll(tx, PullRequests, InRepo(id)); err != nil {
 		return err
 	}
+	if err := dropAll(tx, OpenIssues, InRepo(id)); err != nil {
+		return err
+	}
 	if err := dropAll(tx, Workflows, InRepo(id)); err != nil {
 		return err
 	}
@@ -351,7 +370,7 @@ func DropConnection(tx *bolttable.Tx, id uint64) (found bool, err error) {
 			return false, err
 		}
 	}
-	for _, kind := range []string{Pulls, Runs} {
+	for _, kind := range Kinds {
 		if _, err := Readings.Delete(tx, ReadingID{Connection: id, Kind: kind}); err != nil {
 			return false, err
 		}

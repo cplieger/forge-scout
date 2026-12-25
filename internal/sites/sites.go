@@ -273,6 +273,33 @@ func (c *Client) Pull(ctx context.Context, repo forgeapi.RepoRef, number int) (p
 	return pull, pull.State == forgeapi.PRStateOpen, err
 }
 
+// Issues are the open issues of the accounts. An err that does not end
+// everything names the accounts that did not answer; the rest is there.
+func (c *Client) Issues(ctx context.Context) (out []forgeapi.Issue, err error) {
+	for _, account := range c.accounts {
+		rows, failed := whole(ctx, func(ctx context.Context) ([]forgeapi.Issue, error) {
+			return forgeapi.ListAll(ctx, c.c.ListMyIssues, func(i forgeapi.Issue) int64 { return i.ForgeID }, forgeapi.WithOwner(account)) //nolint:gocritic // hugeParam: ListAll fixes it
+		})
+		if failed != nil && Ends(failed) {
+			return nil, failed
+		}
+		err = errors.Join(err, failed)
+		out = append(out, rows...)
+	}
+	return out, err
+}
+
+// Issue is one issue, and whether it is still open there. One that was deleted
+// or moved to another repository is not.
+func (c *Client) Issue(ctx context.Context, repo forgeapi.RepoRef, number int) (issue forgeapi.Issue, open bool, err error) {
+	issue, err = c.c.ReadIssue(ctx, repo, forgeapi.IssueRef{Number: number})
+	if notThere(err) {
+		return issue, false, nil
+	}
+	// One that moved is read where it is now.
+	return issue, issue.State == forgeapi.IssueStateOpen && issue.Repo.ID == repo.ID, err
+}
+
 func notThere(err error) bool {
 	fail, ok := errors.AsType[*forgeapi.Error](err)
 	return ok && fail.Kind == forgeapi.KindNotFound

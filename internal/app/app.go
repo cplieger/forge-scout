@@ -44,8 +44,9 @@ var Permissions = []rights.Permission{
 
 // The jobs, each once for every site.
 const (
-	readPulls = "read_pulls"
-	readRuns  = "read_runs"
+	readPulls  = "read_pulls"
+	readIssues = "read_issues"
+	readRuns   = "read_runs"
 )
 
 // The refusals.
@@ -78,6 +79,7 @@ func (a *App) Kinds() []job.Kind {
 	}
 	return []job.Kind{
 		kind(readPulls, 2*time.Minute, 5*time.Minute, a.Reader.Pulls),
+		kind(readIssues, 2*time.Minute, 5*time.Minute, a.Reader.Issues),
 		kind(readRuns, 10*time.Minute, 30*time.Minute, a.Reader.Runs),
 	}
 }
@@ -102,7 +104,7 @@ func (a *App) Calls(runner *job.Runner, changes *api.Changes) ([]api.Call, error
 	return append(made,
 		api.Call{
 			Name: "waiting.list", Method: "GET", Path: "/api/waiting", Needs: ReadItems, Shows: []string{"waiting"}, Codes: []api.Code{api.InvalidNext, noSite},
-			About:  "Lists what waits for you, the most urgent first: failing main branches, pull requests with failed checks, from others or ready to merge, and what nobody touched for a month. as_of and missing_sources say how fresh that is.",
+			About:  "Lists what waits for you, the most urgent first: failing main branches, pull requests with failed checks or ready to merge, pull requests and issues from others, and what nobody touched for a month. as_of and missing_sources say how fresh that is.",
 			Handle: api.Do(a.waiting),
 		},
 		api.Call{
@@ -127,6 +129,7 @@ func (a *App) Calls(runner *job.Runner, changes *api.Changes) ([]api.Call, error
 			About: "Removes an account with its key and everything read from it. The App stays at GitHub; its owner deletes it there.", Handle: api.Do(a.remove),
 		},
 		again(readPulls, "/api/sites/{id}/read-pulls", "Reads the pull requests of an account again now."),
+		again(readIssues, "/api/sites/{id}/read-issues", "Reads the issues of an account again now."),
 		again(readRuns, "/api/sites/{id}/read-runs", "Reads the workflows of an account again now."),
 	), nil
 }
@@ -169,14 +172,14 @@ func (a *App) store(ctx context.Context, app appsetup.App) error { //nolint:gocr
 	return err
 }
 
-// read begins both readings of a site. When they cannot begin now, the clock
+// read begins all readings of a site. When they cannot begin now, the clock
 // begins them.
 func (a *App) read(ctx context.Context, id uint64) {
 	by := job.ByTime
 	if who := api.Caller(ctx); who != nil {
 		by = who.ID
 	}
-	for _, kind := range []string{readPulls, readRuns} {
+	for _, kind := range []string{readPulls, readIssues, readRuns} {
 		if _, _, err := a.runner.Start(ctx, kind, strconv.FormatUint(id, 10), by, nil); err != nil {
 			a.Reader.Log.Warn("a reading did not begin", "reading", kind, "error", err)
 		}
@@ -210,11 +213,12 @@ func siteEntry(tx *bolttable.ReadTx, id uint64, c *store.Connection) (SiteEntry,
 	server, _, err := store.Servers.Get(tx, c.Server)
 	repos, repoErr := store.ReposOf(tx, id)
 	pulls, _, pullErr := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: store.Pulls})
+	issues, _, issueErr := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: store.Issues})
 	runs, _, runErr := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: store.Runs})
 	return SiteEntry{
 		ID: id, Server: server.Address, Account: c.Account, Organization: c.Org, Product: cmp.Or(c.Product, "github"), Accounts: c.Read(), AppName: c.AppName, AppNumber: c.App,
-		InstallLink: c.InstallURL, Added: c.Added, You: c.Person(), Permissions: c.Asked, MissingPermissions: slices.Concat([]string{}, pulls.Lacks), Repositories: len(repos), Pulls: readingOf(pulls), Runs: readingOf(runs),
-	}, errors.Join(err, repoErr, pullErr, runErr)
+		InstallLink: c.InstallURL, Added: c.Added, You: c.Person(), Permissions: c.Asked, MissingPermissions: slices.Concat([]string{}, pulls.Lacks), Repositories: len(repos), Pulls: readingOf(pulls), Issues: readingOf(issues), Runs: readingOf(runs),
+	}, errors.Join(err, repoErr, pullErr, issueErr, runErr)
 }
 
 // change is one save of a site.
@@ -445,7 +449,7 @@ func placeOfSite(tx *bolttable.ReadTx, c *store.Connection) (string, error) {
 }
 
 func freshSite(tx *bolttable.ReadTx, id uint64, host, account string, out *api.Freshness) error {
-	for _, kind := range []string{store.Pulls, store.Runs} {
+	for _, kind := range store.Kinds {
 		r, _, err := store.Readings.Get(tx, store.ReadingID{Connection: id, Kind: kind})
 		if err != nil {
 			return err
@@ -475,7 +479,7 @@ func gapsOf(tx *bolttable.ReadTx, id uint64, host, account, kind string, r *stor
 			gaps = []string{host + account + ": " + kind}
 		}
 	}
-	if kind == store.Pulls { // both readings go through the same App
+	if kind == store.Pulls { // all readings go through the same App
 		for _, permission := range r.Lacks {
 			gaps = append(gaps, host+account+": "+permission)
 		}

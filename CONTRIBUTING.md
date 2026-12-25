@@ -9,7 +9,7 @@ One direction: read a site, store it, give reasons, serve the list.
 | Package | What it does |
 | --- | --- |
 | `internal/sites` | Asks GitHub, GitLab, Gitea and Forgejo, through [forgeapi](https://github.com/cplieger/forgeapi) alone, and names why something could not be read |
-| `internal/reading` | The two readings, pull requests and runs, as background jobs. `judge.go` says when a main branch fails |
+| `internal/reading` | The three readings, pull requests, issues and runs, as background jobs. `judge.go` says when a main branch fails |
 | `internal/store` | What is kept, and what can be thrown away and read again |
 | `internal/waiting` | Why something waits. It only looks at what is stored |
 | `internal/app` | The calls and the types they answer |

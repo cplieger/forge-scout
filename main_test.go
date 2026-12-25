@@ -202,10 +202,10 @@ func (w *world) install(owner forgeapi.Owner, number int64) {
 	w.hub.Apps.AddInstallation(&githubtest.Installation{ID: number * 100, Account: owner, Permissions: holds})
 }
 
-// read runs both readings of a site to their end and answers how they ended.
+// read runs all readings of a site to their end and answers how they ended.
 func (w *world) read(t *testing.T, site int) (states []string) {
 	t.Helper()
-	for _, path := range []string{"read-pulls", "read-runs"} {
+	for _, path := range []string{"read-pulls", "read-issues", "read-runs"} {
 		a := w.call(t, "POST", fmt.Sprintf("/api/sites/%d/%s", site, path), nil)
 		id := regexp.MustCompile(`"id":"([^"]+)"`).FindStringSubmatch(a.body)
 		if a.status/100 != 2 || id == nil {
@@ -222,7 +222,7 @@ func (w *world) read(t *testing.T, site int) (states []string) {
 
 func (w *world) mustRead(t *testing.T, site int) {
 	t.Helper()
-	if got := w.read(t, site); !slices.Equal(got, []string{"done", "done"}) {
+	if got := w.read(t, site); !slices.Equal(got, []string{"done", "done", "done"}) {
 		t.Fatalf("the readings of site %d = %q\n%s", site, got, w.log.text())
 	}
 }
@@ -279,6 +279,14 @@ func (w *world) pull(repo string, number int, title string, more ...func(*github
 	}
 	w.hub.Commits.Add(repo, &githubtest.Commit{SHA: p.HeadSHA})
 	w.hub.Pulls.Add(repo, p)
+}
+
+func (w *world) issue(repo string, number int, title, author string, more ...func(*githubtest.Issue)) {
+	i := &githubtest.Issue{ID: int64(number), Number: number, Title: title, State: "open", Author: author, AuthorType: "User", CreatedAt: ago(3 * day), UpdatedAt: ago(2 * day)}
+	for _, m := range more {
+		m(i)
+	}
+	w.hub.Issues.Add(repo, i)
 }
 
 func (w *world) check(repo string, number int, conclusion string) {

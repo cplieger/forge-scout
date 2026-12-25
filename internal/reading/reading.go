@@ -1,6 +1,6 @@
 // Package reading brings what stands at the sites into the store: the pull
-// requests of an account every few minutes, the runs of its workflows less
-// often.
+// requests and issues of an account every few minutes, the runs of its workflows
+// less often.
 //
 // A reading that was not whole deletes nothing, and one that began earlier
 // never overwrites one that began later.
@@ -29,8 +29,8 @@ import (
 const (
 	// atOnce is how many repositories are read beside each other.
 	atOnce = 4
-	// oneByOne is how many pull requests a reading asks for by themselves,
-	// because the list no longer names them. The next one asks for the rest.
+	// oneByOne is how many pull requests or issues a reading asks for by
+	// themselves, because the list no longer names them. The next one asks for the rest.
 	oneByOne = 50
 )
 
@@ -94,7 +94,7 @@ func (r *Reader) Removed(connection uint64) {
 	for _, c := range ofAccount {
 		r.Problems.Clear(c, account)
 	}
-	for _, kind := range []string{store.Pulls, store.Runs} {
+	for _, kind := range store.Kinds {
 		r.Problems.Clear(sites.CodeNotAllowed, account+"."+kind)
 		r.Problems.Clear(sites.CodeUnreachable, account+"."+kind)
 	}
@@ -165,6 +165,11 @@ func (r *Reader) Targets() []string {
 // started for.
 func (r *Reader) Pulls(ctx context.Context, w *job.Run) error {
 	return r.run(ctx, w, store.Pulls, r.pulls)
+}
+
+// Issues is the job that reads its issues.
+func (r *Reader) Issues(ctx context.Context, w *job.Run) error {
+	return r.run(ctx, w, store.Issues, r.issues)
 }
 
 // Runs is the job that reads its workflows and their runs.
