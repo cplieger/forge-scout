@@ -359,6 +359,9 @@ func TestTheThinLine(t *testing.T) {
 	if got := w.waiting(t, "?reason=ready&site=2").lines(); !slices.Equal(got, []string{"of the organisation: ready"}) {
 		t.Errorf("one reason of one site = %q", got)
 	}
+	if got := w.waiting(t, "?reason=idle&reason=main_fails").lines(); !slices.Equal(got, []string{"CI: main_fails", "forgotten: idle"}) {
+		t.Errorf("two reasons = %q", got)
+	}
 
 	if a := w.call(t, "PUT", "/api/sites/2", app.SiteEdit{You: "dora"}); a.status != http.StatusNoContent {
 		t.Fatalf("say who I am = %d %s", a.status, a.body)

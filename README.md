@@ -91,7 +91,7 @@ Each entry says why it waits, the most urgent reason first:
 - **As long as no account is connected, `missing` says so.**
 - **`as_of` says how old the list is at most, `missing` what could not be read:** an account, one repository, or a permission the App lacks. An empty list with something in `missing` does not mean that nothing waits.
 - **A workflow that did not run in the 35 days before you connected** is judged at its next run.
-- `waiting.list` takes `reason`, `site`, `limit` and `next`.
+- `waiting.list` takes `reason` (one or several), `site`, `limit` and `next`: `call waiting.list '{"reason": ["main_fails", "checks_fail"]}'`.
 - For an organisation, say who you are, or `from_others` never comes: `call sites.save '{"id": 2, "you": "your-login"}'`.
 
 Pull requests are read every two minutes and workflows every ten. `call read_pulls.start '{"id": 1}'` and `read_runs.start` read at once. forge-scout uses at most half of what GitHub allows your App in an hour, and asks only for what changed where GitHub can say so.
@@ -124,7 +124,7 @@ An agent on the same machine that may use `docker exec` needs nothing more: it c
    curl --cacert data/tls-public/bundle.pem -H "Authorization: Bearer $KEY" https://nas.example:8443/api/waiting
    ```
 
-Every call is an address like this one. `docker exec forge-scout /forge-scout calls` lists the calls with what each needs, and a program finds their addresses with its key at `/api/openapi.json` or, for reading, at `/api/reference`.
+Every call is an address like this one. `docker exec forge-scout /forge-scout calls` lists the calls with what each needs, and an agent finds those its key may use, with their addresses, at `/api/reference?mine=true` (for programs: `/api/openapi.json?mine=true`).
 
 **To take a key back:** `call keys.list '{}'` shows its number, `call keys.withdraw '{"id": 123}'` ends it. The first key also makes a person called `admin`, whom it belongs to. Nobody can sign in as `admin` until you make a one-time code for them.
 
@@ -152,7 +152,7 @@ Everything else is a call.
 | `not_allowed` | The App lacks a permission. `sites.list` names it under `missing_permissions`; give it back on the App's page at GitHub |
 | `unreachable` | GitHub does not answer. What is shown stays, with its age |
 
-None of these makes the container unhealthy: a restart repairs none of them.
+None of these makes the container unhealthy: a restart repairs none of them. It becomes unhealthy when a reading hangs for good or `app.db` can no longer be written.
 
 ## What is where, and who can see it
 

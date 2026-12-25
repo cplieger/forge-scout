@@ -345,7 +345,7 @@ func (a *App) waiting(ctx context.Context, in waitingAsk) (api.List[WaitingItem]
 		for _, r := range item.Reasons {
 			reasons[string(r)]++
 		}
-		if in.Reason == "" || slices.Contains(item.Reasons, in.Reason) {
+		if len(in.Reason) == 0 || slices.ContainsFunc(item.Reasons, func(r waiting.Reason) bool { return slices.Contains(in.Reason, r) }) {
 			total++
 			add(&out, item, after, in.Limit)
 		}
