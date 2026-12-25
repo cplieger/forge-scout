@@ -20,6 +20,9 @@ func OpenKey(ctx context.Context, site forgeapi.Connection, conn *store.Connecti
 	if conn.Certificate != "" {
 		site.CABytes = []byte(conn.Certificate)
 	}
+	if family, known := families[conn.Product]; known {
+		site.Family = family
+	}
 	opts = append([]forgeapi.Option{forgeapi.WithPrivateAddresses(true), forgeapi.WithPlaintextHTTP(conn.Unencrypted)}, opts...)
 	source, err := forgeapi.NewStaticSource(site, key, opts...)
 	if err != nil {
@@ -44,6 +47,12 @@ func OpenKey(ctx context.Context, site forgeapi.Connection, conn *store.Connecti
 		out.accounts = []string{me.Login}
 	}
 	return out, nil
+}
+
+// families are the kinds of site by what they run. A site that is known is not
+// asked again what it is.
+var families = map[string]forgeapi.Family{
+	"github": forgeapi.FamilyGitHub, "gitlab": forgeapi.FamilyGitLab, "gitea": forgeapi.FamilyGitea, "forgejo": forgeapi.FamilyGitea,
 }
 
 // NoForge reports that the address is of none of the four.
