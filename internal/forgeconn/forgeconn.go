@@ -130,7 +130,6 @@ func (h *forgeHandler) Enabled(ctx context.Context, l slog.Level) bool {
 	return h.inner.Enabled(ctx, l)
 }
 
-//nolint:gocritic // hugeParam: slog.Handler fixes the by-value Record.
 func (h *forgeHandler) Handle(ctx context.Context, r slog.Record) error {
 	r = r.Clone()
 	r.AddAttrs(slog.String("forge", forge.Product(h.product.Load()).String()))
