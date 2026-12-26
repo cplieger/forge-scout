@@ -1119,6 +1119,16 @@ func TestRunDaemon_keeps_the_marker_while_it_runs_and_removes_it_at_shutdown(t *
 	if _, err := os.Stat(marker); err != nil {
 		t.Errorf("marker after the first scan: %v, want it present", err)
 	}
+	var named string
+	rec.Records()[0].Attrs(func(a slog.Attr) bool {
+		if a.Key == "version" {
+			named = a.Value.String()
+		}
+		return true
+	})
+	if named != "dev" {
+		t.Errorf("the first line %q names version %q, want dev, what a build that sets none is", rec.Messages()[0], named)
+	}
 	cancel()
 	if code := <-done; code != 0 {
 		t.Errorf("runDaemon after its context ended = %d, want 0", code)
