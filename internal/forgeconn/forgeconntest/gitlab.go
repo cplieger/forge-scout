@@ -189,6 +189,9 @@ func (s *Server) gitlabProject(w http.ResponseWriter, r *http.Request, rest stri
 	}
 	rows := []map[string]any{}
 	switch {
+	case tail == "merge_requests" && repo.PRsOff:
+		writeJSON(w, http.StatusForbidden, map[string]any{"message": "403 Forbidden"})
+		return true
 	case tail == "pipelines":
 		rows = s.gitlabPipelines(r, repo)
 	case strings.HasPrefix(tail, "repository/commits/") && strings.HasSuffix(tail, "/statuses"):

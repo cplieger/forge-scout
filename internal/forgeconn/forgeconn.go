@@ -270,14 +270,19 @@ func (c *Client) OpenIssues(ctx context.Context, owner string) ([]forge.Issue, e
 	return issuesOf(rows), nil
 }
 
-// RepoOpenPRs lists one repository's open pull requests, on OpenPRs's terms.
+// RepoOpenPRs lists one repository's open pull requests, on OpenPRs's terms,
+// and none where leftOut says so.
 func (c *Client) RepoOpenPRs(ctx context.Context, repo forge.Repo) ([]forge.PullRequest, error) {
 	ref, err := repoRef(repo)
 	if err != nil {
 		return nil, err
 	}
 	rows, err := snapshot(ctx, c, maxRepoItemPages, func(ctx context.Context, after forgeapi.Cursor) (forgeapi.Page[forgeapi.PullRequest], error) {
-		return c.api.ListPRs(ctx, ref, forgeapi.WithState(forgeapi.ListStateOpen), forgeapi.WithMergeState(false), forgeapi.WithReviews(false), forgeapi.WithAfter(after))
+		page, listErr := c.api.ListPRs(ctx, ref, forgeapi.WithState(forgeapi.ListStateOpen), forgeapi.WithMergeState(false), forgeapi.WithReviews(false), forgeapi.WithAfter(after))
+		if after == "" && c.leftOut(listErr) {
+			return forgeapi.Page[forgeapi.PullRequest]{}, nil
+		}
+		return page, listErr
 	})
 	if err != nil {
 		return nil, err
@@ -298,6 +303,15 @@ func (c *Client) RepoOpenIssues(ctx context.Context, repo forge.Repo) ([]forge.I
 		return nil, err
 	}
 	return issuesOf(rows), nil
+}
+
+// leftOut reports GitLab's 403 for one project's merge requests that names no
+// scope the token lacks: the project has them switched off or shows them to
+// its members alone, and GitLab leaves it out of a group's list too
+// (https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/app/finders/issuable_finder/params.rb#L134-141).
+func (c *Client) leftOut(err error) bool {
+	fe, ok := errors.AsType[*forgeapi.Error](err)
+	return ok && c.product == forge.ProductGitLab && fe.Kind == forgeapi.KindForbidden && fe.Code != forgeapi.CodeScopeInsufficient
 }
 
 // RunsSince lists repo's runs created at or after since: the completed ones

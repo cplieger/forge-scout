@@ -252,6 +252,45 @@ func TestScan_a_gitlab_user_named_by_digits_alone_is_read_per_project(t *testing
 	}
 }
 
+// TestScan_a_gitlab_project_with_merge_requests_off_hides_no_other drives the
+// real adapter against a GitLab fake whose user owns two projects and answers
+// the merge request listing of one, or of both, 403.
+func TestScan_a_gitlab_project_with_merge_requests_off_hides_no_other(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		every bool
+		rows  int
+	}{
+		{name: "one_project", rows: 1},
+		{name: "every_project", every: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := capture.Default(t)
+			w := world("acme")
+			w.UserNamespace = true
+			w.Repos[0].Alerts, w.Repos[0].Workflows, w.Repos[0].PRsOff = nil, nil, tc.every
+			w.Repos = append(w.Repos, forgeconntest.Repo{Name: "bare", DefaultBranch: "main", PRsOff: true})
+			gl := forgeconntest.New(forgeconntest.GitLab, w)
+			t.Cleanup(gl.Close)
+			cfg := config.Config{Lookback: 72 * time.Hour, Connections: []config.Connection{gl.Connection("lab")}}
+			c := newCollector(t.Context(), &cfg, slog.Default(), testStore(t))
+			t.Cleanup(c.Close)
+			if got := c.Scan(t.Context()); got != collect.Complete {
+				t.Errorf("scan = %s, want complete; messages %v", got, rec.Messages())
+			}
+			if n := rec.CountExact("open pull request"); n != tc.rows {
+				t.Errorf("open pull request lines = %d, want %d: a project with merge requests switched off has none to show", n, tc.rows)
+			}
+			if n := rec.CountExact("open issue"); n != 1 {
+				t.Errorf("open issue lines = %d, want 1", n)
+			}
+			if len(gl.Unhandled()) != 0 {
+				t.Errorf("unserved requests: %v", gl.Unhandled())
+			}
+		})
+	}
+}
+
 func TestScan_a_refused_github_only_redirect_names_its_connection(t *testing.T) {
 	rec := capture.Default(t)
 	base := scopeDefault()
