@@ -260,6 +260,38 @@ func TestRunsSince_drops_the_rows_created_before_since(t *testing.T) {
 	}
 }
 
+func TestRunsSince_a_404_is_no_run_listing_only_for_the_first_page_of_gitea_and_forgejo(t *testing.T) {
+	missing := &forgeapi.Error{Kind: forgeapi.KindNotFound, Code: forgeapi.CodeRepoOrPRNotVisible, Status: 404}
+	for _, tc := range []struct {
+		name    string
+		product forgeapi.Product
+		page    int
+		none    bool
+	}{
+		{name: "forgejo_first_page", product: forgeapi.ProductForgejo, page: 1, none: true},
+		{name: "gitea_first_page", product: forgeapi.ProductGitea, page: 1, none: true},
+		{name: "forgejo_second_page", product: forgeapi.ProductForgejo, page: 2},
+		{name: "github_first_page", product: forgeapi.ProductGitHub, page: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := 0
+			f := &fakeAPI{product: tc.product, runs: func(...forgeapi.ListOption) (forgeapi.Page[forgeapi.Run], error) {
+				if page++; page == tc.page {
+					return forgeapi.Page[forgeapi.Run]{}, missing
+				}
+				return forgeapi.Page[forgeapi.Run]{Items: []forgeapi.Run{{Ref: forgeapi.RunRef{ID: 1}, State: forgeapi.CheckFailing}}, Next: "p2"}, nil
+			}}
+			list, err := client(t, f).RunsSince(t.Context(), ghRepo, time.Time{})
+			if tc.none && (err != nil || list.End != forge.EndNone) {
+				t.Errorf("RunsSince over a 404 = end %v, %v, want no run listing", list.End, err)
+			}
+			if !tc.none && err == nil {
+				t.Errorf("RunsSince over a 404 on page %d = end %v and no error, want a failed read", tc.page, list.End)
+			}
+		})
+	}
+}
+
 func TestRunsSince_a_listing_the_page_ceiling_stopped_is_cut(t *testing.T) {
 	since := time.Date(2026, 10, 1, 9, 30, 0, 0, time.UTC)
 	gitea := forge.Repo{Path: "o/r"}.WithHandle(forgeapi.RepoRef{Family: forgeapi.FamilyGitea})

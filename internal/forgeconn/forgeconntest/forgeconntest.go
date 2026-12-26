@@ -77,9 +77,12 @@ type Repo struct {
 	// no Retry-After, as a token without Actions read gets.
 	Workflows     []Workflow
 	RunsForbidden bool
-	Private       bool
-	Archived      bool
-	Fork          bool
+	// RunsOff answers Forgejo's run listing 404, as a repository with Actions
+	// switched off does.
+	RunsOff  bool
+	Private  bool
+	Archived bool
+	Fork     bool
 }
 
 // Run is one CI run. Outcome is success, failure, cancelled, pending or

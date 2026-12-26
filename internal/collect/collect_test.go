@@ -27,12 +27,14 @@ import (
 var now = time.Date(2026, 10, 7, 12, 0, 0, 0, time.UTC)
 
 // listing is a fake repository's runs: completed, still pending and in a
-// state the adapter could not map; Truncated cuts its listing short.
+// state the adapter could not map; Truncated cuts its listing short, and None
+// is a repository with no run listing.
 type listing struct {
 	Runs      []forge.Run
 	Pending   []forge.Run
 	Unmapped  []forge.Run
 	Truncated bool
+	None      bool
 }
 
 // fakeConn answers every read from its fields; errs keys an error by
@@ -240,6 +242,9 @@ func (f *fakeConn) RunsSince(ctx context.Context, repo forge.Repo, since time.Ti
 	}
 	f.since[repo.Path] = since
 	all := f.runs[repo.Path]
+	if all.None {
+		return forge.RunList{End: forge.EndNone}, nil
+	}
 	var list forge.RunList
 	list.End = forge.EndWhole
 	if all.Truncated {
@@ -1624,6 +1629,39 @@ func TestScan_a_failed_run_listing_beside_undated_ones_degrades_nothing(t *testi
 	}
 	if got := lines(h.rec, "scan degraded"); len(got) != 0 {
 		t.Errorf("a failed run listing on a product with undated runs logged scan degraded %v, want none: the product has no run signals", got)
+	}
+}
+
+func TestScan_a_failed_run_listing_beside_repositories_without_one_leaves_the_runs_blind(t *testing.T) {
+	ep := giteaEndpoint("gt")
+	ep.conn.repos["o"] = append(ep.conn.repos["o"], forge.Repo{Path: "o/b", DefaultBranch: "main"})
+	ep.conn.runs = map[string]listing{"o/r": {None: true}}
+	ep.conn.errs = map[string]error{"runs o/b": errors.New("server error")}
+	h := newHarness(t, ep)
+	h.scan(t)
+	c := lineFor(t, h.rec, "scan complete", "gt")
+	if c["runs_read"] != "blind" || c["degraded"] != "true" || c["runs_failed_repos"] != "1" {
+		t.Errorf("a failed run listing beside a repository without one: scan complete = %v, want runs blind and degraded with 1 failed repo", c)
+	}
+}
+
+func TestScan_repositories_without_a_run_listing_say_nothing_of_those_discovery_missed(t *testing.T) {
+	for name, miss := range map[string]func(*fakeConn){
+		"cut_short":        func(f *fakeConn) { f.truncated = true },
+		"owner_unresolved": func(f *fakeConn) { f.unresolved = []string{"ghost"} },
+	} {
+		t.Run(name, func(t *testing.T) {
+			ep := giteaEndpoint("gt")
+			ep.cfg.Owners = []string{"o", "ghost"}
+			ep.conn.runs = map[string]listing{"o/r": {None: true}}
+			miss(ep.conn)
+			h := newHarness(t, ep)
+			h.scan(t)
+			c := lineFor(t, h.rec, "scan complete", "gt")
+			if c["runs_read"] != "partial" || c["failing_workflows_read"] != "partial" {
+				t.Errorf("scan complete = runs_read %q failing_workflows_read %q, want both partial: a repository discovery missed may have runs", c["runs_read"], c["failing_workflows_read"])
+			}
+		})
 	}
 }
 

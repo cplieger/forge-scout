@@ -182,6 +182,51 @@ func TestScan_a_forgejo_run_history_past_the_page_ceiling_reads_whole_from_cold(
 	}
 }
 
+// TestScan_a_forgejo_repository_with_actions_off_leaves_the_scan_whole drives
+// the real adapter against a Forgejo fake that answers the run listing of a
+// repository with Actions switched off 404, beside one with a failing run and
+// then alone.
+func TestScan_a_forgejo_repository_with_actions_off_leaves_the_scan_whole(t *testing.T) {
+	off := forgeconntest.Repo{Name: "mirror", DefaultBranch: "main", RunsOff: true}
+	for _, tc := range []struct {
+		name, runsRead, failing string
+		repos                   []forgeconntest.Repo
+	}{
+		{"beside_a_repository_with_runs", "complete", "1", []forgeconntest.Repo{world("home").Repos[0], off}},
+		{"alone", "unsupported", "", []forgeconntest.Repo{off}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := capture.Default(t)
+			w := world("home")
+			w.Repos = tc.repos
+			fj := forgeconntest.New(forgeconntest.Forgejo, w)
+			t.Cleanup(fj.Close)
+			cfg := config.Config{Lookback: 72 * time.Hour, Connections: []config.Connection{fj.Connection("forgejo-home")}}
+			c := newCollector(t.Context(), &cfg, slog.Default(), testStore(t))
+			t.Cleanup(c.Close)
+			if got := c.Scan(t.Context()); got != collect.Complete {
+				t.Errorf("scan = %s, want complete: a repository with Actions switched off has no run to read; messages %v", got, rec.Messages())
+			}
+			if n := rec.CountExact("runs listing failed") + rec.CountExact("scan degraded"); n != 0 {
+				t.Errorf("messages %v, want no runs listing failed and no scan degraded", rec.Messages())
+			}
+			complete := map[string]string{}
+			for _, r := range rec.Records() {
+				if r.Message == "scan complete" {
+					r.Attrs(func(a slog.Attr) bool { complete[a.Key] = a.Value.String(); return true })
+				}
+			}
+			if complete["runs_read"] != tc.runsRead || complete["failing_workflows"] != tc.failing || complete["degraded"] != "false" {
+				t.Errorf("scan complete = runs_read %q failing_workflows %q degraded %q, want %s, %q and false",
+					complete["runs_read"], complete["failing_workflows"], complete["degraded"], tc.runsRead, tc.failing)
+			}
+			if len(fj.Unhandled()) != 0 {
+				t.Errorf("unserved requests: %v", fj.Unhandled())
+			}
+		})
+	}
+}
+
 // TestScan_a_gitlab_user_named_by_digits_alone_is_read_per_project drives the
 // real adapter against a GitLab fake whose owner is the user "123".
 func TestScan_a_gitlab_user_named_by_digits_alone_is_read_per_project(t *testing.T) {

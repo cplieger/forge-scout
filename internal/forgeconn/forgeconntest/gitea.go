@@ -50,6 +50,8 @@ func (s *Server) giteaRepoRoute(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 	switch tail := strings.Join(parts[2:], "/"); {
+	case tail == "actions/runs" && s.product == Forgejo && repo.RunsOff:
+		writeJSON(w, http.StatusNotFound, map[string]any{"message": "The target couldn't be found.", "url": webURL(s.URL, "api/swagger"), "errors": []any{}})
 	case tail == "actions/runs":
 		s.giteaRuns(w, r, repo)
 	case strings.HasPrefix(tail, "commits/") && strings.HasSuffix(tail, "/status"):

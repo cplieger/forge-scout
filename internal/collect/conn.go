@@ -663,6 +663,7 @@ func (c *Collector) readRuns(ctx context.Context, sc *scan, cs *connState, r *co
 		c.listedRuns(sc, cs, r, repo, &list)
 	}
 	c.settleUndated(r, undated, dated)
+	c.settleWithout(r)
 	r.ledger.finish(famRuns)
 	cs.unmapped = r.unmapped
 	return nil
@@ -688,10 +689,14 @@ type workflowListing struct {
 	whole bool
 }
 
-// listedRuns records one repository's listing of the window. A run in a
-// state forgeapi could not map is reported at WARN the first scan it is seen,
-// at DEBUG while it stays.
+// listedRuns records one repository's listing of the window, or that it has
+// none. A run in a state forgeapi could not map is reported at WARN the first
+// scan it is seen, at DEBUG while it stays.
 func (*Collector) listedRuns(sc *scan, cs *connState, r *connResult, repo forge.Repo, list *forge.RunList) {
+	if list.End == forge.EndNone {
+		r.ledger.record(famRuns, list.End, nil)
+		return
+	}
 	l := runListing{cover: sc.cutoff, pending: list.OldestPending, repo: repo, runs: list.Rows}
 	if r.ledger.record(famRuns, list.End, nil) == outcomePartial {
 		l.cut, l.cover = true, list.Oldest
@@ -766,6 +771,20 @@ func (*Collector) settleUndated(r *connResult, undated []string, dated bool) {
 			}
 		}
 	}
+}
+
+// settleWithout reads a connection none of whose repositories has a run
+// listing as one without the run signals: a release older than the route
+// answers as a repository with Actions switched off does. A repository list
+// read short stands for none it left out, which may have runs.
+func (*Collector) settleWithout(r *connResult) {
+	fl := &r.ledger.fam[famRuns]
+	if fl.unsupported || fl.noData == 0 || fl.read() > 0 || fl.drops[dropFailed] > 0 || r.ledger.state(famRepos) != readComplete {
+		return
+	}
+	r.ledger.unsupport(famRuns)
+	r.ledger.unsupport(famFailing)
+	r.log.Info("no repository has a run listing; runs not read")
 }
 
 // listings is the scan's run listings as the store records them, each run

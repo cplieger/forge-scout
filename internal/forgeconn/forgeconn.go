@@ -304,20 +304,26 @@ func (c *Client) RepoOpenIssues(ctx context.Context, repo forge.Repo) ([]forge.I
 // in Rows, the ones in a state forgeapi could not map in Unmapped, and the
 // oldest creation time of any row and of a pending one. A listing cut short
 // ends EndCut; one whose rows carry no creation time (Gitea before
-// v28) is forge.ErrRunsUndated. It asks the forge from the start of since's
-// UTC day, so the request, and the read cache's entry for it, last all day.
+// v28) is forge.ErrRunsUndated, and a repository with no run listing ends
+// EndNone. It asks the forge from the start of since's UTC day, so the
+// request, and the read cache's entry for it, last all day.
 func (c *Client) RunsSince(ctx context.Context, repo forge.Repo, since time.Time) (forge.RunList, error) {
 	ref, err := repoRef(repo)
 	if err != nil {
 		return forge.RunList{}, err
 	}
 	day := since.UTC().Truncate(24 * time.Hour)
+	answered := false
 	rows, w, err := walk(ctx, c, maxRunPages, func(ctx context.Context, after forgeapi.Cursor) (forgeapi.Page[forgeapi.Run], error) {
+		answered = after != ""
 		return c.api.ListRuns(ctx, ref, forgeapi.WithSince(day), forgeapi.WithAfter(after))
 	})
 	if err != nil {
 		if c.product == forge.ProductGitea && undated(err) {
 			return forge.RunList{}, fmt.Errorf("%w: %v", forge.ErrRunsUndated, err)
+		}
+		if !answered && c.noRunList(err) {
+			return forge.RunList{End: forge.EndNone}, nil
 		}
 		return forge.RunList{}, c.readErr(err)
 	}
@@ -409,6 +415,15 @@ func refused(p *forgeapi.Partial) bool { return p != nil && p.Reason == forgeapi
 func undated(err error) bool {
 	var fe *forgeapi.Error
 	return errors.As(err, &fe) && fe.Code == forgeapi.CodeRunUndated
+}
+
+// noRunList reports a run listing of a listed repository answered 404 on Gitea
+// or Forgejo: Forgejo answers it where Actions are switched off
+// (https://codeberg.org/forgejo/forgejo/src/tag/v15.0.0/routers/api/v1/api.go#L491-L496),
+// and a release older than the route on every repository.
+func (c *Client) noRunList(err error) bool {
+	fe, ok := errors.AsType[*forgeapi.Error](err)
+	return ok && fe.Kind == forgeapi.KindNotFound && (c.product == forge.ProductGitea || c.product == forge.ProductForgejo)
 }
 
 // admit holds back a call the GitHub quota meter refuses; every other
