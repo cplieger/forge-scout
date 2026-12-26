@@ -258,7 +258,7 @@ const (
 	// EndCut is a listing cut short: rows past the cut may be missing.
 	EndCut
 	// EndNone is a signal the repository does not have: no code-scanning
-	// analyses.
+	// analyses, or Actions switched off.
 	EndNone
 )
 

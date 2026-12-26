@@ -182,6 +182,51 @@ func TestScan_a_forgejo_run_history_past_the_page_ceiling_reads_whole_from_cold(
 	}
 }
 
+// TestScan_a_forgejo_repository_with_actions_off_leaves_the_scan_whole drives
+// the real adapter against a Forgejo fake that answers the run listing of a
+// repository with Actions switched off 404, beside one with a failing run and
+// then alone.
+func TestScan_a_forgejo_repository_with_actions_off_leaves_the_scan_whole(t *testing.T) {
+	off := forgeconntest.Repo{Name: "mirror", DefaultBranch: "main", RunsOff: true}
+	for _, tc := range []struct {
+		name, runsRead, failing string
+		repos                   []forgeconntest.Repo
+	}{
+		{"beside_a_repository_with_runs", "complete", "1", []forgeconntest.Repo{world("home").Repos[0], off}},
+		{"alone", "unsupported", "", []forgeconntest.Repo{off}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := capture.Default(t)
+			w := world("home")
+			w.Repos = tc.repos
+			fj := forgeconntest.New(forgeconntest.Forgejo, w)
+			t.Cleanup(fj.Close)
+			cfg := config.Config{Lookback: 72 * time.Hour, Connections: []config.Connection{fj.Connection("forgejo-home")}}
+			c := newCollector(t.Context(), &cfg, slog.Default(), testStore(t))
+			t.Cleanup(c.Close)
+			if got := c.Scan(t.Context()); got != collect.Complete {
+				t.Errorf("scan = %s, want complete: a repository with Actions switched off has no run to read; messages %v", got, rec.Messages())
+			}
+			if n := rec.CountExact("runs listing failed") + rec.CountExact("scan degraded"); n != 0 {
+				t.Errorf("messages %v, want no runs listing failed and no scan degraded", rec.Messages())
+			}
+			complete := map[string]string{}
+			for _, r := range rec.Records() {
+				if r.Message == "scan complete" {
+					r.Attrs(func(a slog.Attr) bool { complete[a.Key] = a.Value.String(); return true })
+				}
+			}
+			if complete["runs_read"] != tc.runsRead || complete["failing_workflows"] != tc.failing || complete["degraded"] != "false" {
+				t.Errorf("scan complete = runs_read %q failing_workflows %q degraded %q, want %s, %q and false",
+					complete["runs_read"], complete["failing_workflows"], complete["degraded"], tc.runsRead, tc.failing)
+			}
+			if len(fj.Unhandled()) != 0 {
+				t.Errorf("unserved requests: %v", fj.Unhandled())
+			}
+		})
+	}
+}
+
 // TestScan_a_gitlab_user_named_by_digits_alone_is_read_per_project drives the
 // real adapter against a GitLab fake whose owner is the user "123".
 func TestScan_a_gitlab_user_named_by_digits_alone_is_read_per_project(t *testing.T) {
@@ -204,6 +249,45 @@ func TestScan_a_gitlab_user_named_by_digits_alone_is_read_per_project(t *testing
 		if !slices.ContainsFunc(gl.Requests(), func(r string) bool { return strings.Contains(r, want) }) {
 			t.Errorf("requests %v, want the per-project fallback read %s", gl.Requests(), want)
 		}
+	}
+}
+
+// TestScan_a_gitlab_project_with_merge_requests_off_hides_no_other drives the
+// real adapter against a GitLab fake whose user owns two projects and answers
+// the merge request listing of one, or of both, 403.
+func TestScan_a_gitlab_project_with_merge_requests_off_hides_no_other(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		every bool
+		rows  int
+	}{
+		{name: "one_project", rows: 1},
+		{name: "every_project", every: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rec := capture.Default(t)
+			w := world("acme")
+			w.UserNamespace = true
+			w.Repos[0].Alerts, w.Repos[0].Workflows, w.Repos[0].PRsOff = nil, nil, tc.every
+			w.Repos = append(w.Repos, forgeconntest.Repo{Name: "bare", DefaultBranch: "main", PRsOff: true})
+			gl := forgeconntest.New(forgeconntest.GitLab, w)
+			t.Cleanup(gl.Close)
+			cfg := config.Config{Lookback: 72 * time.Hour, Connections: []config.Connection{gl.Connection("lab")}}
+			c := newCollector(t.Context(), &cfg, slog.Default(), testStore(t))
+			t.Cleanup(c.Close)
+			if got := c.Scan(t.Context()); got != collect.Complete {
+				t.Errorf("scan = %s, want complete; messages %v", got, rec.Messages())
+			}
+			if n := rec.CountExact("open pull request"); n != tc.rows {
+				t.Errorf("open pull request lines = %d, want %d: a project with merge requests switched off has none to show", n, tc.rows)
+			}
+			if n := rec.CountExact("open issue"); n != 1 {
+				t.Errorf("open issue lines = %d, want 1", n)
+			}
+			if len(gl.Unhandled()) != 0 {
+				t.Errorf("unserved requests: %v", gl.Unhandled())
+			}
+		})
 	}
 }
 
@@ -946,8 +1030,8 @@ func TestLoadConfig_never_logs_a_value_expanded_from_the_environment(t *testing.
 				t.Fatalf("Setup: %v", err)
 			}
 			loadConfig(new(slog.LevelVar), slog.Default(), path)
-			if rec.Len() == 0 {
-				t.Fatal("loadConfig logged nothing, want its diagnostics")
+			if rec.Len() < 2 {
+				t.Fatalf("loadConfig logged %v, want its diagnostics after the start line", rec.Messages())
 			}
 			for _, r := range rec.Records() {
 				line := r.Message
@@ -1034,6 +1118,16 @@ func TestRunDaemon_keeps_the_marker_while_it_runs_and_removes_it_at_shutdown(t *
 	}
 	if _, err := os.Stat(marker); err != nil {
 		t.Errorf("marker after the first scan: %v, want it present", err)
+	}
+	var named string
+	rec.Records()[0].Attrs(func(a slog.Attr) bool {
+		if a.Key == "version" {
+			named = a.Value.String()
+		}
+		return true
+	})
+	if first := rec.Messages()[0]; first != "forge-scout starting" || named != "dev" {
+		t.Errorf("the first line = %q with version %q, want forge-scout starting with dev, what a build that sets none is", first, named)
 	}
 	cancel()
 	if code := <-done; code != 0 {

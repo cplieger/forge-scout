@@ -71,15 +71,21 @@ type Repo struct {
 	Issues        []Item
 	// Alerts nil answers the code-scanning route 404 (no analyses).
 	Alerts []Alert
+	// PRsOff answers GitLab's project merge request listing 403, as a project
+	// with merge requests switched off does.
+	PRsOff bool
 	// AlertsRedirect, when set, answers the code-scanning route 302 to it.
 	AlertsRedirect string
 	// RunsForbidden answers the GitHub run listing 403 with budget left and
 	// no Retry-After, as a token without Actions read gets.
 	Workflows     []Workflow
 	RunsForbidden bool
-	Private       bool
-	Archived      bool
-	Fork          bool
+	// RunsOff answers Forgejo's run listing 404, as a repository with Actions
+	// switched off does.
+	RunsOff  bool
+	Private  bool
+	Archived bool
+	Fork     bool
 }
 
 // Run is one CI run. Outcome is success, failure, cancelled, pending or

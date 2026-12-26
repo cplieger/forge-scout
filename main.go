@@ -31,6 +31,11 @@ import (
 	"github.com/cplieger/go/slogx"
 )
 
+// version is the tag the image was built under, set by the Dockerfile's
+// -ldflags. A stable image is its dev build published again, not rebuilt, so
+// it names that build's tag.
+var version = "dev"
+
 // stateDir is the volume the run state lives on.
 const stateDir = "/data"
 
@@ -153,6 +158,7 @@ func trigger(ctx context.Context, collector *collect.Collector, base *slog.Logge
 
 func loadConfig(logLevel *slog.LevelVar, base *slog.Logger, path string) (config.Config, bool) {
 	log := collect.Scope(base, forge.ProductUnknown, "")
+	log.Info("forge-scout starting", "version", version)
 	cfg, warns, err := config.Load(path)
 	for _, w := range warns {
 		log.LogAttrs(context.Background(), slog.LevelWarn, w.Msg, w.Attrs...)

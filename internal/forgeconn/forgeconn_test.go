@@ -260,6 +260,38 @@ func TestRunsSince_drops_the_rows_created_before_since(t *testing.T) {
 	}
 }
 
+func TestRunsSince_a_404_is_no_run_listing_only_for_the_first_page_of_gitea_and_forgejo(t *testing.T) {
+	missing := &forgeapi.Error{Kind: forgeapi.KindNotFound, Code: forgeapi.CodeRepoOrPRNotVisible, Status: 404}
+	for _, tc := range []struct {
+		name    string
+		product forgeapi.Product
+		page    int
+		none    bool
+	}{
+		{name: "forgejo_first_page", product: forgeapi.ProductForgejo, page: 1, none: true},
+		{name: "gitea_first_page", product: forgeapi.ProductGitea, page: 1, none: true},
+		{name: "forgejo_second_page", product: forgeapi.ProductForgejo, page: 2},
+		{name: "github_first_page", product: forgeapi.ProductGitHub, page: 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := 0
+			f := &fakeAPI{product: tc.product, runs: func(...forgeapi.ListOption) (forgeapi.Page[forgeapi.Run], error) {
+				if page++; page == tc.page {
+					return forgeapi.Page[forgeapi.Run]{}, missing
+				}
+				return forgeapi.Page[forgeapi.Run]{Items: []forgeapi.Run{{Ref: forgeapi.RunRef{ID: 1}, State: forgeapi.CheckFailing}}, Next: "p2"}, nil
+			}}
+			list, err := client(t, f).RunsSince(t.Context(), ghRepo, time.Time{})
+			if tc.none && (err != nil || list.End != forge.EndNone) {
+				t.Errorf("RunsSince over a 404 = end %v, %v, want no run listing", list.End, err)
+			}
+			if !tc.none && err == nil {
+				t.Errorf("RunsSince over a 404 on page %d = end %v and no error, want a failed read", tc.page, list.End)
+			}
+		})
+	}
+}
+
 func TestRunsSince_a_listing_the_page_ceiling_stopped_is_cut(t *testing.T) {
 	since := time.Date(2026, 10, 1, 9, 30, 0, 0, time.UTC)
 	gitea := forge.Repo{Path: "o/r"}.WithHandle(forgeapi.RepoRef{Family: forgeapi.FamilyGitea})
@@ -586,6 +618,53 @@ func TestRepoOpenPRs_a_cut_label_list_is_partial_on_gitlab(t *testing.T) {
 	prs, err = client(t, &fakeAPI{product: forgeapi.ProductGitHub, listPRs: cut}).RepoOpenPRs(t.Context(), ghRepo)
 	if err != nil || len(prs) != 1 {
 		t.Errorf("RepoOpenPRs on GitHub over a cut check fold = %d rows, %v, want the row", len(prs), err)
+	}
+}
+
+// GitLab answers 403 for the merge requests of a project that has them switched
+// off, on the first page, and names the scope where it is the token that lacks
+// one.
+func TestRepoOpenPRs_tells_a_list_switched_off_from_a_refusal(t *testing.T) {
+	repo := forge.Repo{Path: "me/r"}.WithHandle(forgeapi.RepoRef{Family: forgeapi.FamilyGitLab, Selector: "me/r", DisplayPath: "me/r"})
+	for _, tc := range []struct {
+		want    error
+		name    string
+		code    string
+		product forgeapi.Product
+		page    int
+	}{
+		{name: "gitlab_switched_off", product: forgeapi.ProductGitLab, page: 1},
+		{name: "gitlab_refused_after_the_first_page", product: forgeapi.ProductGitLab, page: 2, want: forge.ErrForbidden},
+		{name: "gitlab_missing_scope", product: forgeapi.ProductGitLab, code: forgeapi.CodeScopeInsufficient, page: 1, want: forge.ErrForbidden},
+		{name: "github", product: forgeapi.ProductGitHub, page: 1, want: forge.ErrForbidden},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			page := 0
+			c := client(t, &fakeAPI{product: tc.product, listPRs: func(...forgeapi.ListOption) (forgeapi.Page[forgeapi.PullRequest], error) {
+				if page++; page == tc.page {
+					return forgeapi.Page[forgeapi.PullRequest]{}, &forgeapi.Error{Kind: forgeapi.KindForbidden, Code: tc.code, Status: 403}
+				}
+				p := prPage(1, nil)
+				p.Next = "p2"
+				return p, nil
+			}})
+			if prs, err := c.RepoOpenPRs(t.Context(), repo); !errors.Is(err, tc.want) || len(prs) != 0 {
+				t.Errorf("RepoOpenPRs over a 403 with code %q on page %d = %d rows, %v, want none and %v", tc.code, tc.page, len(prs), err, tc.want)
+			}
+		})
+	}
+}
+
+// GitLab answers the issues of a project that has them switched off 200 and
+// empty, never 403
+// (https://gitlab.com/gitlab-org/gitlab/-/blob/v19.7.0-ee/lib/api/issues.rb).
+func TestRepoOpenIssues_a_refusal_is_a_failed_read_on_gitlab(t *testing.T) {
+	repo := forge.Repo{Path: "me/r"}.WithHandle(forgeapi.RepoRef{Family: forgeapi.FamilyGitLab, Selector: "me/r", DisplayPath: "me/r"})
+	c := client(t, &fakeAPI{product: forgeapi.ProductGitLab, listIssues: func(...forgeapi.ListOption) (forgeapi.Page[forgeapi.Issue], error) {
+		return forgeapi.Page[forgeapi.Issue]{}, &forgeapi.Error{Kind: forgeapi.KindForbidden, Status: 403}
+	}})
+	if issues, err := c.RepoOpenIssues(t.Context(), repo); !errors.Is(err, forge.ErrForbidden) || len(issues) != 0 {
+		t.Errorf("RepoOpenIssues over a 403 = %d rows, %v, want none and forge.ErrForbidden", len(issues), err)
 	}
 }
 
