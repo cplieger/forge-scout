@@ -784,7 +784,6 @@ func (*Collector) settleWithout(r *connResult) {
 	}
 	r.ledger.unsupport(famRuns)
 	r.ledger.unsupport(famFailing)
-	r.log.Info("no repository has a run listing; runs not read")
 }
 
 // listings is the scan's run listings as the store records them, each run

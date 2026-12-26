@@ -13,7 +13,11 @@ This page lists the log lines forge-scout writes, shows how to load and pin the 
 
 ## Log lines
 
-forge-scout writes JSON to standard output, one line per item. Every line carries `forge`, the product (`github`, `gitlab`, `gitea` or `forgejo`), and `connection`, the name from the config file. A line about no single connection, such as a startup line, carries `forge` `unknown` and an empty `connection`. A connection's lines before its product is detected carry `forge` `unknown`. A failed run looks like this:
+forge-scout writes JSON to standard output, one line per item. Every line carries `forge`, the product (`github`, `gitlab`, `gitea` or `forgejo`), and `connection`, the name from the config file. A line about no single connection, such as a startup line, carries `forge` `unknown` and an empty `connection`. A connection's lines before its product is detected carry `forge` `unknown`.
+
+The first line of each start is `forge-scout starting`. Its `version` is the tag the image was built under. A stable release usually publishes a development build again without rebuilding it, so its image names that build, such as `v3.4.0-dev.2`, as the release notes do.
+
+A failed run looks like this:
 
 ```json
 {
@@ -89,9 +93,11 @@ forge-scout keeps each connection open from one scan to the next. Each of its cl
 
 An owner that resolves but answers no repository leaves the read `complete`, because there is nothing to read, and logs `owner lists no repository` with `owners`, the same list as `owners_empty`. It logs at `warn` the first scan the list changes, then at `debug` while it stays the same. A typo in an owner name that names another account shows up there, as does a token that cannot see the owner's private repositories, and a GitLab user whose profile is private, which GitLab answers with an empty list. A connection that forge-scout refuses to open, because an earlier one uses the same account, logs `repo discovery failed` with cause `connection_failed`, as [Configuration](configuration.md) explains.
 
-Each `_read` field is `complete`, `partial`, `blind`, `unread`, `unsupported` or `excluded`. `complete` means every read of the signal answered whole, and `blind` that no read answered. `unread` means the scan did not reach the signal, because it stopped first, the connection could not be opened or its repositories listed, or no owner resolved. `unsupported` means the forge does not have it, and `excluded` that the config file turns it off. A Forgejo repository with Actions switched off leaves `runs_read` `complete`, and when a whole repository list holds none with Actions, `runs_read` is `unsupported`. A signal never reads more complete than the repository list it was read through.
+Each `_read` field is `complete`, `partial`, `blind`, `unread`, `unsupported` or `excluded`. `complete` means every read of the signal answered whole, and `blind` that no read answered. `unread` means the scan did not reach the signal, because it stopped first, the connection could not be opened or its repositories listed, or no owner resolved. `unsupported` means the forge does not have it, and `excluded` that the config file turns it off. A signal never reads more complete than the repository list it was read through.
 
-`partial` means part of the signal is missing. A read failed or was cut short, a read was not sent after GitHub refused an earlier one, a row named a repository the listing did not return, an owner was not resolved, or the scan stopped while reading it. Items left out by `exclude_repos`, `exclude` rules, `skip_forks`, `include_private` or `skip_repos`, archived repositories, GitLab projects with merge requests switched off, the workflows of forks and pull request checks the token cannot read leave a read `complete`.
+A Forgejo repository with Actions switched off has no runs to read, so beside other repositories it leaves `runs_read` `complete`. When no repository of the connection has Actions, `runs_read` is `unsupported`. It is `partial` instead if the repository list was cut short, because a repository left out may have runs.
+
+`partial` means part of the signal is missing. A read failed or was cut short, a read was not sent after GitHub refused an earlier one, a row named a repository the listing did not return, an owner was not resolved, or the scan stopped while reading it. Items left out by `exclude_repos`, `exclude` rules, `skip_forks`, `include_private` or `skip_repos`, archived repositories, the workflows of forks and pull request checks the token cannot read leave a read `complete`. So do GitLab projects with merge requests switched off.
 
 `new_failures` counts the `ci run` lines logged this scan in the failing state, so a re-run that failed again counts too.
 

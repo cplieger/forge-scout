@@ -1030,8 +1030,8 @@ func TestLoadConfig_never_logs_a_value_expanded_from_the_environment(t *testing.
 				t.Fatalf("Setup: %v", err)
 			}
 			loadConfig(new(slog.LevelVar), slog.Default(), path)
-			if rec.Len() == 0 {
-				t.Fatal("loadConfig logged nothing, want its diagnostics")
+			if rec.Len() < 2 {
+				t.Fatalf("loadConfig logged %v, want its diagnostics after the start line", rec.Messages())
 			}
 			for _, r := range rec.Records() {
 				line := r.Message
@@ -1126,8 +1126,8 @@ func TestRunDaemon_keeps_the_marker_while_it_runs_and_removes_it_at_shutdown(t *
 		}
 		return true
 	})
-	if named != "dev" {
-		t.Errorf("the first line %q names version %q, want dev, what a build that sets none is", rec.Messages()[0], named)
+	if first := rec.Messages()[0]; first != "forge-scout starting" || named != "dev" {
+		t.Errorf("the first line = %q with version %q, want forge-scout starting with dev, what a build that sets none is", first, named)
 	}
 	cancel()
 	if code := <-done; code != 0 {

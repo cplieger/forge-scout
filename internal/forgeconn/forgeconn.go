@@ -270,8 +270,9 @@ func (c *Client) OpenIssues(ctx context.Context, owner string) ([]forge.Issue, e
 	return issuesOf(rows), nil
 }
 
-// RepoOpenPRs lists one repository's open pull requests, on OpenPRs's terms,
-// and none where leftOut says so.
+// RepoOpenPRs lists one repository's open pull requests, on OpenPRs's terms.
+// It is empty for a GitLab project whose merge requests are switched off or
+// hidden from the token.
 func (c *Client) RepoOpenPRs(ctx context.Context, repo forge.Repo) ([]forge.PullRequest, error) {
 	ref, err := repoRef(repo)
 	if err != nil {
