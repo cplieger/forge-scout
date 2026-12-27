@@ -113,8 +113,11 @@ func reason(err error) string {
 		}
 		return fe.Kind.String()
 	}
-	if errors.Is(err, context.DeadlineExceeded) {
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
 		return "timeout"
+	case errors.Is(err, errNoState):
+		return "state_unknown"
 	}
 	return "stopped"
 }
