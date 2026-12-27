@@ -119,6 +119,14 @@ func onDefault(repo forge.Repo, branch, trigger string) bool {
 	return branch == repo.DefaultBranch && trigger != forge.TriggerPullRequest
 }
 
+// skipsNeutral reports a product whose neutral runs are the cancelled and
+// skipped ones, which leave their branch passing or failing as it was. On
+// GitLab a pipeline blocked at a manual job is neutral too, and its earlier
+// jobs passed (https://docs.gitlab.com/ci/jobs/job_control/#types-of-manual-jobs).
+func skipsNeutral(p forge.Product) bool {
+	return p != forge.ProductGitLab && p != forge.ProductUnknown
+}
+
 type timed struct {
 	created time.Time
 	name    string

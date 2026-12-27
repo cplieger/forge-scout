@@ -432,6 +432,92 @@ func TestCommit_a_pull_request_run_is_no_run_of_its_branch(t *testing.T) {
 	}
 }
 
+// skipNeutral is r of a product whose neutral runs decide nothing.
+func skipNeutral(r *Read) *Read {
+	r.SkipNeutral = true
+	return r
+}
+
+func TestCommit_a_skipped_neutral_run_is_delivered_and_leaves_the_verdict_and_its_streak(t *testing.T) {
+	s := open(t, t.TempDir())
+	first, cancelled := run(1, forge.RunFailing, t0.Add(-4*time.Hour)), run(2, forge.RunNeutral, t0.Add(-3*time.Hour))
+	if got := commit(t, s, "gh", skipNeutral(read(first, cancelled))); len(got) != 2 {
+		t.Fatalf("Commit(a failing and a cancelled run) = %+v, want both delivered", got)
+	}
+	if w := workflow(t, s); w.State != forge.RunFailing || w.RunID != 1 || w.Streak != 1 {
+		t.Errorf("after a cancelled run: verdict = %+v, want still failing at run 1", w)
+	}
+	first.State, first.UpdatedAt = forge.RunNeutral, first.UpdatedAt.Add(time.Hour)
+	commit(t, s, "gh", skipNeutral(scanAt(t0.Add(time.Hour), first, cancelled)))
+	if w := workflow(t, s); w.State != forge.RunFailing || w.RunID != 1 {
+		t.Errorf("after the failing run's re-run was cancelled: verdict = %+v, want still failing at run 1", w)
+	}
+	commit(t, s, "gh", skipNeutral(scanAt(t0.Add(2*time.Hour), first, cancelled, run(3, forge.RunFailing, t0.Add(time.Hour)))))
+	if w := workflow(t, s); w.RunID != 3 || w.Streak != 2 || !w.Since.Equal(t0.Add(-4*time.Hour)) {
+		t.Errorf("after the next failure: verdict = %+v, want run 3, streak 2 since run 1", w)
+	}
+	commit(t, s, "gh", skipNeutral(scanAt(t0.Add(3*time.Hour), run(4, forge.RunPassing, t0.Add(2*time.Hour)))))
+	if w := workflow(t, reload(t, s)); w.State != forge.RunPassing || w.RunID != 4 || w.Streak != 0 {
+		t.Errorf("after a pass: verdict = %+v, want passing at run 4", w)
+	}
+}
+
+// A file of an earlier release holds the cancelled run as the result.
+func TestCommit_a_stored_neutral_verdict_gives_way_to_the_runs_before_it(t *testing.T) {
+	failed, cancelled := run(1, forge.RunFailing, t0.Add(-4*time.Hour)), run(2, forge.RunNeutral, t0.Add(-3*time.Hour))
+	upgraded := func(t *testing.T) *Store {
+		s := open(t, t.TempDir())
+		commit(t, s, "gh", read(failed, cancelled))
+		if w := workflow(t, s); w.State != forge.RunNeutral {
+			t.Fatalf("Setup: verdict = %+v, want the cancelled run's", w)
+		}
+		return reload(t, s)
+	}
+	t.Run("failure_still_listed", func(t *testing.T) {
+		s := upgraded(t)
+		if got := commit(t, s, "gh", skipNeutral(scanAt(t0.Add(time.Hour), failed, cancelled))); len(got) != 0 {
+			t.Errorf("Commit(the same runs) = %+v, want none delivered again", got)
+		}
+		if w := workflow(t, s); w.State != forge.RunFailing || w.RunID != 1 || w.Streak != 1 || !w.Clipped {
+			t.Errorf("verdict = %+v, want failing at run 1 in a streak that may be older", w)
+		}
+	})
+	t.Run("failure_past_the_window", func(t *testing.T) {
+		s := upgraded(t)
+		commit(t, s, "gh", skipNeutral(scanAt(t0.Add(71*time.Hour), run(3, forge.RunFailing, t0.Add(70*time.Hour)))))
+		if w := workflow(t, s); w.RunID != 3 || w.Streak != 1 || !w.Clipped {
+			t.Errorf("verdict = %+v, want failing at run 3 in a streak that may be older", w)
+		}
+	})
+	// Without the mark, a workflow renamed since would show as failing under
+	// its old path.
+	t.Run("keeps_that_the_workflow_was_defined", func(t *testing.T) {
+		s := open(t, t.TempDir())
+		whole := read(failed, cancelled)
+		whole.Defined = map[string][]string{whole.Listings[0].Repo: {failed.WorkflowID()}}
+		commit(t, s, "gh", whole)
+		s = reload(t, s)
+		commit(t, s, "gh", skipNeutral(scanAt(t0.Add(time.Hour), failed, cancelled)))
+		if w := workflow(t, s); w.State != forge.RunFailing || !w.Defined {
+			t.Errorf("verdict = %+v, want failing at run 1, still marked as defined", w)
+		}
+	})
+	t.Run("nothing_to_judge", func(t *testing.T) {
+		s := upgraded(t)
+		commit(t, s, "gh", skipNeutral(scanAt(t0.Add(time.Hour), cancelled)))
+		if w := workflow(t, s); w.State != forge.RunNeutral || w.RunID != 2 {
+			t.Errorf("verdict = %+v, want still the cancelled run's while no other run is listed", w)
+		}
+	})
+	t.Run("neutral_runs_decide", func(t *testing.T) {
+		s := upgraded(t)
+		commit(t, s, "gh", scanAt(t0.Add(time.Hour), failed, cancelled))
+		if w := workflow(t, s); w.State != forge.RunNeutral || w.RunID != 2 {
+			t.Errorf("verdict = %+v, want still the cancelled run's", w)
+		}
+	})
+}
+
 func TestCommit_an_older_run_does_not_move_the_verdict(t *testing.T) {
 	s := open(t, t.TempDir())
 	commit(t, s, "gh", read(run(5, forge.RunFailing, t0.Add(-time.Hour))))

@@ -435,7 +435,14 @@ type Read struct {
 	// ones included.
 	Defined  map[string][]string
 	Listings []Listing
+	// SkipNeutral is whether a neutral run neither passed nor failed its
+	// branch: none becomes a verdict, and a stored neutral verdict gives way
+	// to any listed run that does, one before it too.
+	SkipNeutral bool
 }
+
+// decides reports a state that says whether a branch passes.
+func (r *Read) decides(s forge.RunState) bool { return s != forge.RunNeutral || !r.SkipNeutral }
 
 // Listing is one repository's run listing of the scan.
 type Listing struct {
@@ -889,7 +896,7 @@ func (st *state) apply(conn string, r *Read) []Change {
 	}
 	changes := make([][]Change, len(r.Listings))
 	for i := range r.Listings {
-		changes[i] = cs.list(&r.Listings[i], r.Start, r.Window)
+		changes[i] = cs.list(&r.Listings[i], r)
 	}
 	for repo, workflows := range r.Defined {
 		cs.define(repo, workflows)
@@ -902,8 +909,8 @@ func (st *state) apply(conn string, r *Read) []Change {
 
 // list judges and delivers one listing's runs, oldest first, and counts each
 // on the day it was created.
-func (cs *connState) list(l *Listing, start, window time.Time) []Change {
-	contiguous := cs.relist(l, start, window)
+func (cs *connState) list(l *Listing, r *Read) []Change {
+	contiguous := cs.relist(l, r.Start, r.Window)
 	runs := slices.Clone(l.Runs)
 	slices.SortFunc(runs, func(a, b Observation) int {
 		return cmp.Or(a.Run.CreatedAt.Compare(b.Run.CreatedAt), cmp.Compare(a.Run.ID, b.Run.ID))
@@ -919,17 +926,10 @@ func (cs *connState) list(l *Listing, start, window time.Time) []Change {
 		if !fresh {
 			continue
 		}
-		cs.countDay(l.Repo, o, start)
-		if o.Run.Trigger != forge.TriggerPullRequest {
+		cs.countDay(l.Repo, o, r.Start)
+		if o.Run.Trigger != forge.TriggerPullRequest && r.decides(o.Run.State) {
 			k := WorkflowKey{Repo: l.Repo, Workflow: o.Run.WorkflowID(), Branch: o.Run.Branch}
-			v := cs.verdict(k)
-			// A verdict whose run this listing covers has no gap before the
-			// runs that follow it.
-			covered := contiguous || judged[k] || (v != nil && !v.Created.Before(l.Cover))
-			if next := judge(v, &o.Run, covered); next != nil {
-				cs.setVerdict(k, next)
-				judged[k] = true
-			}
+			judged[k] = cs.weigh(k, &o.Run, r, contiguous || judged[k], l.Cover) || judged[k]
 		}
 		if changed {
 			ch.Observation = *o
@@ -992,6 +992,26 @@ func (cs *connState) deliver(r *forge.Run) (ch Change, fresh, changed bool) {
 	return ch, true, true
 }
 
+// weigh judges run against the verdict k holds and reports whether it became
+// the verdict. covered is whether a listing covered the runs before it, and
+// cover how far back this one reaches.
+func (cs *connState) weigh(k WorkflowKey, run *forge.Run, r *Read, covered bool, cover time.Time) bool {
+	v := cs.verdict(k)
+	defined := v != nil && v.Defined
+	if v != nil && !r.decides(v.State) {
+		v = nil
+	}
+	// A verdict whose run this listing covers has no gap before the runs that
+	// follow it.
+	next := judge(v, run, covered || (v != nil && !v.Created.Before(cover)))
+	if next == nil {
+		return false
+	}
+	next.Defined = defined
+	cs.setVerdict(k, next)
+	return true
+}
+
 // judge is the verdict after r on v's branch, nil when r leaves v as it is:
 // a run older than v's, or v's own run read in the state v holds. covered
 // says no run of the workflow there was created unlisted between v's run and
@@ -1013,7 +1033,7 @@ func judge(v *verdict, r *forge.Run, covered bool) *verdict {
 	}
 	return &verdict{
 		Created: r.CreatedAt, State: r.State, URL: r.URL, Name: r.Workflow, Path: r.WorkflowPath, RunID: r.ID,
-		Base: base, Streak: base.next(r.State, r.CreatedAt), Defined: v != nil && v.Defined,
+		Base: base, Streak: base.next(r.State, r.CreatedAt),
 	}
 }
 

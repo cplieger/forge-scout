@@ -2,6 +2,8 @@
 
 [![Image Size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/forge-scout/badges/size.json)](https://github.com/cplieger/forge-scout/pkgs/container/forge-scout) [![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue)](https://github.com/cplieger/forge-scout/pkgs/container/forge-scout) [![base: Distroless](https://img.shields.io/badge/base-Distroless_nonroot-4285F4?logo=google)](https://github.com/cplieger/forge-scout/blob/main/Dockerfile) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/forge-scout/badges/mutation.json)](https://github.com/cplieger/forge-scout/issues?q=label%3Agremlins-tracker) [![SBOM](https://img.shields.io/badge/SBOM-SPDX-1D4ED8)](https://github.com/cplieger/forge-scout/releases)
 
+This README may describe changes that are not released yet. For the newest stable release, follow the [README on the `main` branch](https://github.com/cplieger/forge-scout/blob/main/README.md).
+
 <!-- hub-overview BEGIN -->
 forge-scout puts the open pull requests, open issues and failing CI workflows of your repositories on GitHub, GitLab, Gitea and Forgejo on one Grafana dashboard, with a link on every row. It adds code-scanning alerts on GitHub and only reads from your forges.
 
@@ -12,7 +14,7 @@ forge-scout puts the open pull requests, open issues and failing CI workflows of
 forge-scout shows what waits for you across all your repositories and forges:
 
 - Lists open pull requests and issues, idlest first, with author, age and failing checks.
-- Lists the workflows whose latest run on the default branch failed, since when and how many runs in a row.
+- Lists the workflows whose latest run on the default branch failed, since when and how many runs in a row. A cancelled or skipped run does not count, except on GitLab.
 - Shows every finished CI run, the slowest workflows and the workflows GitHub disabled.
 - Lists open GitHub code-scanning alerts by severity.
 - Shows a count it could not read whole as Partial, never as 0.
