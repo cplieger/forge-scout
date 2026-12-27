@@ -38,7 +38,7 @@
         "spec": {
           "id": 10,
           "title": "Failing workflows",
-          "description": "Workflows whose newest run on the default branch failed, not counting cancelled and skipped runs, summed over each connection's newest complete scan. The tile turns red at 1, and the table below names each one. After a stop it keeps that connection's last complete count, and Counts as of dates it. It shows only above 0, and reads Partial for a count read in part or a connection that only stopped.",
+          "description": "Workflows whose newest run on the default branch failed, summed over each connection's newest complete scan. The tile turns red at 1, and the table below names each one. A cancelled or skipped run does not count, except on GitLab. After a stop it keeps that connection's last complete count, and Counts as of dates it. It shows only above 0, and reads Partial for a count read in part or a connection that only stopped.",
           "links": [],
           "data": {
             "kind": "QueryGroup",
@@ -963,7 +963,7 @@
         "spec": {
           "id": 20,
           "title": "Failing on the default branch",
-          "description": "Each workflow whose newest run on the default branch failed, not counting cancelled and skipped runs, longest failing first, up to 10 per forge, linked to its latest run, from each connection's newest complete scan. In a row ends in + when the streak may be older, as no run list covered the run before it: on a new /data volume, after a coverage gap or across a cut list. Unconfirmed means the run list was cut short, so newer runs may exist. As of is when the scan that read the row started, older for a connection whose scans stopped since, and the table hides while it has no row.",
+          "description": "Each workflow whose newest run on the default branch failed, longest failing first, up to 10 per forge, linked to the run that failed, from each connection's newest complete scan. A cancelled or skipped run does not count, except on GitLab. In a row ends in + when the streak may be older, as no run list covered the run before it: on a new /data volume, after a coverage gap or across a cut list. Unconfirmed means the run list was cut short, so newer runs may exist. As of is when the scan that read the row started, older for a connection whose scans stopped since, and the table hides while it has no row.",
           "links": [],
           "data": {
             "kind": "QueryGroup",

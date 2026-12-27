@@ -14,7 +14,7 @@ forge-scout puts the open pull requests, open issues and failing CI workflows of
 forge-scout shows what waits for you across all your repositories and forges:
 
 - Lists open pull requests and issues, idlest first, with author, age and failing checks.
-- Lists the workflows whose latest run on the default branch failed, not counting cancelled and skipped runs, since when and how many runs in a row.
+- Lists the workflows whose latest run on the default branch failed, since when and how many runs in a row. A cancelled or skipped run does not count, except on GitLab.
 - Shows every finished CI run, the slowest workflows and the workflows GitHub disabled.
 - Lists open GitHub code-scanning alerts by severity.
 - Shows a count it could not read whole as Partial, never as 0.
