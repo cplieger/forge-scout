@@ -1,0 +1,362 @@
+// Package sites reads a site through forgeapi and gives back facts. It is
+// told what is known and what is due, and it decides nothing: not what waits,
+// not what left, not what is new. It holds nothing between two readings.
+package sites
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forgeapi/v3"
+)
+
+// maxPages bounds one list, 5,000 rows at the sites' usual hundred a page.
+const maxPages = 50
+
+// readers is how many repositories are read at a time.
+const readers = 4
+
+// Reader reads one connection.
+type Reader struct {
+	c     *forgeapi.Client
+	login string
+	id    int64
+	// heads is whether the site's long lists name each pull request's commit
+	// with its checks and merge state.
+	heads bool
+	// dated is whether the site gives its runs a date.
+	dated bool
+}
+
+// NewReader identifies the account c acts as.
+func NewReader(ctx context.Context, c *forgeapi.Client) (*Reader, error) {
+	me, err := c.Whoami(ctx)
+	if err != nil {
+		return nil, err
+	}
+	caps := c.Caps()
+	heads, _ := caps.Field(forgeapi.FieldMyPRsHead)
+	dated, _ := caps.Field(forgeapi.FieldRunCreatedAt)
+	return &Reader{
+		c: c, login: me.Login, id: me.ID,
+		heads: heads == forgeapi.SupportYes, dated: dated != forgeapi.SupportNo,
+	}, nil
+}
+
+// Login is the account the readings are made as.
+func (r *Reader) Login() string { return r.login }
+
+// Client is the connection's one client, for a module's own reads.
+func (r *Reader) Client() *forgeapi.Client { return r.c }
+
+// Ref is how the library addresses repo.
+func (r *Reader) Ref(repo *forge.Repo) (forgeapi.RepoRef, error) {
+	return forgeapi.DecodeRepoRef(repo.Ref, r.c.Caps().Family)
+}
+
+// List is one list as far as it was read.
+type List[T any] struct {
+	// Asked is when the first request for it was sent: an answer never
+	// overwrites what a later question brought.
+	Asked time.Time
+	// Of names what the list is of: an owner, a repository's address, or
+	// empty for a list across the site.
+	Of string
+	// Cut is why Rows is not all of it, empty where it was read whole.
+	Cut  string
+	Rows []T
+}
+
+// Refused is a list of which nothing could be read.
+func Refused[T any](of string, err error) List[T] {
+	return List[T]{Of: of, Asked: time.Now(), Cut: reason(err)}
+}
+
+// Whole reports whether the list was read to its end.
+func (l *List[T]) Whole() bool { return l.Cut == "" }
+
+// Walk reads one list to its end, and keeps what it read where it cannot.
+func Walk[T, R any](ctx context.Context, of string, fact func(*T) R, fetch func(context.Context, ...forgeapi.ListOption) (forgeapi.Page[T], error)) List[R] {
+	l := List[R]{Of: of, Asked: time.Now()}
+	var after forgeapi.Cursor
+	for range maxPages {
+		page, err := fetch(ctx, forgeapi.WithAfter(after))
+		if err != nil {
+			l.Cut = reason(err)
+			return l
+		}
+		for i := range page.Items {
+			l.Rows = append(l.Rows, fact(&page.Items[i]))
+		}
+		if p := page.Partial; p != nil && (p.Reason != forgeapi.PartialPaginationCap || page.Next == "") {
+			l.Cut = p.Reason.String()
+			return l
+		}
+		if after = page.Next; after == "" {
+			return l
+		}
+	}
+	l.Cut = "too_many_pages"
+	return l
+}
+
+// reason is err in one word: the library's code, or its kind where the
+// failure has no code.
+func reason(err error) string {
+	if fe, ok := errors.AsType[*forgeapi.Error](err); ok {
+		if fe.Code != "" {
+			return fe.Code
+		}
+		return fe.Kind.String()
+	}
+	if errors.Is(err, context.DeadlineExceeded) {
+		return "timeout"
+	}
+	return "stopped"
+}
+
+// Each runs read for every row of what, a few at a time, and answers the
+// results in the order of what.
+func Each[T, R any](what []T, read func(T) R) []R {
+	out := make([]R, len(what))
+	slots := make(chan struct{}, readers)
+	var wg sync.WaitGroup
+	for i := range what {
+		slots <- struct{}{}
+		wg.Go(func() {
+			defer func() { <-slots }()
+			out[i] = read(what[i])
+		})
+	}
+	wg.Wait()
+	return out
+}
+
+// Repositories reads what each owner has.
+func (r *Reader) Repositories(ctx context.Context, owners []string) []List[forge.Repo] {
+	return Each(owners, func(owner string) List[forge.Repo] {
+		return Walk(ctx, owner, func(v *forgeapi.Repository) forge.Repo { return repoOf(v, owner) },
+			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Repository], error) {
+				return r.c.ListRepos(ctx, append(opts, forgeapi.WithOwner(owner))...)
+			})
+	})
+}
+
+// Items reads the open pull requests and issues of each owner, and those the
+// account opened or is asked to review anywhere on the site. The site's long
+// lists of some sites name no commit: there the pull requests lack it, and
+// [Reader.PullRequests] reads them by repository.
+func (r *Reader) Items(ctx context.Context, owners []string) []List[forge.Item] {
+	type ask struct {
+		of     string
+		why    forge.Why
+		issues bool
+	}
+	asks := make([]ask, 0, 3+2*len(owners))
+	asks = append(asks, ask{why: forge.Why{Opened: true}}, ask{why: forge.Why{Opened: true}, issues: true}, ask{why: forge.Why{Review: true}})
+	for _, o := range owners {
+		asks = append(asks, ask{of: o, why: forge.Why{Owner: true}}, ask{of: o, why: forge.Why{Owner: true}, issues: true})
+	}
+	return Each(asks, func(a ask) List[forge.Item] {
+		if a.issues {
+			return Walk(ctx, a.of, func(v *forgeapi.Issue) forge.Item { return r.issueOf(v, a.why) },
+				func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Issue], error) {
+					return r.c.ListMyIssues(ctx, scoped(opts, a.of)...)
+				})
+		}
+		return Walk(ctx, a.of, func(v *forgeapi.PullRequest) forge.Item { return r.pullOf(v, a.why, r.heads) },
+			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.PullRequest], error) {
+				if a.why.Review {
+					opts = append(opts, forgeapi.WithReviewRequested(true))
+				}
+				return r.c.ListMyPRs(ctx, scoped(opts, a.of)...)
+			})
+	})
+}
+
+func scoped(opts []forgeapi.ListOption, owner string) []forgeapi.ListOption {
+	if owner == "" {
+		return opts
+	}
+	return append(opts, forgeapi.WithOwner(owner))
+}
+
+// NeedsPullRequests reports whether the long lists lack what a pull request
+// needs to be judged.
+func (r *Reader) NeedsPullRequests() bool { return !r.heads }
+
+// PullRequests reads the open pull requests of each repository of an owner
+// whose items are all the person's.
+func (r *Reader) PullRequests(ctx context.Context, repos []forge.Repo) []List[forge.Item] {
+	return Each(repos, func(repo forge.Repo) List[forge.Item] {
+		ref, err := r.Ref(&repo)
+		if err != nil {
+			return Refused[forge.Item](repo.Ref, err)
+		}
+		return Walk(ctx, repo.Ref, func(v *forgeapi.PullRequest) forge.Item { return r.pullOf(v, forge.Why{Owner: true}, true) },
+			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.PullRequest], error) {
+				return r.c.ListPRs(ctx, ref, append(opts, forgeapi.WithState(forgeapi.ListStateOpen))...)
+			})
+	})
+}
+
+// RunsAsk is one repository whose runs are read from Since on.
+type RunsAsk struct {
+	Since time.Time
+	Repo  forge.Repo
+}
+
+// Runs reads the runs created since each ask's time. A repository without
+// runs, or whose runs are switched off, has none.
+func (r *Reader) Runs(ctx context.Context, asks []RunsAsk) []List[forge.Run] {
+	return Each(asks, func(a RunsAsk) List[forge.Run] {
+		ref, err := r.Ref(&a.Repo)
+		if err != nil {
+			return Refused[forge.Run](a.Repo.Ref, err)
+		}
+		return Walk(ctx, a.Repo.Ref, func(v *forgeapi.Run) forge.Run { return RunOf(v, a.Repo.ForgeID) },
+			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Run], error) {
+				if r.dated {
+					opts = append(opts, forgeapi.WithSince(a.Since))
+				}
+				return r.c.ListRuns(ctx, ref, opts...)
+			})
+	})
+}
+
+func repoOf(v *forgeapi.Repository, owner string) forge.Repo {
+	return forge.Repo{
+		Path: v.Ref.DisplayPath, Owner: owner, DefaultBranch: v.Affordances.DefaultBranch, URL: v.WebURL, Ref: v.Ref.Encode(),
+		ForgeID: v.ForgeID, Archived: v.Archived, Fork: v.Fork, Private: v.Visibility != forgeapi.VisibilityPublic,
+	}
+}
+
+func (r *Reader) issueOf(v *forgeapi.Issue, why forge.Why) forge.Item {
+	why.Opened = why.Opened || r.mine(v.Author)
+	return forge.Item{
+		Kind: forge.KindIssue, Repo: v.Repo.DisplayPath, RepoRef: v.Repo.Encode(), Number: v.Ref.Number, Title: v.Title,
+		Author: v.Author, Robot: robotOf(v.Author, v.AuthorKind), URL: v.WebURL, Labels: labelsOf(v.Labels), Comments: v.Comments,
+		Created: v.CreatedAt, Updated: v.UpdatedAt, Why: why,
+	}
+}
+
+// pullOf is v, its checks and merge state read where head is set.
+func (r *Reader) pullOf(v *forgeapi.PullRequest, why forge.Why, head bool) forge.Item {
+	why.Opened = why.Opened || r.mine(v.Author)
+	why.Review = why.Review || v.ReviewRequested
+	it := forge.Item{
+		Kind: forge.KindPullRequest, Repo: v.Repo.DisplayPath, RepoRef: v.Repo.Encode(), RepoID: v.RepoForgeID, Number: v.Ref.Number,
+		Title: v.Title, Author: v.Author, Robot: robotOf(v.Author, v.AuthorKind), URL: v.WebURL, Labels: labelsOf(v.Labels),
+		Comments: max(v.Comments, 0), Created: v.CreatedAt, Updated: v.UpdatedAt, Why: why, Head: v.HeadSHA, Target: v.TargetBranch,
+		Draft: v.Draft,
+	}
+	if !head {
+		return it
+	}
+	it.Checks = checksOf(&v.Action, v.Partial)
+	it.Mergeable = mergeableOf(&v.Action)
+	if v.Action.DirectMerge == forgeapi.SupportYes {
+		// Nothing but a direct merge leads into its target, so it stands in no
+		// queue. Whether it stands in one is the queue's own read.
+		it.Queued = forge.No
+	}
+	if n := v.Action.ChangesRequested; n != forgeapi.CountUnknown {
+		it.ChangesRequested = forge.KnownOf(n > 0)
+	}
+	return it
+}
+
+func (r *Reader) mine(author string) bool { return author != "" && strings.EqualFold(author, r.login) }
+
+// robotOf is whether author is a robot. Sites that keep no such mark leave
+// it unknown, but for a name GitHub gives to Apps alone.
+func robotOf(author string, kind forgeapi.AccountKind) forge.Known {
+	switch kind {
+	case forgeapi.AccountKindBot:
+		return forge.Yes
+	case forgeapi.AccountKindUnknown:
+		if strings.HasSuffix(strings.ToLower(author), "[bot]") {
+			return forge.Yes
+		}
+		return forge.NotKnown
+	}
+	return forge.No
+}
+
+func labelsOf(labels []forgeapi.Label) []string {
+	names := make([]string, len(labels))
+	for i := range labels {
+		names[i] = labels[i].Name
+	}
+	return names
+}
+
+// checksOf is the checks of a pull request's newest commit. The library says
+// "unknown" both for none and for not read: a row it marked was not read.
+func checksOf(a *forgeapi.ActionState, p *forgeapi.Partial) forge.Verdict {
+	if a.Checks == forgeapi.CheckUnknown && a.ChecksTotal == 0 && p == nil {
+		return forge.VerdictNone
+	}
+	return verdictOf(a.Checks)
+}
+
+func mergeableOf(a *forgeapi.ActionState) forge.Known {
+	switch {
+	case a.MergeBlocked != forgeapi.MergeBlockUnknown && a.MergeBlocked != forgeapi.MergeBlockNone, a.Mergeable == forgeapi.SupportNo:
+		return forge.No
+	case a.Mergeable == forgeapi.SupportYes && a.MergeBlocked == forgeapi.MergeBlockNone:
+		return forge.Yes
+	}
+	return forge.NotKnown
+}
+
+func verdictOf(s forgeapi.CheckState) forge.Verdict {
+	switch s {
+	case forgeapi.CheckPassing:
+		return forge.VerdictPassing
+	case forgeapi.CheckFailing:
+		return forge.VerdictFailing
+	case forgeapi.CheckPending:
+		return forge.VerdictPending
+	case forgeapi.CheckNeutral:
+		return forge.VerdictNeutral
+	case forgeapi.CheckCancelled:
+		return forge.VerdictCancelled
+	case forgeapi.CheckSkipped:
+		return forge.VerdictSkipped
+	}
+	return forge.VerdictUnknown
+}
+
+// RunOf is v as a fact about repository repo.
+func RunOf(v *forgeapi.Run, repo int64) forge.Run {
+	out := forge.Run{
+		RepoID: repo, ID: v.Ref.ID, Workflow: v.WorkflowPath, Name: v.Name, Branch: v.Branch, Head: v.HeadSHA, URL: v.WebURL,
+		Created: v.CreatedAt, Started: v.StartedAt, Trigger: forge.TriggerOther, Verdict: forge.VerdictPending,
+	}
+	if out.Workflow == "" {
+		out.Workflow = v.Name
+	}
+	if out.Started.IsZero() {
+		out.Started = v.CreatedAt
+	}
+	switch v.Trigger {
+	case forgeapi.TriggerPullRequest:
+		out.Trigger = forge.TriggerPullRequest
+	case forgeapi.TriggerMergeQueue:
+		out.Trigger = forge.TriggerMergeQueue
+	}
+	switch v.State {
+	case forgeapi.RunCompleted:
+		out.Verdict = verdictOf(v.Conclusion)
+	case forgeapi.RunWaiting:
+		out.Waiting = true
+	case forgeapi.RunUnknown:
+		out.Verdict = forge.VerdictUnknown
+	}
+	return out
+}

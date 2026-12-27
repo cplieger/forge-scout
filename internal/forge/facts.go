@@ -1,0 +1,150 @@
+package forge
+
+import "time"
+
+// Known says whether a site has told a yes-or-no fact. Its zero value is not
+// known, which is never the same as no.
+type Known int8
+
+// The Known members.
+const (
+	NotKnown Known = iota
+	Yes
+	No
+)
+
+// KnownOf is b as a fact the site told.
+func KnownOf(b bool) Known {
+	if b {
+		return Yes
+	}
+	return No
+}
+
+// Verdict is how checks or a run ended.
+type Verdict string
+
+// The Verdict members. VerdictNone is a commit with no checks at all.
+const (
+	VerdictUnknown   Verdict = ""
+	VerdictPassing   Verdict = "passing"
+	VerdictFailing   Verdict = "failing"
+	VerdictPending   Verdict = "pending"
+	VerdictNone      Verdict = "none"
+	VerdictNeutral   Verdict = "neutral"
+	VerdictCancelled Verdict = "cancelled"
+	VerdictSkipped   Verdict = "skipped"
+)
+
+// Why is why the app keeps an open item. An item with none is no longer the
+// person's.
+type Why struct {
+	// Owner is an item in a repository of an owner whose items are all the
+	// person's.
+	Owner bool
+	// Opened, Assigned and Review are the person's own part in it.
+	Opened   bool
+	Assigned bool
+	Review   bool
+}
+
+// None reports whether nothing keeps the item.
+func (w Why) None() bool { return w == Why{} }
+
+// Or is what either of w and o keeps an item for.
+func (w Why) Or(o Why) Why {
+	return Why{Owner: w.Owner || o.Owner, Opened: w.Opened || o.Opened, Assigned: w.Assigned || o.Assigned, Review: w.Review || o.Review}
+}
+
+// Repo is a repository as its site tells it.
+type Repo struct {
+	Path          string
+	Owner         string
+	DefaultBranch string
+	URL           string
+	// Ref is how the reading addresses the repository.
+	Ref      string
+	ForgeID  int64
+	Archived bool
+	Fork     bool
+	Private  bool
+}
+
+// Item is an open pull request or issue as its site tells it.
+type Item struct {
+	Created          time.Time
+	Updated          time.Time
+	Target           string
+	Checks           Verdict
+	RepoRef          string
+	Title            string
+	Author           string
+	URL              string
+	Repo             string
+	Head             string
+	Kind             Kind
+	Labels           []string
+	RepoID           int64
+	Number           int
+	Comments         int
+	Why              Why
+	Robot            Known
+	Mergeable        Known
+	ChangesRequested Known
+	Queued           Known
+	Draft            bool
+}
+
+// Trigger is what started a run, where it matters who may start one.
+type Trigger string
+
+// The Trigger members. TriggerOther is every start of the repository itself.
+const (
+	TriggerOther       Trigger = "other"
+	TriggerPullRequest Trigger = "pull_request"
+	TriggerMergeQueue  Trigger = "merge_queue"
+)
+
+// Run is one run of a workflow as its site tells it.
+type Run struct {
+	Created time.Time
+	// Started is the start of its latest attempt, Created where the site
+	// tells none.
+	Started time.Time
+	// Workflow names the workflow the run belongs to: its file, or its name
+	// where the site tells no file.
+	Workflow string
+	Name     string
+	Branch   string
+	Head     string
+	URL      string
+	Trigger  Trigger
+	// Verdict is VerdictPending while the run has not ended.
+	Verdict Verdict
+	RepoID  int64
+	ID      int64
+	// Waiting is a run that goes on only after a person did something.
+	Waiting bool
+}
+
+// WorkflowState is whether a workflow runs.
+type WorkflowState string
+
+// The WorkflowState members. WorkflowOther is one a person switched off, or
+// one in a state the site added later.
+const (
+	WorkflowOn            WorkflowState = "on"
+	WorkflowOffInactivity WorkflowState = "off_inactivity"
+	WorkflowDeleted       WorkflowState = "deleted"
+	WorkflowOther         WorkflowState = "other"
+)
+
+// Workflow is one workflow definition of a repository.
+type Workflow struct {
+	Path   string
+	Name   string
+	URL    string
+	State  WorkflowState
+	RepoID int64
+	ID     int64
+}
