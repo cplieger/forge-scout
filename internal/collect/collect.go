@@ -369,7 +369,9 @@ func (c *Collector) save(ctx context.Context, sc *scan, r *connResult) {
 	for _, d := range r.defined {
 		defined[d.path] = slices.Concat(slices.Collect(maps.Keys(d.live)), slices.Collect(maps.Keys(d.deleted)))
 	}
-	read := &runstate.Read{Start: sc.start, Window: sc.cutoff, Kept: r.keptWhole, Defined: defined, Listings: r.listings()}
+	read := &runstate.Read{
+		Start: sc.start, Window: sc.cutoff, Kept: r.keptWhole, Defined: defined, Listings: r.listings(), SkipNeutral: skipsNeutral(r.product),
+	}
 	r.ledger.begin(famState)
 	defer r.ledger.finish(famState)
 	out := emitter{done: ctx.Done()}

@@ -791,6 +791,45 @@ func TestScan_every_pull_request_whose_checks_github_refuses_the_token_counts_ze
 	}
 }
 
+// TestScan_a_cancelled_or_skipped_run_leaves_a_failing_workflow_listed drives
+// the real adapter against each product's fake, whose failing run on main is
+// followed by one that neither passed nor failed. GitLab reports a pipeline
+// blocked at a manual job, whose earlier jobs passed, as it reports a
+// cancelled one, so there such a run ends the failure.
+func TestScan_a_cancelled_or_skipped_run_leaves_a_failing_workflow_listed(t *testing.T) {
+	for product, want := range map[forgeconntest.Product]int{
+		forgeconntest.GitHub: 1, forgeconntest.Gitea: 1, forgeconntest.Forgejo: 1, forgeconntest.GitLab: 0,
+	} {
+		for _, outcome := range []string{"cancelled", "skipped"} {
+			t.Run(string(product)+"_"+outcome, func(t *testing.T) {
+				rec := capture.Default(t)
+				w := world("acme")
+				if product != forgeconntest.GitHub {
+					w.Repos[0].Alerts, w.Repos[0].Workflows = nil, nil
+				}
+				later := w.Repos[0].Runs[0]
+				later.ID, later.Number, later.Outcome = 8, 3, outcome
+				later.Created, later.Started, later.Updated = later.Created.Add(30*time.Minute), later.Started.Add(30*time.Minute), later.Updated.Add(30*time.Minute)
+				w.Repos[0].Runs = append(w.Repos[0].Runs, later)
+				srv := forgeconntest.New(product, w)
+				t.Cleanup(srv.Close)
+				cfg := config.Config{Lookback: 72 * time.Hour, Connections: []config.Connection{srv.Connection("home")}}
+				c := newCollector(t.Context(), &cfg, slog.Default(), testStore(t))
+				t.Cleanup(c.Close)
+				if got := c.Scan(t.Context()); got != collect.Complete {
+					t.Fatalf("scan = %s, want complete; messages %v", got, rec.Messages())
+				}
+				if n := rec.CountExact("ci run"); n != 2 {
+					t.Errorf("ci run lines = %d, want both runs logged", n)
+				}
+				if n := rec.CountExact("failing workflow"); n != want {
+					t.Errorf("failing workflow lines after a failure and a %s run = %d, want %d", outcome, n, want)
+				}
+			})
+		}
+	}
+}
+
 // TestScan_a_run_in_a_state_forgeapi_cannot_map_is_counted_and_never_judged
 // drives the real adapter against a GitHub fake whose second run carries a
 // conclusion no table knows: the run is counted, never delivered, and its
