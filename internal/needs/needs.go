@@ -75,7 +75,8 @@ func Item(it *forge.Item, r *Rules) []Reason {
 	add(it.Why.Opened && it.ChangesRequested == forge.Yes, ChangesRequested)
 	add(it.Why.Assigned, Assigned)
 	add(it.Why.Owner && r.PersonKnown && !it.Why.Opened && !robot, FromSomeoneElse)
-	add(!robot && !it.Updated.IsZero() && r.Now.Sub(it.Updated) >= r.IdleAfter, Idle)
+	// What the person only opened in somebody else's project waits for others.
+	add(!robot && it.Why != (forge.Why{Opened: true}) && !it.Updated.IsZero() && r.Now.Sub(it.Updated) >= r.IdleAfter, Idle)
 	return out
 }
 

@@ -50,6 +50,9 @@ func TestItem(t *testing.T) {
 		"an issue assigned to me": {func(i *forge.Item) {
 			*i = forge.Item{Kind: forge.KindIssue, RepoID: 1, Updated: ago(day), Why: forge.Why{Assigned: true}}
 		}, []needs.Reason{needs.Assigned}},
+		"my old issue in somebody else's project": {func(i *forge.Item) {
+			*i = forge.Item{Kind: forge.KindIssue, RepoID: 9, Updated: ago(90 * day), Why: forge.Why{Opened: true}}
+		}, nil},
 		"idle since exactly 30 days":  {func(i *forge.Item) { i.Checks, i.Updated = forge.VerdictPending, ago(30*day) }, []needs.Reason{needs.Idle}},
 		"an update time nobody told":  {func(i *forge.Item) { i.Checks, i.Updated = forge.VerdictPending, time.Time{} }, nil},
 		"nothing keeps it any longer": {func(i *forge.Item) { i.Why, i.Checks = forge.Why{}, forge.VerdictFailing }, nil},
