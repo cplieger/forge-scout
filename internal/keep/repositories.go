@@ -17,6 +17,18 @@ const ChangedRepositories = "repositories"
 // [Store.Reads].
 func RepositoriesOf(owner string) string { return "repositories " + owner }
 
+// RunsOf is how the list of a repository's runs is called.
+func RunsOf(ref string) string { return "runs " + ref }
+
+// WorkflowsOf is how the list of a repository's workflows is called.
+func WorkflowsOf(ref string) string { return "workflows " + ref }
+
+// OwnersList is how the list of an owner's open items of one kind is called.
+func OwnersList(kind forge.Kind, owner string) string { return string(kind) + " owner " + owner }
+
+// RepositorysList is how the list of one repository's open items is called.
+func RepositorysList(kind forge.Kind, ref string) string { return string(kind) + " repository " + ref }
+
 // Repositories are those of connection's owners, by owner and path.
 func (s *Store) Repositories(ctx context.Context, connection int64) (all []forge.Repo, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
@@ -56,25 +68,35 @@ func (s *Store) SaveRepositories(ctx context.Context, site, connection int64, ow
 	})
 }
 
-// KeepRepositories ends connection's repositories that are not among those
-// numbered here, all that its owners' lists hold, each read whole.
-func (s *Store) KeepRepositories(ctx context.Context, site, connection int64, numbers map[int64]bool) error {
+// DropRepositories ends gone for connection, and what was kept of the lists of
+// former, owners that are none of its any more.
+func (s *Store) DropRepositories(ctx context.Context, site, connection int64, gone []forge.Repo, former []string) error {
+	if len(gone)+len(former) == 0 {
+		return nil
+	}
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		known, err := repositories(ctx, tx, connection)
-		if err != nil {
-			return err
-		}
-		gone := slices.DeleteFunc(known, func(r forge.Repo) bool { return numbers[r.ForgeID] })
 		for i := range gone {
-			if failed := dropRepository(ctx, tx, site, connection, gone[i].ForgeID); failed != nil {
-				return failed
+			if err := dropRepository(ctx, tx, site, connection, &gone[i]); err != nil {
+				return err
 			}
 		}
-		if len(gone) > 0 {
-			_, err = tx.Changed(ctx, ChangedRepositories)
+		for _, owner := range former {
+			if err := dropReads(ctx, tx, connection, RepositoriesOf(owner), OwnersList(forge.KindPullRequest, owner), OwnersList(forge.KindIssue, owner)); err != nil {
+				return err
+			}
 		}
+		_, err := tx.Changed(ctx, ChangedRepositories)
 		return err
 	})
+}
+
+func dropReads(ctx context.Context, tx *sqlitestore.Tx, connection int64, lists ...string) error {
+	for _, list := range lists {
+		if _, err := tx.ExecContext(ctx, `delete from reads where connection = ? and list = ?`, connection, list); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // saveList writes what of read differs from known.
@@ -119,15 +141,18 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 	return nil
 }
 
-func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection, number int64) error {
-	if _, err := tx.ExecContext(ctx, `delete from repository_owners where connection = ? and number = ?`, connection, number); err != nil {
+func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, r *forge.Repo) error {
+	if _, err := tx.ExecContext(ctx, `delete from repository_owners where connection = ? and number = ?`, connection, r.ForgeID); err != nil {
+		return err
+	}
+	if err := dropReads(ctx, tx, connection, RunsOf(r.Ref), WorkflowsOf(r.Ref), RepositorysList(forge.KindPullRequest, r.Ref), RepositorysList(forge.KindIssue, r.Ref)); err != nil {
 		return err
 	}
 	for _, q := range []string{
 		`delete from repositories where site = ?1 and number = ?2 and not exists(select 1 from repository_owners where site = ?1 and number = ?2)`,
 		`delete from workflow_off_since where site = ?1 and repository = ?2 and not exists(select 1 from repositories where site = ?1 and number = ?2)`,
 	} {
-		if _, err := tx.ExecContext(ctx, q, site, number); err != nil {
+		if _, err := tx.ExecContext(ctx, q, site, r.ForgeID); err != nil {
 			return err
 		}
 	}
@@ -137,8 +162,7 @@ func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection, n
 // Read is how far a list got: when it was last asked for, when it was first
 // and last read whole, and what cut it last, empty for nothing.
 type Read struct {
-	// Since is from when changes are asked for, by the site's clock, for the
-	// list that [Store.SaveSince] writes alone.
+	// Since is from when on the list asks for what changed, by the site's clock.
 	Since      time.Time
 	Asked      time.Time
 	FirstWhole time.Time
@@ -178,15 +202,18 @@ func (s *Store) SaveRead(ctx context.Context, connection int64, list string, ask
 	})
 }
 
-// Changes is the name of the read that says from when changes are asked for.
-const Changes = "changes"
-
-// SaveSince sets from when connection asks for changes.
-func (s *Store) SaveSince(ctx context.Context, connection int64, asked, since time.Time) error {
+// SaveSince sets from when on each of connection's lists, which were read
+// before, asks for what changed.
+func (s *Store) SaveSince(ctx context.Context, connection int64, since map[string]time.Time) error {
+	if len(since) == 0 {
+		return nil
+	}
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := tx.ExecContext(ctx, `insert into reads(connection, list, asked_at, cut, since_at) values(?, ?, ?, '', ?)
-			on conflict(connection, list) do update set asked_at = excluded.asked_at, since_at = excluded.since_at`,
-			connection, Changes, asked.UnixMilli(), since.UnixMilli())
-		return err
+		for list, at := range since {
+			if _, err := tx.ExecContext(ctx, `update reads set since_at = ? where connection = ? and list = ?`, at.UnixMilli(), connection, list); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 }

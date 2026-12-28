@@ -25,8 +25,9 @@ type Compared struct {
 
 // Compare holds lists against known. A list that was cut takes nothing away,
 // what is not known never replaces what is, and an answer to an older request
-// never replaces a newer one's.
-func Compare(known map[forge.Address]*forge.Held, lists []sites.ItemList) Compared {
+// never replaces a newer one's. ours reports a repository that still stands in
+// an owner's list: an item of another is kept for no owner.
+func Compare(known map[forge.Address]*forge.Held, lists []sites.ItemList, ours func(ref string) bool) Compared {
 	seen, order := together(lists)
 	var out Compared
 	for _, k := range order {
@@ -37,7 +38,7 @@ func Compare(known map[forge.Address]*forge.Held, lists []sites.ItemList) Compar
 			}
 			told := now.Item.Why
 			Fill(&now.Item, &was.Item)
-			now.Item.Why = told.Or(untold(&was.Item, lists))
+			now.Item.Why = told.Or(untold(&was.Item, lists, ours))
 			if was.Lost.IsZero() && same(&now.Item, &was.Item) {
 				continue
 			}
@@ -45,7 +46,7 @@ func Compare(known map[forge.Address]*forge.Held, lists []sites.ItemList) Compar
 		out.Write = append(out.Write, *now)
 	}
 	for k, was := range known {
-		if seen[k] == nil && untold(&was.Item, lists).None() {
+		if seen[k] == nil && untold(&was.Item, lists, ours).None() {
 			out.Ask = append(out.Ask, k)
 		}
 	}
@@ -86,8 +87,8 @@ func together(lists []sites.ItemList) (map[forge.Address]*forge.Held, []forge.Ad
 
 // untold is the part of what keeps it that no whole list answers for: its list was cut,
 // or was not read this time.
-func untold(it *forge.Item, lists []sites.ItemList) forge.Why {
-	told := forge.Why{}
+func untold(it *forge.Item, lists []sites.ItemList, ours func(ref string) bool) forge.Why {
+	told := forge.Why{Owner: !ours(it.RepoRef)}
 	for i := range lists {
 		if l := &lists[i]; l.Whole() && covers(l, it) {
 			told = told.Or(l.For)

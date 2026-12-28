@@ -4,6 +4,7 @@
 package sites
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -92,10 +93,11 @@ type ItemList struct {
 	For forge.Why
 }
 
-// told is one row of a list and whether it is open.
+// told is one row of a list and whether it is open or ended: neither where the
+// site told its state in no word we know.
 type told struct {
 	forge.Item
-	open bool
+	open, ended bool
 }
 
 // take puts rows into l: the open ones, those that ended, and the newest last
@@ -107,12 +109,15 @@ func (l *ItemList) take(rows List[told]) {
 		if it.Updated.After(l.Newest) {
 			l.Newest = it.Updated
 		}
-		if !rows.Rows[i].open {
+		switch {
+		case rows.Rows[i].open:
+			it.Owner = l.Of
+			l.Rows = append(l.Rows, *it)
+		case rows.Rows[i].ended:
 			l.Ended = append(l.Ended, it.Address())
-			continue
+		default:
+			l.Cut = cmp.Or(l.Cut, reason(errNoState))
 		}
-		it.Owner = l.Of
-		l.Rows = append(l.Rows, *it)
 	}
 }
 
@@ -148,13 +153,16 @@ func Walk[T, R any](ctx context.Context, of string, fact func(*T) R, fetch func(
 			break
 		}
 	}
-	l.Cut = "too_many_rows"
+	l.Cut = TooManyRows
 	return l
 }
 
 // ResultWindow is the reason of a list that ended where the site's search does,
 // at GitHub after 1,000 rows.
 var ResultWindow = forgeapi.PartialResultWindow.String()
+
+// TooManyRows is the reason of a list that holds more than one list may.
+const TooManyRows = "too_many_rows"
 
 // HalfUsed is the reason of what was not read because forge-scout had used its
 // half of what the site allows.
@@ -208,14 +216,25 @@ func (r *Reader) Repositories(ctx context.Context, owners []string) []List[forge
 	})
 }
 
+// Since says from when on a list asks for what changed, zero for all that is
+// open.
+type Since func(*ItemList) time.Time
+
+func (s Since) of(l *ItemList) time.Time {
+	if s == nil {
+		return time.Time{}
+	}
+	return s(l)
+}
+
 // Items reads the open pull requests and issues of each owner, and those the
 // account opened, is assigned to or is asked to review anywhere on the site.
 // Only of its own two it reads who had the last word. The site's long
-// lists of some sites name no commit: there the pull requests lack it, and
-// [Reader.InRepositories] reads them by repository. With a time in since it reads
-// what of those lists changed at or after it instead, the items that ended
+// lists of some sites name no checks: there the pull requests lack them, and
+// [Reader.InRepositories] reads them by repository. With a time in since it
+// reads what of a list changed at or after it instead, the items that ended
 // among them, which is no whole list.
-func (r *Reader) Items(ctx context.Context, owners []string, since time.Time) []ItemList {
+func (r *Reader) Items(ctx context.Context, owners []string, since Since) []ItemList {
 	asks := make([]ItemList, 0, 5+2*len(owners))
 	asks = append(asks, ItemList{Kind: forge.KindPullRequest, For: forge.Why{Review: true}})
 	add := func(of string, why forge.Why) {
@@ -229,24 +248,66 @@ func (r *Reader) Items(ctx context.Context, owners []string, since time.Time) []
 		add(o, forge.Why{Owner: true})
 	}
 	return Each(asks, func(l ItemList) ItemList {
+		at := since.of(&l)
 		if l.Kind == forge.KindIssue {
-			l.take(Walk(ctx, l.Of, func(v *forgeapi.Issue) told { return told{r.issueOf(v, l.For), v.State == forgeapi.IssueStateOpen} },
+			l.take(Walk(ctx, l.Of, r.issueTold(l.For),
 				func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Issue], error) {
-					return r.c.ListMyIssues(ctx, changed(asked(opts, l.Of, l.For), since)...)
+					return r.c.ListMyIssues(ctx, changed(asked(opts, l.Of, l.For), at)...)
 				}))
 			return l
 		}
-		l.take(Walk(ctx, l.Of, func(v *forgeapi.PullRequest) told {
-			return told{r.pullOf(v, l.For, r.heads), v.State == forgeapi.PRStateOpen}
-		},
+		l.take(Walk(ctx, l.Of, r.pullTold(l.For, r.heads),
 			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.PullRequest], error) {
 				if l.For.Review {
 					opts = append(opts, forgeapi.WithReviewRequested(true))
 				}
-				return r.c.ListMyPRs(ctx, changed(asked(opts, l.Of, l.For), since)...)
+				return r.c.ListMyPRs(ctx, changed(asked(opts, l.Of, l.For), at)...)
 			}))
+		if l.For.Review && !r.heads {
+			r.confirm(ctx, &l)
+		}
 		return l
 	})
+}
+
+func (r *Reader) issueTold(why forge.Why) func(*forgeapi.Issue) told {
+	return func(v *forgeapi.Issue) told {
+		return told{r.issueOf(v, why), v.State == forgeapi.IssueStateOpen, v.State == forgeapi.IssueStateClosed}
+	}
+}
+
+func (r *Reader) pullTold(why forge.Why, head bool) func(*forgeapi.PullRequest) told {
+	return func(v *forgeapi.PullRequest) told {
+		return told{r.pullOf(v, why, head), v.State == forgeapi.PRStateOpen, v.State == forgeapi.PRStateClosed || v.State == forgeapi.PRStateMerged}
+	}
+}
+
+// confirm reads each pull request of a review list by its number, and keeps
+// those that still wait for the account's review: GitLab's long list names a
+// reviewer who has answered too.
+func (r *Reader) confirm(ctx context.Context, l *ItemList) {
+	type answer struct {
+		err  error
+		it   forge.Item
+		open bool
+	}
+	answers := Each(l.Rows, func(row forge.Item) (a answer) {
+		ref, err := r.Ref(&forge.Repo{Ref: row.RepoRef})
+		if err != nil {
+			return answer{err: err}
+		}
+		a.open, a.err = r.item(ctx, ref, &ItemAsk{Kind: row.Kind, Number: row.Number}, &a.it)
+		return a
+	})
+	l.Rows = l.Rows[:0]
+	for i := range answers {
+		switch a := &answers[i]; {
+		case a.err != nil:
+			l.Cut = cmp.Or(l.Cut, reason(a.err))
+		case a.open && a.it.Why.Review:
+			l.Rows = append(l.Rows, a.it)
+		}
+	}
 }
 
 // changed is opts for the items updated at or after since in every state, the
@@ -275,26 +336,25 @@ func (r *Reader) NeedsPullRequests() bool { return !r.heads }
 // InRepositories reads the open items of kind in each repository of an owner
 // whose items are all the person's, or what changed of them as [Reader.Items]
 // does.
-func (r *Reader) InRepositories(ctx context.Context, kind forge.Kind, repos []forge.Repo, since time.Time) []ItemList {
+func (r *Reader) InRepositories(ctx context.Context, kind forge.Kind, repos []forge.Repo, since Since) []ItemList {
 	return Each(repos, func(repo forge.Repo) ItemList {
-		out := ItemList{Kind: kind, Repo: repo.Ref, For: forge.Why{Owner: true}}
+		out := ItemList{Kind: kind, Repo: repo.Ref, For: forge.Why{Owner: true}, Of: repo.Owner}
 		ref, err := r.Ref(&repo)
 		if err != nil {
 			out.List = Refused[forge.Item](repo.Owner, err)
 			return out
 		}
+		at := since.of(&out)
 		if kind == forge.KindIssue {
-			out.take(Walk(ctx, repo.Owner, func(v *forgeapi.Issue) told { return told{r.issueOf(v, out.For), v.State == forgeapi.IssueStateOpen} },
+			out.take(Walk(ctx, repo.Owner, r.issueTold(out.For),
 				func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Issue], error) {
-					return r.c.ListIssues(ctx, ref, changed(opts, since)...)
+					return r.c.ListIssues(ctx, ref, changed(opts, at)...)
 				}))
 			return out
 		}
-		out.take(Walk(ctx, repo.Owner, func(v *forgeapi.PullRequest) told {
-			return told{r.pullOf(v, out.For, true), v.State == forgeapi.PRStateOpen}
-		},
+		out.take(Walk(ctx, repo.Owner, r.pullTold(out.For, true),
 			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.PullRequest], error) {
-				return r.c.ListPRs(ctx, ref, changed(opts, since)...)
+				return r.c.ListPRs(ctx, ref, changed(opts, at)...)
 			}))
 		return out
 	})
@@ -342,11 +402,12 @@ func (r *Reader) issueOf(v *forgeapi.Issue, why forge.Why) forge.Item {
 	}
 }
 
-// pullOf is v, its checks and merge state read where head is set.
+// pullOf is v, its checks and merge state read where head is set, and whether
+// it waits for the account's review.
 func (r *Reader) pullOf(v *forgeapi.PullRequest, why forge.Why, head bool) forge.Item {
 	why.Opened = why.Opened || r.mine(v.Author)
 	why.Assigned = why.Assigned || slices.ContainsFunc(v.Assignees, r.mine)
-	why.Review = why.Review || v.ReviewRequested
+	why.Review = why.Review || head && v.ReviewRequested
 	it := forge.Item{
 		Kind: forge.KindPullRequest, Repo: v.Repo.DisplayPath, RepoRef: v.Repo.Encode(), RepoID: v.RepoForgeID, Number: v.Ref.Number,
 		Title: v.Title, Author: v.Author, Robot: robotOf(v.Author, v.AuthorKind), URL: v.WebURL, Labels: labelsOf(v.Labels),

@@ -119,7 +119,7 @@ func TestCompare(t *testing.T) {
 		"another repository's list": {held(0, pull(1, owner)), []sites.ItemList{func() sites.ItemList { l := list(owner, 1, ""); l.Repo = "other"; return l }()}, nil, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got := poll.Compare(tc.known, tc.lists)
+			got := poll.Compare(tc.known, tc.lists, func(string) bool { return true })
 			var write []wrote
 			for _, h := range got.Write {
 				write = append(write, wrote{h.Item.Number, h.Item.Why, h.Item.Title, h.Item.Checks})

@@ -85,7 +85,6 @@ create table item_labels(
   name text    not null,
   primary key(item, name)
 ) strict, without rowid;
-create index item_labels_by_name on item_labels(name);
 
 create table kept(
   connection integer not null references connections on delete cascade,
@@ -155,7 +154,7 @@ create table workflow_off_since(
   site       integer not null references sites on delete cascade,
   repository integer not null,
   workflow   integer not null,
-  since_at   integer not null,
+  since_at   integer,
   primary key(site, repository, workflow)
 ) strict, without rowid;
 

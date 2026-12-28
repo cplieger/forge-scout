@@ -146,3 +146,22 @@ func TestTwoForksWithOneBranchName(t *testing.T) {
 		t.Errorf("Waits = %+v, %v, want one of the two muted", all, err)
 	}
 }
+
+// Two accounts at one site: what one of them may push to can be merged.
+func TestOneAccountsRightToPushIsEnough(t *testing.T) {
+	s, site, first, second := store(t)
+	for connection, push := range map[int64]forge.Known{first: forge.No, second: forge.Yes} {
+		repos := []forge.Repo{{ForgeID: 11, Ref: "v1.a", Path: "me/app", DefaultBranch: "main", Owner: "me", Push: push}}
+		if err := s.SaveRepositories(t.Context(), site, connection, "me", at(1), repos); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, _, err := s.Judge(t.Context(), site, at(2), func(all *keep.Stand) []needs.Waiting {
+		if len(all.Repositories) != 1 || all.Repositories[0].Push != forge.Yes {
+			t.Errorf("Judge is given %+v, want the repository once, open to a push", all.Repositories)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+}

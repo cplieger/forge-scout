@@ -51,6 +51,16 @@ type Answer struct {
 	Item forge.Item
 }
 
+// PathOf is where the repository with this number of the site's stands now,
+// empty where the account sees none.
+func (r *Reader) PathOf(ctx context.Context, id int64) (string, error) {
+	v, err := r.c.ReadRepo(ctx, forgeapi.ByForgeID(id))
+	if fe, ok := errors.AsType[*forgeapi.Error](err); ok && fe.Kind == forgeapi.KindNotFound {
+		return "", nil
+	}
+	return v.Ref.DisplayPath, err
+}
+
 // Ask reads each item by its number. A repository that does not answer is
 // asked once for all its items.
 func (r *Reader) Ask(ctx context.Context, asks []ItemAsk) []Answer {

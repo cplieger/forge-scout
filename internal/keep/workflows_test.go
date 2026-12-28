@@ -23,6 +23,8 @@ func TestWorkflowsKeepSinceWhenTheyAreOff(t *testing.T) {
 		read, want []forge.Workflow
 		minute     int
 	}{
+		{name: "off when the app first looks", minute: 1, read: []forge.Workflow{flow(6, forge.WorkflowOffInactivity)}, want: []forge.Workflow{flow(6, forge.WorkflowOffInactivity)}},
+		{name: "on", minute: 2, read: []forge.Workflow{flow(6, forge.WorkflowOn)}, want: []forge.Workflow{flow(6, forge.WorkflowOn)}},
 		{name: "off", minute: 3, read: []forge.Workflow{flow(5, forge.WorkflowOn), flow(6, forge.WorkflowOffInactivity)}, want: []forge.Workflow{flow(5, forge.WorkflowOn), at3}},
 		{name: "still off, the other one gone", minute: 4, read: []forge.Workflow{flow(6, forge.WorkflowOffInactivity)}, want: []forge.Workflow{at3}},
 		{name: "on again", minute: 5, read: []forge.Workflow{flow(6, forge.WorkflowOn)}, want: []forge.Workflow{flow(6, forge.WorkflowOn)}},
@@ -54,7 +56,11 @@ func TestWorkflowsKeepSinceWhenTheyAreOff(t *testing.T) {
 	if got, listed, err := s.Workflows(t.Context(), site); err != nil || len(got)+len(listed) != 0 {
 		t.Errorf("Workflows of an archived repository = %v, %v, %v, want none", got, listed, err)
 	}
-	if err := s.KeepRepositories(t.Context(), site, first, nil); err != nil {
+	gone, err := s.Repositories(t.Context(), first)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DropRepositories(t.Context(), site, first, gone, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := rows(t, s, "workflow_off_since") + rows(t, s, "workflows"); n != 0 {

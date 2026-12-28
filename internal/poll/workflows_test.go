@@ -1,6 +1,7 @@
 package poll_test
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -50,5 +51,55 @@ func TestWorkflowsInARound(t *testing.T) {
 	flow(f, 6, ".github/workflows/old.yaml", "active")
 	if all = waits(2, false); len(all) != 0 {
 		t.Errorf("Waits = %+v, want nothing: one workflow is gone and one is on again", all)
+	}
+}
+
+// The first list of the workflows fails, so that the failure of a month ago and
+// what GitHub switched off are found later than everything else.
+func TestWhatIsOldIsNoNewsHoweverLateItIsFound(t *testing.T) {
+	f, c := home(t)
+	c.Workflows = workflows.Source{}
+	flow(f, 5, ci, "active")
+	flow(f, 6, ".github/workflows/old.yaml", "disabled_inactivity")
+	workflowRun(f, 1, began.Add(-30*24*time.Hour), "completed", "failure")
+	c.Reader = refusing(t, f, "actions.ListWorkflows", 0)
+	both := func(minute int) (cut int, all []keep.Waits) {
+		t.Helper()
+		var told poll.Told
+		if err := c.Repositories(t.Context(), &told); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.ReadWorkflows(t.Context(), at(minute), true, &told); err != nil {
+			t.Fatal(err)
+		}
+		_, all = turn(t, c, minute)
+		return len(told.Cut), all
+	}
+	if cut, all := both(1); cut != 1 || len(all) != 0 {
+		t.Fatalf("Setup: %d lists were cut and %+v waits, want one and nothing", cut, all)
+	}
+	c.Reader = refusing(t, f, "none", 0)
+	cut, all := both(2)
+	if cut != 0 || len(all) != 2 {
+		t.Fatalf("Setup: %d lists were cut and %+v waits, want both", cut, all)
+	}
+	for i := range all {
+		if !all[i].Up.IsZero() {
+			t.Errorf("%s of %s is called new since %v", all[i].Reason, all[i].Workflow, all[i].Up)
+		}
+	}
+	// A list that is cut takes no workflow away.
+	c.Reader = refusing(t, f, "actions.ListWorkflows", 0)
+	if _, all = both(3); len(all) != 2 {
+		t.Errorf("after a list that failed %+v waits, want both still", all)
+	}
+	// One that GitHub switches off now is news.
+	c.Reader = refusing(t, f, "none", 0)
+	flow(f, 7, ".github/workflows/later.yaml", "active")
+	both(4)
+	flow(f, 7, ".github/workflows/later.yaml", "disabled_inactivity")
+	_, all = both(5)
+	if i := slices.IndexFunc(all, func(w keep.Waits) bool { return w.Workflow == ".github/workflows/later.yaml" }); i < 0 || !all[i].Up.Equal(at(5)) {
+		t.Errorf("%+v waits, want what was switched off just now to be new", all)
 	}
 }

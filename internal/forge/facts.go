@@ -204,6 +204,7 @@ const (
 // Workflow is one workflow definition of a repository.
 type Workflow struct {
 	// OffSince is since when the app knows that the site switched it off, zero
+	// for one that was off before the app first looked, and
 	// for one that runs.
 	OffSince time.Time
 	Path     string

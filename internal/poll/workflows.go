@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/sites"
 )
@@ -29,14 +30,14 @@ func (c *Connection) ReadWorkflows(ctx context.Context, now time.Time, quiet boo
 	if err != nil {
 		return err
 	}
-	repos = slices.DeleteFunc(repos, func(r forge.Repo) bool { return r.Archived })
+	repos = inAnyOrder(slices.DeleteFunc(repos, func(r forge.Repo) bool { return r.Archived }))
 	for i, l := range c.Workflows.List(ctx, c.Reader, repos) {
 		if l.Whole() {
 			if err := c.Store.SaveWorkflows(ctx, c.Site, repos[i].ForgeID, l.Asked, l.Rows); err != nil {
 				return err
 			}
 		}
-		if err := c.read(ctx, told, "workflows "+l.Of, l.Asked, l.Whole(), l.Cut); err != nil {
+		if err := c.read(ctx, told, keep.WorkflowsOf(l.Of), l.Asked, l.Whole(), l.Cut); err != nil {
 			return err
 		}
 	}

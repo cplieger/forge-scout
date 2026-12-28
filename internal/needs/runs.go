@@ -16,11 +16,10 @@ const FailureLife = 63 * 24 * time.Hour
 // Failing is a workflow whose newest judged run failed, on a branch that
 // counts or for a version.
 type Failing struct {
-	Since     time.Time
-	Last      forge.Run
-	First     int64
-	Release   bool
-	Repeating bool
+	Since   time.Time
+	Last    forge.Run
+	First   int64
+	Release bool
 }
 
 // lineKey is one line of runs that judges for itself.
@@ -88,10 +87,9 @@ func Judge(runs []forge.Run, branches map[int64][]string, defined map[int64]Defi
 }
 
 // linesOf is the runs that judge, by the line they judge in.
-func linesOf(runs []forge.Run, branches map[int64][]string) map[lineKey][]*attempts {
-	lines := map[lineKey][]*attempts{}
-	for _, a := range newestAttempts(runs) {
-		r := &a.run
+func linesOf(runs []forge.Run, branches map[int64][]string) map[lineKey][]*forge.Run {
+	lines := map[lineKey][]*forge.Run{}
+	for _, r := range newestAttempts(runs) {
 		// A pull request's run tests a proposal, whatever its branch is called,
 		// so a stranger's fork never judges here.
 		if r.Trigger != forge.TriggerOther {
@@ -99,25 +97,24 @@ func linesOf(runs []forge.Run, branches map[int64][]string) map[lineKey][]*attem
 		}
 		if slices.Contains(branches[r.RepoID], r.Branch) || r.Version() {
 			k := lineKey{workflow: r.Workflow, ref: r.Branch, repo: r.RepoID}
-			lines[k] = append(lines[k], a)
+			lines[k] = append(lines[k], r)
 		}
 	}
 	return lines
 }
 
 // judgeLine is the failure line ends in.
-func judgeLine(line []*attempts, now time.Time) (Failing, bool) {
-	slices.SortFunc(line, func(a, b *attempts) int { return byStart(&a.run, &b.run) })
+func judgeLine(line []*forge.Run, now time.Time) (Failing, bool) {
+	slices.SortFunc(line, byStart)
 	var f Failing
 	failing := false
-	for _, a := range line {
-		r := &a.run
+	for _, r := range line {
 		switch r.Verdict {
 		case forge.VerdictFailing:
 			if !failing {
 				f = Failing{Since: r.Started, First: r.ID}
 			}
-			f.Last, f.Repeating, failing = *r, a.repeating, true
+			f.Last, failing = *r, true
 		case forge.VerdictPassing:
 			failing = false
 		}
@@ -126,10 +123,10 @@ func judgeLine(line []*attempts, now time.Time) (Failing, bool) {
 	return f, failing && (f.Last.Started.IsZero() || now.Sub(f.Last.Started) < FailureLife)
 }
 
-func newestPass(line []*attempts) (newest *forge.Run) {
-	for _, a := range line {
-		if a.run.Verdict == forge.VerdictPassing && (newest == nil || a.run.Created.After(newest.Created)) {
-			newest = &a.run
+func newestPass(line []*forge.Run) (newest *forge.Run) {
+	for _, r := range line {
+		if r.Verdict == forge.VerdictPassing && (newest == nil || r.Created.After(newest.Created)) {
+			newest = r
 		}
 	}
 	return newest
@@ -177,29 +174,19 @@ func HeldRuns(runs []forge.Run, heads map[int64]map[string]bool) []forge.Run {
 	return out
 }
 
-// attempts is what is known of one run over all its attempts.
-type attempts struct {
-	// run is its newest attempt that passed or failed, or the newest where
-	// none did.
-	run forge.Run
-	// repeating is a run whose newest attempt has not ended.
-	repeating bool
-}
-
 // judges reports a verdict that says how it went: a run started again and then
 // cancelled repairs nothing.
 func judges(v forge.Verdict) bool { return v == forge.VerdictPassing || v == forge.VerdictFailing }
 
-// newestAttempts is runs with each run once.
-func newestAttempts(runs []forge.Run) map[[2]int64]*attempts {
-	out := make(map[[2]int64]*attempts, len(runs))
+// newestAttempts is each run once: its newest attempt that passed or failed, or
+// the newest where none did.
+func newestAttempts(runs []forge.Run) map[[2]int64]*forge.Run {
+	out := make(map[[2]int64]*forge.Run, len(runs))
 	for _, r := range oldestFirst(runs) {
 		k := [2]int64{r.RepoID, r.ID}
-		if was := out[k]; was != nil && judges(was.run.Verdict) && !judges(r.Verdict) {
-			was.repeating = r.Verdict == forge.VerdictPending
-			continue
+		if was := out[k]; was == nil || !judges(was.Verdict) || judges(r.Verdict) {
+			out[k] = r
 		}
-		out[k] = &attempts{run: *r}
 	}
 	return out
 }

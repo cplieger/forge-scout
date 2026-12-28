@@ -93,7 +93,11 @@ func Workflows(all []forge.Workflow) []Waiting {
 	var out []Waiting
 	for i := range all {
 		if w := &all[i]; w.State == forge.WorkflowOffInactivity {
-			out = append(out, Waiting{Reason: WorkflowDisabled, RepoID: w.RepoID, Workflow: w.Path, Since: w.OffSince, Mark: strconv.FormatInt(w.OffSince.UnixMilli(), 10)})
+			off := Waiting{Reason: WorkflowDisabled, RepoID: w.RepoID, Workflow: w.Path, Since: w.OffSince}
+			if !off.Since.IsZero() {
+				off.Mark = strconv.FormatInt(off.Since.UnixMilli(), 10)
+			}
+			out = append(out, off)
 		}
 	}
 	return out

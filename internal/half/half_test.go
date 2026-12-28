@@ -2,6 +2,7 @@ package half_test
 
 import (
 	"errors"
+	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -152,7 +153,7 @@ func TestAReadingSaysThatHalfIsUsed(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewReader = %v", err)
 	}
-	for _, l := range r.Items(t.Context(), []string{"me"}, time.Time{}) {
+	for _, l := range r.Items(t.Context(), []string{"me"}, nil) {
 		if !l.Whole() {
 			t.Fatalf("Setup: a list was cut by %q", l.Cut)
 		}
@@ -165,7 +166,7 @@ func TestAReadingSaysThatHalfIsUsed(t *testing.T) {
 		kept[i].Calls = 2500
 	}
 	g.Restore(kept)
-	for i, l := range r.Items(t.Context(), []string{"me"}, time.Time{}) {
+	for i, l := range r.Items(t.Context(), []string{"me"}, nil) {
 		if l.Cut != sites.HalfUsed || len(l.Rows) != 0 {
 			t.Errorf("list %d = %d rows, cut by %q, want half_used", i, len(l.Rows), l.Cut)
 		}
@@ -173,5 +174,29 @@ func TestAReadingSaysThatHalfIsUsed(t *testing.T) {
 	ref := forgeapi.RepoRef{Selector: "me/app"}
 	if _, err := r.Client().ReadIssue(forgeapi.PersonAction(t.Context(), 1), ref, forgeapi.IssueRef{Number: 1}); err != nil {
 		t.Errorf("what a person asks for = %v, want its answer", err)
+	}
+}
+
+func TestConnectionsShareOneCount(t *testing.T) {
+	g := &half.Gate{}
+	var all sync.WaitGroup
+	for range 8 {
+		all.Go(func() {
+			h := g.Hook()
+			for range 50 {
+				if err := h.Before(t.Context(), core(nil)); err != nil {
+					t.Error(err)
+					return
+				}
+				ans := told(1)
+				ans.Limit.Limit = 5000
+				h.After(t.Context(), core(nil), ans)
+				g.Usage()
+			}
+		})
+	}
+	all.Wait()
+	if n := used(g); n != 400 {
+		t.Errorf("%d calls counted, want 400", n)
 	}
 }

@@ -88,13 +88,19 @@ func TestARepositoryThatLeavesTakesItsRuns(t *testing.T) {
 	if walks, err := s.RunWalks(t.Context(), first); err != nil || !walks[11].Equal(at(3)) {
 		t.Errorf("RunWalks = %v, %v, want repository 11 from %v", walks, err, at(3))
 	}
-	if err := s.KeepRepositories(t.Context(), site, first, map[int64]bool{11: true}); err != nil || rows(t, s, "runs") != 1 {
-		t.Errorf("while a list holds it: %v, %d runs, want 1", err, rows(t, s, "runs"))
+	gone, err := s.Repositories(t.Context(), first)
+	if err != nil || len(gone) != 1 {
+		t.Fatalf("Setup: Repositories = %v, %v, want one", gone, err)
 	}
-	if err := s.KeepRepositories(t.Context(), site, first, nil); err != nil {
+	for _, list := range []string{keep.RunsOf(gone[0].Ref), keep.WorkflowsOf(gone[0].Ref), keep.RepositorysList(forge.KindIssue, gone[0].Ref), keep.RepositoriesOf("me"), keep.OwnersList(forge.KindIssue, "me")} {
+		if err := s.SaveRead(t.Context(), first, list, at(3), true, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DropRepositories(t.Context(), site, first, gone, []string{"me"}); err != nil {
 		t.Fatal(err)
 	}
-	if n := rows(t, s, "repositories") + rows(t, s, "runs") + rows(t, s, "run_walks"); n != 0 {
+	if n := rows(t, s, "repositories") + rows(t, s, "runs") + rows(t, s, "run_walks") + rows(t, s, "reads"); n != 0 {
 		t.Errorf("%d rows are left of a repository that is gone", n)
 	}
 }

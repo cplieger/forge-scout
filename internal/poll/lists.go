@@ -3,7 +3,6 @@ package poll
 import (
 	"math/rand/v2"
 	"slices"
-	"strings"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
@@ -12,32 +11,30 @@ import (
 
 // name is how a list is called where its reading is kept.
 func name(l *sites.ItemList) string {
-	parts := []string{string(l.Kind)}
 	switch {
 	case l.Repo != "":
-		parts = append(parts, "repository", l.Repo)
+		return keep.RepositorysList(l.Kind, l.Repo)
 	case l.For.Owner:
-		parts = append(parts, "owner", l.Of)
+		return keep.OwnersList(l.Kind, l.Of)
 	case l.For.Opened:
-		parts = append(parts, "opened")
+		return string(l.Kind) + " opened"
 	case l.For.Assigned:
-		parts = append(parts, "assigned")
-	case l.For.Review:
-		parts = append(parts, "review")
+		return string(l.Kind) + " assigned"
 	}
-	return strings.Join(parts, " ")
+	return string(l.Kind) + " review"
 }
 
 // quiet marks those of write that are new and stand only in lists that were
-// never read whole before.
+// never read whole before. A list of one owner stands for its repositories.
 func quiet(write []forge.Held, known map[forge.Address]*forge.Held, lists []sites.ItemList, reads map[string]keep.Read) {
 	news := map[forge.Address]bool{}
 	for i := range lists {
-		if reads[name(&lists[i])].FirstWhole.IsZero() {
-			continue
-		}
+		before := !reads[name(&lists[i])].FirstWhole.IsZero()
 		for j := range lists[i].Rows {
-			news[lists[i].Rows[j].Address()] = true
+			it := &lists[i].Rows[j]
+			if before || lists[i].For.Owner && !reads[keep.RepositorysList(it.Kind, it.RepoRef)].FirstWhole.IsZero() {
+				news[it.Address()] = true
+			}
 		}
 	}
 	for i := range write {
@@ -94,10 +91,10 @@ func dropItems(items []forge.Item, drop func(*forge.Item) bool) []forge.Item {
 	return slices.DeleteFunc(items, func(i forge.Item) bool { return drop(&i) })
 }
 
-// inAnyOrder is missing in a new order each time, so that none waits for good
-// behind others that never answer.
-func inAnyOrder(missing []forge.Address) []forge.Address {
-	out := slices.Clone(missing)
+// inAnyOrder is what in a new order each time, so that none waits for good
+// behind others that never answer, or that use up what may be asked.
+func inAnyOrder[T any](what []T) []T {
+	out := slices.Clone(what)
 	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
 	return out
 }

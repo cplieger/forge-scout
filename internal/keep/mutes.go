@@ -49,8 +49,8 @@ func (s *Store) changeMute(ctx context.Context, query string, args ...any) (chan
 	return changed, err
 }
 
-// oneTime are the reasons whose mute ends with them: a site names nothing that
-// tells their second time from the first.
+// oneTime are the reasons whose mute ends with them while their item stays: a
+// site names nothing that tells their second time from the first.
 const oneTime = `('pr_checks_failing', 'review_requested', 'changes_requested', 'assigned')`
 
 // settleMutes ends the mutes at site whose reason was raised anew or has been
@@ -58,7 +58,8 @@ const oneTime = `('pr_checks_failing', 'review_requested', 'changes_requested', 
 func settleMutes(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time) error {
 	const waits = ` from waiting w left join items i on i.id = w.item where ` + sameLine
 	res, err := tx.ExecContext(ctx, `delete from mutes as m where m.site = ?1 and (m.gone_at < ?2 or exists(select 1`+waits+` and w.mark <> m.mark)
-		or m.reason in `+oneTime+` and not exists(select 1`+waits+`))`, site, at.Add(-muteLife).UnixMilli())
+		or m.reason in `+oneTime+` and not exists(select 1`+waits+`)
+			and exists(select 1 from items i where i.site = m.site and i.repo_number = m.repository and i.kind = m.kind and i.number = m.number))`, site, at.Add(-muteLife).UnixMilli())
 	if err != nil {
 		return err
 	}

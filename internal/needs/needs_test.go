@@ -106,43 +106,42 @@ func TestJudge(t *testing.T) {
 		branch      string
 		first, last int64
 		release     bool
-		repeating   bool
 	}
 	for name, tc := range map[string]struct {
 		runs []forge.Run
 		want []want
 	}{
 		"passed":                                         {[]forge.Run{run(1, ago(day), pass)}, nil},
-		"failed twice after a pass":                      {[]forge.Run{run(3, ago(time.Hour), fail), run(1, ago(9*day), pass), failed}, []want{{"main", 2, 3, false, false}}},
+		"failed twice after a pass":                      {[]forge.Run{run(3, ago(time.Hour), fail), run(1, ago(9*day), pass), failed}, []want{{"main", 2, 3, false}}},
 		"passed since":                                   {[]forge.Run{failed, run(3, ago(day), pass)}, nil},
-		"cancelled since":                                {[]forge.Run{failed, run(3, ago(day), cancelled)}, []want{{"main", 2, 2, false, false}}},
-		"skipped since":                                  {[]forge.Run{failed, run(3, ago(day), skipped)}, []want{{"main", 2, 2, false, false}}},
-		"a newer run is under way":                       {[]forge.Run{failed, run(3, ago(time.Minute), pending)}, []want{{"main", 2, 2, false, false}}},
+		"cancelled since":                                {[]forge.Run{failed, run(3, ago(day), cancelled)}, []want{{"main", 2, 2, false}}},
+		"skipped since":                                  {[]forge.Run{failed, run(3, ago(day), skipped)}, []want{{"main", 2, 2, false}}},
+		"a newer run is under way":                       {[]forge.Run{failed, run(3, ago(time.Minute), pending)}, []want{{"main", 2, 2, false}}},
 		"failed 63 days ago":                             {[]forge.Run{run(1, ago(63*day), fail)}, nil},
-		"failed 62 days ago":                             {[]forge.Run{run(1, ago(62*day), fail)}, []want{{"main", 1, 1, false, false}}},
+		"failed 62 days ago":                             {[]forge.Run{run(1, ago(62*day), fail)}, []want{{"main", 1, 1, false}}},
 		"started again and passed":                       {[]forge.Run{failed, again(failed, ago(time.Hour), pass)}, nil},
-		"started again, not ended":                       {[]forge.Run{failed, again(failed, ago(time.Minute), pending)}, []want{{"main", 2, 2, false, true}}},
+		"started again, not ended":                       {[]forge.Run{failed, again(failed, ago(time.Minute), pending)}, []want{{"main", 2, 2, false}}},
 		"only the older one repaired":                    {[]forge.Run{run(1, ago(6*day), fail), failed, again(run(1, ago(6*day), fail), ago(time.Hour), pass)}, nil},
-		"an old pass started again and failed":           {[]forge.Run{run(1, ago(6*day), pass), run(2, ago(5*day), pass), again(run(1, ago(6*day), pass), ago(time.Hour), fail)}, []want{{"main", 1, 1, false, false}}},
+		"an old pass started again and failed":           {[]forge.Run{run(1, ago(6*day), pass), run(2, ago(5*day), pass), again(run(1, ago(6*day), pass), ago(time.Hour), fail)}, []want{{"main", 1, 1, false}}},
 		"a stranger's request from a branch called main": {[]forge.Run{run(1, ago(day), pass), by(run(2, ago(time.Hour), fail), forge.TriggerPullRequest)}, nil},
 		"a merge queue's try":                            {[]forge.Run{by(run(2, ago(time.Hour), fail), forge.TriggerMergeQueue)}, nil},
 		"a branch that does not count":                   {[]forge.Run{on(failed, "try/it")}, nil},
-		"a branch the person named":                      {[]forge.Run{on(failed, "stable")}, []want{{"stable", 2, 2, false, false}}},
-		"a release":                                      {[]forge.Run{on(failed, "v1.2.3")}, []want{{"v1.2.3", 2, 2, true, false}}},
-		"a test release":                                 {[]forge.Run{on(failed, "v1.2.3-dev.4")}, []want{{"v1.2.3-dev.4", 2, 2, true, false}}},
+		"a branch the person named":                      {[]forge.Run{on(failed, "stable")}, []want{{"stable", 2, 2, false}}},
+		"a release":                                      {[]forge.Run{on(failed, "v1.2.3")}, []want{{"v1.2.3", 2, 2, true}}},
+		"a test release":                                 {[]forge.Run{on(failed, "v1.2.3-dev.4")}, []want{{"v1.2.3-dev.4", 2, 2, true}}},
 		"a request that calls itself a release":          {[]forge.Run{by(on(failed, "v1.2.3"), forge.TriggerPullRequest)}, nil},
 		"a newer release passed":                         {[]forge.Run{on(failed, "v1.2.3"), on(run(3, ago(day), pass), "v1.2.4")}, nil},
-		"started again, cancelled":                       {[]forge.Run{failed, again(failed, ago(time.Minute), cancelled)}, []want{{"main", 2, 2, false, false}}},
-		"a repair of an older release passed later":      {[]forge.Run{on(failed, "v2.0.0"), on(run(3, ago(day), pass), "v1.9.1")}, []want{{"v2.0.0", 2, 2, true, false}}},
+		"started again, cancelled":                       {[]forge.Run{failed, again(failed, ago(time.Minute), cancelled)}, []want{{"main", 2, 2, false}}},
+		"a repair of an older release passed later":      {[]forge.Run{on(failed, "v2.0.0"), on(run(3, ago(day), pass), "v1.9.1")}, []want{{"v2.0.0", 2, 2, true}}},
 		"the release passed after its candidate failed":  {[]forge.Run{on(failed, "1.2.3-rc.1"), on(run(3, ago(day), pass), "1.2.3")}, nil},
-		"nobody says when it ran":                        {[]forge.Run{run(2, time.Time{}, fail)}, []want{{"main", 2, 2, false, false}}},
-		"an older release passed":                        {[]forge.Run{on(failed, "v1.2.3"), on(run(1, ago(6*day), pass), "v1.2.2")}, []want{{"v1.2.3", 2, 2, true, false}}},
-		"a passing branch does not repair a release":     {[]forge.Run{on(failed, "v1.2.3"), run(3, ago(day), pass)}, []want{{"v1.2.3", 2, 2, true, false}}},
+		"nobody says when it ran":                        {[]forge.Run{run(2, time.Time{}, fail)}, []want{{"main", 2, 2, false}}},
+		"an older release passed":                        {[]forge.Run{on(failed, "v1.2.3"), on(run(1, ago(6*day), pass), "v1.2.2")}, []want{{"v1.2.3", 2, 2, true}}},
+		"a passing branch does not repair a release":     {[]forge.Run{on(failed, "v1.2.3"), run(3, ago(day), pass)}, []want{{"v1.2.3", 2, 2, true}}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			var got []want
 			for _, f := range needs.Judge(tc.runs, map[int64][]string{1: {"main", "stable"}}, nil, now) {
-				got = append(got, want{f.Last.Branch, f.First, f.Last.ID, f.Release, f.Repeating})
+				got = append(got, want{f.Last.Branch, f.First, f.Last.ID, f.Release})
 			}
 			if !slices.Equal(got, tc.want) {
 				t.Errorf("Judge = %+v, want %+v", got, tc.want)

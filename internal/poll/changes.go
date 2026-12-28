@@ -2,6 +2,8 @@ package poll
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -13,16 +15,17 @@ import (
 // some changes late.
 const lag = 5 * time.Minute
 
-// Changes reads only what changed on the lists since the last look. An item
-// that left a list for another reason than its end is found by the next
-// [Connection.Items], which this one falls back to before the first.
+// Changes reads only what changed on the lists since each was last read, and
+// one that was never read whole as it is. An item that left a list for another
+// reason than its end is found by the next [Connection.Items], which this one
+// falls back to where no list ever was read whole.
 func (c *Connection) Changes(ctx context.Context, told *Told) error {
 	reads, err := c.Store.Reads(ctx, c.ID)
 	if err != nil {
 		return err
 	}
-	since := reads[keep.Changes].Since
-	if since.IsZero() {
+	since := func(l *sites.ItemList) time.Time { return reads[name(l)].Since }
+	if !slices.ContainsFunc(slices.Collect(maps.Values(reads)), func(r keep.Read) bool { return !r.Since.IsZero() }) {
 		return c.Items(ctx, told)
 	}
 	repos, err := c.Store.Repositories(ctx, c.ID)
@@ -36,7 +39,7 @@ func (c *Connection) Changes(ctx context.Context, told *Told) error {
 	}
 	leave := leaveArchived(repos, known, lists)
 	ended, unclear := endings(known, lists)
-	compared := Compare(known, lists)
+	compared := Compare(known, lists, in(repos))
 	quiet(compared.Write, known, lists, reads)
 	if err := c.save(ctx, told, known, compared.Write, append(leave, ended...)); err != nil {
 		return err
@@ -46,7 +49,7 @@ func (c *Connection) Changes(ctx context.Context, told *Told) error {
 			told.cut("changes "+name(&lists[i]), lists[i].Cut)
 		}
 	}
-	if _, err := c.ask(ctx, told, known, nil, append(unclear, outdated(known, lists, compared.Write)...), repos); err != nil {
+	if _, err := c.ask(ctx, told, known, nil, append(unclear, c.outdated(known, lists, compared.Write)...), repos); err != nil {
 		return err
 	}
 	return c.moveOn(ctx, lists)
@@ -82,8 +85,9 @@ func endings(known map[forge.Address]*forge.Held, lists []sites.ItemList) (ended
 
 // outdated are the known pull requests whose checks no list told now although
 // they changed, or although their checks had not ended: a check that ends is no
-// change to a site.
-func outdated(known map[forge.Address]*forge.Held, lists []sites.ItemList, wrote []forge.Held) (out []forge.Address) {
+// change to a site. Where the long lists tell no checks, those are among them
+// that no question by their number has answered yet.
+func (c *Connection) outdated(known map[forge.Address]*forge.Held, lists []sites.ItemList, wrote []forge.Held) (out []forge.Address) {
 	told, changed := map[forge.Address]bool{}, map[forge.Address]bool{}
 	for i := range lists {
 		for j := range lists[i].Rows {
@@ -95,34 +99,30 @@ func outdated(known map[forge.Address]*forge.Held, lists []sites.ItemList, wrote
 	for i := range wrote {
 		changed[wrote[i].Item.Address()] = true
 	}
+	thin := c.Reader.NeedsPullRequests()
 	for k, h := range known {
-		if k.Kind == forge.KindPullRequest && !told[k] && (changed[k] || h.Item.Checks == forge.VerdictPending) {
+		if k.Kind == forge.KindPullRequest && !told[k] && (changed[k] || h.Item.Checks == forge.VerdictPending || thin && h.Item.Checks == forge.VerdictUnknown) {
 			out = append(out, k)
 		}
 	}
 	return out
 }
 
-// moveOn sets from when the next look asks for changes, once every list was
-// read whole: the newest change the site told of, by its own clock, less [lag].
-// Some accounts can date an update into the future, which would hide all others
+// moveOn sets from when each list that was read whole is next asked for its
+// changes: the newest one the site told of, by its own clock, less [lag]. Some
+// accounts can date an update into the future, which would hide all others
 // until then.
 func (c *Connection) moveOn(ctx context.Context, lists []sites.ItemList) error {
-	var newest, asked time.Time
+	since := map[string]time.Time{}
 	for i := range lists {
-		if !lists[i].Whole() {
-			return nil
+		l := &lists[i]
+		at := l.Newest
+		if at.After(l.Asked) {
+			at = l.Asked
 		}
-		at := lists[i].Newest
-		if at.After(lists[i].Asked) {
-			at = lists[i].Asked
-		}
-		if at.After(newest) {
-			newest, asked = at, lists[i].Asked
+		if l.Whole() && !at.IsZero() {
+			since[name(l)] = at.Add(-lag)
 		}
 	}
-	if newest.IsZero() {
-		return nil
-	}
-	return c.Store.SaveSince(ctx, c.ID, asked, newest.Add(-lag))
+	return c.Store.SaveSince(ctx, c.ID, since)
 }

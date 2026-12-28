@@ -1,18 +1,15 @@
-// Command readonce reads one site once with the code the app reads with, and
-// prints what waits for the person as JSON. It stores nothing and changes
-// nothing. It is a tool for comparing two versions of forge-scout, and no
-// part of the image.
+// Command readonce reads one site a few times with the code the app reads
+// with, keeps what it finds in a store of its own, and prints what each round
+// changed and cost as JSON. It changes nothing at the site, and it is no part
+// of the image.
 //
-//	FORGE_TOKEN=... readonce https://github.com owner [owner ...]
+//	FORGE_TOKEN=... FORGE_DATA=<folder> FORGE_ROUNDS=4 readonce https://github.com owner [owner ...]
 //
-// With FORGE_ROUNDS and FORGE_DATA it reads that many rounds of repositories
-// and open items instead, keeps them in a new store in that folder, and says
-// what each round changed.
+// FORGE_RUNS=yes reads the workflow runs too, FORGE_RUNS=only nothing else.
 package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -20,17 +17,13 @@ import (
 	"os"
 	"os/signal"
 	"strconv"
-	"time"
+	"sync"
 
 	"github.com/cplieger/forge-scout/internal/half"
-	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/masked"
 )
-
-// runDays is how far back runs are read.
-const runDays = 8
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
@@ -42,49 +35,33 @@ func main() {
 	}
 }
 
-// report is what a reading found.
+// report counts the calls, and those answered "unchanged".
 type report struct {
-	As      string            `json:"as"`
-	Waiting []waiting         `json:"waiting"`
-	Cut     map[string]string `json:"cut"`
-	Counts  map[string]int    `json:"counts"`
-	Items   []item            `json:"items"`
-	Seconds float64           `json:"seconds"`
-	Calls   int               `json:"calls"`
-	Free    int               `json:"unchanged"`
+	Calls, Free int
+	mu          sync.Mutex
 }
 
-// item is one open item, whether or not it waits.
-type item struct {
-	Repo   string   `json:"repo"`
-	Kind   string   `json:"kind"`
-	Why    string   `json:"why"`
-	Labels []string `json:"labels"`
-	Number int      `json:"number"`
-}
-
-type waiting struct {
-	Since  time.Time    `json:"since,omitzero"`
-	Reason needs.Reason `json:"reason"`
-	Repo   string       `json:"repo"`
-	Kind   string       `json:"kind"`
-	What   string       `json:"what"`
-	Number int          `json:"number,omitempty"`
+func (r *report) count(unchanged bool) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.Calls++
+	if unchanged {
+		r.Free++
+	}
 }
 
 func run(ctx context.Context, args []string, token masked.Secret, out io.Writer) error {
-	if len(args) < 2 || token.IsZero() {
-		return errors.New("usage: FORGE_TOKEN=... readonce <address> <owner> [owner ...]")
+	if len(args) < 2 || token.IsZero() || os.Getenv("FORGE_DATA") == "" {
+		return errors.New("usage: FORGE_TOKEN=... FORGE_DATA=<folder> readonce <address> <owner> [owner ...]")
 	}
-	began := time.Now()
-	rep := report{Cut: map[string]string{}, Counts: map[string]int{}}
+	var rep report
 	conn := forgeapi.Connection{WebBaseURL: args[0]}
 	gate := &half.Gate{}
 	hook := gate.Hook()
 	counted := hook.After
 	hook.After = func(ctx context.Context, a forgeapi.Attempt, ans forgeapi.Answer) {
 		counted(ctx, a, ans)
-		count(&rep, ans.NotModified)
+		rep.count(ans.NotModified)
 	}
 	opts := []forgeapi.Option{forgeapi.WithMutations(false), forgeapi.WithLogger(slog.New(slog.DiscardHandler)), forgeapi.WithAttemptHook(hook)}
 	src, err := forgeapi.NewStaticSource(conn, token, opts...)
@@ -101,13 +78,6 @@ func run(ctx context.Context, args []string, token masked.Secret, out io.Writer)
 	if err != nil {
 		return err
 	}
-	if n, _ := strconv.Atoi(os.Getenv("FORGE_ROUNDS")); n > 0 {
-		return rounds(ctx, r, args[0], args[1:], n, os.Getenv("FORGE_DATA"), &rep, gate, out)
-	}
-	rep.As = r.Login()
-	read(ctx, r, args[1:], time.Now(), &rep)
-	rep.Seconds = time.Since(began).Seconds()
-	enc := json.NewEncoder(out)
-	enc.SetIndent("", " ")
-	return enc.Encode(&rep)
+	n, _ := strconv.Atoi(os.Getenv("FORGE_ROUNDS"))
+	return rounds(ctx, r, args[0], args[1:], max(n, 1), os.Getenv("FORGE_DATA"), &rep, gate, out)
 }

@@ -1,10 +1,12 @@
 package poll
 
 import (
+	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/sites"
 )
 
@@ -46,5 +48,37 @@ func TestEndings(t *testing.T) {
 				t.Error("an item in doubt stays in the lists")
 			}
 		})
+	}
+}
+
+func TestOnlyAWholeListMovesItsTimeOn(t *testing.T) {
+	s, err := keep.Open(t.Context(), t.TempDir(), "4.0.0", slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = s.Close(t.Context()) })
+	c := &Connection{Store: s}
+	if c.Site, err = s.Site(t.Context(), "github", "https://github.com"); err != nil {
+		t.Fatal(err)
+	}
+	if c.ID, err = s.Connection(t.Context(), c.Site); err != nil {
+		t.Fatal(err)
+	}
+	noon := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	list := func(of, cut string) sites.ItemList {
+		return sites.ItemList{Kind: forge.KindIssue, For: forge.Why{Owner: true}, Of: of, Cut: cut, Asked: noon.Add(time.Hour), Newest: noon}
+	}
+	lists := []sites.ItemList{list("whole", ""), list("cut", "timeout")}
+	for i := range lists {
+		if err := s.SaveRead(t.Context(), c.ID, name(&lists[i]), lists[i].Asked, lists[i].Whole(), lists[i].Cut); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := c.moveOn(t.Context(), lists); err != nil {
+		t.Fatal(err)
+	}
+	reads, err := s.Reads(t.Context(), c.ID)
+	if err != nil || !reads["issue owner whole"].Since.Equal(noon.Add(-lag)) || !reads["issue owner cut"].Since.IsZero() {
+		t.Errorf("Reads = %+v, %v, want a time for the whole list alone", reads, err)
 	}
 }

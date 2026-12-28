@@ -27,6 +27,10 @@ func scanWorkflow(r *sql.Rows) (v forge.Workflow, err error) {
 // list read whole: those it lacks are gone.
 func (s *Store) SaveWorkflows(ctx context.Context, site, repository int64, asked time.Time, read []forge.Workflow) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		var before bool
+		if err := tx.QueryRowContext(ctx, `select exists(select 1 from repositories where site = ? and number = ? and workflows_at is not null)`, site, repository).Scan(&before); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, `update repositories set workflows_at = ?1 where site = ?2 and number = ?3 and coalesce(workflows_at, 0) <= ?1`, asked.UnixMilli(), site, repository)
 		if err != nil {
 			return err
@@ -39,7 +43,8 @@ func (s *Store) SaveWorkflows(ctx context.Context, site, repository int64, asked
 		if err != nil || sameWorkflows(known, read) {
 			return err
 		}
-		err = replaceWorkflows(ctx, tx, site, repository, asked, read)
+		// Nobody knows since when those are off that were so in the first list.
+		err = replaceWorkflows(ctx, tx, site, repository, sql.NullInt64{Int64: asked.UnixMilli(), Valid: before}, read)
 		if err == nil {
 			_, err = tx.Changed(ctx, ChangedWorkflows)
 		}
@@ -55,13 +60,15 @@ func sameWorkflows(known, read []forge.Workflow) bool {
 	})
 }
 
-func replaceWorkflows(ctx context.Context, tx *sqlitestore.Tx, site, repository int64, asked time.Time, read []forge.Workflow) error {
+func replaceWorkflows(ctx context.Context, tx *sqlitestore.Tx, site, repository int64, off sql.NullInt64, read []forge.Workflow) error {
 	if _, err := tx.ExecContext(ctx, `delete from workflows where site = ? and repository = ?`, site, repository); err != nil {
 		return err
 	}
 	for i := range read {
 		w := &read[i]
-		if _, err := tx.ExecContext(ctx, `insert into workflows(site, repository, id, path, name, url, state) values(?, ?, ?, ?, ?, ?, ?)`,
+		// A list that changes while it is read can name one twice.
+		if _, err := tx.ExecContext(ctx, `insert into workflows(site, repository, id, path, name, url, state) values(?, ?, ?, ?, ?, ?, ?)
+			on conflict(site, repository, id) do update set path = excluded.path, name = excluded.name, url = excluded.url, state = excluded.state`,
 			site, repository, w.ID, w.Path, w.Name, w.URL, w.State); err != nil {
 			return err
 		}
@@ -71,7 +78,7 @@ func replaceWorkflows(ctx context.Context, tx *sqlitestore.Tx, site, repository 
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `insert into workflow_off_since(site, repository, workflow, since_at)
-		select site, repository, id, ?3 from workflows where site = ?1 and repository = ?2 and state = 'off_inactivity' on conflict do nothing`, site, repository, asked.UnixMilli())
+		select site, repository, id, ?3 from workflows where site = ?1 and repository = ?2 and state = 'off_inactivity' on conflict do nothing`, site, repository, off)
 	return err
 }
 

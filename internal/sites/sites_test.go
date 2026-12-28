@@ -95,7 +95,7 @@ func TestGitHubItems(t *testing.T) {
 	if r.Login() != "me" || r.NeedsPullRequests() {
 		t.Errorf("Login = %q, NeedsPullRequests = %v, want me and lists that name each commit", r.Login(), r.NeedsPullRequests())
 	}
-	items := whole(t, "items", items(r.Items(t.Context(), []string{"me"}, time.Time{})))
+	items := whole(t, "items", items(r.Items(t.Context(), []string{"me"}, nil)))
 
 	mine := find(t, items, forge.KindPullRequest, "me/app", 1)
 	if mine.Checks != forge.VerdictNone || mine.Mergeable != forge.Yes || mine.Head != "a1" || mine.Target != "main" || mine.RepoID != 11 ||
@@ -209,10 +209,10 @@ func TestGitLab(t *testing.T) {
 	if len(repos) != 1 || repos[0].DefaultBranch != "main" || !repos[0].Private {
 		t.Fatalf("Repositories = %+v", repos)
 	}
-	if it := find(t, whole(t, "items", items(r.Items(t.Context(), []string{"team"}, time.Time{}))), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictUnknown || it.Mergeable != forge.NotKnown {
+	if it := find(t, whole(t, "items", items(r.Items(t.Context(), []string{"team"}, nil))), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictUnknown || it.Mergeable != forge.NotKnown {
 		t.Errorf("from the long list = %+v, want checks and merge state not known, never none", it)
 	}
-	if it := find(t, whole(t, "pull requests", items(r.InRepositories(t.Context(), forge.KindPullRequest, repos, time.Time{}))), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictFailing || !it.Why.Opened || !it.Why.Owner {
+	if it := find(t, whole(t, "pull requests", items(r.InRepositories(t.Context(), forge.KindPullRequest, repos, nil))), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictFailing || !it.Why.Opened || !it.Why.Owner {
 		t.Errorf("from the project = %+v, want failing checks", it)
 	}
 	got := map[int64]forge.Verdict{}
@@ -244,7 +244,7 @@ func TestGiteaAndForgejo(t *testing.T) {
 			if len(repos) != 1 || !r.NeedsPullRequests() {
 				t.Fatalf("Repositories = %+v, NeedsPullRequests = %v", repos, r.NeedsPullRequests())
 			}
-			if it := find(t, whole(t, "pull requests", items(r.InRepositories(t.Context(), forge.KindPullRequest, repos, time.Time{}))), forge.KindPullRequest, "me/app", 1); it.Checks != forge.VerdictFailing || it.Head != sha {
+			if it := find(t, whole(t, "pull requests", items(r.InRepositories(t.Context(), forge.KindPullRequest, repos, nil))), forge.KindPullRequest, "me/app", 1); it.Checks != forge.VerdictFailing || it.Head != sha {
 				t.Errorf("my pull request = %+v, want failing checks on its commit", it)
 			}
 		})
@@ -271,7 +271,7 @@ func TestWhoIsMeantAndWhoSpokeLast(t *testing.T) {
 		robots[i] = said("renovate", "Bot", i)
 	}
 	issue(5, "me", nil, robots...)
-	items := whole(t, "items", items(reader(t, f.Client(t, "ghp_test")).Items(t.Context(), nil, time.Time{})))
+	items := whole(t, "items", items(reader(t, f.Client(t, "ghp_test")).Items(t.Context(), nil, nil)))
 	for n, want := range map[int]struct {
 		why  forge.Why
 		word *forge.Word
@@ -296,7 +296,7 @@ func TestItemsSinceATimeAreThoseThatChanged(t *testing.T) {
 		f.Issues.Add("me/app", &githubtest.Issue{Number: 50 + n, ID: int64(50 + n), Title: "t", Author: "her", AuthorType: "User", State: state, CreatedAt: began, UpdatedAt: at})
 	}
 	r := reader(t, f.Client(t, "ghp_test"))
-	for _, l := range r.Items(t.Context(), []string{"me"}, began.Add(time.Minute)) {
+	for _, l := range r.Items(t.Context(), []string{"me"}, func(*sites.ItemList) time.Time { return began.Add(time.Minute) }) {
 		if !l.Whole() {
 			t.Fatalf("a list was cut by %q", l.Cut)
 		}

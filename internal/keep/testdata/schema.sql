@@ -171,7 +171,7 @@ CREATE TABLE workflow_off_since(
   site       integer not null references sites on delete cascade,
   repository integer not null,
   workflow   integer not null,
-  since_at   integer not null,
+  since_at   integer,
   primary key(site, repository, workflow)
 ) strict, without rowid;
 CREATE TABLE workflows(
@@ -186,7 +186,6 @@ CREATE TABLE workflows(
   foreign key(site, repository) references repositories on delete cascade
 ) strict, without rowid;
 CREATE INDEX connections_by_site on connections(site);
-CREATE INDEX item_labels_by_name on item_labels(name);
 CREATE INDEX items_by_repository on items(site, repo_number);
 CREATE INDEX kept_by_item on kept(item);
 CREATE INDEX kept_quiet on kept(connection) where quiet > 0;

@@ -1,11 +1,13 @@
 package keep_test
 
 import (
+	"context"
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/needs"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 func TestAMuteHoldsWhileItsReasonIsTheSame(t *testing.T) {
@@ -89,5 +91,44 @@ func TestUnmute(t *testing.T) {
 	}
 	if all, err = s.Waits(t.Context(), site); err != nil || !all[0].MutedAt.IsZero() {
 		t.Errorf("Waits = %+v, %v, want it not muted", all, err)
+	}
+}
+
+// What a scan can rebuild is emptied and read again after a new form or a
+// restore: what a person muted is not.
+func TestAMuteOutlivesTheTablesBeingReadAgain(t *testing.T) {
+	for _, reason := range []needs.Reason{needs.Ready, needs.Assigned, needs.ReviewRequested, needs.ChangesRequested, needs.ChecksFailing} {
+		t.Run(string(reason), func(t *testing.T) {
+			s, site, first, _ := store(t)
+			h := full(1)
+			judge := func(minute int, now ...needs.Waiting) []keep.Waits {
+				t.Helper()
+				if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
+					t.Fatal(err)
+				}
+				all, err := s.Waits(t.Context(), site)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return all
+			}
+			waits := needs.Waiting{Reason: reason, Item: h.Item.Address(), RepoID: 11, Mark: "a1"}
+			save(t, s, site, first, []forge.Held{h})
+			seen := judge(0, waits)[0]
+			if ok, err := s.Mute(t.Context(), seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
+				t.Fatalf("Mute = %v, %v", ok, err)
+			}
+			if err := s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+				_, err := tx.ExecContext(ctx, `delete from items`)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			judge(1)
+			save(t, s, site, first, []forge.Held{h})
+			if all := judge(2, waits); len(all) != 1 || all[0].MutedBy != "me" {
+				t.Errorf("after the items were read again: %+v, want it muted still", all)
+			}
+		})
 	}
 }

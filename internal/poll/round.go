@@ -3,6 +3,7 @@ package poll
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -38,6 +39,15 @@ type Told struct {
 	RunsAsked int
 }
 
+// in reports a repository among repos by its address.
+func in(repos []forge.Repo) func(ref string) bool {
+	refs := map[string]bool{}
+	for i := range repos {
+		refs[repos[i].Ref] = true
+	}
+	return func(ref string) bool { return refs[ref] }
+}
+
 func (t *Told) cut(list, why string) {
 	if t.Cut == nil {
 		t.Cut = map[string]string{}
@@ -45,26 +55,21 @@ func (t *Told) cut(list, why string) {
 	t.Cut[list] = why
 }
 
-// Repositories reads what each owner has. One that no list holds any more goes
-// when every list was read whole: a repository that moved between two owners
-// stands in the other one's.
+// Repositories reads what each owner has, and ends those that are gone.
 func (c *Connection) Repositories(ctx context.Context, told *Told) error {
 	lists := c.Reader.Repositories(ctx, c.Owners)
-	held, whole := map[int64]bool{}, true
 	for i := range lists {
-		l := &lists[i]
-		whole = whole && l.Whole()
-		for j := range l.Rows {
-			held[l.Rows[j].ForgeID] = true
-		}
-		if err := c.Store.SaveRepositories(ctx, c.Site, c.ID, l.Of, l.Asked, l.Rows); err != nil {
+		if err := c.Store.SaveRepositories(ctx, c.Site, c.ID, lists[i].Of, lists[i].Asked, lists[i].Rows); err != nil {
 			return err
 		}
 	}
-	if whole {
-		if err := c.Store.KeepRepositories(ctx, c.Site, c.ID, held); err != nil {
-			return err
-		}
+	known, err := c.Store.Repositories(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	gone, former := c.gone(ctx, known, lists)
+	if err := c.Store.DropRepositories(ctx, c.Site, c.ID, gone, former); err != nil {
+		return err
 	}
 	for i := range lists {
 		if err := c.read(ctx, told, keep.RepositoriesOf(lists[i].Of), lists[i].Asked, lists[i].Whole(), lists[i].Cut); err != nil {
@@ -74,6 +79,46 @@ func (c *Connection) Repositories(ctx context.Context, told *Told) error {
 	return nil
 }
 
+// gone are the known repositories that lists, one of each owner, no longer
+// hold, and the owners that are none of ours any more. One that its own owner's
+// list lacks may stand in another's that was cut: then the site is asked whose
+// it is now.
+func (c *Connection) gone(ctx context.Context, known []forge.Repo, lists []sites.List[forge.Repo]) (gone []forge.Repo, former []string) {
+	held, whole := map[int64]bool{}, map[string]bool{}
+	for i := range lists {
+		whole[lists[i].Of] = lists[i].Whole()
+		for j := range lists[i].Rows {
+			held[lists[i].Rows[j].ForgeID] = true
+		}
+	}
+	ask := slices.ContainsFunc(lists, func(l sites.List[forge.Repo]) bool { return !l.Whole() })
+	missing := slices.DeleteFunc(inAnyOrder(known), func(r forge.Repo) bool {
+		its, ours := whole[r.Owner]
+		if !ours && !slices.Contains(former, r.Owner) {
+			former = append(former, r.Owner)
+		}
+		return held[r.ForgeID] || ours && !its
+	})
+	if !ask {
+		return missing, former
+	}
+	for _, r := range missing[:min(len(missing), maxAsked)] {
+		if !c.mayHold(ctx, r.ForgeID) {
+			gone = append(gone, r)
+		}
+	}
+	return gone, former
+}
+
+// mayHold reports a repository that stands with one of the owners now, or of
+// which the site did not say where.
+func (c *Connection) mayHold(ctx context.Context, id int64) bool {
+	path, err := c.Reader.PathOf(ctx, id)
+	return err != nil || slices.ContainsFunc(c.Owners, func(o string) bool {
+		return strings.HasPrefix(strings.ToLower(path), strings.ToLower(o)+"/")
+	})
+}
+
 // Items reads the open items and saves what changed, then asks for those that
 // no list holds any more.
 func (c *Connection) Items(ctx context.Context, told *Told) error {
@@ -81,7 +126,7 @@ func (c *Connection) Items(ctx context.Context, told *Told) error {
 	if err != nil {
 		return err
 	}
-	lists := c.lists(ctx, repos, time.Time{})
+	lists, large := c.pastTheWindow(ctx, repos, c.lists(ctx, repos, nil))
 	known, err := c.Store.Known(ctx, c.ID)
 	if err != nil {
 		return err
@@ -91,66 +136,57 @@ func (c *Connection) Items(ctx context.Context, told *Told) error {
 	if err != nil {
 		return err
 	}
-	compared := Compare(known, lists)
+	compared := Compare(known, lists, in(repos))
 	quiet(compared.Write, known, lists, reads)
 	if failed := c.save(ctx, told, known, compared.Write, leave); failed != nil {
 		return failed
 	}
-	overlooked, err := c.ask(ctx, told, known, compared.Ask, outdated(known, lists, compared.Write), repos)
+	overlooked, err := c.ask(ctx, told, known, compared.Ask, c.outdated(known, lists, compared.Write), repos)
 	if err != nil {
 		return err
 	}
 	if err := c.readLists(ctx, told, lists, overlooked); err != nil {
 		return err
 	}
+	for i := range large {
+		// Its own list is only read for changes, so those move its time on.
+		if l := &large[i]; reads[name(l)].Since.IsZero() {
+			if err := c.read(ctx, told, name(l), l.Asked, false, ""); err != nil {
+				return err
+			}
+			lists = append(lists, *l)
+		}
+	}
 	return c.moveOn(ctx, lists)
 }
 
 // lists reads the open items, or with a time in since what changed of them.
-func (c *Connection) lists(ctx context.Context, repos []forge.Repo, since time.Time) []sites.ItemList {
+func (c *Connection) lists(ctx context.Context, repos []forge.Repo, since sites.Since) []sites.ItemList {
 	lists := c.Reader.Items(ctx, c.Owners, since)
 	if c.Reader.NeedsPullRequests() {
 		lists = append(lists, c.Reader.InRepositories(ctx, forge.KindPullRequest, withPulls(repos, lists), since)...)
 	}
-	if since.IsZero() {
-		return c.pastTheWindow(ctx, repos, lists)
-	}
 	return lists
 }
 
-// pastTheWindow reads the items of an owner who has more than the site's
-// search answers repository by repository, in place of the owner's list.
-func (c *Connection) pastTheWindow(ctx context.Context, repos []forge.Repo, lists []sites.ItemList) []sites.ItemList {
-	var out []sites.ItemList
+// pastTheWindow reads the items of an owner who has more than one list answers
+// repository by repository, in place of the owner's list. Of that it answers
+// what is left to say: how new its newest item is.
+func (c *Connection) pastTheWindow(ctx context.Context, repos []forge.Repo, lists []sites.ItemList) (all, large []sites.ItemList) {
 	for i := range lists {
-		l := &lists[i]
-		if !l.For.Owner || l.Repo != "" || l.Cut != sites.ResultWindow {
-			out = append(out, *l)
+		l := lists[i]
+		if !l.For.Owner || l.Repo != "" || l.Cut != sites.ResultWindow && l.Cut != sites.TooManyRows {
+			all = append(all, l)
 			continue
 		}
-		if l.Kind == forge.KindPullRequest && c.Reader.NeedsPullRequests() {
-			continue // read by repository already
+		// Where the long lists tell too little, they are read already.
+		if l.Kind != forge.KindPullRequest || !c.Reader.NeedsPullRequests() {
+			theirs := slices.DeleteFunc(slices.Clone(repos), func(r forge.Repo) bool { return r.Archived || r.Owner != l.Of })
+			all = append(all, c.Reader.InRepositories(ctx, l.Kind, theirs, nil)...)
 		}
-		theirs := slices.DeleteFunc(slices.Clone(repos), func(r forge.Repo) bool { return r.Archived || r.Owner != l.Of })
-		out = append(out, c.Reader.InRepositories(ctx, l.Kind, theirs, time.Time{})...)
+		large = append(large, sites.ItemList{Kind: l.Kind, For: l.For, Of: l.Of, Asked: l.Asked, Newest: l.Newest})
 	}
-	return out
-}
-
-// save writes what lists told, here and in known.
-func (c *Connection) save(ctx context.Context, told *Told, known map[forge.Address]*forge.Held, write []forge.Held, leave []keep.Ended) error {
-	if err := c.Store.SaveItems(ctx, c.Site, c.ID, write, leave); err != nil {
-		return err
-	}
-	told.Wrote += len(write)
-	told.Left += len(leave)
-	for i := range write {
-		known[write[i].Item.Address()] = &write[i]
-	}
-	for i := range leave {
-		delete(known, leave[i].Address)
-	}
-	return nil
+	return all, large
 }
 
 func (c *Connection) readLists(ctx context.Context, told *Told, lists []sites.ItemList, overlooked []forge.Item) error {
@@ -170,6 +206,22 @@ func (c *Connection) readLists(ctx context.Context, told *Told, lists []sites.It
 // cutOverlooked is why a list read whole is none: the site's search lost an
 // item that is open and belongs to it.
 const cutOverlooked = "overlooked"
+
+// save writes what lists told, here and in known.
+func (c *Connection) save(ctx context.Context, told *Told, known map[forge.Address]*forge.Held, write []forge.Held, leave []keep.Ended) error {
+	if err := c.Store.SaveItems(ctx, c.Site, c.ID, write, leave); err != nil {
+		return err
+	}
+	told.Wrote += len(write)
+	told.Left += len(leave)
+	for i := range write {
+		known[write[i].Item.Address()] = &write[i]
+	}
+	for i := range leave {
+		delete(known, leave[i].Address)
+	}
+	return nil
+}
 
 // ask asks for known items by their number, at most [maxAsked]: those missing
 // from the lists that should hold them, and the outdated ones. It answers the
@@ -210,7 +262,7 @@ func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Addres
 		// Only a missing item is in doubt, and only where the site was asked.
 		return a.Reason == sites.HalfUsed || !lacks[forge.Address{Repo: a.Ask.Repo.Ref, Kind: a.Ask.Kind, Number: a.Ask.Number}]
 	})
-	settled := Settle(known, answers, func(ref string) bool { return byRef[ref].Ref != "" })
+	settled := Settle(known, answers, in(repos))
 	told.Wrote += len(settled.Write)
 	told.Left += len(settled.Leave)
 	overlooked := slices.DeleteFunc(settled.Overlooked, func(it forge.Item) bool { return !lacks[it.Address()] })
