@@ -22,6 +22,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
@@ -78,12 +79,14 @@ func run(ctx context.Context, args []string, token masked.Secret, out io.Writer)
 	began := time.Now()
 	rep := report{Cut: map[string]string{}, Counts: map[string]int{}}
 	conn := forgeapi.Connection{WebBaseURL: args[0]}
-	opts := []forgeapi.Option{
-		forgeapi.WithMutations(false), forgeapi.WithLogger(slog.New(slog.DiscardHandler)),
-		forgeapi.WithAttemptHook(forgeapi.AttemptHook{After: func(_ context.Context, _ forgeapi.Attempt, a forgeapi.Answer) {
-			count(&rep, a.NotModified)
-		}}),
+	gate := &half.Gate{}
+	hook := gate.Hook()
+	counted := hook.After
+	hook.After = func(ctx context.Context, a forgeapi.Attempt, ans forgeapi.Answer) {
+		counted(ctx, a, ans)
+		count(&rep, ans.NotModified)
 	}
+	opts := []forgeapi.Option{forgeapi.WithMutations(false), forgeapi.WithLogger(slog.New(slog.DiscardHandler)), forgeapi.WithAttemptHook(hook)}
 	src, err := forgeapi.NewStaticSource(conn, token, opts...)
 	if err != nil {
 		return err
@@ -99,7 +102,7 @@ func run(ctx context.Context, args []string, token masked.Secret, out io.Writer)
 		return err
 	}
 	if n, _ := strconv.Atoi(os.Getenv("FORGE_ROUNDS")); n > 0 {
-		return rounds(ctx, r, args[0], args[1:], n, os.Getenv("FORGE_DATA"), &rep, out)
+		return rounds(ctx, r, args[0], args[1:], n, os.Getenv("FORGE_DATA"), &rep, gate, out)
 	}
 	rep.As = r.Login()
 	read(ctx, r, args[1:], time.Now(), &rep)

@@ -137,6 +137,9 @@ func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection, n
 // Read is how far a list got: when it was last asked for, when it was first
 // and last read whole, and what cut it last, empty for nothing.
 type Read struct {
+	// Since is from when changes are asked for, by the site's clock, for the
+	// list that [Store.SaveSince] writes alone.
+	Since      time.Time
 	Asked      time.Time
 	FirstWhole time.Time
 	Whole      time.Time
@@ -150,14 +153,14 @@ func (s *Store) Reads(ctx context.Context, connection int64) (map[string]Read, e
 		return sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
 			var name string
 			var v Read
-			var asked, first, whole sql.NullInt64
-			if err := r.Scan(&name, &asked, &first, &whole, &v.Cut); err != nil {
+			var asked, first, whole, since sql.NullInt64
+			if err := r.Scan(&name, &asked, &first, &whole, &v.Cut, &since); err != nil {
 				return err
 			}
-			v.Asked, v.FirstWhole, v.Whole = timeOf(asked), timeOf(first), timeOf(whole)
+			v.Asked, v.FirstWhole, v.Whole, v.Since = timeOf(asked), timeOf(first), timeOf(whole), timeOf(since)
 			reads[name] = v
 			return nil
-		}, `select list, asked_at, first_whole_at, whole_at, cut from reads where connection = ?`, connection)
+		}, `select list, asked_at, first_whole_at, whole_at, cut, since_at from reads where connection = ?`, connection)
 	})
 	return reads, err
 }
@@ -171,6 +174,19 @@ func (s *Store) SaveRead(ctx context.Context, connection int64, list string, ask
 			on conflict(connection, list) do update set asked_at = excluded.asked_at, first_whole_at = coalesce(first_whole_at, excluded.first_whole_at),
 				whole_at = coalesce(excluded.whole_at, whole_at), cut = excluded.cut
 			where excluded.asked_at >= asked_at`, connection, list, asked.UnixMilli(), at, cut)
+		return err
+	})
+}
+
+// Changes is the name of the read that says from when changes are asked for.
+const Changes = "changes"
+
+// SaveSince sets from when connection asks for changes.
+func (s *Store) SaveSince(ctx context.Context, connection int64, asked, since time.Time) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `insert into reads(connection, list, asked_at, cut, since_at) values(?, ?, ?, '', ?)
+			on conflict(connection, list) do update set asked_at = excluded.asked_at, since_at = excluded.since_at`,
+			connection, Changes, asked.UnixMilli(), since.UnixMilli())
 		return err
 	})
 }

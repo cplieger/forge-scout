@@ -111,6 +111,7 @@ create table reads(
   first_whole_at integer,
   whole_at       integer,
   cut            text    not null,
+  since_at       integer,
   primary key(connection, list)
 ) strict, without rowid;
 
@@ -203,3 +204,13 @@ create table mutes(
   gone_at    integer,
   unique(site, repository, kind, number, workflow, branch, head, reason)
 ) strict;
+
+create table usage(
+  site    text    not null,
+  kind    integer not null,
+  account integer not null,
+  pool    text    not null,
+  minute  integer not null,
+  calls   integer not null,
+  primary key(site, kind, account, pool, minute)
+) strict, without rowid;

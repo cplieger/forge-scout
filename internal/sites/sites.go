@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forgeapi/v3"
 )
 
@@ -74,13 +75,42 @@ type List[T any] struct {
 
 // ItemList is a list of open items with what it answers for.
 type ItemList struct {
-	Kind forge.Kind
+	// Newest is the newest last update of any item the list told of, by the
+	// site's clock.
+	Newest time.Time
+	Kind   forge.Kind
 	// Repo is the address of the one repository it is of, empty for a list of
 	// an owner or across the site.
 	Repo string
 	List[forge.Item]
+	// Ended are the items that a list of changes told of as closed or merged.
+	Ended []forge.Address
 	// For is what the list keeps each of its items for.
 	For forge.Why
+}
+
+// told is one row of a list and whether it is open.
+type told struct {
+	forge.Item
+	open bool
+}
+
+// take puts rows into l: the open ones, those that ended, and the newest last
+// update of all.
+func (l *ItemList) take(rows List[told]) {
+	l.Asked, l.Of, l.Cut = rows.Asked, rows.Of, rows.Cut
+	for i := range rows.Rows {
+		it := &rows.Rows[i].Item
+		if it.Updated.After(l.Newest) {
+			l.Newest = it.Updated
+		}
+		if !rows.Rows[i].open {
+			l.Ended = append(l.Ended, it.Address())
+			continue
+		}
+		it.Owner = l.Of
+		l.Rows = append(l.Rows, *it)
+	}
 }
 
 // Refused is a list of which nothing could be read.
@@ -116,9 +146,16 @@ func Walk[T, R any](ctx context.Context, of string, fact func(*T) R, fetch func(
 	return l
 }
 
+// HalfUsed is the reason of what was not read because forge-scout had used its
+// half of what the site allows.
+const HalfUsed = "half_used"
+
 // reason is err in one word: the library's code, or its kind where the
 // failure has no code.
 func reason(err error) string {
+	if errors.Is(err, half.ErrUsed) {
+		return HalfUsed
+	}
 	if fe, ok := errors.AsType[*forgeapi.Error](err); ok {
 		if fe.Code != "" {
 			return fe.Code
@@ -165,48 +202,50 @@ func (r *Reader) Repositories(ctx context.Context, owners []string) []List[forge
 // account opened, is assigned to or is asked to review anywhere on the site.
 // Only of its own two it reads who had the last word. The site's long
 // lists of some sites name no commit: there the pull requests lack it, and
-// [Reader.PullRequests] reads them by repository.
-func (r *Reader) Items(ctx context.Context, owners []string) []ItemList {
-	type ask struct {
-		of     string
-		why    forge.Why
-		issues bool
-	}
-	asks := make([]ask, 0, 5+2*len(owners))
-	asks = append(asks, ask{why: forge.Why{Review: true}})
-	for _, own := range []forge.Why{{Opened: true}, {Assigned: true}} {
-		asks = append(asks, ask{why: own}, ask{why: own, issues: true})
-	}
-	for _, o := range owners {
-		asks = append(asks, ask{of: o, why: forge.Why{Owner: true}}, ask{of: o, why: forge.Why{Owner: true}, issues: true})
-	}
-	return Each(asks, func(a ask) ItemList {
-		out := ItemList{Kind: forge.KindPullRequest, For: a.why}
-		if a.issues {
-			out.Kind = forge.KindIssue
-			out.List = Walk(ctx, a.of, func(v *forgeapi.Issue) forge.Item { return r.issueOf(v, a.why) },
-				func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Issue], error) {
-					return r.c.ListMyIssues(ctx, asked(opts, a.of, a.why)...)
-				})
-			return out.owned()
+// [Reader.PullRequests] reads them by repository. With a time in since it reads
+// what of those lists changed at or after it instead, the items that ended
+// among them, which is no whole list.
+func (r *Reader) Items(ctx context.Context, owners []string, since time.Time) []ItemList {
+	asks := make([]ItemList, 0, 5+2*len(owners))
+	asks = append(asks, ItemList{Kind: forge.KindPullRequest, For: forge.Why{Review: true}})
+	add := func(of string, why forge.Why) {
+		for _, kind := range []forge.Kind{forge.KindPullRequest, forge.KindIssue} {
+			asks = append(asks, ItemList{Kind: kind, For: why, Of: of})
 		}
-		out.List = Walk(ctx, a.of, func(v *forgeapi.PullRequest) forge.Item { return r.pullOf(v, a.why, r.heads) },
+	}
+	add("", forge.Why{Opened: true})
+	add("", forge.Why{Assigned: true})
+	for _, o := range owners {
+		add(o, forge.Why{Owner: true})
+	}
+	return Each(asks, func(l ItemList) ItemList {
+		if l.Kind == forge.KindIssue {
+			l.take(Walk(ctx, l.Of, func(v *forgeapi.Issue) told { return told{r.issueOf(v, l.For), v.State == forgeapi.IssueStateOpen} },
+				func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Issue], error) {
+					return r.c.ListMyIssues(ctx, changed(asked(opts, l.Of, l.For), since)...)
+				}))
+			return l
+		}
+		l.take(Walk(ctx, l.Of, func(v *forgeapi.PullRequest) told {
+			return told{r.pullOf(v, l.For, r.heads), v.State == forgeapi.PRStateOpen}
+		},
 			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.PullRequest], error) {
-				if a.why.Review {
+				if l.For.Review {
 					opts = append(opts, forgeapi.WithReviewRequested(true))
 				}
-				return r.c.ListMyPRs(ctx, asked(opts, a.of, a.why)...)
-			})
-		return out.owned()
+				return r.c.ListMyPRs(ctx, changed(asked(opts, l.Of, l.For), since)...)
+			}))
+		return l
 	})
 }
 
-// owned is l with its owner's name on each row.
-func (l *ItemList) owned() ItemList {
-	for i := range l.Rows {
-		l.Rows[i].Owner = l.Of
+// changed is opts for the items updated at or after since in every state, the
+// open ones alone where it is zero.
+func changed(opts []forgeapi.ListOption, since time.Time) []forgeapi.ListOption {
+	if since.IsZero() {
+		return append(opts, forgeapi.WithState(forgeapi.ListStateOpen))
 	}
-	return *l
+	return append(opts, forgeapi.WithState(forgeapi.ListStateAll), forgeapi.WithUpdatedSince(since))
 }
 
 func asked(opts []forgeapi.ListOption, owner string, why forge.Why) []forgeapi.ListOption {
@@ -224,8 +263,9 @@ func asked(opts []forgeapi.ListOption, owner string, why forge.Why) []forgeapi.L
 func (r *Reader) NeedsPullRequests() bool { return !r.heads }
 
 // PullRequests reads the open pull requests of each repository of an owner
-// whose items are all the person's.
-func (r *Reader) PullRequests(ctx context.Context, repos []forge.Repo) []ItemList {
+// whose items are all the person's, or what changed of them as [Reader.Items]
+// does.
+func (r *Reader) PullRequests(ctx context.Context, repos []forge.Repo, since time.Time) []ItemList {
 	return Each(repos, func(repo forge.Repo) ItemList {
 		out := ItemList{Kind: forge.KindPullRequest, Repo: repo.Ref, For: forge.Why{Owner: true}}
 		ref, err := r.Ref(&repo)
@@ -233,11 +273,13 @@ func (r *Reader) PullRequests(ctx context.Context, repos []forge.Repo) []ItemLis
 			out.List = Refused[forge.Item](repo.Owner, err)
 			return out
 		}
-		out.List = Walk(ctx, repo.Owner, func(v *forgeapi.PullRequest) forge.Item { return r.pullOf(v, out.For, true) },
+		out.take(Walk(ctx, repo.Owner, func(v *forgeapi.PullRequest) told {
+			return told{r.pullOf(v, out.For, true), v.State == forgeapi.PRStateOpen}
+		},
 			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.PullRequest], error) {
-				return r.c.ListPRs(ctx, ref, append(opts, forgeapi.WithState(forgeapi.ListStateOpen))...)
-			})
-		return out.owned()
+				return r.c.ListPRs(ctx, ref, changed(opts, since)...)
+			}))
+		return out
 	})
 }
 

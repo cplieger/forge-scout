@@ -8,6 +8,8 @@ import (
 	"os"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/modules/workflows"
 	"github.com/cplieger/forge-scout/internal/poll"
@@ -15,12 +17,17 @@ import (
 )
 
 // rounds reads n rounds into a store in data, and prints a line for each.
-func rounds(ctx context.Context, r *sites.Reader, web string, owners []string, n int, data string, rep *report, out io.Writer) error {
+func rounds(ctx context.Context, r *sites.Reader, web string, owners []string, n int, data string, rep *report, gate *half.Gate, out io.Writer) error {
 	s, err := keep.Open(ctx, data, "trial", slog.Default())
 	if err != nil {
 		return err
 	}
 	defer func() { _ = s.Close(context.WithoutCancel(ctx)) }()
+	usage, err := s.Usage(ctx)
+	if err != nil {
+		return err
+	}
+	gate.Restore(usage)
 	c := poll.Connection{Reader: r, Store: s, Owners: owners}
 	if workflows.Offered(r.Client()) {
 		c.Workflows = workflows.Source{}
@@ -37,7 +44,9 @@ func rounds(ctx context.Context, r *sites.Reader, web string, owners []string, n
 			// A site's second limit counts what comes in one minute.
 			time.Sleep(90 * time.Second)
 		}
-		line, err := round(ctx, &c, rep, i == 0)
+		// The first and the last round read the whole lists: what the last one
+		// writes is what the looks between them did not see.
+		line, err := measured(ctx, &c, rep, gate, i == 0, i > 0 && i < n-1)
 		if err != nil {
 			return err
 		}
@@ -49,9 +58,53 @@ func rounds(ctx context.Context, r *sites.Reader, web string, owners []string, n
 	return nil
 }
 
+// measured is one round with what it changed and what the last hour took.
+func measured(ctx context.Context, c *poll.Connection, rep *report, gate *half.Gate, repositories, look bool) (map[string]any, error) {
+	before, err := c.Store.Known(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	line, err := round(ctx, c, rep, repositories, look)
+	if err != nil {
+		return nil, err
+	}
+	after, err := c.Store.Known(ctx, c.ID)
+	if err != nil {
+		return nil, err
+	}
+	usage, used := gate.Usage(), map[string]int{}
+	for i := range usage {
+		used[usage[i].Pool.Name] += usage[i].Calls
+	}
+	line["used"], line["changed"] = used, fields(before, after)
+	return line, c.Store.SaveUsage(ctx, usage)
+}
+
+// fields counts what is new in after.
+func fields(before, after map[forge.Address]*forge.Held) map[string]int {
+	out := map[string]int{}
+	for k, now := range after {
+		was := before[k]
+		if was == nil {
+			out["new"]++
+			continue
+		}
+		for name, differs := range map[string]bool{
+			"updated": !now.Item.Updated.Equal(was.Item.Updated), "head": now.Item.Head != was.Item.Head, "checks": now.Item.Checks != was.Item.Checks,
+			"mergeable": now.Item.Mergeable != was.Item.Mergeable, "why": now.Item.Why != was.Item.Why,
+			"last_word": (now.Item.LastWord == nil) != (was.Item.LastWord == nil), "title": now.Item.Title != was.Item.Title,
+		} {
+			if differs {
+				out[name]++
+			}
+		}
+	}
+	return out
+}
+
 // round reads one round, the repositories too where repositories is set, and
 // answers what it changed and what it cost.
-func round(ctx context.Context, c *poll.Connection, rep *report, repositories bool) (map[string]any, error) {
+func round(ctx context.Context, c *poll.Connection, rep *report, repositories, look bool) (map[string]any, error) {
 	began, calls, free := time.Now(), rep.Calls, rep.Free
 	var told poll.Told
 	if repositories {
@@ -60,19 +113,24 @@ func round(ctx context.Context, c *poll.Connection, rep *report, repositories bo
 		}
 	}
 	runs := os.Getenv("FORGE_RUNS")
-	if runs != "only" {
-		if err := c.Items(ctx, &told); err != nil {
-			return nil, err
-		}
+	read := c.Items
+	if look {
+		read = c.Changes
 	}
-	if runs != "" {
-		if err := c.Runs(ctx, time.Now(), &told); err != nil {
-			return nil, err
+	steps := []struct {
+		read func() error
+		on   bool
+	}{
+		{on: runs != "only", read: func() error { return read(ctx, &told) }},
+		{on: runs != "", read: func() error { return c.Runs(ctx, time.Now(), &told) }},
+		{on: runs != "" && repositories, read: func() error { return c.ReadWorkflows(ctx, time.Now(), true, &told) }},
+	}
+	for _, s := range steps {
+		if !s.on {
+			continue
 		}
-		if repositories {
-			if err := c.ReadWorkflows(ctx, time.Now(), true, &told); err != nil {
-				return nil, err
-			}
+		if err := s.read(); err != nil {
+			return nil, err
 		}
 	}
 	site := poll.Site{Store: c.Store, ID: c.Site, Persons: []string{c.Reader.Login()}}
@@ -84,7 +142,7 @@ func round(ctx context.Context, c *poll.Connection, rep *report, repositories bo
 	judged := time.Since(judging)
 	known, err := c.Store.Known(ctx, c.ID)
 	return map[string]any{
-		"seconds": time.Since(began).Seconds(), "calls": rep.Calls - calls, "unchanged": rep.Free - free, "open": len(known),
+		"look": look, "seconds": time.Since(began).Seconds(), "calls": rep.Calls - calls, "unchanged": rep.Free - free, "open": len(known),
 		"wrote": told.Wrote, "left": told.Left, "asked": told.Asked, "cut": told.Cut, "runs": told.Runs, "runs_asked": told.RunsAsked, "waits": waits, "waits_changed": changed, "judged_ms": judged.Milliseconds(),
 	}, err
 }

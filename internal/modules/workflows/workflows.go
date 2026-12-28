@@ -5,6 +5,7 @@ package workflows
 
 import (
 	"context"
+	"path"
 	"slices"
 	"strconv"
 	"time"
@@ -39,6 +40,9 @@ func (Source) List(ctx context.Context, r *sites.Reader, repos []forge.Repo) []s
 	})
 }
 
+// ended asks for one page of the runs that ended.
+var ended = []forgeapi.ListOption{forgeapi.WithRunState(forgeapi.RunCompleted), forgeapi.WithPageBound(100)}
+
 // Newest reads the newest ended runs of each workflow, one page of them, and
 // where that holds none that says how the default branch is while there are
 // more, one page of the default branch's.
@@ -49,21 +53,27 @@ func (Source) Newest(ctx context.Context, r *sites.Reader, asks []sites.Workflow
 		if err != nil {
 			return sites.Refused[forge.Run](a.Repo.Ref, err)
 		}
-		for _, more := range [][]forgeapi.ListOption{nil, {forgeapi.WithBranch(a.Repo.DefaultBranch)}} {
-			page, err := actions.ListWorkflowRuns(ctx, r.Client(), ref, strconv.FormatInt(a.Workflow.ID, 10),
-				append(more, forgeapi.WithRunState(forgeapi.RunCompleted), forgeapi.WithPageBound(100))...)
-			if err != nil {
-				return sites.Refused[forge.Run](a.Repo.Ref, err)
-			}
-			for i := range page.Items {
-				l.Rows = append(l.Rows, sites.RunOf(&page.Items[i], a.Repo.ForgeID))
-			}
-			if page.Next == "" || saysHow(l.Rows, a.Repo.DefaultBranch) {
-				break
-			}
+		page, err := actions.ListWorkflowRuns(ctx, r.Client(), ref, strconv.FormatInt(a.Workflow.ID, 10), ended...)
+		// A workflow GitHub makes itself has no file to ask by.
+		if err == nil && page.Next != "" && path.Dir(a.Workflow.Path) == ".github/workflows" && !saysHow(runsOf(page.Items, a.Repo.ForgeID), a.Repo.DefaultBranch) {
+			var theirs forgeapi.Page[forgeapi.Run]
+			theirs, err = r.Client().ListRuns(ctx, ref, append(slices.Clone(ended), forgeapi.WithWorkflow(a.Workflow.Path), forgeapi.WithBranch(a.Repo.DefaultBranch))...)
+			page.Items = append(page.Items, theirs.Items...)
+		}
+		l.Rows = runsOf(page.Items, a.Repo.ForgeID)
+		if err != nil {
+			l.Cut = sites.Refused[forge.Run]("", err).Cut
 		}
 		return l
 	})
+}
+
+func runsOf(items []forgeapi.Run, repo int64) []forge.Run {
+	out := make([]forge.Run, len(items))
+	for i := range items {
+		out[i] = sites.RunOf(&items[i], repo)
+	}
+	return out
 }
 
 // saysHow reports that one of runs passed or failed on branch.

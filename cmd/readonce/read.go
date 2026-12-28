@@ -64,7 +64,9 @@ func (g *reading) readRepositories(ctx context.Context, owners []string) {
 
 func (g *reading) readItems(ctx context.Context, owners []string) {
 	open := map[string]bool{}
-	for _, l := range g.r.Items(ctx, owners) {
+	lists := g.r.Items(ctx, owners, time.Time{})
+	for i := range lists {
+		l := &lists[i]
 		cut(g.rep, "items "+l.Of, l.Cut)
 		for i := range l.Rows {
 			g.add(&l.Rows[i])
@@ -75,7 +77,9 @@ func (g *reading) readItems(ctx context.Context, owners []string) {
 		return
 	}
 	with := slices.DeleteFunc(slices.Clone(g.repos), func(r forge.Repo) bool { return !open[r.Ref] })
-	for _, l := range g.r.PullRequests(ctx, with) {
+	lists = g.r.PullRequests(ctx, with, time.Time{})
+	for i := range lists {
+		l := &lists[i]
 		cut(g.rep, "pull requests "+l.Repo, l.Cut)
 		for i := range l.Rows {
 			g.add(&l.Rows[i])

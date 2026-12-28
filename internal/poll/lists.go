@@ -75,7 +75,7 @@ func leaveArchived(repos []forge.Repo, known map[forge.Address]*forge.Held, list
 		}
 	}
 	for i := range lists {
-		lists[i].Rows = without(lists[i].Rows, closed)
+		lists[i].Rows = dropItems(lists[i].Rows, func(it *forge.Item) bool { return closed[it.RepoRef] })
 	}
 	return leave
 }
@@ -90,8 +90,8 @@ func archived(repos []forge.Repo) map[string]bool {
 	return out
 }
 
-func without(items []forge.Item, repos map[string]bool) []forge.Item {
-	return slices.DeleteFunc(items, func(i forge.Item) bool { return repos[i.RepoRef] })
+func dropItems(items []forge.Item, drop func(*forge.Item) bool) []forge.Item {
+	return slices.DeleteFunc(items, func(i forge.Item) bool { return drop(&i) })
 }
 
 // inAnyOrder is missing in a new order each time, so that none waits for good

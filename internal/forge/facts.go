@@ -1,6 +1,7 @@
 package forge
 
 import (
+	"fmt"
 	"regexp"
 	"time"
 )
@@ -211,4 +212,24 @@ type Workflow struct {
 	State    WorkflowState
 	RepoID   int64
 	ID       int64
+}
+
+// Pool is one limit that a site keeps for an account.
+type Pool struct {
+	Site    string
+	Name    string
+	Kind    int
+	Account int64
+}
+
+func (p Pool) String() string {
+	return fmt.Sprintf("%s %d %d %s", p.Site, p.Kind, p.Account, p.Name)
+}
+
+// Usage is what forge-scout itself took of a pool in one minute, counted since
+// 1970.
+type Usage struct {
+	Pool   Pool
+	Minute int64
+	Calls  int
 }

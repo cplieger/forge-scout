@@ -6,14 +6,17 @@ import (
 	"net/http"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/forgeapi/v3/gitlab/gitlabtest"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -274,5 +277,185 @@ func TestAnItemTheSearchLostStaysAndMarksTheList(t *testing.T) {
 	reads, err := c.Store.Reads(t.Context(), c.ID)
 	if r := reads["issue owner me"]; err != nil || r.Cut != "overlooked" || !r.Whole.Equal(r.Asked) {
 		t.Errorf("Reads = %+v, %v, want the list read whole and marked", r, err)
+	}
+}
+
+func TestALookReadsOnlyWhatChanged(t *testing.T) {
+	f, c := home(t)
+	pull := func(n int, state, head, check string, minute int) {
+		t.Helper()
+		f.Pulls.Add("me/app", &githubtest.PullRequest{
+			Number: n, Title: "t", Author: "her", AuthorType: "User", State: state, HeadRef: "f", HeadSHA: head, BaseRef: "main", CreatedAt: began, UpdatedAt: began.Add(time.Duration(minute) * time.Minute),
+		})
+		f.Commits.AddCheckRun("me/app", head, &githubtest.CheckRun{Name: "ci", Status: map[bool]string{true: "in_progress", false: "completed"}[check == ""], Conclusion: check})
+	}
+	hers := func(state string, n, minute int) {
+		f.Issues.Add("me/app", &githubtest.Issue{Number: n, ID: int64(n), Title: "one", Author: "her", AuthorType: "User", State: state, CreatedAt: began, UpdatedAt: began.Add(time.Duration(minute) * time.Minute)})
+	}
+	hers("open", 1, 0)
+	hers("open", 2, 30)
+	pull(3, "OPEN", "a3", "", 0)
+	if _, open := round(t, c); !slices.Equal(open, []int{1, 2, 3}) {
+		t.Fatalf("the first round holds %v, want all three", open)
+	}
+	look := func() (told poll.Told, open []int) {
+		t.Helper()
+		if err := c.Changes(t.Context(), &told); err != nil {
+			t.Fatal(err)
+		}
+		known, err := c.Store.Known(t.Context(), c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k := range known {
+			open = append(open, k.Number)
+		}
+		slices.Sort(open)
+		return told, open
+	}
+	// Request 3, whose checks run, is asked for, which tells its last word too:
+	// a list does not.
+	for _, wrote := range []int{1, 0} {
+		if told, open := look(); told.Wrote != wrote || told.Left != 0 || told.Asked != 1 || !slices.Equal(open, []int{1, 2, 3}) {
+			t.Errorf("a look without news: %+v holding %v, want %d written and 3 asked for", told, open, wrote)
+		}
+	}
+
+	// An hour later on the same site: 1 was closed, 4 is new, and 3 passed its
+	// checks, which GitHub counts as no change.
+	f, c.Reader = gitHub(t, "app")
+	hers("closed", 1, 60)
+	hers("open", 2, 30)
+	hers("open", 4, 60)
+	pull(3, "OPEN", "a3", "success", 0)
+	told, open := look()
+	if !slices.Equal(open, []int{2, 3, 4}) || told.Left != 1 || told.Asked != 1 || len(told.Cut) != 0 {
+		t.Errorf("a look an hour later: %+v holding %v, want 1 gone, 4 new and 3 asked for", told, open)
+	}
+	known, err := c.Store.Known(t.Context(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for k, h := range known {
+		if k.Number == 3 && h.Item.Checks != forge.VerdictPassing {
+			t.Errorf("request 3 is held with checks %q, want them passed", h.Item.Checks)
+		}
+	}
+	// What a look did not find, the whole lists have nothing to add to.
+	if told, open = round(t, c); told.Wrote != 0 || told.Left != 0 || !slices.Equal(open, []int{2, 3, 4}) {
+		t.Errorf("the whole lists after it: %+v holding %v, want nothing new", told, open)
+	}
+}
+
+func TestAnUpdateDatedIntoTheFutureHidesNoOther(t *testing.T) {
+	f, c := home(t)
+	at := func(n int, updated time.Time) {
+		f.Issues.Add("me/app", &githubtest.Issue{Number: n, ID: int64(n), Title: "one", Author: "her", AuthorType: "User", State: "open", CreatedAt: began, UpdatedAt: updated})
+	}
+	at(1, time.Now().AddDate(1, 0, 0))
+	round(t, c)
+	at(2, time.Now())
+	if err := c.Changes(t.Context(), &poll.Told{}); err != nil {
+		t.Fatal(err)
+	}
+	known, err := c.Store.Known(t.Context(), c.ID)
+	if err != nil || len(known) != 2 {
+		t.Errorf("a look holds %d items, %v, want the new one too", len(known), err)
+	}
+}
+
+// Neither a whole list nor a look at GitLab tells the checks of a request in a
+// project of somebody else's.
+func TestARequestInSomebodyElsesProjectIsReadByItsNumber(t *testing.T) {
+	_, c := home(t)
+	c.Owners = nil
+	gitLab := func(title, checks string, updated time.Time) {
+		t.Helper()
+		f := gitlabtest.New(t)
+		f.SetUser(&gitlabtest.User{Username: "me", ID: 1, NamespaceID: 101})
+		f.Add(gitlabtest.Namespace{Path: "team", ID: 200, Kind: forgeapi.OwnerOrg})
+		f.AddProject(&gitlabtest.Project{Path: "team/lib", Name: "lib", ID: 21, DefaultBranch: "main", Visibility: "public"})
+		f.MergeRequests.Add(21, &gitlabtest.MergeRequest{
+			IID: 1, Title: title, Author: "me", SourceBranch: "x", TargetBranch: "main", HeadSHA: "a1", State: "opened", PipelineStatus: checks, CreatedAt: began, UpdatedAt: updated,
+		})
+		r, err := sites.NewReader(t.Context(), f.Client(t, "glpat-test"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Reader = r
+	}
+	for _, step := range []struct {
+		title, checks string
+		minute, asked int
+		look, again   bool
+		want          forge.Verdict
+	}{
+		{title: "one", checks: "RUNNING", asked: 1, want: forge.VerdictPending},
+		{title: "one", checks: "SUCCESS", look: true, asked: 1, want: forge.VerdictPassing},
+		{title: "one", again: true, want: forge.VerdictPassing},
+		{title: "two", checks: "FAILED", look: true, minute: 60, asked: 1, want: forge.VerdictFailing},
+	} {
+		if !step.again {
+			gitLab(step.title, step.checks, began.Add(time.Duration(step.minute)*time.Minute))
+		}
+		read := c.Items
+		if step.look {
+			read = c.Changes
+		}
+		var told poll.Told
+		if err := read(t.Context(), &told); err != nil {
+			t.Fatal(err)
+		}
+		known, err := c.Store.Known(t.Context(), c.ID)
+		if err != nil || len(known) != 1 {
+			t.Fatalf("Known = %v, %v, want one request", known, err)
+		}
+		for _, h := range known {
+			if h.Item.Checks != step.want || h.Item.Title != step.title || told.Asked != step.asked {
+				t.Errorf("%+v: %q with checks %q after %+v", step, h.Item.Title, h.Item.Checks, told)
+			}
+		}
+	}
+}
+
+func TestARoundThatStopsAtTheHalfTakesNothingAway(t *testing.T) {
+	f, c := home(t)
+	issue(f, "me/app", 1, "open", "one")
+	round(t, c)
+
+	// A day later 1 is no longer listed, and the half of the calls that would
+	// say why is used.
+	f = githubtest.New(t, forgeapi.ProductGitHubCom)
+	f.SetUser(&githubtest.User{Login: "me", ID: 1})
+	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true, Push: true})
+	issue(f, "me/app", 1, "closed", "one")
+	g := &half.Gate{}
+	r, err := sites.NewReader(t.Context(), f.Client(t, "ghp_test", forgeapi.WithAttemptHook(g.Hook())))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Reader = r
+	repos, err := c.Store.Repositories(t.Context(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Ask(t.Context(), []sites.ItemAsk{{Kind: forge.KindIssue, Repo: repos[slices.IndexFunc(repos, func(r forge.Repo) bool { return !r.Archived })], Number: 1}})
+	full := g.Usage()
+	for i := range full {
+		full[i].Calls = 2500
+	}
+	g.Restore(full)
+	var told poll.Told
+	if err := c.Items(t.Context(), &told); err != nil {
+		t.Fatal(err)
+	}
+	known, err := c.Store.Known(t.Context(), c.ID)
+	if err != nil || len(known) != 1 || told.Asked != 1 || told.Cut["items by their number"] != sites.HalfUsed {
+		t.Fatalf("after %+v: %d items, %v, want the one kept and the half named", told, len(known), err)
+	}
+	for _, h := range known {
+		if !h.Lost.IsZero() {
+			t.Errorf("the item counts as lost since %v, although nobody asked for it", h.Lost)
+		}
 	}
 }

@@ -81,10 +81,7 @@ func (c *Connection) Items(ctx context.Context, told *Told) error {
 	if err != nil {
 		return err
 	}
-	lists := c.Reader.Items(ctx, c.Owners)
-	if c.Reader.NeedsPullRequests() {
-		lists = append(lists, c.Reader.PullRequests(ctx, withPulls(repos, lists))...)
-	}
+	lists := c.lists(ctx, repos, time.Time{})
 	known, err := c.Store.Known(ctx, c.ID)
 	if err != nil {
 		return err
@@ -96,16 +93,42 @@ func (c *Connection) Items(ctx context.Context, told *Told) error {
 	}
 	compared := Compare(known, lists)
 	quiet(compared.Write, known, lists, reads)
-	if failed := c.Store.SaveItems(ctx, c.Site, c.ID, compared.Write, leave); failed != nil {
+	if failed := c.save(ctx, told, known, compared.Write, leave); failed != nil {
 		return failed
 	}
-	told.Wrote += len(compared.Write)
-	told.Left += len(leave)
-	overlooked, err := c.ask(ctx, told, known, compared.Ask, repos)
+	overlooked, err := c.ask(ctx, told, known, compared.Ask, outdated(known, lists, compared.Write), repos)
 	if err != nil {
 		return err
 	}
-	return c.readLists(ctx, told, lists, overlooked)
+	if err := c.readLists(ctx, told, lists, overlooked); err != nil {
+		return err
+	}
+	return c.moveOn(ctx, lists)
+}
+
+// lists reads the open items, or with a time in since what changed of them.
+func (c *Connection) lists(ctx context.Context, repos []forge.Repo, since time.Time) []sites.ItemList {
+	lists := c.Reader.Items(ctx, c.Owners, since)
+	if c.Reader.NeedsPullRequests() {
+		lists = append(lists, c.Reader.PullRequests(ctx, withPulls(repos, lists), since)...)
+	}
+	return lists
+}
+
+// save writes what lists told, here and in known.
+func (c *Connection) save(ctx context.Context, told *Told, known map[forge.Address]*forge.Held, write []forge.Held, leave []keep.Ended) error {
+	if err := c.Store.SaveItems(ctx, c.Site, c.ID, write, leave); err != nil {
+		return err
+	}
+	told.Wrote += len(write)
+	told.Left += len(leave)
+	for i := range write {
+		known[write[i].Item.Address()] = &write[i]
+	}
+	for i := range leave {
+		delete(known, leave[i].Address)
+	}
+	return nil
 }
 
 func (c *Connection) readLists(ctx context.Context, told *Told, lists []sites.ItemList, overlooked []forge.Item) error {
@@ -126,12 +149,21 @@ func (c *Connection) readLists(ctx context.Context, told *Told, lists []sites.It
 // item that is open and belongs to it.
 const cutOverlooked = "overlooked"
 
-// ask asks for the items that no list holds any more, and answers those that
-// are open for all that.
-func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Address]*forge.Held, missing []forge.Address, repos []forge.Repo) ([]forge.Item, error) {
-	byRef := map[string]forge.Repo{}
+// ask asks for known items by their number, at most [maxAsked]: those missing
+// from the lists that should hold them, and the outdated ones. It answers the
+// missing ones that are open after all.
+func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Address]*forge.Held, missing, outdated []forge.Address, repos []forge.Repo) ([]forge.Item, error) {
+	byRef, lacks := map[string]forge.Repo{}, map[forge.Address]bool{}
 	for i := range repos {
 		byRef[repos[i].Ref] = repos[i]
+	}
+	for _, k := range missing {
+		lacks[k] = true
+	}
+	for _, k := range outdated {
+		if !lacks[k] {
+			missing = append(missing, k)
+		}
 	}
 	asks := make([]sites.ItemAsk, 0, min(len(missing), maxAsked))
 	for _, k := range inAnyOrder(missing) {
@@ -147,11 +179,20 @@ func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Addres
 	if len(asks) == 0 {
 		return nil, nil
 	}
-	settled := Settle(known, c.Reader.Ask(ctx, asks), func(ref string) bool { return byRef[ref].Ref != "" })
 	told.Asked += len(asks)
+	answers := slices.DeleteFunc(c.Reader.Ask(ctx, asks), func(a sites.Answer) bool {
+		if a.Fate != sites.FateUnread {
+			return false
+		}
+		told.cut("items by their number", a.Reason)
+		// Only a missing item is in doubt, and only where the site was asked.
+		return a.Reason == sites.HalfUsed || !lacks[forge.Address{Repo: a.Ask.Repo.Ref, Kind: a.Ask.Kind, Number: a.Ask.Number}]
+	})
+	settled := Settle(known, answers, func(ref string) bool { return byRef[ref].Ref != "" })
 	told.Wrote += len(settled.Write)
 	told.Left += len(settled.Leave)
-	return settled.Overlooked, c.Store.SaveItems(ctx, c.Site, c.ID, settled.Write, settled.Leave)
+	overlooked := slices.DeleteFunc(settled.Overlooked, func(it forge.Item) bool { return !lacks[it.Address()] })
+	return overlooked, c.Store.SaveItems(ctx, c.Site, c.ID, settled.Write, settled.Leave)
 }
 
 func (c *Connection) read(ctx context.Context, told *Told, list string, asked time.Time, whole bool, cut string) error {

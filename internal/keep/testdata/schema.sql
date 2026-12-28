@@ -81,6 +81,7 @@ CREATE TABLE reads(
   first_whole_at integer,
   whole_at       integer,
   cut            text    not null,
+  since_at       integer,
   primary key(connection, list)
 ) strict, without rowid;
 CREATE TABLE repositories(
@@ -142,6 +143,15 @@ CREATE TABLE sites(
   web        text not null unique,
   created_at integer not null
 ) strict;
+CREATE TABLE usage(
+  site    text    not null,
+  kind    integer not null,
+  account integer not null,
+  pool    text    not null,
+  minute  integer not null,
+  calls   integer not null,
+  primary key(site, kind, account, pool, minute)
+) strict, without rowid;
 CREATE TABLE waiting(
   id         integer primary key autoincrement,
   site       integer not null references sites on delete cascade,
