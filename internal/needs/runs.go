@@ -119,12 +119,12 @@ func newestPass(line []*attempts) (newest time.Time) {
 	return newest
 }
 
-// Waiting answers the runs that go on only after a person did something, oldest
+// HeldRuns answers the runs that go on only after a person did something, oldest
 // first: the newest of each workflow and branch, and the newest of each
 // workflow on an open pull request's newest commit, which heads holds by
 // repository. A newer run overtakes an older one, and a newer version an older
 // version, so a step nobody ever takes does not stay for good.
-func Waiting(runs []forge.Run, heads map[int64]map[string]bool) []forge.Run {
+func HeldRuns(runs []forge.Run, heads map[int64]map[string]bool) []forge.Run {
 	newest := map[lineKey]*forge.Run{}
 	for _, a := range newestAttempts(runs) {
 		r := &a.run

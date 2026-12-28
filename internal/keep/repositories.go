@@ -24,9 +24,9 @@ func (s *Store) Repositories(ctx context.Context, connection int64) (all []forge
 
 func repositories(ctx context.Context, tx *sqlitestore.Tx, connection int64) ([]forge.Repo, error) {
 	return sqlitestore.All(ctx, tx, func(r *sql.Rows) (v forge.Repo, err error) {
-		err = r.Scan(&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.URL, &v.Archived, &v.Fork, &v.Private, &v.Owner)
+		err = r.Scan(&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.URL, &v.Archived, &v.Fork, &v.Private, &v.Owner, &v.Push)
 		return v, err
-	}, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private, o.owner
+	}, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private, o.owner, o.push
 		from repository_owners o join repositories r on r.site = o.site and r.number = o.number
 		where o.connection = ? order by o.owner, r.path`, connection)
 }
@@ -84,8 +84,8 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 			where excluded.asked_at >= asked_at`,
 			[]any{site, r.ForgeID, r.Ref, r.Path, r.DefaultBranch, r.URL, r.Archived, r.Fork, r.Private, asked.UnixMilli()},
 		},
-		{`insert into repository_owners(connection, site, number, owner) values(?, ?, ?, ?)
-			on conflict(connection, number) do update set owner = excluded.owner`, []any{connection, site, r.ForgeID, owner}},
+		{`insert into repository_owners(connection, site, number, owner, push) values(?, ?, ?, ?, ?)
+			on conflict(connection, number) do update set owner = excluded.owner, push = excluded.push`, []any{connection, site, r.ForgeID, owner, r.Push}},
 		// An item its new address already has is the same one, read since.
 		{`delete from items where site = ?1 and repo_number = ?2 and repo_ref <> ?3
 			and exists(select 1 from items n where n.site = ?1 and n.repo_ref = ?3 and n.kind = items.kind and n.number = items.number)`, []any{site, r.ForgeID, r.Ref}},

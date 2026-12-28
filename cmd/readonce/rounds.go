@@ -29,6 +29,10 @@ func rounds(ctx context.Context, r *sites.Reader, web string, owners []string, n
 	}
 	enc := json.NewEncoder(out)
 	for i := range n {
+		if i > 0 {
+			// A site's second limit counts what comes in one minute.
+			time.Sleep(90 * time.Second)
+		}
 		line, err := round(ctx, &c, rep, i == 0)
 		if err != nil {
 			return err
@@ -62,9 +66,12 @@ func round(ctx context.Context, c *poll.Connection, rep *report, repositories bo
 			return nil, err
 		}
 	}
+	if err := c.Judge(ctx, time.Now(), repositories, &told); err != nil {
+		return nil, err
+	}
 	known, err := c.Store.Known(ctx, c.ID)
 	return map[string]any{
 		"seconds": time.Since(began).Seconds(), "calls": rep.Calls - calls, "unchanged": rep.Free - free, "open": len(known),
-		"wrote": told.Wrote, "left": told.Left, "asked": told.Asked, "cut": told.Cut, "runs": told.Runs, "runs_asked": told.RunsAsked,
+		"wrote": told.Wrote, "left": told.Left, "asked": told.Asked, "cut": told.Cut, "runs": told.Runs, "runs_asked": told.RunsAsked, "waits": told.Waits, "waits_changed": told.WaitsChanged,
 	}, err
 }

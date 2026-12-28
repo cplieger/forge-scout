@@ -77,6 +77,7 @@ CREATE TABLE repository_owners(
   site       integer not null,
   number     integer not null,
   owner      text    not null,
+  push       integer not null check(push between 0 and 2),
   primary key(connection, number),
   foreign key(site, number) references repositories on delete cascade
 ) strict, without rowid;
@@ -113,6 +114,20 @@ CREATE TABLE sites(
   web        text not null unique,
   created_at integer not null
 ) strict;
+CREATE TABLE waiting(
+  id         integer primary key autoincrement,
+  site       integer not null references sites on delete cascade,
+  reason     text    not null,
+  band       integer not null check(band between 1 and 3),
+  item       integer references items on delete cascade,
+  repository integer not null,
+  workflow   text    not null,
+  branch     text    not null,
+  run        integer not null,
+  since_at   integer,
+  up_at      integer,
+  mark       text    not null
+) strict;
 CREATE INDEX connections_by_site on connections(site);
 CREATE INDEX item_labels_by_name on item_labels(name);
 CREATE INDEX items_by_repository on items(site, repo_number);
@@ -122,3 +137,6 @@ CREATE INDEX repository_owners_by_repository on repository_owners(site, number);
 CREATE INDEX run_walks_by_repository on run_walks(site, repository);
 CREATE INDEX runs_by_line on runs(site, repository, workflow, branch, started_at);
 CREATE INDEX runs_pending on runs(site, repository) where verdict = 'pending';
+CREATE INDEX waiting_by_band on waiting(band, since_at, id);
+CREATE UNIQUE INDEX waiting_items on waiting(item, reason) where item is not null;
+CREATE UNIQUE INDEX waiting_lines on waiting(site, repository, workflow, branch, reason) where item is null;

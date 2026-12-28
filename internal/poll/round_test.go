@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
@@ -151,5 +152,35 @@ func TestARenamedRepositoryKeepsItsItems(t *testing.T) {
 		if h.Item.Repo != "me/tool" {
 			t.Errorf("the item stands in %s, want me/tool", h.Item.Repo)
 		}
+	}
+}
+
+func TestJudgeSaysWhatWaits(t *testing.T) {
+	f, c := home(t)
+	issue(f, "me/app", 1, "open", "hers")
+	workflowRun(f, 1, began, "completed", "failure")
+	judge := func(minute int, first bool) (told poll.Told, all []keep.Waits) {
+		t.Helper()
+		for _, step := range []error{c.Repositories(t.Context(), &told), c.Items(t.Context(), &told), c.Runs(t.Context(), at(minute), &told), c.Judge(t.Context(), at(minute), first, &told)} {
+			if step != nil {
+				t.Fatal(step)
+			}
+		}
+		all, err := c.Store.Waits(t.Context(), c.Site)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return told, all
+	}
+	told, all := judge(1, true)
+	if told.Waits != 2 || !told.WaitsChanged || len(all) != 2 || all[0].Reason != needs.WorkflowFailing || all[1].Reason != needs.FromSomeoneElse || !all[0].Up.IsZero() {
+		t.Fatalf("the first round: %+v and %+v, want a failing workflow, then her issue, neither of them new", told, all)
+	}
+	if told, _ = judge(2, false); told.WaitsChanged {
+		t.Errorf("a round without news: %+v, want no change", told)
+	}
+	issue(f, "me/app", 2, "open", "hers too")
+	if _, all = judge(3, false); len(all) != 3 || !all[2].Up.Equal(at(3)) || all[2].Item.Number != 2 {
+		t.Errorf("after a new issue: %+v, want it to have come up now", all)
 	}
 }

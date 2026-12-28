@@ -199,7 +199,7 @@ func (g *reading) judgeRuns(defined map[int64]needs.Defined) {
 			heads[it.RepoID][it.Head] = true
 		}
 	}
-	held := needs.Waiting(g.runs, heads)
+	held := needs.HeldRuns(g.runs, heads)
 	for i := range held {
 		r := &held[i]
 		g.rep.Waiting = append(g.rep.Waiting, waiting{Reason: needs.RunWaiting, Repo: paths[r.RepoID], Kind: "run", What: r.Workflow + " @ " + r.Branch, Since: r.Started})

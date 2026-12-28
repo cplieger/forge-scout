@@ -266,9 +266,10 @@ func (r *Reader) Runs(ctx context.Context, asks []RunsAsk) []List[forge.Run] {
 }
 
 func repoOf(v *forgeapi.Repository, owner string) forge.Repo {
+	push, _ := v.Affordances.Support(forgeapi.CapCanPush)
 	return forge.Repo{
 		Path: v.Ref.DisplayPath, Owner: owner, DefaultBranch: v.Affordances.DefaultBranch, URL: v.WebURL, Ref: v.Ref.Encode(),
-		ForgeID: v.ForgeID, Archived: v.Archived, Fork: v.Fork, Private: v.Visibility != forgeapi.VisibilityPublic,
+		ForgeID: v.ForgeID, Archived: v.Archived, Fork: v.Fork, Private: v.Visibility != forgeapi.VisibilityPublic, Push: knownOf(push),
 	}
 }
 

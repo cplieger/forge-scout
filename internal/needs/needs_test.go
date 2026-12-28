@@ -178,7 +178,7 @@ func TestJudgeForgetsAWorkflowThatIsGone(t *testing.T) {
 	}
 }
 
-func TestWaiting(t *testing.T) {
+func TestHeldRuns(t *testing.T) {
 	waits := func(id int64, at time.Time) forge.Run {
 		r := run(id, at, forge.VerdictPending)
 		r.Waiting, r.Head = true, "a1"
@@ -206,11 +206,11 @@ func TestWaiting(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var got []int64
-			for _, r := range needs.Waiting(tc.runs, heads) {
+			for _, r := range needs.HeldRuns(tc.runs, heads) {
 				got = append(got, r.ID)
 			}
 			if !slices.Equal(got, tc.want) {
-				t.Errorf("Waiting = %v, want %v", got, tc.want)
+				t.Errorf("HeldRuns = %v, want %v", got, tc.want)
 			}
 		})
 	}

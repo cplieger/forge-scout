@@ -32,6 +32,7 @@ create table repository_owners(
   site       integer not null,
   number     integer not null,
   owner      text    not null,
+  push       integer not null check(push between 0 and 2),
   primary key(connection, number),
   foreign key(site, number) references repositories on delete cascade
 ) strict, without rowid;
@@ -131,3 +132,21 @@ create table run_walks(
   foreign key(site, repository) references repositories on delete cascade
 ) strict, without rowid;
 create index run_walks_by_repository on run_walks(site, repository);
+
+create table waiting(
+  id         integer primary key autoincrement,
+  site       integer not null references sites on delete cascade,
+  reason     text    not null,
+  band       integer not null check(band between 1 and 3),
+  item       integer references items on delete cascade,
+  repository integer not null,
+  workflow   text    not null,
+  branch     text    not null,
+  run        integer not null,
+  since_at   integer,
+  up_at      integer,
+  mark       text    not null
+) strict;
+create unique index waiting_items on waiting(item, reason) where item is not null;
+create unique index waiting_lines on waiting(site, repository, workflow, branch, reason) where item is null;
+create index waiting_by_band on waiting(band, since_at, id);

@@ -33,6 +33,9 @@ type Told struct {
 	// many were asked for by their number.
 	Runs      int64
 	RunsAsked int
+	// Waits is how many reasons hold.
+	Waits        int
+	WaitsChanged bool
 }
 
 // Repositories reads what each owner has.

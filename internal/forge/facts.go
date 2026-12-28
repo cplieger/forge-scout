@@ -76,6 +76,8 @@ type Repo struct {
 	Archived bool
 	Fork     bool
 	Private  bool
+	// Push is whether the account may push there, and so merge.
+	Push Known
 }
 
 // Word is who wrote last on an item, robots left out, By empty where nobody
