@@ -16,8 +16,11 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 )
 
-// maxPages bounds one list, 5,000 rows at the sites' usual hundred a page.
-const maxPages = 50
+// maxRows bounds one list, and maxPages one whose pages hold almost nothing.
+const (
+	maxRows  = 5000
+	maxPages = 500
+)
 
 // readers is how many repositories are read at a time.
 const readers = 4
@@ -141,8 +144,11 @@ func Walk[T, R any](ctx context.Context, of string, fact func(*T) R, fetch func(
 		if after = page.Next; after == "" {
 			return l
 		}
+		if len(l.Rows) >= maxRows {
+			break
+		}
 	}
-	l.Cut = "too_many_pages"
+	l.Cut = "too_many_rows"
 	return l
 }
 

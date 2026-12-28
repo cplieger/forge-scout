@@ -1,6 +1,7 @@
 package sites_test
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"testing"
@@ -305,5 +306,31 @@ func TestItemsSinceATimeAreThoseThatChanged(t *testing.T) {
 		if len(l.Rows) != 1 || l.Rows[0].Number != 51 || len(l.Ended) != 1 || l.Ended[0].Number != 53 || !l.Newest.Equal(began.Add(time.Hour)) {
 			t.Errorf("open %+v, ended %v, newest %v, want 51, 53 and an hour later", l.Rows, l.Ended, l.Newest)
 		}
+	}
+}
+
+func TestAListIsBoundByItsRows(t *testing.T) {
+	for name, tc := range map[string]struct {
+		perPage, pages, rows int
+		cut                  string
+	}{
+		"twenty a page":       {perPage: 20, pages: 60, rows: 1200},
+		"more than the bound": {perPage: 100, pages: 60, rows: 5000, cut: "too_many_rows"},
+		"empty pages":         {pages: 10_000, cut: "too_many_rows"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			n := 0
+			l := sites.Walk(t.Context(), "", func(v *int) int { return *v }, func(context.Context, ...forgeapi.ListOption) (forgeapi.Page[int], error) {
+				n++
+				page := forgeapi.Page[int]{Items: make([]int, tc.perPage)}
+				if n < tc.pages {
+					page.Next = "more"
+				}
+				return page, nil
+			})
+			if len(l.Rows) != tc.rows || l.Cut != tc.cut {
+				t.Errorf("Walk = %d rows, cut %q, want %d and %q", len(l.Rows), l.Cut, tc.rows, tc.cut)
+			}
+		})
 	}
 }

@@ -462,7 +462,7 @@ func TestARoundThatStopsAtTheHalfTakesNothingAway(t *testing.T) {
 
 // GitHub's search answers no more than 1,000 rows.
 func TestAnOwnerWithMoreThanTheSearchAnswersIsReadByRepository(t *testing.T) {
-	const all = 1003
+	const all = 1001
 	fill := func(f *githubtest.Fake, closed int) {
 		for n := 1; n <= all; n++ {
 			state := "open"
