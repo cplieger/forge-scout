@@ -47,7 +47,7 @@ CREATE TABLE kept(
   review     integer not null check(review in (0, 1)),
   lost_at    integer,
   hidden     integer not null check(hidden in (0, 1)),
-  quiet      integer not null check(quiet in (0, 1)),
+  quiet      integer not null check(quiet between 0 and 2),
   primary key(connection, item),
   check(listed + opened + assigned + review > 0)
 ) strict, without rowid;
@@ -153,7 +153,7 @@ CREATE INDEX connections_by_site on connections(site);
 CREATE INDEX item_labels_by_name on item_labels(name);
 CREATE INDEX items_by_repository on items(site, repo_number);
 CREATE INDEX kept_by_item on kept(item);
-CREATE INDEX kept_quiet on kept(connection) where quiet = 1;
+CREATE INDEX kept_quiet on kept(connection) where quiet > 0;
 CREATE INDEX repositories_by_ref on repositories(site, ref);
 CREATE INDEX repository_owners_by_repository on repository_owners(site, number);
 CREATE INDEX repository_owners_quiet on repository_owners(site) where quiet = 1;

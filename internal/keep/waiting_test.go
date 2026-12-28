@@ -78,3 +78,39 @@ func TestWhatWaitsKeepsWhenItCameUp(t *testing.T) {
 		t.Errorf("%d reasons are left of an item that is gone", n)
 	}
 }
+
+func TestReadyIsNoNewsWhenTheSiteAnswersLate(t *testing.T) {
+	s, site, first, _ := store(t)
+	h := full(1)
+	h.Quiet, h.Item.Mergeable = true, forge.NotKnown
+	save(t, s, site, first, []forge.Held{h})
+	judge := func(minute int, reasons ...needs.Reason) (up map[needs.Reason]time.Time) {
+		t.Helper()
+		var now []needs.Waiting
+		for _, r := range reasons {
+			now = append(now, needs.Waiting{Reason: r, Item: h.Item.Address(), RepoID: 11})
+		}
+		if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
+			t.Fatal(err)
+		}
+		all, err := s.Waits(t.Context(), site)
+		if err != nil {
+			t.Fatal(err)
+		}
+		up = map[needs.Reason]time.Time{}
+		for i := range all {
+			up[all[i].Reason] = all[i].Up
+		}
+		return up
+	}
+	judge(1)
+	h.Item.Mergeable, h.Asked = forge.Yes, at(2)
+	save(t, s, site, first, []forge.Held{h})
+	if up := judge(3, needs.Ready, needs.Answered); !up[needs.Ready].IsZero() || !up[needs.Answered].Equal(at(3)) {
+		t.Errorf("once the site has worked out the merge state: %v, want ready as no news and the answer as news", up)
+	}
+	judge(4)
+	if up := judge(5, needs.Ready); !up[needs.Ready].Equal(at(5)) {
+		t.Errorf("ready again later: %v, want news", up)
+	}
+}

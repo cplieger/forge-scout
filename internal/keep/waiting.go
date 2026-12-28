@@ -120,9 +120,11 @@ func replace(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time, 
 }
 
 // told ends the quiet of what was judged once, a repository's when its runs
-// were read whole.
+// were read whole. A site works out whether a pull request can be merged only
+// when somebody asks, so until it has, that it is ready is no news (2).
 func told(ctx context.Context, tx *sqlitestore.Tx, site int64) error {
-	if _, err := tx.ExecContext(ctx, `update kept set quiet = 0 where quiet = 1 and connection in (select id from connections where site = ?)`, site); err != nil {
+	if _, err := tx.ExecContext(ctx, `update kept set quiet = (select iif(kind = 'pull_request' and mergeable = 0, 2, 0) from items where id = kept.item)
+		where quiet > 0 and connection in (select id from connections where site = ?)`, site); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, `update repository_owners set quiet = 0 where quiet = 1 and site = ?
@@ -160,7 +162,7 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 	if !found {
 		_, err := tx.ExecContext(ctx, `insert into waiting(site, reason, band, item, repository, workflow, branch, run, since_at, up_at, mark)
 			values(?1, ?2, ?3, nullif(?4, 0), ?5, ?6, ?7, ?8, ?9,
-				iif(exists(select 1 from kept where item = ?4 and quiet = 1) or ?4 = 0 and exists(select 1 from repository_owners where site = ?1 and number = ?5 and quiet = 1), null, ?10), ?11)`,
+				iif(exists(select 1 from kept where item = ?4 and (quiet = 1 or quiet = 2 and ?2 = 'pr_ready')) or ?4 = 0 and exists(select 1 from repository_owners where site = ?1 and number = ?5 and quiet = 1), null, ?10), ?11)`,
 			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, at.UnixMilli(), w.Mark)
 		return true, err
 	}

@@ -89,12 +89,12 @@ create table kept(
   review     integer not null check(review in (0, 1)),
   lost_at    integer,
   hidden     integer not null check(hidden in (0, 1)),
-  quiet      integer not null check(quiet in (0, 1)),
+  quiet      integer not null check(quiet between 0 and 2),
   primary key(connection, item),
   check(listed + opened + assigned + review > 0)
 ) strict, without rowid;
 create index kept_by_item on kept(item);
-create index kept_quiet on kept(connection) where quiet = 1;
+create index kept_quiet on kept(connection) where quiet > 0;
 
 create table reads(
   connection     integer not null references connections on delete cascade,
