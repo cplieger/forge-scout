@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/runstate"
-	"github.com/cplieger/go/scheduler/v2"
+	"github.com/cplieger/go/scheduler/v3"
 	"github.com/cplieger/go/slogx/capture"
 )
 

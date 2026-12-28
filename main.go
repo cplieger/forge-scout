@@ -27,7 +27,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/spend"
 	"github.com/cplieger/forgeapi/v3/github"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/scheduler/v2"
+	"github.com/cplieger/go/scheduler/v3"
 	"github.com/cplieger/go/slogx"
 )
 
@@ -116,7 +116,7 @@ func runDaemon(ctx context.Context, logLevel *slog.LevelVar, base *slog.Logger, 
 	scheduler.RunLoop(ctx, func(ctx context.Context) {
 		collector.Scan(ctx)
 		st.Set(true)
-	}, scheduler.LoopOptions{Interval: cfg.ScanInterval, FireOnStart: true, Jitter: config.ScanJitter})
+	}, scheduler.LoopOptions{Cadence: scheduler.Scheduled(cfg.ScanInterval), Jitter: config.ScanJitter})
 	log.Info("shutdown complete", "cause", context.Cause(ctx))
 	return 0
 }
