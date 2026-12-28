@@ -29,6 +29,10 @@ type Told struct {
 	Wrote int
 	Left  int
 	Asked int
+	// Runs is how many runs were new or told something new, RunsAsked how
+	// many were asked for by their number.
+	Runs      int64
+	RunsAsked int
 }
 
 // Repositories reads what each owner has.

@@ -2,7 +2,6 @@ package needs
 
 import (
 	"cmp"
-	"regexp"
 	"slices"
 	"time"
 
@@ -11,10 +10,6 @@ import (
 
 // failureLife is how long a failure stays without another judged run.
 const failureLife = 63 * 24 * time.Hour
-
-// versionTag is a branch or tag name in the form of a version: a site names
-// both alike in a run.
-var versionTag = regexp.MustCompile(`^v?\d+\.\d+\.\d+([-+.][0-9A-Za-z.+-]+)?$`)
 
 // Failing is a workflow whose newest judged run failed, on a branch that
 // counts or for a version.
@@ -87,7 +82,7 @@ func linesOf(runs []forge.Run, branches map[int64][]string) map[lineKey][]*attem
 		if r.Trigger != forge.TriggerOther {
 			continue
 		}
-		if slices.Contains(branches[r.RepoID], r.Branch) || versionTag.MatchString(r.Branch) {
+		if slices.Contains(branches[r.RepoID], r.Branch) || r.Version() {
 			k := lineKey{workflow: r.Workflow, ref: r.Branch, repo: r.RepoID}
 			lines[k] = append(lines[k], a)
 		}
@@ -139,7 +134,7 @@ func Waiting(runs []forge.Run, heads map[int64]map[string]bool) []forge.Run {
 			continue
 		case r.Trigger == forge.TriggerPullRequest:
 			k.ref = "commit " + r.Head
-		case versionTag.MatchString(r.Branch):
+		case r.Version():
 			k.ref = "version"
 		}
 		if was := newest[k]; was == nil || byStart(was, r) < 0 {

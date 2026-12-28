@@ -80,6 +80,33 @@ CREATE TABLE repository_owners(
   primary key(connection, number),
   foreign key(site, number) references repositories on delete cascade
 ) strict, without rowid;
+CREATE TABLE run_walks(
+  connection integer not null references connections on delete cascade,
+  site       integer not null,
+  repository integer not null,
+  since_at   integer not null,
+  primary key(connection, repository),
+  foreign key(site, repository) references repositories on delete cascade
+) strict, without rowid;
+CREATE TABLE runs(
+  site       integer not null,
+  repository integer not null,
+  id         integer not null,
+  workflow   text    not null,
+  name       text    not null,
+  branch     text    not null,
+  head       text    not null,
+  url        text    not null,
+  started_by text    not null check(started_by in ('other', 'pull_request', 'merge_queue')),
+  verdict    text    not null,
+  waiting    integer not null check(waiting in (0, 1)),
+  version    integer not null check(version in (0, 1)),
+  created_at integer,
+  started_at integer,
+  asked_at   integer not null,
+  primary key(site, repository, id),
+  foreign key(site, repository) references repositories on delete cascade
+) strict, without rowid;
 CREATE TABLE sites(
   id         integer primary key autoincrement,
   kind       text not null check(kind in ('github', 'gitlab', 'gitea', 'forgejo')),
@@ -92,3 +119,6 @@ CREATE INDEX items_by_repository on items(site, repo_number);
 CREATE INDEX kept_by_item on kept(item);
 CREATE INDEX repositories_by_ref on repositories(site, ref);
 CREATE INDEX repository_owners_by_repository on repository_owners(site, number);
+CREATE INDEX run_walks_by_repository on run_walks(site, repository);
+CREATE INDEX runs_by_line on runs(site, repository, workflow, branch, started_at);
+CREATE INDEX runs_pending on runs(site, repository) where verdict = 'pending';

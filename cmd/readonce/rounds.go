@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"log/slog"
+	"os"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/keep"
@@ -50,12 +51,20 @@ func round(ctx context.Context, c *poll.Connection, rep *report, repositories bo
 			return nil, err
 		}
 	}
-	if err := c.Items(ctx, &told); err != nil {
-		return nil, err
+	runs := os.Getenv("FORGE_RUNS")
+	if runs != "only" {
+		if err := c.Items(ctx, &told); err != nil {
+			return nil, err
+		}
+	}
+	if runs != "" {
+		if err := c.Runs(ctx, time.Now(), &told); err != nil {
+			return nil, err
+		}
 	}
 	known, err := c.Store.Known(ctx, c.ID)
 	return map[string]any{
 		"seconds": time.Since(began).Seconds(), "calls": rep.Calls - calls, "unchanged": rep.Free - free, "open": len(known),
-		"wrote": told.Wrote, "left": told.Left, "asked": told.Asked, "cut": told.Cut,
+		"wrote": told.Wrote, "left": told.Left, "asked": told.Asked, "cut": told.Cut, "runs": told.Runs, "runs_asked": told.RunsAsked,
 	}, err
 }

@@ -1,0 +1,132 @@
+package keep
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/go/sqlitestore"
+)
+
+// ChangedRuns is the kind of a change of the runs.
+const ChangedRuns = "runs"
+
+// runsASave is how many runs one save writes, so that a person's save never
+// waits for all of them.
+const runsASave = 1000
+
+const runColumns = `r.repository, r.id, r.workflow, r.name, r.branch, r.head, r.url, r.started_by, r.verdict, r.waiting, r.created_at, r.started_at`
+
+func scanRun(r *sql.Rows) (v forge.Run, err error) {
+	var created, started sql.NullInt64
+	err = r.Scan(&v.RepoID, &v.ID, &v.Workflow, &v.Name, &v.Branch, &v.Head, &v.URL, &v.Trigger, &v.Verdict, &v.Waiting, &created, &started)
+	v.Created, v.Started = timeOf(created), timeOf(started)
+	return v, err
+}
+
+// SaveRuns writes the runs that are new or that tell something new, asked for
+// at asked, and says how many those were.
+func (s *Store) SaveRuns(ctx context.Context, site int64, asked time.Time, runs []forge.Run) (changed int64, _ error) {
+	for part := range slices.Chunk(runs, runsASave) {
+		var n int64
+		err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+			for i := range part {
+				wrote, err := saveRun(ctx, tx, site, asked, &part[i])
+				if err != nil {
+					return err
+				}
+				n += wrote
+			}
+			if n == 0 {
+				return nil
+			}
+			_, err := tx.Changed(ctx, ChangedRuns)
+			return err
+		})
+		if err != nil {
+			return changed, err
+		}
+		changed += n
+	}
+	return changed, nil
+}
+
+func saveRun(ctx context.Context, tx *sqlitestore.Tx, site int64, asked time.Time, v *forge.Run) (int64, error) {
+	res, err := tx.ExecContext(ctx, `insert into runs(site, repository, id, workflow, name, branch, head, url, started_by, verdict, waiting, version, created_at, started_at, asked_at)
+		values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		on conflict(site, repository, id) do update set workflow = excluded.workflow, name = excluded.name, branch = excluded.branch, head = excluded.head,
+			url = excluded.url, started_by = excluded.started_by, verdict = excluded.verdict, waiting = excluded.waiting, version = excluded.version,
+			created_at = excluded.created_at, started_at = excluded.started_at, asked_at = excluded.asked_at
+		where excluded.asked_at >= asked_at and (workflow, name, branch, head, url, started_by, verdict, waiting, created_at, started_at) is not
+			(excluded.workflow, excluded.name, excluded.branch, excluded.head, excluded.url, excluded.started_by, excluded.verdict, excluded.waiting,
+			excluded.created_at, excluded.started_at)`,
+		site, v.RepoID, v.ID, v.Workflow, v.Name, v.Branch, v.Head, v.URL, v.Trigger, v.Verdict, v.Waiting, v.Version(), millis(v.Created), millis(v.Started), asked.UnixMilli())
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// DropRun ends a run its site no longer has.
+func (s *Store) DropRun(ctx context.Context, site, repository, id int64) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		if _, err := tx.ExecContext(ctx, `delete from runs where site = ? and repository = ? and id = ?`, site, repository, id); err != nil {
+			return err
+		}
+		_, err := tx.Changed(ctx, ChangedRuns)
+		return err
+	})
+}
+
+// JudgingRuns are the runs that can judge a branch or a version in a
+// repository of connection's owners: the repository's own ones on its default
+// branch or for a version.
+func (s *Store) JudgingRuns(ctx context.Context, connection int64) ([]forge.Run, error) {
+	return s.runs(ctx, `select `+runColumns+` from repository_owners o
+		join repositories p on p.site = o.site and p.number = o.number and not p.archived
+		join runs r on r.site = o.site and r.repository = o.number
+		where o.connection = ? and r.started_by = 'other' and (r.branch = p.default_branch or r.version)`, connection)
+}
+
+// PendingRuns are the runs that have not ended in a repository of connection's
+// owners.
+func (s *Store) PendingRuns(ctx context.Context, connection int64) ([]forge.Run, error) {
+	return s.runs(ctx, `select `+runColumns+` from repository_owners o
+		join repositories p on p.site = o.site and p.number = o.number and not p.archived
+		join runs r on r.site = o.site and r.repository = o.number and r.verdict = 'pending'
+		where o.connection = ?`, connection)
+}
+
+func (s *Store) runs(ctx context.Context, query string, args ...any) (all []forge.Run, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		all, err = sqlitestore.All(ctx, tx, scanRun, query, args...)
+		return err
+	})
+	return all, err
+}
+
+// RunWalks are the times from which each repository's runs are read next.
+func (s *Store) RunWalks(ctx context.Context, connection int64) (map[int64]time.Time, error) {
+	since := map[int64]time.Time{}
+	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
+			var repository int64
+			var at sql.NullInt64
+			err := r.Scan(&repository, &at)
+			since[repository] = timeOf(at)
+			return err
+		}, `select repository, since_at from run_walks where connection = ?`, connection)
+	})
+	return since, err
+}
+
+// SaveRunWalk sets from when a repository's runs are read next.
+func (s *Store) SaveRunWalk(ctx context.Context, site, connection, repository int64, since time.Time) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `insert into run_walks(connection, site, repository, since_at) values(?, ?, ?, ?)
+			on conflict(connection, repository) do update set since_at = excluded.since_at`, connection, site, repository, since.UnixMilli())
+		return err
+	})
+}

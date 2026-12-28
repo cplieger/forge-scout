@@ -1,6 +1,9 @@
 package forge
 
-import "time"
+import (
+	"regexp"
+	"time"
+)
 
 // Known says whether a site has told a yes-or-no fact. Its zero value is not
 // known, which is never the same as no.
@@ -172,6 +175,13 @@ type Run struct {
 	// one that waits for a timer.
 	Waiting bool
 }
+
+// versionTag is a branch or tag name in the form of a version: a site names
+// both alike in a run.
+var versionTag = regexp.MustCompile(`^v?\d+\.\d+\.\d+([-+.][0-9A-Za-z.+-]+)?$`)
+
+// Version reports a run for a branch or tag named as a version.
+func (r *Run) Version() bool { return versionTag.MatchString(r.Branch) }
 
 // WorkflowState is whether a workflow runs.
 type WorkflowState string

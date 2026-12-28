@@ -1,0 +1,152 @@
+package poll
+
+import (
+	"context"
+	"slices"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/needs"
+	"github.com/cplieger/forge-scout/internal/sites"
+)
+
+const (
+	// firstDays is how far back the first reading of a repository's runs goes.
+	firstDays = 8
+	// overlap is how much of what was read is read again: a site lists some
+	// runs late.
+	overlap = time.Hour
+	// maxRunsAsked is how many runs one round asks for by their number.
+	maxRunsAsked = 100
+)
+
+// Runs reads the runs each repository started since the last whole reading,
+// then those by their number that can still change what waits.
+func (c *Connection) Runs(ctx context.Context, now time.Time, told *Told) error {
+	repos, err := c.Store.Repositories(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	since, err := c.Store.RunWalks(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	asks := runsAsks(repos, since, now)
+	for i, l := range c.Reader.Runs(ctx, asks) {
+		n, err := c.Store.SaveRuns(ctx, c.Site, l.Asked, l.Rows)
+		if err != nil {
+			return err
+		}
+		told.Runs += n
+		if err := c.read(ctx, told, "runs "+l.Of, l.Asked, l.Cut); err != nil {
+			return err
+		}
+		// The time stands still while nothing is new, so that the site can
+		// answer "unchanged".
+		_, begun := since[asks[i].Repo.ForgeID]
+		if from := next(asks[i].Since, l.Rows); l.Whole() && (!begun || from.After(asks[i].Since)) {
+			if err := c.Store.SaveRunWalk(ctx, c.Site, c.ID, asks[i].Repo.ForgeID, from); err != nil {
+				return err
+			}
+		}
+	}
+	return c.askRuns(ctx, now, told, asks)
+}
+
+func runsAsks(repos []forge.Repo, since map[int64]time.Time, now time.Time) []sites.RunsAsk {
+	var asks []sites.RunsAsk
+	for i := range repos {
+		if repos[i].Archived {
+			continue
+		}
+		from, ok := since[repos[i].ForgeID]
+		if !ok {
+			from = now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -firstDays)
+		}
+		asks = append(asks, sites.RunsAsk{Repo: repos[i], Since: from})
+	}
+	return asks
+}
+
+// next is from when to read after a whole reading from since that brought rows.
+func next(since time.Time, rows []forge.Run) time.Time {
+	for i := range rows {
+		if at := rows[i].Created.Add(-overlap); at.After(since) {
+			since = at
+		}
+	}
+	return since
+}
+
+// askRuns asks for the runs that the lists from asks no longer hold and that
+// still matter: those that have not ended, and the failed ones behind what
+// waits, since an old run can be started again.
+func (c *Connection) askRuns(ctx context.Context, now time.Time, told *Told, asks []sites.RunsAsk) error {
+	pending, err := c.Store.PendingRuns(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	judging, err := c.Store.JudgingRuns(ctx, c.ID)
+	if err != nil {
+		return err
+	}
+	branches := map[int64][]string{}
+	from := map[int64]*sites.RunsAsk{}
+	for i := range asks {
+		branches[asks[i].Repo.ForgeID] = []string{asks[i].Repo.DefaultBranch}
+		from[asks[i].Repo.ForgeID] = &asks[i]
+	}
+	failing := needs.Judge(judging, branches, nil, now)
+	wanted := slices.Clone(newest(pending))
+	for i := range failing {
+		wanted = append(wanted, failing[i].Last)
+	}
+	var out []sites.RunAsk
+	for i := range wanted {
+		r := &wanted[i]
+		a := from[r.RepoID]
+		if a == nil || !r.Created.Before(a.Since) || len(out) == maxRunsAsked || slices.ContainsFunc(out, func(o sites.RunAsk) bool { return o.ID == r.ID && o.Repo.ForgeID == r.RepoID }) {
+			continue
+		}
+		out = append(out, sites.RunAsk{Repo: a.Repo, ID: r.ID})
+	}
+	told.RunsAsked += len(out)
+	answers := c.Reader.AskRuns(ctx, out)
+	for i := range answers {
+		a := &answers[i]
+		switch {
+		case a.Gone:
+			err = c.Store.DropRun(ctx, c.Site, a.Ask.Repo.ForgeID, a.Ask.ID)
+		case a.Reason == "":
+			var n int64
+			n, err = c.Store.SaveRuns(ctx, c.Site, a.Asked, []forge.Run{a.Run})
+			told.Runs += n
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// newest is the newest run of each workflow and branch: a newer one overtakes
+// the others, so nobody has to know how those ended.
+func newest(runs []forge.Run) []forge.Run {
+	type line struct {
+		workflow, branch string
+		repo             int64
+	}
+	last := map[line]*forge.Run{}
+	for i := range runs {
+		k := line{runs[i].Workflow, runs[i].Branch, runs[i].RepoID}
+		if was := last[k]; was == nil || was.ID < runs[i].ID {
+			last[k] = &runs[i]
+		}
+	}
+	out := make([]forge.Run, 0, len(last))
+	for _, r := range last {
+		out = append(out, *r)
+	}
+	slices.SortFunc(out, func(a, b forge.Run) int { return b.Created.Compare(a.Created) })
+	return out
+}

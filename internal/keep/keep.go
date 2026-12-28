@@ -33,7 +33,7 @@ var Part = sqlitestore.Part{
 	Name:  "app",
 	Steps: []sqlitestore.Step{{SQL: tables}},
 	// What a reading gives again.
-	NoBackup: []string{"repositories", "repository_owners", "items", "item_labels", "kept", "reads"},
+	NoBackup: []string{"repositories", "repository_owners", "items", "item_labels", "kept", "reads", "runs", "run_walks"},
 }
 
 // Store is the open file.

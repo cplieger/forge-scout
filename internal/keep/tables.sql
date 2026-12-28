@@ -99,3 +99,35 @@ create table reads(
   cut            text    not null,
   primary key(connection, list)
 ) strict, without rowid;
+
+create table runs(
+  site       integer not null,
+  repository integer not null,
+  id         integer not null,
+  workflow   text    not null,
+  name       text    not null,
+  branch     text    not null,
+  head       text    not null,
+  url        text    not null,
+  started_by text    not null check(started_by in ('other', 'pull_request', 'merge_queue')),
+  verdict    text    not null,
+  waiting    integer not null check(waiting in (0, 1)),
+  version    integer not null check(version in (0, 1)),
+  created_at integer,
+  started_at integer,
+  asked_at   integer not null,
+  primary key(site, repository, id),
+  foreign key(site, repository) references repositories on delete cascade
+) strict, without rowid;
+create index runs_by_line on runs(site, repository, workflow, branch, started_at);
+create index runs_pending on runs(site, repository) where verdict = 'pending';
+
+create table run_walks(
+  connection integer not null references connections on delete cascade,
+  site       integer not null,
+  repository integer not null,
+  since_at   integer not null,
+  primary key(connection, repository),
+  foreign key(site, repository) references repositories on delete cascade
+) strict, without rowid;
+create index run_walks_by_repository on run_walks(site, repository);
