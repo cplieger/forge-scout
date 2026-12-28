@@ -3,6 +3,14 @@ CREATE TABLE connections(
   site       integer not null references sites on delete restrict,
   created_at integer not null
 ) strict;
+CREATE TABLE ended(
+  site     integer not null references sites on delete cascade,
+  repo_ref text    not null,
+  kind     text    not null,
+  number   integer not null,
+  asked_at integer not null,
+  primary key(site, repo_ref, kind, number)
+) strict, without rowid;
 CREATE TABLE item_labels(
   item integer not null references items on delete cascade,
   name text    not null,
@@ -17,7 +25,6 @@ CREATE TABLE items(
   kind              text    not null check(kind in ('pull_request', 'issue')),
   number            integer not null check(number > 0),
   title             text    not null,
-  title_folded      text    not null,
   author            text    not null,
   robot             integer not null check(robot between 0 and 2),
   url               text    not null,
@@ -60,11 +67,12 @@ CREATE TABLE mutes(
   number     integer not null,
   workflow   text    not null,
   branch     text    not null,
+  head       text    not null,
   mark       text    not null,
   muted_by   text    not null,
   muted_at   integer not null,
   gone_at    integer,
-  unique(site, repository, kind, number, workflow, branch, reason)
+  unique(site, repository, kind, number, workflow, branch, head, reason)
 ) strict;
 CREATE TABLE reads(
   connection     integer not null references connections on delete cascade,
@@ -122,6 +130,8 @@ CREATE TABLE runs(
   version    integer not null check(version in (0, 1)),
   created_at integer,
   started_at integer,
+  judged     text    not null check(judged in ('', 'passing', 'failing')),
+  judged_at  integer,
   asked_at   integer not null,
   primary key(site, repository, id),
   foreign key(site, repository) references repositories on delete cascade
@@ -141,6 +151,7 @@ CREATE TABLE waiting(
   repository integer not null,
   workflow   text    not null,
   branch     text    not null,
+  head       text    not null,
   run        integer not null,
   since_at   integer,
   up_at      integer,
@@ -174,7 +185,7 @@ CREATE INDEX repository_owners_by_repository on repository_owners(site, number);
 CREATE INDEX repository_owners_quiet on repository_owners(site) where quiet = 1;
 CREATE INDEX run_walks_by_repository on run_walks(site, repository);
 CREATE INDEX runs_by_line on runs(site, repository, workflow, branch, started_at);
-CREATE INDEX runs_pending on runs(site, repository) where verdict = 'pending';
-CREATE INDEX waiting_by_band on waiting(band, since_at, id);
+CREATE INDEX runs_pending on runs(site, repository, workflow, branch) where verdict = 'pending';
+CREATE INDEX waiting_by_band on waiting(site, band, since_at, id);
 CREATE UNIQUE INDEX waiting_items on waiting(item, reason) where item is not null;
-CREATE UNIQUE INDEX waiting_lines on waiting(site, repository, workflow, branch, reason) where item is null;
+CREATE UNIQUE INDEX waiting_lines on waiting(site, repository, workflow, branch, head, reason) where item is null;

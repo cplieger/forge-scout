@@ -1,7 +1,6 @@
 package poll
 
 import (
-	"cmp"
 	"math/rand/v2"
 	"slices"
 	"strings"
@@ -64,6 +63,23 @@ func withPulls(repos []forge.Repo, lists []sites.ItemList) []forge.Repo {
 	return slices.DeleteFunc(slices.Clone(repos), func(r forge.Repo) bool { return r.Archived || !with[r.Ref] && !cut[r.Owner] })
 }
 
+// leaveArchived takes the items of archived repositories out of known and
+// lists, and answers the known ones: the site refuses every action there, so
+// they are nobody's work.
+func leaveArchived(repos []forge.Repo, known map[forge.Address]*forge.Held, lists []sites.ItemList) (leave []keep.Ended) {
+	closed := archived(repos)
+	for k, h := range known {
+		if closed[k.Repo] {
+			leave = append(leave, keep.Ended{Address: k, Asked: h.Asked})
+			delete(known, k)
+		}
+	}
+	for i := range lists {
+		lists[i].Rows = without(lists[i].Rows, closed)
+	}
+	return leave
+}
+
 func archived(repos []forge.Repo) map[string]bool {
 	out := map[string]bool{}
 	for i := range repos {
@@ -78,21 +94,10 @@ func without(items []forge.Item, repos map[string]bool) []forge.Item {
 	return slices.DeleteFunc(items, func(i forge.Item) bool { return repos[i.RepoRef] })
 }
 
-// inTurn is missing in the order to ask in: those that were still there the
-// last time, then the lost ones in a new order each time, so that none waits
-// for good behind others that never answer.
-func inTurn(missing []forge.Address, known map[forge.Address]*forge.Held) []forge.Address {
+// inAnyOrder is missing in a new order each time, so that none waits for good
+// behind others that never answer.
+func inAnyOrder(missing []forge.Address) []forge.Address {
 	out := slices.Clone(missing)
 	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
-	slices.SortStableFunc(out, func(a, b forge.Address) int {
-		return cmp.Compare(rank(known[a]), rank(known[b]))
-	})
 	return out
-}
-
-func rank(h *forge.Held) int {
-	if h.Lost.IsZero() {
-		return 0
-	}
-	return 1
 }

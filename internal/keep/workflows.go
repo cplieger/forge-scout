@@ -27,8 +27,13 @@ func scanWorkflow(r *sql.Rows) (v forge.Workflow, err error) {
 // list read whole: those it lacks are gone.
 func (s *Store) SaveWorkflows(ctx context.Context, site, repository int64, asked time.Time, read []forge.Workflow) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if _, err := tx.ExecContext(ctx, `update repositories set workflows_at = ? where site = ? and number = ?`, asked.UnixMilli(), site, repository); err != nil {
+		res, err := tx.ExecContext(ctx, `update repositories set workflows_at = ?1 where site = ?2 and number = ?3 and coalesce(workflows_at, 0) <= ?1`, asked.UnixMilli(), site, repository)
+		if err != nil {
 			return err
+		}
+		// A newer list is stored, or the repository is gone.
+		if n, failed := res.RowsAffected(); failed != nil || n == 0 {
+			return failed
 		}
 		known, err := sqlitestore.All(ctx, tx, scanWorkflow, `select `+workflowColumns+` where w.site = ? and w.repository = ?`, site, repository)
 		if err != nil || sameWorkflows(known, read) {
@@ -70,8 +75,8 @@ func replaceWorkflows(ctx context.Context, tx *sqlitestore.Tx, site, repository 
 	return err
 }
 
-// Workflows are those of the site's repositories, and when each repository's
-// were last listed.
+// Workflows are those of the site's repositories in use, and when each
+// repository's were last listed.
 func (s *Store) Workflows(ctx context.Context, site int64) (all []forge.Workflow, listed map[int64]time.Time, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		all, listed, err = workflowsOf(ctx, tx, site)
@@ -81,7 +86,7 @@ func (s *Store) Workflows(ctx context.Context, site int64) (all []forge.Workflow
 }
 
 func workflowsOf(ctx context.Context, tx *sqlitestore.Tx, site int64) ([]forge.Workflow, map[int64]time.Time, error) {
-	all, err := sqlitestore.All(ctx, tx, scanWorkflow, `select `+workflowColumns+` where w.site = ?`, site)
+	all, err := sqlitestore.All(ctx, tx, scanWorkflow, `select `+workflowColumns+` join repositories r on r.site = w.site and r.number = w.repository and not r.archived where w.site = ?`, site)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -92,6 +97,6 @@ func workflowsOf(ctx context.Context, tx *sqlitestore.Tx, site int64) ([]forge.W
 		failed := r.Scan(&repository, &at)
 		listed[repository] = timeOf(at)
 		return failed
-	}, `select number, workflows_at from repositories where site = ? and workflows_at is not null`, site)
+	}, `select number, workflows_at from repositories where site = ? and workflows_at is not null and not archived`, site)
 	return all, listed, err
 }

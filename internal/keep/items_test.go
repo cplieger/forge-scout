@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -65,7 +66,11 @@ func known(t *testing.T, s *keep.Store, connection int64) map[forge.Address]*for
 
 func save(t *testing.T, s *keep.Store, site, connection int64, write []forge.Held, leave ...forge.Address) {
 	t.Helper()
-	if err := s.SaveItems(t.Context(), site, connection, write, leave); err != nil {
+	var ended []keep.Ended
+	for _, k := range leave {
+		ended = append(ended, keep.Ended{Address: k, Asked: at(0)})
+	}
+	if err := s.SaveItems(t.Context(), site, connection, write, ended); err != nil {
 		t.Fatalf("SaveItems = %v", err)
 	}
 }
@@ -111,6 +116,53 @@ func TestTwoConnectionsShareAnItem(t *testing.T) {
 	save(t, s, site, second, nil, k)
 	if n := rows(t, s, "items") + rows(t, s, "item_labels"); n != 0 {
 		t.Errorf("%d rows are left of an item nobody keeps", n)
+	}
+}
+
+func TestWhatOneAccountCannotSeeStaysAsTheOtherTold(t *testing.T) {
+	s, site, first, second := store(t)
+	a, b := full(1), full(1)
+	b.Asked = at(2)
+	b.Item.Checks, b.Item.Mergeable, b.Item.LastWord, b.Item.Head = forge.VerdictUnknown, forge.NotKnown, nil, ""
+	save(t, s, site, first, []forge.Held{a})
+	save(t, s, site, second, []forge.Held{b})
+	k := a.Item.Address()
+	if it := known(t, s, first)[k].Item; it.Checks != a.Item.Checks || it.Mergeable != forge.Yes || it.Head != "a1" || it.LastWord == nil || it.LastWord.By != "her" {
+		t.Errorf("after an answer that tells less: %+v with word %+v, want what the first one told", it, it.LastWord)
+	}
+	b.Asked, b.Item.Head = at(3), "b2"
+	save(t, s, site, second, []forge.Held{b})
+	if it := known(t, s, first)[k].Item; it.Checks != forge.VerdictUnknown || it.Mergeable != forge.NotKnown || it.Head != "b2" {
+		t.Errorf("after a new commit: %+v, want nothing of the old one's checks", it)
+	}
+}
+
+func TestAnItemThatEndedStaysGone(t *testing.T) {
+	s, site, first, _ := store(t)
+	var kinds []string
+	told := make(chan struct{}, 8)
+	stop := s.DB().OnSaved(func(all []sqlitestore.Change) {
+		for i := range all {
+			kinds = append(kinds, all[i].Kind)
+		}
+		told <- struct{}{}
+	})
+	h := full(1)
+	save(t, s, site, first, []forge.Held{h})
+	if err := s.SaveItems(t.Context(), site, first, nil, []keep.Ended{{Address: h.Item.Address(), Asked: at(5)}}); err != nil {
+		t.Fatal(err)
+	}
+	stop()
+	if !slices.Contains(kinds, keep.ChangedWaiting) {
+		t.Errorf("an item that leaves tells of %v, want what waits among them", kinds)
+	}
+	for minute, there := range map[int]int{4: 0, 6: 1} {
+		h.Asked = at(minute)
+		save(t, s, site, first, []forge.Held{h})
+		if n := len(known(t, s, first)); n != there {
+			t.Errorf("a list asked for at minute %d, after it ended at 5: %d items, want %d", minute, n, there)
+		}
+		save(t, s, site, first, nil, h.Item.Address())
 	}
 }
 

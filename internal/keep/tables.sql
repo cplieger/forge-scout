@@ -50,7 +50,6 @@ create table items(
   kind              text    not null check(kind in ('pull_request', 'issue')),
   number            integer not null check(number > 0),
   title             text    not null,
-  title_folded      text    not null,
   author            text    not null,
   robot             integer not null check(robot between 0 and 2),
   url               text    not null,
@@ -71,6 +70,15 @@ create table items(
   unique(site, repo_ref, kind, number)
 ) strict;
 create index items_by_repository on items(site, repo_number);
+
+create table ended(
+  site     integer not null references sites on delete cascade,
+  repo_ref text    not null,
+  kind     text    not null,
+  number   integer not null,
+  asked_at integer not null,
+  primary key(site, repo_ref, kind, number)
+) strict, without rowid;
 
 create table item_labels(
   item integer not null references items on delete cascade,
@@ -121,12 +129,14 @@ create table runs(
   version    integer not null check(version in (0, 1)),
   created_at integer,
   started_at integer,
+  judged     text    not null check(judged in ('', 'passing', 'failing')),
+  judged_at  integer,
   asked_at   integer not null,
   primary key(site, repository, id),
   foreign key(site, repository) references repositories on delete cascade
 ) strict, without rowid;
 create index runs_by_line on runs(site, repository, workflow, branch, started_at);
-create index runs_pending on runs(site, repository) where verdict = 'pending';
+create index runs_pending on runs(site, repository, workflow, branch) where verdict = 'pending';
 
 create table workflows(
   site       integer not null,
@@ -167,14 +177,15 @@ create table waiting(
   repository integer not null,
   workflow   text    not null,
   branch     text    not null,
+  head       text    not null,
   run        integer not null,
   since_at   integer,
   up_at      integer,
   mark       text    not null
 ) strict;
 create unique index waiting_items on waiting(item, reason) where item is not null;
-create unique index waiting_lines on waiting(site, repository, workflow, branch, reason) where item is null;
-create index waiting_by_band on waiting(band, since_at, id);
+create unique index waiting_lines on waiting(site, repository, workflow, branch, head, reason) where item is null;
+create index waiting_by_band on waiting(site, band, since_at, id);
 
 create table mutes(
   id         integer primary key autoincrement,
@@ -185,9 +196,10 @@ create table mutes(
   number     integer not null,
   workflow   text    not null,
   branch     text    not null,
+  head       text    not null,
   mark       text    not null,
   muted_by   text    not null,
   muted_at   integer not null,
   gone_at    integer,
-  unique(site, repository, kind, number, workflow, branch, reason)
+  unique(site, repository, kind, number, workflow, branch, head, reason)
 ) strict;

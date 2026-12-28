@@ -89,13 +89,21 @@ func together(lists []sites.ItemList) (map[forge.Address]*forge.Held, []forge.Ad
 func untold(it *forge.Item, lists []sites.ItemList) forge.Why {
 	told := forge.Why{}
 	for i := range lists {
-		l := &lists[i]
-		if l.Kind != it.Kind || !l.Whole() || l.For.Owner && l.Of != it.Owner || l.Repo != "" && l.Repo != it.RepoRef {
-			continue
+		if l := &lists[i]; l.Whole() && covers(l, it) {
+			told = told.Or(l.For)
 		}
-		told = told.Or(l.For)
 	}
 	return it.Why.Without(told)
+}
+
+// covers reports a list of the items of it's kind, owner and repository.
+func covers(l *sites.ItemList, it *forge.Item) bool {
+	return l.Kind == it.Kind && (!l.For.Owner || l.Of == it.Owner) && (l.Repo == "" || l.Repo == it.RepoRef)
+}
+
+// tells reports a list that has to hold it, for what keeps it.
+func tells(l *sites.ItemList, it *forge.Item) bool {
+	return covers(l, it) && it.Why.Without(l.For) != it.Why
 }
 
 // Fill gives now what it does not tell and was, an earlier answer about the

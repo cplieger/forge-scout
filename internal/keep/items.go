@@ -3,7 +3,6 @@ package keep
 import (
 	"context"
 	"database/sql"
-	"strings"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -82,12 +81,23 @@ func scanHeld(r *sql.Rows) (*forge.Held, int64, error) {
 	return &h, id, err
 }
 
+// Ended is an item that ended, or that nothing keeps any longer, by an answer
+// to a request sent at Asked.
+type Ended struct {
+	Asked time.Time
+	forge.Address
+}
+
+// endedLife is how long an item that ended is remembered, longer than any
+// reading takes.
+const endedLife = time.Hour
+
 // SaveItems writes what a reading of connection, at site, found: the items
-// that are new or changed, and those that ended or that nothing keeps for it
-// any longer. An item another connection still keeps stays. An answer to an
-// older request than the stored one changes only what keeps the item. Quiet
-// counts for an item new to connection.
-func (s *Store) SaveItems(ctx context.Context, site, connection int64, write []forge.Held, leave []forge.Address) error {
+// that are new or changed, and those that leave. An item another connection
+// still keeps stays. An answer to an older request than the stored one changes
+// only what keeps the item, and brings back none that ended since. Quiet counts
+// for an item new to connection.
+func (s *Store) SaveItems(ctx context.Context, site, connection int64, write []forge.Held, leave []Ended) error {
 	if len(write)+len(leave) == 0 {
 		return nil
 	}
@@ -99,17 +109,24 @@ func (s *Store) SaveItems(ctx context.Context, site, connection int64, write []f
 				return err
 			}
 		}
-		for _, k := range leave {
-			changed[k.Kind] = true
-			if err := drop(ctx, tx, site, connection, k); err != nil {
+		for i := range leave {
+			changed[leave[i].Kind] = true
+			if err := drop(ctx, tx, site, connection, &leave[i]); err != nil {
 				return err
 			}
 		}
-		return tell(ctx, tx, changed)
+		return tell(ctx, tx, changed, len(leave) > 0)
 	})
 }
 
-func tell(ctx context.Context, tx *sqlitestore.Tx, changed map[forge.Kind]bool) error {
+// tell names the lists that changed. What waited on an item that leaves goes
+// with it.
+func tell(ctx context.Context, tx *sqlitestore.Tx, changed map[forge.Kind]bool, leaves bool) error {
+	if leaves {
+		if _, err := tx.Changed(ctx, ChangedWaiting); err != nil {
+			return err
+		}
+	}
 	for kind := range changed {
 		list := ChangedPulls
 		if kind == forge.KindIssue {
@@ -122,23 +139,43 @@ func tell(ctx context.Context, tx *sqlitestore.Tx, changed map[forge.Kind]bool) 
 	return nil
 }
 
+// late reports an item that ended after the request behind h was sent, unless
+// connection keeps it for all that.
+func late(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h *forge.Held) (late bool, err error) {
+	it := &h.Item
+	err = tx.QueryRowContext(ctx, `select exists(select 1 from ended where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4 and asked_at >= ?5)
+			and not exists(select 1 from items i join kept k on k.item = i.id and k.connection = ?6 where i.site = ?1 and i.repo_ref = ?2 and i.kind = ?3 and i.number = ?4)`,
+		site, it.RepoRef, it.Kind, it.Number, h.Asked.UnixMilli(), connection).Scan(&late)
+	return late, err
+}
+
+// saveItem writes an item. What this answer does not tell and another
+// connection's did stays, checks and merge state only for the same commit.
 func saveItem(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h *forge.Held) error {
+	if skip, err := late(ctx, tx, site, connection, h); err != nil || skip {
+		return err
+	}
 	it := &h.Item
 	word := forge.Word{}
 	if it.LastWord != nil {
 		word = *it.LastWord
 	}
-	if _, err := tx.ExecContext(ctx, `insert into items(site, repo_ref, repo_number, repo, kind, number, title, title_folded, author, robot, url, head, target, draft,
+	if _, err := tx.ExecContext(ctx, `insert into items(site, repo_ref, repo_number, repo, kind, number, title, author, robot, url, head, target, draft,
 			checks, mergeable, changes_requested, queued, comments, created_at, updated_at, word_read, word_by, word_at, asked_at)
-		values(?1, ?2, coalesce(nullif(?3, 0), (select number from repositories where site = ?1 and ref = ?2), 0), ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14,
-			?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
+		values(?1, ?2, coalesce(nullif(?3, 0), (select number from repositories where site = ?1 and ref = ?2), 0), ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
+			?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)
 		on conflict(site, repo_ref, kind, number) do update set repo_number = excluded.repo_number, repo = excluded.repo, title = excluded.title,
-			title_folded = excluded.title_folded, author = excluded.author, robot = excluded.robot, url = excluded.url, head = excluded.head,
-			target = excluded.target, draft = excluded.draft, checks = excluded.checks, mergeable = excluded.mergeable,
-			changes_requested = excluded.changes_requested, queued = excluded.queued, comments = excluded.comments, created_at = excluded.created_at,
-			updated_at = excluded.updated_at, word_read = excluded.word_read, word_by = excluded.word_by, word_at = excluded.word_at, asked_at = excluded.asked_at
+			author = excluded.author, robot = iif(excluded.robot = 0, robot, excluded.robot), url = excluded.url,
+			head = iif(excluded.head = '', head, excluded.head), target = excluded.target, draft = excluded.draft,
+			checks = iif(excluded.checks = '' and excluded.head in ('', head), checks, excluded.checks),
+			mergeable = iif(excluded.mergeable = 0 and excluded.head in ('', head), mergeable, excluded.mergeable),
+			changes_requested = iif(excluded.changes_requested = 0 and excluded.head in ('', head), changes_requested, excluded.changes_requested),
+			queued = iif(excluded.queued = 0 and excluded.head in ('', head), queued, excluded.queued),
+			comments = excluded.comments, created_at = excluded.created_at, updated_at = excluded.updated_at,
+			word_by = iif(excluded.word_read, excluded.word_by, word_by), word_at = iif(excluded.word_read, excluded.word_at, word_at),
+			word_read = max(word_read, excluded.word_read), asked_at = excluded.asked_at
 		where excluded.asked_at >= asked_at`,
-		site, it.RepoRef, it.RepoID, it.Repo, it.Kind, it.Number, it.Title, strings.ToLower(it.Title), it.Author, it.Robot, it.URL, it.Head, it.Target, it.Draft,
+		site, it.RepoRef, it.RepoID, it.Repo, it.Kind, it.Number, it.Title, it.Author, it.Robot, it.URL, it.Head, it.Target, it.Draft,
 		it.Checks, it.Mergeable, it.ChangesRequested, it.Queued, it.Comments, millis(it.Created), millis(it.Updated), it.LastWord != nil, word.By, millis(word.At),
 		h.Asked.UnixMilli()); err != nil {
 		return err
@@ -170,12 +207,20 @@ func saveItem(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h
 
 // drop ends what keeps the item for connection, and the item with it where no
 // other connection keeps it.
-func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k forge.Address) error {
-	if _, err := tx.ExecContext(ctx, `delete from kept where connection = ?1 and item =
-		(select id from items where site = ?2 and repo_ref = ?3 and kind = ?4 and number = ?5)`, connection, site, k.Repo, k.Kind, k.Number); err != nil {
-		return err
+func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *Ended) error {
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{`delete from kept where connection = ?5 and item = (select id from items where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4)`, []any{connection}},
+		{`delete from items where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4 and not exists(select 1 from kept where item = items.id)`, nil},
+		{`insert into ended(site, repo_ref, kind, number, asked_at) values(?1, ?2, ?3, ?4, ?5)
+			on conflict do update set asked_at = max(asked_at, excluded.asked_at)`, []any{k.Asked.UnixMilli()}},
+	} {
+		if _, err := tx.ExecContext(ctx, q.sql, append([]any{site, k.Repo, k.Kind, k.Number}, q.args...)...); err != nil {
+			return err
+		}
 	}
-	_, err := tx.ExecContext(ctx, `delete from items where site = ? and repo_ref = ? and kind = ? and number = ?
-		and not exists(select 1 from kept where item = items.id)`, site, k.Repo, k.Kind, k.Number)
+	_, err := tx.ExecContext(ctx, `delete from ended where site = ? and asked_at < ?`, site, k.Asked.Add(-endedLife).UnixMilli())
 	return err
 }

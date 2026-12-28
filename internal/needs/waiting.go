@@ -19,6 +19,9 @@ type Waiting struct {
 	// Workflow and Branch name a line of runs, empty for an item.
 	Workflow string
 	Branch   string
+	// Commit is a pull request's, for a run of one: branches of two forks can
+	// have one name.
+	Commit string
 	// Item is where the item is, empty for a line of runs.
 	Item   forge.Address
 	RepoID int64
@@ -97,5 +100,9 @@ func Workflows(all []forge.Workflow) []Waiting {
 }
 
 func ofRun(r *forge.Run, reason Reason) Waiting {
-	return Waiting{Reason: reason, RepoID: r.RepoID, Workflow: r.Workflow, Branch: r.Branch, Run: r.ID}
+	w := Waiting{Reason: reason, RepoID: r.RepoID, Workflow: r.Workflow, Branch: r.Branch, Run: r.ID}
+	if r.Trigger == forge.TriggerPullRequest {
+		w.Commit = r.Head
+	}
+	return w
 }

@@ -2,6 +2,7 @@ package poll
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -44,13 +45,29 @@ func (t *Told) cut(list, why string) {
 	t.Cut[list] = why
 }
 
-// Repositories reads what each owner has.
+// Repositories reads what each owner has. One that no list holds any more goes
+// when every list was read whole: a repository that moved between two owners
+// stands in the other one's.
 func (c *Connection) Repositories(ctx context.Context, told *Told) error {
-	for _, l := range c.Reader.Repositories(ctx, c.Owners) {
-		if err := c.Store.SaveRepositories(ctx, c.Site, c.ID, l.Of, l.Asked, l.Whole(), l.Rows); err != nil {
+	lists := c.Reader.Repositories(ctx, c.Owners)
+	held, whole := map[int64]bool{}, true
+	for i := range lists {
+		l := &lists[i]
+		whole = whole && l.Whole()
+		for j := range l.Rows {
+			held[l.Rows[j].ForgeID] = true
+		}
+		if err := c.Store.SaveRepositories(ctx, c.Site, c.ID, l.Of, l.Asked, l.Rows); err != nil {
 			return err
 		}
-		if err := c.read(ctx, told, keep.RepositoriesOf(l.Of), l.Asked, l.Cut); err != nil {
+	}
+	if whole {
+		if err := c.Store.KeepRepositories(ctx, c.Site, c.ID, held); err != nil {
+			return err
+		}
+	}
+	for i := range lists {
+		if err := c.read(ctx, told, keep.RepositoriesOf(lists[i].Of), lists[i].Asked, lists[i].Whole(), lists[i].Cut); err != nil {
 			return err
 		}
 	}
@@ -72,45 +89,52 @@ func (c *Connection) Items(ctx context.Context, told *Told) error {
 	if err != nil {
 		return err
 	}
-	// The site refuses every action in an archived repository, so its items
-	// are nobody's work.
-	closed := archived(repos)
-	var leave []forge.Address
-	for k := range known {
-		if closed[k.Repo] {
-			leave = append(leave, k)
-			delete(known, k)
-		}
-	}
-	for i := range lists {
-		lists[i].Rows = without(lists[i].Rows, closed)
-	}
+	leave := leaveArchived(repos, known, lists)
 	reads, err := c.Store.Reads(ctx, c.ID)
 	if err != nil {
 		return err
 	}
 	compared := Compare(known, lists)
 	quiet(compared.Write, known, lists, reads)
-	if err := c.Store.SaveItems(ctx, c.Site, c.ID, compared.Write, leave); err != nil {
-		return err
+	if failed := c.Store.SaveItems(ctx, c.Site, c.ID, compared.Write, leave); failed != nil {
+		return failed
 	}
 	told.Wrote += len(compared.Write)
 	told.Left += len(leave)
+	overlooked, err := c.ask(ctx, told, known, compared.Ask, repos)
+	if err != nil {
+		return err
+	}
+	return c.readLists(ctx, told, lists, overlooked)
+}
+
+func (c *Connection) readLists(ctx context.Context, told *Told, lists []sites.ItemList, overlooked []forge.Item) error {
 	for i := range lists {
-		if err := c.read(ctx, told, name(&lists[i]), lists[i].Asked, lists[i].Cut); err != nil {
+		l := &lists[i]
+		cut := l.Cut
+		if l.Whole() && slices.ContainsFunc(overlooked, func(it forge.Item) bool { return tells(l, &it) }) {
+			cut = cutOverlooked
+		}
+		if err := c.read(ctx, told, name(l), l.Asked, l.Whole(), cut); err != nil {
 			return err
 		}
 	}
-	return c.ask(ctx, told, known, compared.Ask, repos)
+	return nil
 }
 
-func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Address]*forge.Held, missing []forge.Address, repos []forge.Repo) error {
+// cutOverlooked is why a list read whole is none: the site's search lost an
+// item that is open and belongs to it.
+const cutOverlooked = "overlooked"
+
+// ask asks for the items that no list holds any more, and answers those that
+// are open for all that.
+func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Address]*forge.Held, missing []forge.Address, repos []forge.Repo) ([]forge.Item, error) {
 	byRef := map[string]forge.Repo{}
 	for i := range repos {
 		byRef[repos[i].Ref] = repos[i]
 	}
 	asks := make([]sites.ItemAsk, 0, min(len(missing), maxAsked))
-	for _, k := range inTurn(missing, known) {
+	for _, k := range inAnyOrder(missing) {
 		if len(asks) == maxAsked {
 			break
 		}
@@ -121,18 +145,18 @@ func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Addres
 		asks = append(asks, sites.ItemAsk{Kind: k.Kind, Repo: repo, Number: k.Number})
 	}
 	if len(asks) == 0 {
-		return nil
+		return nil, nil
 	}
-	settled := Settle(known, c.Reader.Ask(ctx, asks))
+	settled := Settle(known, c.Reader.Ask(ctx, asks), func(ref string) bool { return byRef[ref].Ref != "" })
 	told.Asked += len(asks)
 	told.Wrote += len(settled.Write)
 	told.Left += len(settled.Leave)
-	return c.Store.SaveItems(ctx, c.Site, c.ID, settled.Write, settled.Leave)
+	return settled.Overlooked, c.Store.SaveItems(ctx, c.Site, c.ID, settled.Write, settled.Leave)
 }
 
-func (c *Connection) read(ctx context.Context, told *Told, list string, asked time.Time, cut string) error {
+func (c *Connection) read(ctx context.Context, told *Told, list string, asked time.Time, whole bool, cut string) error {
 	if cut != "" {
 		told.cut(list, cut)
 	}
-	return c.Store.SaveRead(ctx, c.ID, list, asked, cut)
+	return c.Store.SaveRead(ctx, c.ID, list, asked, whole, cut)
 }

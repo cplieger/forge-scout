@@ -26,8 +26,9 @@ type Stand struct {
 	// Items are the open ones, each kept for whatever any connection keeps it
 	// for. Labels are left out.
 	Items []forge.Item
-	// Runs are those that can judge a branch or a version, and those that have
-	// not ended.
+	// Runs are those that can judge a branch or a version, those that have not
+	// ended, and whatever ran on the same workflow and branch as one of these: a
+	// newer run overtakes it.
 	Runs []forge.Run
 }
 
@@ -48,21 +49,23 @@ func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err er
 	if err != nil {
 		return v, err
 	}
-	v.Runs, err = sqlitestore.All(ctx, tx, scanRun, `select `+runColumns+` from repositories p join runs r on r.site = p.site and r.repository = p.number
+	runs, err := sqlitestore.All(ctx, tx, scanRun, `select `+runColumns+` from repositories p join runs r on r.site = p.site and r.repository = p.number
 		where p.site = ? and not p.archived and exists(select 1 from repository_owners o where o.site = p.site and o.number = p.number)
-			and (r.verdict = 'pending' or r.started_by = 'other' and (r.branch = p.default_branch or r.version))`, site)
+			and (r.started_by = 'other' and (r.branch = p.default_branch or r.version)
+				or exists(select 1 from runs w where w.site = r.site and w.repository = r.repository and w.workflow = r.workflow and w.branch = r.branch and w.verdict = 'pending'))`, site)
 	if err != nil {
 		return v, err
 	}
+	v.Runs = attempts(runs)
 	v.Workflows, v.Listed, err = workflowsOf(ctx, tx, site)
 	return v, err
 }
 
 // reasonKey is what one stored reason is of: an item, or a line of runs.
 type reasonKey struct {
-	reason           needs.Reason
-	workflow, branch string
-	item, repository int64
+	reason                   needs.Reason
+	workflow, branch, commit string
+	item, repository         int64
 }
 
 // raised is what of a stored reason can change.
@@ -138,18 +141,18 @@ func reasons(ctx context.Context, tx *sqlitestore.Tx, site int64) (map[reasonKey
 	err := sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
 		var k reasonKey
 		var v raised
-		err := r.Scan(&v.id, &k.reason, &k.item, &k.repository, &k.workflow, &k.branch, &v.run, &v.since, &v.mark)
+		err := r.Scan(&v.id, &k.reason, &k.item, &k.repository, &k.workflow, &k.branch, &k.commit, &v.run, &v.since, &v.mark)
 		if err == nil {
 			was[k] = v
 		}
 		return err
-	}, `select id, reason, coalesce(item, 0), iif(item is null, repository, 0), workflow, branch, run, since_at, mark from waiting where site = ?`, site)
+	}, `select id, reason, coalesce(item, 0), iif(item is null, repository, 0), workflow, branch, head, run, since_at, mark from waiting where site = ?`, site)
 	return was, err
 }
 
 // saveWaiting writes w where it is new or changed, and takes it out of was.
 func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time, was map[reasonKey]raised, w *needs.Waiting) (bool, error) {
-	k := reasonKey{reason: w.Reason, repository: w.RepoID, workflow: w.Workflow, branch: w.Branch}
+	k := reasonKey{reason: w.Reason, repository: w.RepoID, workflow: w.Workflow, branch: w.Branch, commit: w.Commit}
 	if w.Item != (forge.Address{}) {
 		k.repository = 0
 		if err := tx.QueryRowContext(ctx, `select id from items where site = ? and repo_ref = ? and kind = ? and number = ?`,
@@ -161,10 +164,10 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 	delete(was, k)
 	since := millis(w.Since)
 	if !found {
-		_, err := tx.ExecContext(ctx, `insert into waiting(site, reason, band, item, repository, workflow, branch, run, since_at, up_at, mark)
+		_, err := tx.ExecContext(ctx, `insert into waiting(site, reason, band, item, repository, workflow, branch, run, since_at, up_at, mark, head)
 			values(?1, ?2, ?3, nullif(?4, 0), ?5, ?6, ?7, ?8, ?9,
-				iif(exists(select 1 from kept where item = ?4 and (quiet = 1 or quiet = 2 and ?2 = 'pr_ready')) or ?4 = 0 and exists(select 1 from repository_owners where site = ?1 and number = ?5 and quiet = 1), null, ?10), ?11)`,
-			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, at.UnixMilli(), w.Mark)
+				iif(exists(select 1 from kept where item = ?4 and (quiet = 1 or quiet = 2 and ?2 = 'pr_ready')) or ?4 = 0 and exists(select 1 from repository_owners where site = ?1 and number = ?5 and quiet = 1), null, ?10), ?11, ?12)`,
+			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, at.UnixMilli(), w.Mark, w.Commit)
 		return true, err
 	}
 	if held == (raised{mark: w.Mark, since: since, id: held.id, run: w.Run}) {
@@ -182,11 +185,11 @@ func (s *Store) Waits(ctx context.Context, site int64) (all []Waits, err error) 
 			var since, up, muted sql.NullInt64
 			var ref, kind sql.NullString
 			var number sql.NullInt64
-			err = r.Scan(&v.ID, &v.Reason, &v.RepoID, &v.Workflow, &v.Branch, &v.Run, &since, &up, &v.Mark, &ref, &kind, &number, &muted, &v.MutedBy)
+			err = r.Scan(&v.ID, &v.Reason, &v.RepoID, &v.Workflow, &v.Branch, &v.Commit, &v.Run, &since, &up, &v.Mark, &ref, &kind, &number, &muted, &v.MutedBy)
 			v.Since, v.Up, v.MutedAt = timeOf(since), timeOf(up), timeOf(muted)
 			v.Item = forge.Address{Repo: ref.String, Kind: forge.Kind(kind.String), Number: int(number.Int64)}
 			return v, err
-		}, `select w.id, w.reason, w.repository, w.workflow, w.branch, w.run, w.since_at, w.up_at, w.mark, i.repo_ref, i.kind, i.number,
+		}, `select w.id, w.reason, w.repository, w.workflow, w.branch, w.head, w.run, w.since_at, w.up_at, w.mark, i.repo_ref, i.kind, i.number,
 				m.muted_at, coalesce(m.muted_by, '')
 			from waiting w left join items i on i.id = w.item left join mutes m on `+sameLine+` where w.site = ? order by w.band, w.since_at, w.id limit 100000`, site)
 		return err

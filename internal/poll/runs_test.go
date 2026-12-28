@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 )
@@ -70,5 +71,27 @@ func TestRunsOverSeveralRounds(t *testing.T) {
 	read(hour(6))
 	if told, got = read(hour(7)); got[4] != "" {
 		t.Errorf("run 4 is still held after its site lost it: %+v, %v", told, got)
+	}
+}
+
+func TestAFailureStaysWhileItsRunIsRepeated(t *testing.T) {
+	f, c := home(t)
+	step := func(minute int, status, conclusion string) []keep.Waits {
+		t.Helper()
+		f.Actions.AddRun(&githubtest.WorkflowRun{
+			Repo: "me/app", RepoID: 11, ID: 1, RunNumber: 1, WorkflowID: 5, Path: ci, Name: "ci", HeadBranch: "main", HeadSHA: "a1", Event: "push",
+			Status: status, Conclusion: conclusion, CreatedAt: began, StartedAt: at(minute), UpdatedAt: at(minute),
+		})
+		_, all := turn(t, c, minute)
+		return all
+	}
+	for i, s := range []struct {
+		status, conclusion string
+		waits              int
+	}{{"completed", "failure", 1}, {"in_progress", "", 1}, {"completed", "cancelled", 1}, {"in_progress", "", 1}, {"completed", "success", 0}} {
+		all := step(i+1, s.status, s.conclusion)
+		if len(all) != s.waits {
+			t.Errorf("step %d, %s %s: %+v, want %d waiting", i, s.status, s.conclusion, all, s.waits)
+		}
 	}
 }

@@ -40,11 +40,21 @@ func TestWorkflowsKeepSinceWhenTheyAreOff(t *testing.T) {
 	if n := rows(t, s, "workflow_off_since"); n != 0 {
 		t.Errorf("%d times are left of a workflow that is gone", n)
 	}
+	// A list asked for before the last one changes nothing.
+	if err := s.SaveWorkflows(t.Context(), site, 11, at(2), []forge.Workflow{flow(5, forge.WorkflowOn)}); err != nil || rows(t, s, "workflows") != 0 {
+		t.Errorf("after an older list: %v and %d workflows, want none", err, rows(t, s, "workflows"))
+	}
 	// Since when one is off goes with its repository.
 	if err := s.SaveWorkflows(t.Context(), site, 11, at(9), []forge.Workflow{flow(6, forge.WorkflowOffInactivity)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SaveRepositories(t.Context(), site, first, "me", at(10), true, nil); err != nil {
+	if err := s.SaveRepositories(t.Context(), site, first, "me", at(10), []forge.Repo{{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main", Archived: true}}); err != nil {
+		t.Fatal(err)
+	}
+	if got, listed, err := s.Workflows(t.Context(), site); err != nil || len(got)+len(listed) != 0 {
+		t.Errorf("Workflows of an archived repository = %v, %v, %v, want none", got, listed, err)
+	}
+	if err := s.KeepRepositories(t.Context(), site, first, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := rows(t, s, "workflow_off_since") + rows(t, s, "workflows"); n != 0 {

@@ -29,7 +29,9 @@ func TestSettle(t *testing.T) {
 		why    forge.Why
 		lost   time.Time
 		hidden bool
+		moved  bool
 	}{
+		"open, its repository left the owner":       {known: held(0, pull(1, owner)), fate: sites.FateOpen, item: pull(1, forge.Why{}), asked: 1, moved: true, leaves: true},
 		"closed":                                    {known: held(0, pull(1, owner)), fate: sites.FateClosed, asked: 1, leaves: true},
 		"deleted":                                   {known: held(0, pull(1, owner)), fate: sites.FateGone, asked: 1, leaves: true},
 		"open, and nothing keeps it for me":         {known: held(0, pull(1, review)), fate: sites.FateOpen, item: pull(1, forge.Why{}), asked: 1, leaves: true},
@@ -47,9 +49,9 @@ func TestSettle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ask := sites.ItemAsk{Kind: forge.KindPullRequest, Repo: forge.Repo{Ref: "app"}, Number: 1}
-			got := poll.Settle(tc.known, []sites.Answer{{Ask: ask, Asked: at(tc.asked), Fate: tc.fate, Item: tc.item}})
-			if (len(got.Leave) == 1) != tc.leaves || (got.Overlooked == 1) != tc.overlooked {
-				t.Errorf("Settle = leaves %v, overlooked %d, want %v and %v", got.Leave, got.Overlooked, tc.leaves, tc.overlooked)
+			got := poll.Settle(tc.known, []sites.Answer{{Ask: ask, Asked: at(tc.asked), Fate: tc.fate, Item: tc.item}}, func(string) bool { return !tc.moved })
+			if (len(got.Leave) == 1) != tc.leaves || (len(got.Overlooked) == 1) != tc.overlooked {
+				t.Errorf("Settle = leaves %v, overlooked %v, want %v and %v", got.Leave, got.Overlooked, tc.leaves, tc.overlooked)
 			}
 			if (len(got.Write) == 1) == tc.why.None() {
 				t.Fatalf("Settle writes %+v, want %+v", got.Write, tc.why)

@@ -3,9 +3,11 @@ package needs
 import (
 	"cmp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"golang.org/x/mod/semver"
 )
 
 // FailureLife is how long a failure stays without another judged run.
@@ -61,16 +63,14 @@ func (d Defined) gone(r *forge.Run) bool {
 // as its newest attempt.
 func Judge(runs []forge.Run, branches map[int64][]string, defined map[int64]Defined, now time.Time) []Failing {
 	lines := linesOf(runs, branches)
-	passed := map[lineKey]time.Time{}
+	passed := map[lineKey][]forge.Run{}
 	var out []Failing
 	for k, line := range lines {
 		release := !slices.Contains(branches[k.repo], k.ref)
 		f, ok := judgeLine(line, now)
-		if release && !ok {
+		if pass := newestPass(line); release && !ok && pass != nil {
 			every := lineKey{workflow: k.workflow, repo: k.repo}
-			if t := newestPass(line); t.After(passed[every]) {
-				passed[every] = t
-			}
+			passed[every] = append(passed[every], *pass)
 		}
 		if ok && !defined[k.repo].gone(&f.Last) {
 			f.Release = release
@@ -79,7 +79,7 @@ func Judge(runs []forge.Run, branches map[int64][]string, defined map[int64]Defi
 	}
 	// A newer version that passed the same workflow ends an older one's failure.
 	out = slices.DeleteFunc(out, func(f Failing) bool {
-		return f.Release && passed[lineKey{workflow: f.Last.Workflow, repo: f.Last.RepoID}].After(f.Last.Created)
+		return f.Release && slices.ContainsFunc(passed[lineKey{workflow: f.Last.Workflow, repo: f.Last.RepoID}], func(p forge.Run) bool { return newerVersion(&p, &f.Last) })
 	})
 	slices.SortFunc(out, func(a, b Failing) int {
 		return cmp.Or(a.Since.Compare(b.Since), cmp.Compare(a.Last.RepoID, b.Last.RepoID), cmp.Compare(a.Last.Workflow, b.Last.Workflow), cmp.Compare(a.Last.Branch, b.Last.Branch))
@@ -122,16 +122,28 @@ func judgeLine(line []*attempts, now time.Time) (Failing, bool) {
 			failing = false
 		}
 	}
-	return f, failing && now.Sub(f.Last.Started) < FailureLife
+	// A site that dates no run lets no failure grow old.
+	return f, failing && (f.Last.Started.IsZero() || now.Sub(f.Last.Started) < FailureLife)
 }
 
-func newestPass(line []*attempts) (newest time.Time) {
+func newestPass(line []*attempts) (newest *forge.Run) {
 	for _, a := range line {
-		if a.run.Verdict == forge.VerdictPassing && a.run.Created.After(newest) {
-			newest = a.run.Created
+		if a.run.Verdict == forge.VerdictPassing && (newest == nil || a.run.Created.After(newest.Created)) {
+			newest = &a.run
 		}
 	}
 	return newest
+}
+
+// newerVersion reports that a is for a newer version than b, whenever each
+// ran: a repair of an old version passes after a new one failed. Names that
+// are no whole version are told apart by their time.
+func newerVersion(a, b *forge.Run) bool {
+	v, w := "v"+strings.TrimPrefix(a.Branch, "v"), "v"+strings.TrimPrefix(b.Branch, "v")
+	if semver.IsValid(v) && semver.IsValid(w) {
+		return semver.Compare(v, w) > 0
+	}
+	return a.Created.After(b.Created)
 }
 
 // HeldRuns answers the runs that go on only after a person did something, oldest
@@ -141,8 +153,7 @@ func newestPass(line []*attempts) (newest time.Time) {
 // version, so a step nobody ever takes does not stay for good.
 func HeldRuns(runs []forge.Run, heads map[int64]map[string]bool) []forge.Run {
 	newest := map[lineKey]*forge.Run{}
-	for _, a := range newestAttempts(runs) {
-		r := &a.run
+	for _, r := range latestAttempts(runs) {
 		k := lineKey{workflow: r.Workflow, ref: "branch " + r.Branch, repo: r.RepoID}
 		switch {
 		case r.Trigger == forge.TriggerPullRequest && !heads[r.RepoID][r.Head]:
@@ -168,29 +179,47 @@ func HeldRuns(runs []forge.Run, heads map[int64]map[string]bool) []forge.Run {
 
 // attempts is what is known of one run over all its attempts.
 type attempts struct {
+	// run is its newest attempt that passed or failed, or the newest where
+	// none did.
 	run forge.Run
-	// repeating is a run whose newest attempt has not ended: run keeps the
-	// verdict of the one before.
+	// repeating is a run whose newest attempt has not ended.
 	repeating bool
 }
 
+// judges reports a verdict that says how it went: a run started again and then
+// cancelled repairs nothing.
+func judges(v forge.Verdict) bool { return v == forge.VerdictPassing || v == forge.VerdictFailing }
+
 // newestAttempts is runs with each run once.
 func newestAttempts(runs []forge.Run) map[[2]int64]*attempts {
-	sorted := make([]*forge.Run, len(runs))
-	for i := range runs {
-		sorted[i] = &runs[i]
-	}
-	slices.SortStableFunc(sorted, byStart)
 	out := make(map[[2]int64]*attempts, len(runs))
-	for _, r := range sorted {
+	for _, r := range oldestFirst(runs) {
 		k := [2]int64{r.RepoID, r.ID}
-		if was := out[k]; was != nil && r.Verdict == forge.VerdictPending && was.run.Verdict != forge.VerdictPending {
-			was.repeating = true
+		if was := out[k]; was != nil && judges(was.run.Verdict) && !judges(r.Verdict) {
+			was.repeating = r.Verdict == forge.VerdictPending
 			continue
 		}
 		out[k] = &attempts{run: *r}
 	}
 	return out
+}
+
+// latestAttempts is the newest attempt of each run, whatever came of it.
+func latestAttempts(runs []forge.Run) map[[2]int64]*forge.Run {
+	out := make(map[[2]int64]*forge.Run, len(runs))
+	for _, r := range oldestFirst(runs) {
+		out[[2]int64{r.RepoID, r.ID}] = r
+	}
+	return out
+}
+
+func oldestFirst(runs []forge.Run) []*forge.Run {
+	sorted := make([]*forge.Run, len(runs))
+	for i := range runs {
+		sorted[i] = &runs[i]
+	}
+	slices.SortStableFunc(sorted, byStart)
+	return sorted
 }
 
 func byStart(a, b *forge.Run) int {

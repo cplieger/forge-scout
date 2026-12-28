@@ -38,27 +38,39 @@ func scanRepository(r *sql.Rows) (v forge.Repo, err error) {
 }
 
 // SaveRepositories writes what an owner's list, asked for at asked, told
-// connection. A list read whole ends those it lacks. A repository with a new
-// name or owner keeps its number, and its items follow it. Where the list was
-// never read whole before, what its repositories' runs show is not news.
-func (s *Store) SaveRepositories(ctx context.Context, site, connection int64, owner string, asked time.Time, whole bool, read []forge.Repo) error {
+// connection. A repository with a new name or owner keeps its number, and its
+// items follow it. Where the list was never read whole before, what its
+// repositories' runs show is not news.
+func (s *Store) SaveRepositories(ctx context.Context, site, connection int64, owner string, asked time.Time, read []forge.Repo) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		known, err := repositories(ctx, tx, connection)
 		if err != nil {
 			return err
 		}
 		changed, err := saveList(ctx, tx, site, connection, owner, asked, known, read)
+		if err != nil || !changed {
+			return err
+		}
+		_, err = tx.Changed(ctx, ChangedRepositories)
+		return err
+	})
+}
+
+// KeepRepositories ends connection's repositories that are not among those
+// numbered here, all that its owners' lists hold, each read whole.
+func (s *Store) KeepRepositories(ctx context.Context, site, connection int64, numbers map[int64]bool) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		known, err := repositories(ctx, tx, connection)
 		if err != nil {
 			return err
 		}
-		if whole {
-			var gone bool
-			if gone, err = dropMissing(ctx, tx, site, connection, owner, known, read); err != nil {
-				return err
+		gone := slices.DeleteFunc(known, func(r forge.Repo) bool { return numbers[r.ForgeID] })
+		for i := range gone {
+			if failed := dropRepository(ctx, tx, site, connection, gone[i].ForgeID); failed != nil {
+				return failed
 			}
-			changed = changed || gone
 		}
-		if changed {
+		if len(gone) > 0 {
 			_, err = tx.Changed(ctx, ChangedRepositories)
 		}
 		return err
@@ -107,19 +119,6 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 	return nil
 }
 
-// dropMissing ends owner's known repositories that read, a whole list, lacks.
-func dropMissing(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, owner string, known, read []forge.Repo) (bool, error) {
-	gone := slices.DeleteFunc(known, func(k forge.Repo) bool {
-		return k.Owner != owner || slices.ContainsFunc(read, func(r forge.Repo) bool { return r.ForgeID == k.ForgeID })
-	})
-	for i := range gone {
-		if err := dropRepository(ctx, tx, site, connection, gone[i].ForgeID); err != nil {
-			return false, err
-		}
-	}
-	return len(gone) > 0, nil
-}
-
 func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection, number int64) error {
 	if _, err := tx.ExecContext(ctx, `delete from repository_owners where connection = ? and number = ?`, connection, number); err != nil {
 		return err
@@ -163,14 +162,15 @@ func (s *Store) Reads(ctx context.Context, connection int64) (map[string]Read, e
 	return reads, err
 }
 
-// SaveRead writes how a list ended that was asked for at asked.
-func (s *Store) SaveRead(ctx context.Context, connection int64, list string, asked time.Time, cut string) error {
+// SaveRead writes how a list ended that was asked for at asked: read whole or
+// not, and what it lacks for all that, empty for nothing.
+func (s *Store) SaveRead(ctx context.Context, connection int64, list string, asked time.Time, whole bool, cut string) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		whole := sql.NullInt64{Int64: asked.UnixMilli(), Valid: cut == ""}
+		at := sql.NullInt64{Int64: asked.UnixMilli(), Valid: whole}
 		_, err := tx.ExecContext(ctx, `insert into reads(connection, list, asked_at, first_whole_at, whole_at, cut) values(?1, ?2, ?3, ?4, ?4, ?5)
 			on conflict(connection, list) do update set asked_at = excluded.asked_at, first_whole_at = coalesce(first_whole_at, excluded.first_whole_at),
 				whole_at = coalesce(excluded.whole_at, whole_at), cut = excluded.cut
-			where excluded.asked_at >= asked_at`, connection, list, asked.UnixMilli(), whole, cut)
+			where excluded.asked_at >= asked_at`, connection, list, asked.UnixMilli(), at, cut)
 		return err
 	})
 }

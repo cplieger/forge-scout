@@ -36,7 +36,7 @@ func (c *Connection) ReadWorkflows(ctx context.Context, now time.Time, quiet boo
 				return err
 			}
 		}
-		if err := c.read(ctx, told, "workflows "+l.Of, l.Asked, l.Cut); err != nil {
+		if err := c.read(ctx, told, "workflows "+l.Of, l.Asked, l.Whole(), l.Cut); err != nil {
 			return err
 		}
 	}

@@ -38,7 +38,7 @@ func (c *Connection) Runs(ctx context.Context, now time.Time, told *Told) error 
 			return err
 		}
 		told.Runs += n
-		if err := c.read(ctx, told, "runs "+l.Of, l.Asked, l.Cut); err != nil {
+		if err := c.read(ctx, told, "runs "+l.Of, l.Asked, l.Whole(), l.Cut); err != nil {
 			return err
 		}
 		// The time stands still while nothing is new, so that the site can

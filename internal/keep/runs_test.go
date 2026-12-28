@@ -24,7 +24,7 @@ func ran(id int64, branch string, v forge.Verdict, by forge.Trigger) forge.Run {
 func app(t *testing.T, s *keep.Store, site, first int64) {
 	t.Helper()
 	repo := forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main"}
-	if err := s.SaveRepositories(t.Context(), site, first, "me", at(0), true, []forge.Repo{repo}); err != nil {
+	if err := s.SaveRepositories(t.Context(), site, first, "me", at(0), []forge.Repo{repo}); err != nil {
 		t.Fatalf("SaveRepositories = %v", err)
 	}
 }
@@ -88,11 +88,10 @@ func TestARepositoryThatLeavesTakesItsRuns(t *testing.T) {
 	if walks, err := s.RunWalks(t.Context(), first); err != nil || !walks[11].Equal(at(3)) {
 		t.Errorf("RunWalks = %v, %v, want repository 11 from %v", walks, err, at(3))
 	}
-	// A list that was cut takes nothing away.
-	if err := s.SaveRepositories(t.Context(), site, first, "me", at(4), false, nil); err != nil || rows(t, s, "runs") != 1 {
-		t.Errorf("after a cut list: %v, %d runs, want 1", err, rows(t, s, "runs"))
+	if err := s.KeepRepositories(t.Context(), site, first, map[int64]bool{11: true}); err != nil || rows(t, s, "runs") != 1 {
+		t.Errorf("while a list holds it: %v, %d runs, want 1", err, rows(t, s, "runs"))
 	}
-	if err := s.SaveRepositories(t.Context(), site, first, "me", at(5), true, nil); err != nil {
+	if err := s.KeepRepositories(t.Context(), site, first, nil); err != nil {
 		t.Fatal(err)
 	}
 	if n := rows(t, s, "repositories") + rows(t, s, "runs") + rows(t, s, "run_walks"); n != 0 {
@@ -105,8 +104,8 @@ func TestReadsKeepTheFirstAndTheLastWholeTime(t *testing.T) {
 	for _, r := range []struct {
 		at  int
 		cut string
-	}{{1, "timeout"}, {2, ""}, {3, ""}, {5, "timeout"}, {4, ""}} {
-		if err := s.SaveRead(t.Context(), first, "x", at(r.at), r.cut); err != nil {
+	}{{1, "timeout"}, {2, ""}, {3, "overlooked"}, {5, "timeout"}, {4, ""}} {
+		if err := s.SaveRead(t.Context(), first, "x", at(r.at), r.cut != "timeout", r.cut); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -122,7 +121,7 @@ func TestOldRunsGo(t *testing.T) {
 	const day = 24 * 60
 	old := func(id int64, days int, branch string, v forge.Verdict, by forge.Trigger) forge.Run {
 		r := ran(id, branch, v, by)
-		r.Created = at(-days * day)
+		r.Created, r.Started = at(-days*day), at(-days*day)
 		return r
 	}
 	const pass, pending, other = forge.VerdictPassing, forge.VerdictPending, forge.TriggerOther
@@ -130,6 +129,11 @@ func TestOldRunsGo(t *testing.T) {
 		old(1, 9, "next", pass, other), old(2, 11, "next", pass, other), old(3, 11, "next", pending, other), old(4, 11, "main", pass, forge.TriggerPullRequest),
 		old(5, 63, "main", pass, other), old(6, 63, "v1.2.3", pass, other), old(7, 65, "main", pass, other), old(8, 65, "next", pending, other),
 	}); err != nil {
+		t.Fatal(err)
+	}
+	again := old(9, 65, "main", forge.VerdictFailing, other)
+	again.Started = at(0)
+	if _, err := s.SaveRuns(t.Context(), site, at(1), []forge.Run{again}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.DropOldRuns(t.Context(), site, at(0)); err != nil {
@@ -142,7 +146,41 @@ func TestOldRunsGo(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if want := []int64{1, 3, 5, 6}; !slices.Equal(left, want) {
+	if want := []int64{1, 3, 5, 6, 9}; !slices.Equal(left, want) {
 		t.Errorf("runs %v are left, want %v", left, want)
+	}
+}
+
+func TestARunStartedAgainKeepsHowItWent(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	const pass, fail, pending, cancelled = forge.VerdictPassing, forge.VerdictFailing, forge.VerdictPending, forge.VerdictCancelled
+	for i, step := range []struct {
+		verdict forge.Verdict
+		want    []forge.Verdict
+	}{
+		{fail, []forge.Verdict{fail}},
+		{pending, []forge.Verdict{fail, pending}},
+		{cancelled, []forge.Verdict{fail, cancelled}},
+		{pending, []forge.Verdict{fail, pending}},
+		{pass, []forge.Verdict{pass}},
+		{pending, []forge.Verdict{pass, pending}},
+	} {
+		r := ran(1, "main", step.verdict, forge.TriggerOther)
+		r.Started = at(10 * i)
+		if _, err := s.SaveRuns(t.Context(), site, at(10*i), []forge.Run{r}); err != nil {
+			t.Fatal(err)
+		}
+		all, err := s.JudgingRuns(t.Context(), first)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []forge.Verdict
+		for j := range all {
+			got = append(got, all[j].Verdict)
+		}
+		if !slices.Equal(got, step.want) || !all[len(all)-1].Started.Equal(r.Started) || len(all) == 2 && !all[0].Started.Before(r.Started) {
+			t.Errorf("step %d: %+v, want the attempts %v", i, all, step.want)
+		}
 	}
 }

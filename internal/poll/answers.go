@@ -2,6 +2,7 @@ package poll
 
 import (
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/sites"
 )
 
@@ -10,15 +11,16 @@ type Settled struct {
 	// Write are the items that stay, changed or marked as lost.
 	Write []forge.Held
 	// Leave are those that ended, or that nothing keeps any longer.
-	Leave []forge.Address
-	// Overlooked counts the open ones that a list read whole did not hold, so
-	// that the list is no whole one.
-	Overlooked int
+	Leave []keep.Ended
+	// Overlooked are the open ones that a list read whole did not hold, so that
+	// the list is no whole one.
+	Overlooked []forge.Item
 }
 
 // Settle reads answers about items that known holds. Only what the site says
-// has ended leaves: an answer that did not come takes nothing away.
-func Settle(known map[forge.Address]*forge.Held, answers []sites.Answer) Settled {
+// has ended leaves: an answer that did not come takes nothing away. ours reports
+// a repository that still stands in an owner's list.
+func Settle(known map[forge.Address]*forge.Held, answers []sites.Answer, ours func(ref string) bool) Settled {
 	var out Settled
 	for i := range answers {
 		a := &answers[i]
@@ -29,9 +31,9 @@ func Settle(known map[forge.Address]*forge.Held, answers []sites.Answer) Settled
 		}
 		switch a.Fate {
 		case sites.FateClosed, sites.FateGone:
-			out.Leave = append(out.Leave, k)
+			out.Leave = append(out.Leave, keep.Ended{Address: k, Asked: a.Asked})
 		case sites.FateOpen:
-			out.open(k, was, a)
+			out.open(k, was, a, ours(k.Repo))
 		case sites.FateHidden, sites.FateUnread:
 			out.lost(was, a)
 		}
@@ -39,17 +41,17 @@ func Settle(known map[forge.Address]*forge.Held, answers []sites.Answer) Settled
 	return out
 }
 
-func (s *Settled) open(k forge.Address, was *forge.Held, a *sites.Answer) {
+func (s *Settled) open(k forge.Address, was *forge.Held, a *sites.Answer, ours bool) {
 	now := forge.Held{Item: a.Item, Asked: a.Asked}
 	Fill(&now.Item, &was.Item)
 	// The item tells the person's own part in it. What it cannot tell is whose
 	// list its repository stands in.
-	now.Item.Why = a.Item.Why.Or(forge.Why{Owner: was.Item.Why.Owner})
+	now.Item.Why = a.Item.Why.Or(forge.Why{Owner: was.Item.Why.Owner && ours})
 	if now.Item.Why.None() {
-		s.Leave = append(s.Leave, k)
+		s.Leave = append(s.Leave, keep.Ended{Address: k, Asked: a.Asked})
 		return
 	}
-	s.Overlooked++
+	s.Overlooked = append(s.Overlooked, now.Item)
 	if !was.Lost.IsZero() || !same(&now.Item, &was.Item) {
 		s.Write = append(s.Write, now)
 	}

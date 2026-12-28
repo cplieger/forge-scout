@@ -16,7 +16,7 @@ func TestWhatWaitsKeepsWhenItCameUp(t *testing.T) {
 	h.Quiet = true
 	save(t, s, site, first, []forge.Held{h})
 	repos := []forge.Repo{{ForgeID: 11, Ref: "v1.a", Path: "me/app", DefaultBranch: "main", Owner: "me"}}
-	if err := s.SaveRepositories(t.Context(), site, first, "me", at(1), true, repos); err != nil {
+	if err := s.SaveRepositories(t.Context(), site, first, "me", at(1), repos); err != nil {
 		t.Fatal(err)
 	}
 	item := func(r needs.Reason, mark string) needs.Waiting {
@@ -104,6 +104,9 @@ func TestReadyIsNoNewsWhenTheSiteAnswersLate(t *testing.T) {
 		for i := range all {
 			up[all[i].Reason] = all[i].Up
 		}
+		if len(up) != len(reasons) {
+			t.Fatalf("minute %d: %v, want %v", minute, up, reasons)
+		}
 		return up
 	}
 	judge(1)
@@ -115,5 +118,31 @@ func TestReadyIsNoNewsWhenTheSiteAnswersLate(t *testing.T) {
 	judge(4)
 	if up := judge(5, needs.Ready); !up[needs.Ready].Equal(at(5)) {
 		t.Errorf("ready again later: %v, want news", up)
+	}
+}
+
+func TestTwoForksWithOneBranchName(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	runs := []forge.Run{ran(1, "patch-1", forge.VerdictPending, forge.TriggerPullRequest), ran(2, "patch-1", forge.VerdictPending, forge.TriggerPullRequest), ran(3, "next", forge.VerdictPending, forge.TriggerOther), ran(4, "next", forge.VerdictPassing, forge.TriggerOther)}
+	runs[1].Head = "b2"
+	runs[3].Started = at(9)
+	if _, err := s.SaveRuns(t.Context(), site, at(9), runs); err != nil {
+		t.Fatal(err)
+	}
+	heads := map[int64]map[string]bool{11: {"a1": true, "b2": true}}
+	n, _, err := s.Judge(t.Context(), site, at(9), func(all *keep.Stand) []needs.Waiting { return needs.Runs(nil, needs.HeldRuns(all.Runs, heads)) })
+	if err != nil || n != 2 {
+		t.Fatalf("Judge = %d, %v, want both requests' runs, and none that a newer run overtook", n, err)
+	}
+	all, err := s.Waits(t.Context(), site)
+	if err != nil || len(all) != 2 || all[0].Commit == all[1].Commit {
+		t.Fatalf("Waits = %+v, %v, want one for each commit", all, err)
+	}
+	if ok, err := s.Mute(t.Context(), all[0].ID, all[0].Mark, "me", at(10)); !ok || err != nil {
+		t.Fatalf("Mute = %v, %v", ok, err)
+	}
+	if all, err = s.Waits(t.Context(), site); err != nil || all[0].MutedAt.IsZero() == all[1].MutedAt.IsZero() {
+		t.Errorf("Waits = %+v, %v, want one of the two muted", all, err)
 	}
 }

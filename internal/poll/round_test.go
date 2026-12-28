@@ -225,3 +225,54 @@ func TestTwoAccountsAtOneSiteAreJudgedTogether(t *testing.T) {
 		t.Error("the first account's next round changes what waits, want nothing taken from the other one")
 	}
 }
+
+func TestARepositoryThatMovesBetweenTwoOwnersKeepsItsRuns(t *testing.T) {
+	f, c := home(t)
+	c.Owners = []string{"me", "firm"}
+	site := func(owner forgeapi.Owner) {
+		t.Helper()
+		f = githubtest.New(t, forgeapi.ProductGitHubCom)
+		f.SetUser(&githubtest.User{Login: "me", ID: 1})
+		f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: owner, DefaultBranch: "main", HasIssues: true, Push: true})
+		f.AddRepo(&githubtest.Repo{Name: "mine", ID: 12, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main"})
+		f.AddRepo(&githubtest.Repo{Name: "theirs", ID: 13, Owner: forgeapi.Owner{Login: "firm", ForgeID: 3, Kind: forgeapi.OwnerOrg}, DefaultBranch: "main"})
+		r, err := sites.NewReader(t.Context(), f.Client(t, "ghp_test"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.Reader = r
+	}
+	site(forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser})
+	workflowRun(f, 1, began, "completed", "failure")
+	if _, all := turn(t, c, 1); len(all) != 1 || all[0].Reason != needs.WorkflowFailing {
+		t.Fatalf("before: %+v, want the failure", all)
+	}
+	site(forgeapi.Owner{Login: "firm", ForgeID: 3, Kind: forgeapi.OwnerOrg})
+	var told poll.Told
+	if err := c.Repositories(t.Context(), &told); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := c.Store.JudgingRuns(t.Context(), c.ID)
+	if err != nil || len(runs) != 1 {
+		t.Errorf("after it moved to the other owner: %+v, %v, want its run still there", runs, err)
+	}
+}
+
+func TestAnItemTheSearchLostStaysAndMarksTheList(t *testing.T) {
+	f, c := home(t)
+	issue(f, "me/app", 1, "open", "one")
+	round(t, c)
+	f.Answer("POST /graphql", http.StatusOK, nil, `{"data":{"rateLimit":{"cost":1},"search":{"issueCount":0,"nodes":[],"pageInfo":{"hasNextPage":false,"endCursor":null}}}}`)
+	var told poll.Told
+	if err := c.Items(t.Context(), &told); err != nil {
+		t.Fatal(err)
+	}
+	known, err := c.Store.Known(t.Context(), c.ID)
+	if err != nil || len(known) != 1 || told.Asked != 1 || told.Cut["issue owner me"] != "overlooked" || len(told.Cut) != 1 {
+		t.Errorf("after a search that lost it: %d items, %+v, %v, want it kept and its owner's list marked", len(known), told, err)
+	}
+	reads, err := c.Store.Reads(t.Context(), c.ID)
+	if r := reads["issue owner me"]; err != nil || r.Cut != "overlooked" || !r.Whole.Equal(r.Asked) {
+		t.Errorf("Reads = %+v, %v, want the list read whole and marked", r, err)
+	}
+}

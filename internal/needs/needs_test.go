@@ -132,6 +132,10 @@ func TestJudge(t *testing.T) {
 		"a test release":                                 {[]forge.Run{on(failed, "v1.2.3-dev.4")}, []want{{"v1.2.3-dev.4", 2, 2, true, false}}},
 		"a request that calls itself a release":          {[]forge.Run{by(on(failed, "v1.2.3"), forge.TriggerPullRequest)}, nil},
 		"a newer release passed":                         {[]forge.Run{on(failed, "v1.2.3"), on(run(3, ago(day), pass), "v1.2.4")}, nil},
+		"started again, cancelled":                       {[]forge.Run{failed, again(failed, ago(time.Minute), cancelled)}, []want{{"main", 2, 2, false, false}}},
+		"a repair of an older release passed later":      {[]forge.Run{on(failed, "v2.0.0"), on(run(3, ago(day), pass), "v1.9.1")}, []want{{"v2.0.0", 2, 2, true, false}}},
+		"the release passed after its candidate failed":  {[]forge.Run{on(failed, "1.2.3-rc.1"), on(run(3, ago(day), pass), "1.2.3")}, nil},
+		"nobody says when it ran":                        {[]forge.Run{run(2, time.Time{}, fail)}, []want{{"main", 2, 2, false, false}}},
 		"an older release passed":                        {[]forge.Run{on(failed, "v1.2.3"), on(run(1, ago(6*day), pass), "v1.2.2")}, []want{{"v1.2.3", 2, 2, true, false}}},
 		"a passing branch does not repair a release":     {[]forge.Run{on(failed, "v1.2.3"), run(3, ago(day), pass)}, []want{{"v1.2.3", 2, 2, true, false}}},
 	} {
@@ -197,6 +201,7 @@ func TestHeldRuns(t *testing.T) {
 		"the newest waits":                   {[]forge.Run{run(1, ago(2*day), forge.VerdictPassing), waits(2, ago(day))}, []int64{2}},
 		"a newer one overtook it":            {[]forge.Run{waits(1, ago(2*day)), run(2, ago(day), forge.VerdictPending)}, nil},
 		"it was let go":                      {[]forge.Run{waits(1, ago(day)), run(1, ago(day), forge.VerdictPassing)}, nil},
+		"started again, and waits":           {[]forge.Run{run(1, ago(2*day), forge.VerdictFailing), waits(1, ago(day))}, []int64{1}},
 		"two branches":                       {[]forge.Run{on(waits(2, ago(day)), "next"), waits(1, ago(2*day))}, []int64{1, 2}},
 		"an older version":                   {[]forge.Run{on(waits(1, ago(2*day)), "v1.2.3"), on(waits(2, ago(day)), "v1.2.4")}, []int64{2}},
 		"a request's newest commit":          {[]forge.Run{pull(waits(1, ago(day)), "b2")}, []int64{1}},

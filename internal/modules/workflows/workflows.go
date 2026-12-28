@@ -5,6 +5,7 @@ package workflows
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"time"
 
@@ -38,8 +39,9 @@ func (Source) List(ctx context.Context, r *sites.Reader, repos []forge.Repo) []s
 	})
 }
 
-// Newest reads the newest ended runs of each workflow, one page of them. They
-// hold its newest judged run, unless a hundred later ones judge nothing.
+// Newest reads the newest ended runs of each workflow, one page of them, and
+// where that holds none that says how the default branch is while there are
+// more, one page of the default branch's.
 func (Source) Newest(ctx context.Context, r *sites.Reader, asks []sites.WorkflowAsk) []sites.List[forge.Run] {
 	return sites.Each(asks, func(a sites.WorkflowAsk) sites.List[forge.Run] {
 		l := sites.List[forge.Run]{Of: a.Repo.Ref, Asked: time.Now()}
@@ -47,15 +49,27 @@ func (Source) Newest(ctx context.Context, r *sites.Reader, asks []sites.Workflow
 		if err != nil {
 			return sites.Refused[forge.Run](a.Repo.Ref, err)
 		}
-		page, err := actions.ListWorkflowRuns(ctx, r.Client(), ref, strconv.FormatInt(a.Workflow.ID, 10),
-			forgeapi.WithRunState(forgeapi.RunCompleted), forgeapi.WithPageBound(100))
-		if err != nil {
-			return sites.Refused[forge.Run](a.Repo.Ref, err)
-		}
-		for i := range page.Items {
-			l.Rows = append(l.Rows, sites.RunOf(&page.Items[i], a.Repo.ForgeID))
+		for _, more := range [][]forgeapi.ListOption{nil, {forgeapi.WithBranch(a.Repo.DefaultBranch)}} {
+			page, err := actions.ListWorkflowRuns(ctx, r.Client(), ref, strconv.FormatInt(a.Workflow.ID, 10),
+				append(more, forgeapi.WithRunState(forgeapi.RunCompleted), forgeapi.WithPageBound(100))...)
+			if err != nil {
+				return sites.Refused[forge.Run](a.Repo.Ref, err)
+			}
+			for i := range page.Items {
+				l.Rows = append(l.Rows, sites.RunOf(&page.Items[i], a.Repo.ForgeID))
+			}
+			if page.Next == "" || saysHow(l.Rows, a.Repo.DefaultBranch) {
+				break
+			}
 		}
 		return l
+	})
+}
+
+// saysHow reports that one of runs passed or failed on branch.
+func saysHow(runs []forge.Run, branch string) bool {
+	return slices.ContainsFunc(runs, func(r forge.Run) bool {
+		return r.Trigger == forge.TriggerOther && r.Branch == branch && (r.Verdict == forge.VerdictPassing || r.Verdict == forge.VerdictFailing)
 	})
 }
 
