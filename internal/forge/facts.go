@@ -88,17 +88,17 @@ type Item struct {
 	Updated time.Time
 	// LastWord is nil where it was not read, or where the newest words the
 	// site gave are all a robot's.
-	LastWord  *Word
-	Target    string
-	Checks    Verdict
-	RepoRef   string
-	Title     string
-	Author    string
-	URL       string
-	Repo      string
+	LastWord *Word
+	Target   string
+	Checks   Verdict
+	RepoRef  string
+	Title    string
+	Author   string
+	URL      string
+	Repo     string
 	// Owner is the owner in whose list the item stood, empty where only a
 	// list across the site held it.
-	Owner string
+	Owner     string
 	Head      string
 	Kind      Kind
 	Labels    []string
@@ -113,6 +113,31 @@ type Item struct {
 	ChangesRequested Known
 	Queued           Known
 	Draft            bool
+}
+
+// Address is where an item is on its site. The repository stands by the way
+// the library addresses it, since not every list tells its number.
+type Address struct {
+	Repo   string
+	Kind   Kind
+	Number int
+}
+
+// Address is it's.
+func (it *Item) Address() Address { return Address{Repo: it.RepoRef, Kind: it.Kind, Number: it.Number} }
+
+// Held is an item as one connection knows it. Item.Why is what keeps it for
+// this connection.
+type Held struct {
+	// Asked is when the request was sent whose answer the item is.
+	Asked time.Time
+	// Lost is since when the site does not show the item although nothing says
+	// that it ended, zero while it does.
+	Lost time.Time
+	Item Item
+	// Hidden is a lost item whose whole repository does not answer this
+	// account. One that is lost otherwise could not be asked for.
+	Hidden bool
 }
 
 // Trigger is what started a run, where it matters who may start one.

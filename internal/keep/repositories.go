@@ -1,0 +1,162 @@
+package keep
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/go/sqlitestore"
+)
+
+// ChangedRepositories is the kind of a change of the repositories.
+const ChangedRepositories = "repositories"
+
+// Repositories are those of connection's owners, by owner and path.
+func (s *Store) Repositories(ctx context.Context, connection int64) (all []forge.Repo, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		all, err = repositories(ctx, tx, connection)
+		return err
+	})
+	return all, err
+}
+
+func repositories(ctx context.Context, tx *sqlitestore.Tx, connection int64) ([]forge.Repo, error) {
+	return sqlitestore.All(ctx, tx, func(r *sql.Rows) (v forge.Repo, err error) {
+		err = r.Scan(&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.URL, &v.Archived, &v.Fork, &v.Private, &v.Owner)
+		return v, err
+	}, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private, o.owner
+		from repository_owners o join repositories r on r.site = o.site and r.number = o.number
+		where o.connection = ? order by o.owner, r.path`, connection)
+}
+
+// SaveRepositories writes what an owner's list, asked for at asked, told
+// connection. A list read whole ends those it lacks. A repository with a new
+// name or owner keeps its number, and its items follow it.
+func (s *Store) SaveRepositories(ctx context.Context, site, connection int64, owner string, asked time.Time, whole bool, read []forge.Repo) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		known, err := repositories(ctx, tx, connection)
+		if err != nil {
+			return err
+		}
+		changed, err := saveList(ctx, tx, site, connection, owner, asked, known, read)
+		if err != nil {
+			return err
+		}
+		if whole {
+			var gone bool
+			if gone, err = dropMissing(ctx, tx, site, connection, owner, known, read); err != nil {
+				return err
+			}
+			changed = changed || gone
+		}
+		if changed {
+			_, err = tx.Changed(ctx, ChangedRepositories)
+		}
+		return err
+	})
+}
+
+// saveList writes what of read differs from known.
+func saveList(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, owner string, asked time.Time, known, read []forge.Repo) (changed bool, _ error) {
+	for i := range read {
+		if slices.Contains(known, read[i]) {
+			continue
+		}
+		changed = true
+		if err := saveRepository(ctx, tx, site, connection, owner, asked, &read[i]); err != nil {
+			return false, err
+		}
+	}
+	return changed, nil
+}
+
+func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, owner string, asked time.Time, r *forge.Repo) error {
+	for _, q := range []struct {
+		sql  string
+		args []any
+	}{
+		{
+			`insert into repositories(site, number, ref, path, default_branch, url, archived, fork, private, asked_at) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			on conflict(site, number) do update set ref = excluded.ref, path = excluded.path, default_branch = excluded.default_branch, url = excluded.url,
+				archived = excluded.archived, fork = excluded.fork, private = excluded.private, asked_at = excluded.asked_at
+			where excluded.asked_at >= asked_at`,
+			[]any{site, r.ForgeID, r.Ref, r.Path, r.DefaultBranch, r.URL, r.Archived, r.Fork, r.Private, asked.UnixMilli()},
+		},
+		{`insert into repository_owners(connection, site, number, owner) values(?, ?, ?, ?)
+			on conflict(connection, number) do update set owner = excluded.owner`, []any{connection, site, r.ForgeID, owner}},
+		// An item its new address already has is the same one, read since.
+		{`delete from items where site = ?1 and repo_number = ?2 and repo_ref <> ?3
+			and exists(select 1 from items n where n.site = ?1 and n.repo_ref = ?3 and n.kind = items.kind and n.number = items.number)`, []any{site, r.ForgeID, r.Ref}},
+		{`update items set repo_ref = ?3, repo = ?4 where site = ?1 and repo_number = ?2 and repo_ref <> ?3`, []any{site, r.ForgeID, r.Ref, r.Path}},
+		{`update items set repo_number = ?2 where site = ?1 and repo_ref = ?3 and repo_number = 0`, []any{site, r.ForgeID, r.Ref}},
+	} {
+		if _, err := tx.ExecContext(ctx, q.sql, q.args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// dropMissing ends owner's known repositories that read, a whole list, lacks.
+func dropMissing(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, owner string, known, read []forge.Repo) (bool, error) {
+	gone := slices.DeleteFunc(known, func(k forge.Repo) bool {
+		return k.Owner != owner || slices.ContainsFunc(read, func(r forge.Repo) bool { return r.ForgeID == k.ForgeID })
+	})
+	for i := range gone {
+		if err := dropRepository(ctx, tx, site, connection, gone[i].ForgeID); err != nil {
+			return false, err
+		}
+	}
+	return len(gone) > 0, nil
+}
+
+func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection, number int64) error {
+	if _, err := tx.ExecContext(ctx, `delete from repository_owners where connection = ? and number = ?`, connection, number); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `delete from repositories where site = ?1 and number = ?2
+		and not exists(select 1 from repository_owners where site = ?1 and number = ?2)`, site, number)
+	return err
+}
+
+// Read is how far a list got: when it was last asked for, when it was first
+// and last read whole, and what cut it last, empty for nothing.
+type Read struct {
+	Asked      time.Time
+	FirstWhole time.Time
+	Whole      time.Time
+	Cut        string
+}
+
+// Reads are connection's lists by name.
+func (s *Store) Reads(ctx context.Context, connection int64) (map[string]Read, error) {
+	reads := map[string]Read{}
+	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
+			var name string
+			var v Read
+			var asked, first, whole sql.NullInt64
+			if err := r.Scan(&name, &asked, &first, &whole, &v.Cut); err != nil {
+				return err
+			}
+			v.Asked, v.FirstWhole, v.Whole = timeOf(asked), timeOf(first), timeOf(whole)
+			reads[name] = v
+			return nil
+		}, `select list, asked_at, first_whole_at, whole_at, cut from reads where connection = ?`, connection)
+	})
+	return reads, err
+}
+
+// SaveRead writes how a list ended that was asked for at asked.
+func (s *Store) SaveRead(ctx context.Context, connection int64, list string, asked time.Time, cut string) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		whole := sql.NullInt64{Int64: asked.UnixMilli(), Valid: cut == ""}
+		_, err := tx.ExecContext(ctx, `insert into reads(connection, list, asked_at, first_whole_at, whole_at, cut) values(?1, ?2, ?3, ?4, ?4, ?5)
+			on conflict(connection, list) do update set asked_at = excluded.asked_at, first_whole_at = coalesce(first_whole_at, excluded.first_whole_at),
+				whole_at = coalesce(excluded.whole_at, whole_at), cut = excluded.cut
+			where excluded.asked_at >= asked_at`, connection, list, asked.UnixMilli(), whole, cut)
+		return err
+	})
+}

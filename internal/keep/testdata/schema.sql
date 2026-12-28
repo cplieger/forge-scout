@@ -1,0 +1,94 @@
+CREATE TABLE connections(
+  id         integer primary key autoincrement,
+  site       integer not null references sites on delete restrict,
+  created_at integer not null
+) strict;
+CREATE TABLE item_labels(
+  item integer not null references items on delete cascade,
+  name text    not null,
+  primary key(item, name)
+) strict, without rowid;
+CREATE TABLE items(
+  id                integer primary key autoincrement,
+  site              integer not null references sites on delete cascade,
+  repo_ref          text    not null,
+  repo_number       integer not null,
+  repo              text    not null,
+  kind              text    not null check(kind in ('pull_request', 'issue')),
+  number            integer not null check(number > 0),
+  title             text    not null,
+  title_folded      text    not null,
+  author            text    not null,
+  robot             integer not null check(robot between 0 and 2),
+  url               text    not null,
+  head              text    not null,
+  target            text    not null,
+  draft             integer not null check(draft in (0, 1)),
+  checks            text    not null,
+  mergeable         integer not null check(mergeable between 0 and 2),
+  changes_requested integer not null check(changes_requested between 0 and 2),
+  queued            integer not null check(queued between 0 and 2),
+  comments          integer not null,
+  created_at        integer,
+  updated_at        integer,
+  word_read         integer not null check(word_read in (0, 1)),
+  word_by           text    not null,
+  word_at           integer,
+  asked_at          integer not null,
+  unique(site, repo_ref, kind, number)
+) strict;
+CREATE TABLE kept(
+  connection integer not null references connections on delete cascade,
+  item       integer not null references items on delete cascade,
+  owner      text    not null,
+  listed     integer not null check(listed in (0, 1)),
+  opened     integer not null check(opened in (0, 1)),
+  assigned   integer not null check(assigned in (0, 1)),
+  review     integer not null check(review in (0, 1)),
+  lost_at    integer,
+  hidden     integer not null check(hidden in (0, 1)),
+  primary key(connection, item),
+  check(listed + opened + assigned + review > 0)
+) strict, without rowid;
+CREATE TABLE reads(
+  connection     integer not null references connections on delete cascade,
+  list           text    not null,
+  asked_at       integer not null,
+  first_whole_at integer,
+  whole_at       integer,
+  cut            text    not null,
+  primary key(connection, list)
+) strict, without rowid;
+CREATE TABLE repositories(
+  site           integer not null references sites on delete cascade,
+  number         integer not null,
+  ref            text    not null,
+  path           text    not null,
+  default_branch text    not null,
+  url            text    not null,
+  archived       integer not null check(archived in (0, 1)),
+  fork           integer not null check(fork in (0, 1)),
+  private        integer not null check(private in (0, 1)),
+  asked_at       integer not null,
+  primary key(site, number)
+) strict, without rowid;
+CREATE TABLE repository_owners(
+  connection integer not null references connections on delete cascade,
+  site       integer not null,
+  number     integer not null,
+  owner      text    not null,
+  primary key(connection, number),
+  foreign key(site, number) references repositories on delete cascade
+) strict, without rowid;
+CREATE TABLE sites(
+  id         integer primary key autoincrement,
+  kind       text not null check(kind in ('github', 'gitlab', 'gitea', 'forgejo')),
+  web        text not null unique,
+  created_at integer not null
+) strict;
+CREATE INDEX connections_by_site on connections(site);
+CREATE INDEX item_labels_by_name on item_labels(name);
+CREATE INDEX items_by_repository on items(site, repo_number);
+CREATE INDEX kept_by_item on kept(item);
+CREATE INDEX repositories_by_ref on repositories(site, ref);
+CREATE INDEX repository_owners_by_repository on repository_owners(site, number);

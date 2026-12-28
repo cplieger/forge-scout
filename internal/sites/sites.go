@@ -74,11 +74,11 @@ type List[T any] struct {
 
 // ItemList is a list of open items with what it answers for.
 type ItemList struct {
-	List[forge.Item]
 	Kind forge.Kind
 	// Repo is the address of the one repository it is of, empty for a list of
 	// an owner or across the site.
 	Repo string
+	List[forge.Item]
 	// For is what the list keeps each of its items for.
 	For forge.Why
 }
@@ -202,11 +202,11 @@ func (r *Reader) Items(ctx context.Context, owners []string) []ItemList {
 }
 
 // owned is l with its owner's name on each row.
-func (l ItemList) owned() ItemList {
+func (l *ItemList) owned() ItemList {
 	for i := range l.Rows {
 		l.Rows[i].Owner = l.Of
 	}
-	return l
+	return *l
 }
 
 func asked(opts []forgeapi.ListOption, owner string, why forge.Why) []forgeapi.ListOption {
@@ -356,12 +356,14 @@ func robotOf(author string, kind forgeapi.AccountKind) forge.Known {
 	return forge.No
 }
 
+// labelsOf is each label's name once, in order: a site tells them in any.
 func labelsOf(labels []forgeapi.Label) []string {
 	names := make([]string, len(labels))
 	for i := range labels {
 		names[i] = labels[i].Name
 	}
-	return names
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // checksOf is the checks of a pull request's newest commit. The library says

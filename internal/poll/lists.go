@@ -1,0 +1,79 @@
+package poll
+
+import (
+	"cmp"
+	"math/rand/v2"
+	"slices"
+	"strings"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/sites"
+)
+
+// name is how a list is called where its reading is kept.
+func name(l *sites.ItemList) string {
+	parts := []string{string(l.Kind)}
+	switch {
+	case l.Repo != "":
+		parts = append(parts, "repository", l.Repo)
+	case l.For.Owner:
+		parts = append(parts, "owner", l.Of)
+	case l.For.Opened:
+		parts = append(parts, "opened")
+	case l.For.Assigned:
+		parts = append(parts, "assigned")
+	case l.For.Review:
+		parts = append(parts, "review")
+	}
+	return strings.Join(parts, " ")
+}
+
+// withPulls are the repositories an owner's list names a pull request of, or
+// all of an owner's whose list was cut.
+func withPulls(repos []forge.Repo, lists []sites.ItemList) []forge.Repo {
+	with, cut := map[string]bool{}, map[string]bool{}
+	for i := range lists {
+		l := &lists[i]
+		if l.Kind != forge.KindPullRequest || !l.For.Owner {
+			continue
+		}
+		cut[l.Of] = cut[l.Of] || !l.Whole()
+		for j := range l.Rows {
+			with[l.Rows[j].RepoRef] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(repos), func(r forge.Repo) bool { return r.Archived || !with[r.Ref] && !cut[r.Owner] })
+}
+
+func archived(repos []forge.Repo) map[string]bool {
+	out := map[string]bool{}
+	for i := range repos {
+		if repos[i].Archived {
+			out[repos[i].Ref] = true
+		}
+	}
+	return out
+}
+
+func without(items []forge.Item, repos map[string]bool) []forge.Item {
+	return slices.DeleteFunc(items, func(i forge.Item) bool { return repos[i.RepoRef] })
+}
+
+// inTurn is missing in the order to ask in: those that were still there the
+// last time, then the lost ones in a new order each time, so that none waits
+// for good behind others that never answer.
+func inTurn(missing []forge.Address, known map[forge.Address]*forge.Held) []forge.Address {
+	out := slices.Clone(missing)
+	rand.Shuffle(len(out), func(i, j int) { out[i], out[j] = out[j], out[i] })
+	slices.SortStableFunc(out, func(a, b forge.Address) int {
+		return cmp.Compare(rank(known[a]), rank(known[b]))
+	})
+	return out
+}
+
+func rank(h *forge.Held) int {
+	if h.Lost.IsZero() {
+		return 0
+	}
+	return 1
+}

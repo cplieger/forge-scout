@@ -44,12 +44,19 @@ func list(why forge.Why, asked int, cut string, rows ...forge.Item) sites.ItemLi
 	return l
 }
 
-func held(asked int, items ...forge.Item) map[poll.Key]poll.Held {
-	out := map[poll.Key]poll.Held{}
+func held(asked int, items ...forge.Item) map[forge.Address]*forge.Held {
+	out := map[forge.Address]*forge.Held{}
 	for i := range items {
-		out[poll.KeyOf(&items[i])] = poll.Held{Item: items[i], Asked: at(asked)}
+		out[items[i].Address()] = &forge.Held{Item: items[i], Asked: at(asked)}
 	}
 	return out
+}
+
+func lost(known map[forge.Address]*forge.Held) map[forge.Address]*forge.Held {
+	for _, h := range known {
+		h.Lost = at(0)
+	}
+	return known
 }
 
 func TestCompare(t *testing.T) {
@@ -65,7 +72,7 @@ func TestCompare(t *testing.T) {
 		checks forge.Verdict
 	}
 	for name, tc := range map[string]struct {
-		known map[poll.Key]poll.Held
+		known map[forge.Address]*forge.Held
 		lists []sites.ItemList
 		write []wrote
 		ask   []int
@@ -79,17 +86,32 @@ func TestCompare(t *testing.T) {
 		"a list that names no commit":   {held(0, pull(1, owner)), []sites.ItemList{list(owner, 1, "", pull(1, owner, unknown, func(i *forge.Item) { i.Head = "" }))}, nil, nil},
 		"gone from a whole list":        {held(0, pull(1, owner), pull(2, owner)), []sites.ItemList{list(owner, 1, "", pull(1, owner))}, nil, []int{2}},
 		"gone from a list that was cut": {held(0, pull(1, owner)), []sites.ItemList{list(owner, 1, "timeout")}, nil, nil},
+		"found again":                   {lost(held(0, pull(1, owner))), []sites.ItemList{list(owner, 1, "", pull(1, owner))}, []wrote{{1, owner, "t", forge.VerdictPassing}}, nil},
 		"its list was not read":         {held(0, pull(1, owner)), []sites.ItemList{list(opened, 1, "")}, nil, nil},
 		"another owner's list":          {held(0, pull(1, owner, func(i *forge.Item) { i.Owner = "org" })), []sites.ItemList{list(owner, 1, "")}, nil, nil},
 		"another kind's list":           {held(0, pull(1, owner)), []sites.ItemList{func() sites.ItemList { l := list(owner, 1, ""); l.Kind = forge.KindIssue; return l }()}, nil, nil},
-		"I gave my review, and it stays the owner's": {held(0, pull(1, forge.Why{Owner: true, Review: true})),
-			[]sites.ItemList{list(owner, 1, "", pull(1, owner)), list(review, 1, "")}, []wrote{{1, owner, "t", forge.VerdictPassing}}, nil},
-		"my review's list was cut": {held(0, pull(1, forge.Why{Owner: true, Review: true})),
-			[]sites.ItemList{list(owner, 1, "", pull(1, owner)), list(review, 1, "timeout")}, nil, nil},
-		"one of two lists was cut and none has it": {held(0, pull(1, forge.Why{Opened: true, Assigned: true})),
-			[]sites.ItemList{list(opened, 1, ""), list(assigned, 1, "timeout")}, nil, nil},
-		"two lists hold it": {nil, []sites.ItemList{list(opened, 2, "", pull(1, opened)), list(owner, 1, "", pull(1, owner, renamed))},
-			[]wrote{{1, forge.Why{Owner: true, Opened: true}, "t", forge.VerdictPassing}}, nil},
+		"I gave my review, and it stays the owner's": {
+			held(0, pull(1, forge.Why{Owner: true, Review: true})),
+			[]sites.ItemList{list(owner, 1, "", pull(1, owner)), list(review, 1, "")},
+			[]wrote{{1, owner, "t", forge.VerdictPassing}},
+			nil,
+		},
+		"my review's list was cut": {
+			held(0, pull(1, forge.Why{Owner: true, Review: true})),
+			[]sites.ItemList{list(owner, 1, "", pull(1, owner)), list(review, 1, "timeout")},
+			nil, nil,
+		},
+		"one of two lists was cut and none has it": {
+			held(0, pull(1, forge.Why{Opened: true, Assigned: true})),
+			[]sites.ItemList{list(opened, 1, ""), list(assigned, 1, "timeout")},
+			nil, nil,
+		},
+		"two lists hold it": {
+			nil,
+			[]sites.ItemList{list(opened, 2, "", pull(1, opened)), list(owner, 1, "", pull(1, owner, renamed))},
+			[]wrote{{1, forge.Why{Owner: true, Opened: true}, "t", forge.VerdictPassing}},
+			nil,
+		},
 		"the repository's list tells the checks": {nil, []sites.ItemList{
 			list(owner, 1, "", pull(1, owner, unknown, func(i *forge.Item) { i.Head = "" })),
 			func() sites.ItemList { l := list(owner, 2, "", pull(1, owner)); l.Repo = "app"; return l }(),

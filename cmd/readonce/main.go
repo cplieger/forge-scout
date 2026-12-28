@@ -4,6 +4,10 @@
 // part of the image.
 //
 //	FORGE_TOKEN=... readonce https://github.com owner [owner ...]
+//
+// With FORGE_ROUNDS and FORGE_DATA it reads that many rounds of repositories
+// and open items instead, keeps them in a new store in that folder, and says
+// what each round changed.
 package main
 
 import (
@@ -15,6 +19,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"strconv"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/needs"
@@ -92,6 +97,9 @@ func run(ctx context.Context, args []string, token masked.Secret, out io.Writer)
 	r, err := sites.NewReader(ctx, c)
 	if err != nil {
 		return err
+	}
+	if n, _ := strconv.Atoi(os.Getenv("FORGE_ROUNDS")); n > 0 {
+		return rounds(ctx, r, args[0], args[1:], n, os.Getenv("FORGE_DATA"), &rep, out)
 	}
 	rep.As = r.Login()
 	read(ctx, r, args[1:], time.Now(), &rep)

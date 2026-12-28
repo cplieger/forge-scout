@@ -1,0 +1,61 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/sites"
+)
+
+// rounds reads n rounds into a store in data, and prints a line for each.
+func rounds(ctx context.Context, r *sites.Reader, web string, owners []string, n int, data string, rep *report, out io.Writer) error {
+	s, err := keep.Open(ctx, data, "trial", slog.Default())
+	if err != nil {
+		return err
+	}
+	defer func() { _ = s.Close(context.WithoutCancel(ctx)) }()
+	c := poll.Connection{Reader: r, Store: s, Owners: owners}
+	if c.Site, err = s.Site(ctx, "github", web); err != nil {
+		return err
+	}
+	if c.ID, err = s.Connection(ctx, c.Site); err != nil {
+		return err
+	}
+	enc := json.NewEncoder(out)
+	for i := range n {
+		line, err := round(ctx, &c, rep, i == 0)
+		if err != nil {
+			return err
+		}
+		line["round"] = i + 1
+		if err := enc.Encode(line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// round reads one round, the repositories too where repositories is set, and
+// answers what it changed and what it cost.
+func round(ctx context.Context, c *poll.Connection, rep *report, repositories bool) (map[string]any, error) {
+	began, calls, free := time.Now(), rep.Calls, rep.Free
+	var told poll.Told
+	if repositories {
+		if err := c.Repositories(ctx, &told); err != nil {
+			return nil, err
+		}
+	}
+	if err := c.Items(ctx, &told); err != nil {
+		return nil, err
+	}
+	known, err := c.Store.Known(ctx, c.ID)
+	return map[string]any{
+		"seconds": time.Since(began).Seconds(), "calls": rep.Calls - calls, "unchanged": rep.Free - free, "open": len(known),
+		"wrote": told.Wrote, "left": told.Left, "asked": told.Asked, "cut": told.Cut,
+	}, err
+}
