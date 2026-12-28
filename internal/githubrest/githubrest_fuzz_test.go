@@ -2,7 +2,7 @@ package githubrest
 
 import (
 	"bytes"
-	"encoding/json"
+	json "encoding/json/v2"
 	"strings"
 	"testing"
 )
@@ -21,6 +21,7 @@ func FuzzDecodeCodeAlerts(f *testing.F) {
 	f.Add(``)
 	f.Add(`[{"number":-1}]`)
 	f.Add(`{"not":"an array"}`)
+	f.Add(`[{"rule":{"seCuritY_severitY_level":"high"}}]`)
 	f.Add("[" + strings.Repeat(`{"number":1},`, perPage) + `{"number":2}]`)
 	security := map[string]bool{"": true, "low": true, "medium": true, "high": true, "critical": true, "unknown": true}
 	problem := map[string]bool{"": true, "none": true, "note": true, "warning": true, "error": true, "unknown": true}
@@ -90,6 +91,7 @@ func FuzzDecodeWorkflows(f *testing.F) {
 	f.Add(``)
 	f.Add(`{"workflows":[{"state":7}]}`)
 	f.Add(`[1,2]`)
+	f.Add(`{"workflows":[{"state":"active","STATE":"deleted"}]}`)
 	f.Add(`{"workflows":[` + strings.Repeat(`{"state":"disabled_manually"},`, perPage) + `{"state":"active"}]}`)
 	known := map[string]bool{"active": true, "deleted": true, "disabled_fork": true, "disabled_inactivity": true, "disabled_manually": true}
 	f.Fuzz(func(t *testing.T, data string) {

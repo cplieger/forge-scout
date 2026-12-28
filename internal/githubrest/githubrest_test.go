@@ -277,6 +277,9 @@ func TestRoutes_every_answer_reads_as_its_route_table_says(t *testing.T) {
 	}{
 		{name: "empty", answer: answer{page1: empty}, want: map[string]forge.End{"code_scanning": forge.EndWhole, "workflows": forge.EndWhole}},
 		{name: "null", answer: answer{page1: body("null")}},
+		{name: "null_row", answer: answer{page1: func(w http.ResponseWriter, route string) {
+			io.WriteString(w, map[string]string{"code_scanning": `[null]`, "workflows": `{"workflows":[null]}`}[route])
+		}}},
 		{name: "overfull", answer: answer{page1: rows(perPage + 1)}},
 		{name: "not_found_first_page", answer: answer{page1: status(http.StatusNotFound)}, want: map[string]forge.End{"code_scanning": forge.EndNone}},
 		{name: "not_found_second_page", answer: answer{page1: rows(perPage), page2: status(http.StatusNotFound)}},
