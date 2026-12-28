@@ -459,3 +459,31 @@ func TestARoundThatStopsAtTheHalfTakesNothingAway(t *testing.T) {
 		}
 	}
 }
+
+// GitHub's search answers no more than 1,000 rows.
+func TestAnOwnerWithMoreThanTheSearchAnswersIsReadByRepository(t *testing.T) {
+	const all = 1003
+	fill := func(f *githubtest.Fake, closed int) {
+		for n := 1; n <= all; n++ {
+			state := "open"
+			if n == closed {
+				state = "closed"
+			}
+			issue(f, "me/app", n, state, "one")
+		}
+	}
+	f, c := home(t)
+	fill(f, 0)
+	if told, open := round(t, c); len(open) != all || len(told.Cut) != 0 {
+		t.Fatalf("the first round holds %d items after %v, want all %d", len(open), told.Cut, all)
+	}
+	reads, err := c.Store.Reads(t.Context(), c.ID)
+	if err != nil || reads[keep.Changes].Since.IsZero() {
+		t.Errorf("Reads = %v, %v, want a time to ask for changes from", reads, err)
+	}
+	f, c.Reader = gitHub(t, "app")
+	fill(f, 2)
+	if told, open := round(t, c); len(open) != all-1 || told.Left != 1 || told.Asked != 1 {
+		t.Errorf("after one was closed: %d items, %+v, want it gone", len(open), told)
+	}
+}

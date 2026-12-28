@@ -110,9 +110,31 @@ func (c *Connection) Items(ctx context.Context, told *Told) error {
 func (c *Connection) lists(ctx context.Context, repos []forge.Repo, since time.Time) []sites.ItemList {
 	lists := c.Reader.Items(ctx, c.Owners, since)
 	if c.Reader.NeedsPullRequests() {
-		lists = append(lists, c.Reader.PullRequests(ctx, withPulls(repos, lists), since)...)
+		lists = append(lists, c.Reader.InRepositories(ctx, forge.KindPullRequest, withPulls(repos, lists), since)...)
+	}
+	if since.IsZero() {
+		return c.pastTheWindow(ctx, repos, lists)
 	}
 	return lists
+}
+
+// pastTheWindow reads the items of an owner who has more than the site's
+// search answers repository by repository, in place of the owner's list.
+func (c *Connection) pastTheWindow(ctx context.Context, repos []forge.Repo, lists []sites.ItemList) []sites.ItemList {
+	var out []sites.ItemList
+	for i := range lists {
+		l := &lists[i]
+		if !l.For.Owner || l.Repo != "" || l.Cut != sites.ResultWindow {
+			out = append(out, *l)
+			continue
+		}
+		if l.Kind == forge.KindPullRequest && c.Reader.NeedsPullRequests() {
+			continue // read by repository already
+		}
+		theirs := slices.DeleteFunc(slices.Clone(repos), func(r forge.Repo) bool { return r.Archived || r.Owner != l.Of })
+		out = append(out, c.Reader.InRepositories(ctx, l.Kind, theirs, time.Time{})...)
+	}
+	return out
 }
 
 // save writes what lists told, here and in known.

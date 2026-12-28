@@ -146,6 +146,10 @@ func Walk[T, R any](ctx context.Context, of string, fact func(*T) R, fetch func(
 	return l
 }
 
+// ResultWindow is the reason of a list that ended where the site's search does,
+// at GitHub after 1,000 rows.
+var ResultWindow = forgeapi.PartialResultWindow.String()
+
 // HalfUsed is the reason of what was not read because forge-scout had used its
 // half of what the site allows.
 const HalfUsed = "half_used"
@@ -202,7 +206,7 @@ func (r *Reader) Repositories(ctx context.Context, owners []string) []List[forge
 // account opened, is assigned to or is asked to review anywhere on the site.
 // Only of its own two it reads who had the last word. The site's long
 // lists of some sites name no commit: there the pull requests lack it, and
-// [Reader.PullRequests] reads them by repository. With a time in since it reads
+// [Reader.InRepositories] reads them by repository. With a time in since it reads
 // what of those lists changed at or after it instead, the items that ended
 // among them, which is no whole list.
 func (r *Reader) Items(ctx context.Context, owners []string, since time.Time) []ItemList {
@@ -262,15 +266,22 @@ func asked(opts []forgeapi.ListOption, owner string, why forge.Why) []forgeapi.L
 // needs to be judged.
 func (r *Reader) NeedsPullRequests() bool { return !r.heads }
 
-// PullRequests reads the open pull requests of each repository of an owner
+// InRepositories reads the open items of kind in each repository of an owner
 // whose items are all the person's, or what changed of them as [Reader.Items]
 // does.
-func (r *Reader) PullRequests(ctx context.Context, repos []forge.Repo, since time.Time) []ItemList {
+func (r *Reader) InRepositories(ctx context.Context, kind forge.Kind, repos []forge.Repo, since time.Time) []ItemList {
 	return Each(repos, func(repo forge.Repo) ItemList {
-		out := ItemList{Kind: forge.KindPullRequest, Repo: repo.Ref, For: forge.Why{Owner: true}}
+		out := ItemList{Kind: kind, Repo: repo.Ref, For: forge.Why{Owner: true}}
 		ref, err := r.Ref(&repo)
 		if err != nil {
 			out.List = Refused[forge.Item](repo.Owner, err)
+			return out
+		}
+		if kind == forge.KindIssue {
+			out.take(Walk(ctx, repo.Owner, func(v *forgeapi.Issue) told { return told{r.issueOf(v, out.For), v.State == forgeapi.IssueStateOpen} },
+				func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Issue], error) {
+					return r.c.ListIssues(ctx, ref, changed(opts, since)...)
+				}))
 			return out
 		}
 		out.take(Walk(ctx, repo.Owner, func(v *forgeapi.PullRequest) told {

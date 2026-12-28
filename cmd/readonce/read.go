@@ -77,7 +77,7 @@ func (g *reading) readItems(ctx context.Context, owners []string) {
 		return
 	}
 	with := slices.DeleteFunc(slices.Clone(g.repos), func(r forge.Repo) bool { return !open[r.Ref] })
-	lists = g.r.PullRequests(ctx, with, time.Time{})
+	lists = g.r.InRepositories(ctx, forge.KindPullRequest, with, time.Time{})
 	for i := range lists {
 		l := &lists[i]
 		cut(g.rep, "pull requests "+l.Repo, l.Cut)

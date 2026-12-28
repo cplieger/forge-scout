@@ -211,7 +211,7 @@ func TestGitLab(t *testing.T) {
 	if it := find(t, whole(t, "items", items(r.Items(t.Context(), []string{"team"}, time.Time{}))), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictUnknown || it.Mergeable != forge.NotKnown {
 		t.Errorf("from the long list = %+v, want checks and merge state not known, never none", it)
 	}
-	if it := find(t, whole(t, "pull requests", items(r.PullRequests(t.Context(), repos, time.Time{}))), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictFailing || !it.Why.Opened || !it.Why.Owner {
+	if it := find(t, whole(t, "pull requests", items(r.InRepositories(t.Context(), forge.KindPullRequest, repos, time.Time{}))), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictFailing || !it.Why.Opened || !it.Why.Owner {
 		t.Errorf("from the project = %+v, want failing checks", it)
 	}
 	got := map[int64]forge.Verdict{}
@@ -243,7 +243,7 @@ func TestGiteaAndForgejo(t *testing.T) {
 			if len(repos) != 1 || !r.NeedsPullRequests() {
 				t.Fatalf("Repositories = %+v, NeedsPullRequests = %v", repos, r.NeedsPullRequests())
 			}
-			if it := find(t, whole(t, "pull requests", items(r.PullRequests(t.Context(), repos, time.Time{}))), forge.KindPullRequest, "me/app", 1); it.Checks != forge.VerdictFailing || it.Head != sha {
+			if it := find(t, whole(t, "pull requests", items(r.InRepositories(t.Context(), forge.KindPullRequest, repos, time.Time{}))), forge.KindPullRequest, "me/app", 1); it.Checks != forge.VerdictFailing || it.Head != sha {
 				t.Errorf("my pull request = %+v, want failing checks on its commit", it)
 			}
 		})
