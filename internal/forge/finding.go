@@ -35,7 +35,8 @@ type Finding struct {
 	ID   string
 	Tool string
 	Rule string
-	// Title is the rule in words, of a secret what kind of one it is.
+	// Title is the rule in words, empty for a leaked secret, of which Rule says
+	// what kind it is.
 	Title string
 	// Place is the file with its line, or the manifest or image that brings
 	// Package in.
@@ -47,6 +48,8 @@ type Finding struct {
 	// Rated says that Severity is a security severity and not only how a tool
 	// rates its rule.
 	Rated bool
+	// Leaked is a secret somebody can read, whichever tool found it.
+	Leaked bool
 	// Works is whether a leaked secret still works.
 	Works Known
 }

@@ -212,6 +212,10 @@ func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *En
 		sql  string
 		args []any
 	}{
+		// What ends with its reason ends with the item too.
+		{`delete from mutes where reason in ` + oneTime + ` and exists(select 1 from items i where i.site = ?1 and i.repo_ref = ?2 and i.kind = ?3 and i.number = ?4
+			and mutes.site = i.site and mutes.repository = i.repo_number and mutes.kind = i.kind and mutes.number = i.number
+			and not exists(select 1 from kept where item = i.id and connection <> ?5))`, []any{connection}},
 		{`delete from kept where connection = ?5 and item = (select id from items where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4)`, []any{connection}},
 		{`delete from items where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4 and not exists(select 1 from kept where item = items.id)`, nil},
 		{`insert into ended(site, repo_ref, kind, number, asked_at) values(?1, ?2, ?3, ?4, ?5)

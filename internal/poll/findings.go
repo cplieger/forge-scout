@@ -3,6 +3,7 @@ package poll
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -32,57 +33,103 @@ var refusals = []string{
 	forgeapi.CodeScopeNotVisible, forgeapi.CodeSchemaRefused, forgeapi.CodeCapabilityUnsupported, forgeapi.KindForbidden.String(),
 }
 
-// ReadFindings reads each repository's open findings. One that a whole list
-// lacks is asked for by itself before it leaves.
+// ReadFindings reads each repository's open findings. One that a list lacks is
+// asked for by itself before it leaves, and all of a kind leave that the
+// repository has switched off.
 func (c *Connection) ReadFindings(ctx context.Context, told *Told) error {
 	if c.Findings == nil {
 		return nil
 	}
-	asks, err := c.findingsAsks(ctx)
+	reads, err := c.Store.Reads(ctx, c.ID)
 	if err != nil {
 		return err
 	}
-	type missing struct {
-		id  string
-		ask sites.FindingsAsk
+	asks, err := c.findingsAsks(ctx, reads)
+	if err != nil {
+		return err
 	}
-	var lacking []missing
+	var lacking []lackingFinding
 	for i, l := range c.Findings.List(ctx, c.Reader, asks) {
 		a := asks[i]
-		changed, without, err := c.Store.SaveFindings(ctx, c.Site, a.Repo.ForgeID, a.Kind, l.Rows)
+		changed, without, err := c.Store.SaveFindings(ctx, c.Site, a.Repo.ForgeID, a.Kind, l.Rows, before(reads, &a))
 		if err != nil {
 			return err
 		}
 		told.Findings += changed
-		if l.Whole() {
+		switch l.Cut {
+		case "", sites.NotProven:
 			for _, id := range without {
-				lacking = append(lacking, missing{id, a})
+				lacking = append(lacking, lackingFinding{ask: a, asked: l.Asked, cut: l.Cut, id: id})
 			}
+		case forgeapi.CodeFeatureOff:
+			if err := c.Store.DropFindings(ctx, c.Site, a.Repo.ForgeID, a.Kind, without); err != nil {
+				return err
+			}
+			told.Resolved += len(without)
 		}
 		if err := c.read(ctx, told, keep.FindingsOf(a.Kind, a.Repo.Ref), l.Asked, l.Whole(), l.Cut); err != nil {
 			return err
 		}
 	}
+	return c.askFindings(ctx, told, lacking)
+}
+
+// lackingFinding is a stored finding that a list of this round did not hold.
+type lackingFinding struct {
+	asked time.Time
+	cut   string
+	id    string
+	ask   sites.FindingsAsk
+}
+
+// askFindings ends those of lacking of which the site says so, and marks a list
+// that lacks one which is open.
+func (c *Connection) askFindings(ctx context.Context, told *Told, lacking []lackingFinding) error {
 	lacking = inAnyOrder(lacking)
-	for _, m := range lacking[:min(len(lacking), maxAsked)] {
-		ended, err := c.Findings.Ended(ctx, c.Reader, m.ask, m.id)
-		if err != nil || !ended {
-			continue
+	for i := range lacking[:min(len(lacking), maxAsked)] {
+		l := &lacking[i]
+		ended, err := c.Findings.Ended(ctx, c.Reader, l.ask, l.id)
+		switch {
+		case err != nil:
+			told.cut("findings by their number", sites.Reason(err))
+		case ended:
+			if err := c.Store.DropFindings(ctx, c.Site, l.ask.Repo.ForgeID, l.ask.Kind, []string{l.id}); err != nil {
+				return err
+			}
+			told.Resolved++
+		case l.cut == "":
+			if err := c.read(ctx, told, keep.FindingsOf(l.ask.Kind, l.ask.Repo.Ref), l.asked, true, cutOverlooked); err != nil {
+				return err
+			}
 		}
-		if err := c.Store.DropFinding(ctx, c.Site, m.ask.Repo.ForgeID, m.ask.Kind, m.id); err != nil {
-			return err
-		}
-		told.Resolved++
 	}
 	return nil
 }
 
-func (c *Connection) findingsAsks(ctx context.Context) ([]sites.FindingsAsk, error) {
-	repos, err := c.Store.Repositories(ctx, c.ID)
-	if err != nil {
-		return nil, err
+// before reports which findings of a were there before the app looked, by what
+// reads says from before this round: all of the first whole list, but for those
+// made since the app has read the repositories and any list of the kind, as in
+// a repository that is new itself.
+func before(reads map[string]keep.Read, a *sites.FindingsAsk) func(*forge.Finding) bool {
+	list := reads[keep.FindingsOf(a.Kind, a.Repo.Ref)]
+	since := reads[keep.RepositoriesOf(a.Repo.Owner)].FirstWhole
+	var kind time.Time
+	for name := range reads {
+		if at := reads[name].FirstWhole; !at.IsZero() && strings.HasPrefix(name, keep.FindingsOf(a.Kind, "")) && (kind.IsZero() || at.Before(kind)) {
+			kind = at
+		}
 	}
-	reads, err := c.Store.Reads(ctx, c.ID)
+	if kind.After(since) {
+		since = kind
+	}
+	known := !list.FirstWhole.IsZero() || list.Cut == sites.NotProven
+	return func(f *forge.Finding) bool {
+		return !known && (kind.IsZero() || !f.Created.After(since))
+	}
+}
+
+func (c *Connection) findingsAsks(ctx context.Context, reads map[string]keep.Read) ([]sites.FindingsAsk, error) {
+	repos, err := c.Store.Repositories(ctx, c.ID)
 	if err != nil {
 		return nil, err
 	}

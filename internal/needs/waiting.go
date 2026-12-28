@@ -112,7 +112,7 @@ func Findings(all []forge.Finding) []Waiting {
 	for i := range all {
 		f := &all[i]
 		w := Waiting{Reason: SecretLeaked, RepoID: f.RepoID, Finding: string(f.Kind) + " " + f.ID, Since: f.Created, Mark: strconv.FormatInt(f.Created.UnixMilli(), 10)}
-		if f.Kind != forge.FindingSecret {
+		if !f.Leaked {
 			if !f.Rated || f.Severity != forge.SeverityCritical && f.Severity != forge.SeverityHigh {
 				continue
 			}

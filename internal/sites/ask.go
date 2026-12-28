@@ -102,7 +102,7 @@ func (q *repoQuestion) ask(ctx context.Context, a *ItemAsk) Answer {
 	}
 	ref, err := q.r.Ref(&a.Repo)
 	if err != nil {
-		out.Fate, out.Reason = FateUnread, reason(err)
+		out.Fate, out.Reason = FateUnread, Reason(err)
 		return out
 	}
 	open, err := q.r.item(ctx, ref, a, &out.Item)
@@ -117,7 +117,7 @@ func (q *repoQuestion) ask(ctx context.Context, a *ItemAsk) Answer {
 	case fe != nil && fe.Kind == forgeapi.KindNotFound:
 		out.Fate, out.Reason = q.missing(ctx, ref, a)
 	default:
-		out.Fate, out.Reason = FateUnread, reason(err)
+		out.Fate, out.Reason = FateUnread, Reason(err)
 	}
 	return out
 }
@@ -163,7 +163,7 @@ func (q *repoQuestion) missing(ctx context.Context, ref forgeapi.RepoRef, a *Ite
 			q.hidden = true
 			return FateHidden, ""
 		case err != nil:
-			return FateUnread, reason(err)
+			return FateUnread, Reason(err)
 		}
 		q.open = map[forge.Kind][]int{}
 	}
@@ -219,7 +219,7 @@ func (r *Reader) AskRuns(ctx context.Context, asks []RunAsk) []RunAnswer {
 		out := RunAnswer{Ask: a, Asked: time.Now()}
 		ref, err := r.Ref(&a.Repo)
 		if err != nil {
-			out.Reason = reason(err)
+			out.Reason = Reason(err)
 			return out
 		}
 		v, err := r.c.ReadRun(ctx, ref, forgeapi.RunRef{ID: a.ID})
@@ -227,7 +227,7 @@ func (r *Reader) AskRuns(ctx context.Context, asks []RunAsk) []RunAnswer {
 			out.Run = RunOf(&v, a.Repo.ForgeID)
 			return out
 		}
-		out.Reason = reason(err)
+		out.Reason = Reason(err)
 		if fe, ok := errors.AsType[*forgeapi.Error](err); ok && fe.Kind == forgeapi.KindNotFound {
 			_, err = r.c.ReadRepo(ctx, forgeapi.ByRef(ref))
 			out.Gone = err == nil

@@ -132,3 +132,45 @@ func TestAMuteOutlivesTheTablesBeingReadAgain(t *testing.T) {
 		})
 	}
 }
+
+// A review that is asked for a second time is told again, although the request
+// was gone in between.
+func TestAMuteEndsWithAnItemThatLeaves(t *testing.T) {
+	s, site, first, second := store(t)
+	h := full(1)
+	waits := needs.Waiting{Reason: needs.ReviewRequested, Item: h.Item.Address(), RepoID: h.Item.RepoID}
+	judge := func(minute int, now ...needs.Waiting) []keep.Waits {
+		t.Helper()
+		if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
+			t.Fatal(err)
+		}
+		all, err := s.Waits(t.Context(), site)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}
+	leave := func(connection int64, minute int) {
+		t.Helper()
+		if err := s.SaveItems(t.Context(), site, connection, nil, []keep.Ended{{Address: h.Item.Address(), Asked: at(minute)}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(t, s, site, first, []forge.Held{h})
+	save(t, s, site, second, []forge.Held{h})
+	seen := judge(0, waits)[0]
+	if ok, err := s.Mute(t.Context(), seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
+		t.Fatalf("Mute = %v, %v", ok, err)
+	}
+	leave(first, 1)
+	if all := judge(1, waits); all[0].MutedBy != "me" {
+		t.Errorf("while another account keeps it: %+v, want it muted still", all)
+	}
+	leave(second, 2)
+	judge(2)
+	h.Asked = at(3)
+	save(t, s, site, first, []forge.Held{h})
+	if all := judge(3, waits); len(all) != 1 || all[0].MutedBy != "" {
+		t.Errorf("asked for again: %+v, want it not muted", all)
+	}
+}

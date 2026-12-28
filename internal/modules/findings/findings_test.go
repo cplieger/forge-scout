@@ -1,6 +1,9 @@
 package findings_test
 
 import (
+	"net/http"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,7 +78,7 @@ func TestGitHubsFindings(t *testing.T) {
 			f.Tool, f.Rule, f.Title, f.Place, f.Package, f.Severity, f.Rated = "Dependabot", "GHSA-1", "It hangs", "go.mod", "x/net", forge.SeverityCritical, true
 		},
 		forge.FindingSecret: func(f *forge.Finding) {
-			f.Rule, f.Title, f.Severity, f.Works = "A Token", "A Token", forge.SeverityUnknown, forge.Yes
+			f.Rule, f.Severity, f.Works, f.Leaked = "A Token", forge.SeverityUnknown, forge.Yes, true
 		},
 	} {
 		want := base
@@ -89,10 +92,44 @@ func TestGitHubsFindings(t *testing.T) {
 			t.Errorf("%s: Ended = %v, %v, want it open", kind, ended, err)
 		}
 	}
+	// GitHub lists private keys and passwords only where they are asked for.
+	if !slices.ContainsFunc(f.Requests(), func(r githubtest.Request) bool {
+		return strings.HasSuffix(r.Route, "/secret-scanning/alerts") && strings.Contains(r.Query, "rsa_private_key") && strings.Contains(r.Query, "password")
+	}) {
+		t.Error("no list of the generic secrets was asked for")
+	}
 	f.Security.SetState("me/app", githubtest.AlertCode, 4, "fixed")
 	ask := sites.FindingsAsk{Kind: forge.FindingCode, Repo: r.Repositories(t.Context(), []string{"me"})[0].Rows[0]}
 	if ended, err := (findings.Source{}).Ended(t.Context(), r, ask, "4"); !ended || err != nil {
 		t.Errorf("a fixed one: Ended = %v, %v, want true", ended, err)
+	}
+	ask.Kind = forge.FindingSecret
+	if ended, err := (findings.Source{}).Ended(t.Context(), r, ask, "5"); !ended || err != nil {
+		t.Errorf("a secret the site no longer has: Ended = %v, %v, want true", ended, err)
+	}
+	f.Answer("GET /repos/me/app/code-scanning/alerts/4", http.StatusBadGateway, nil, "{}")
+	ask.Kind = forge.FindingCode
+	if ended, err := (findings.Source{}).Ended(t.Context(), r, ask, "4"); ended || err == nil {
+		t.Errorf("without an answer: Ended = %v, %v, want an error", ended, err)
+	}
+}
+
+// A tool that finds nothing but secrets hands them in as code scanning alerts.
+func TestASecretFoundByAToolIsALeakedOne(t *testing.T) {
+	f := githubtest.New(t, forgeapi.ProductGitHubCom)
+	f.SetUser(&githubtest.User{Login: "me", ID: 1})
+	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", Push: true, Admin: true})
+	r := reader(t, f.Client(t, "ghp_test"))
+	for tool, tc := range map[string]struct {
+		tags   []string
+		leaked bool
+	}{"Gitleaks": {leaked: true}, "Trivy": {tags: []string{"secret", "security"}, leaked: true}, "CodeQL": {tags: []string{"security"}}} {
+		f.Security.Add("me/app", githubtest.AlertCode, map[string]any{
+			"number": 1, "state": "open", "created_at": found.Format(time.RFC3339), "tool": map[string]any{"name": tool}, "rule": map[string]any{"id": "a-key", "description": "It found hunter2", "severity": "warning", "tags": tc.tags},
+		})
+		if _, got := one(t, r, "me", forge.FindingCode, ""); got.Leaked != tc.leaked || (got.Title == "") != tc.leaked {
+			t.Errorf("%s: leaked %v, title %q, want %v and no words of the tool about a secret", tool, got.Leaked, got.Title, tc.leaked)
+		}
 	}
 }
 

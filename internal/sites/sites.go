@@ -116,14 +116,14 @@ func (l *ItemList) take(rows List[told]) {
 		case rows.Rows[i].ended:
 			l.Ended = append(l.Ended, it.Address())
 		default:
-			l.Cut = cmp.Or(l.Cut, reason(errNoState))
+			l.Cut = cmp.Or(l.Cut, Reason(errNoState))
 		}
 	}
 }
 
 // Refused is a list of which nothing could be read.
 func Refused[T any](of string, err error) List[T] {
-	return List[T]{Of: of, Asked: time.Now(), Cut: reason(err)}
+	return List[T]{Of: of, Asked: time.Now(), Cut: Reason(err)}
 }
 
 // Whole reports whether the list was read to its end.
@@ -136,7 +136,7 @@ func Walk[T, R any](ctx context.Context, of string, fact func(*T) R, fetch func(
 	for range maxPages {
 		page, err := fetch(ctx, forgeapi.WithAfter(after))
 		if err != nil {
-			l.Cut = reason(err)
+			l.Cut = Reason(err)
 			return l
 		}
 		for i := range page.Items {
@@ -161,6 +161,10 @@ func Walk[T, R any](ctx context.Context, of string, fact func(*T) R, fetch func(
 // at GitHub after 1,000 rows.
 var ResultWindow = forgeapi.PartialResultWindow.String()
 
+// NotProven is the reason of a list that its site did not prove to be whole:
+// GitLab's findings below its highest plan and to every fine-grained token.
+const NotProven = "not_proven"
+
 // TooManyRows is the reason of a list that holds more than one list may.
 const TooManyRows = "too_many_rows"
 
@@ -168,9 +172,9 @@ const TooManyRows = "too_many_rows"
 // half of what the site allows.
 const HalfUsed = "half_used"
 
-// reason is err in one word: the library's code, or its kind where the
+// Reason is err in one word: the library's code, or its kind where the
 // failure has no code.
-func reason(err error) string {
+func Reason(err error) string {
 	if errors.Is(err, half.ErrUsed) {
 		return HalfUsed
 	}
@@ -303,7 +307,7 @@ func (r *Reader) confirm(ctx context.Context, l *ItemList) {
 	for i := range answers {
 		switch a := &answers[i]; {
 		case a.err != nil:
-			l.Cut = cmp.Or(l.Cut, reason(a.err))
+			l.Cut = cmp.Or(l.Cut, Reason(a.err))
 		case a.open && a.it.Why.Review:
 			l.Rows = append(l.Rows, a.it)
 		}
