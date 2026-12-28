@@ -6,7 +6,6 @@
 package githubrest
 
 import (
-	"bytes"
 	"cmp"
 	"context"
 	"errors"
@@ -35,8 +34,8 @@ const (
 	perPage = 100
 	// maxStateEcho bounds the bytes of an unknown workflow state an error quotes.
 	maxStateEcho = 32
-	// bodyCap rejects a runaway response; the decoders bound a page's rows at
-	// perPage before decoding them.
+	// bodyCap rejects a runaway response, and the decoders one that holds more
+	// rows than a page asks for.
 	bodyCap = 8 << 20
 )
 
@@ -282,20 +281,22 @@ func (c *Client) CodeScanningAlerts(ctx context.Context, repo forge.Repo) (forge
 	return list(ctx, c, codeScanning, repo.Path, url.Values{"state": {"open"}}, "/repos/"+owner+"/"+name+"/code-scanning/alerts", decode)
 }
 
+// pageLimits hold a page to its size. A null among its rows is no row.
+var pageLimits = jsonx.Limits{MaxBytes: bodyCap, RefuseNullItems: true}
+
 // decodeAlerts maps one code-scanning alerts page of repo. A body that is not
 // a JSON array, null included, or that holds more rows than a page asks for,
 // is a decode failure, never an empty or a cut page.
 func decodeAlerts(repo string, body []byte) ([]forge.Alert, error) {
-	d := jsonx.NewDecoder(bytes.NewReader(body), perPage)
-	rows, err := d.Array(nil, perPage, "alerts page", func(a *apiAlert) error { return d.Decode(a) })
-	if err == nil {
-		err = d.End()
-	}
-	if err != nil {
+	var rows []apiAlert
+	if err := jsonx.Unmarshal(body, &rows, pageLimits); err != nil {
 		return nil, fmt.Errorf("decode alerts page: %w", err)
 	}
 	if rows == nil {
 		return nil, errors.New("decode alerts page: not an array")
+	}
+	if len(rows) > perPage {
+		return nil, fmt.Errorf("decode alerts page: %d rows, at most %d were asked for", len(rows), perPage)
 	}
 	alerts := make([]forge.Alert, 0, len(rows))
 	for i := range rows {
@@ -333,24 +334,18 @@ func (c *Client) Workflows(ctx context.Context, repo forge.Repo) (forge.Listing[
 // (https://docs.github.com/en/rest/actions/workflows#list-repository-workflows),
 // is a decode failure.
 func decodeWorkflows(repo string, body []byte) ([]forge.Workflow, error) {
-	d := jsonx.NewDecoder(bytes.NewReader(body), perPage)
-	var page []apiWorkflow
-	err := d.Object(func(key string) error {
-		if !strings.EqualFold(key, "workflows") {
-			return d.Skip()
-		}
-		var aerr error
-		page, aerr = d.Array(page, perPage, "workflows page", func(w *apiWorkflow) error { return d.Decode(w) })
-		return aerr
-	})
-	if err == nil {
-		err = d.End()
+	var answer struct {
+		Workflows []apiWorkflow `json:"workflows"`
 	}
-	if err != nil {
+	if err := jsonx.Unmarshal(body, &answer, pageLimits); err != nil {
 		return nil, fmt.Errorf("decode workflows page: %w", err)
 	}
+	page := answer.Workflows
 	if page == nil {
 		return nil, errors.New("decode workflows page: no workflows array")
+	}
+	if len(page) > perPage {
+		return nil, fmt.Errorf("decode workflows page: %d rows, at most %d were asked for", len(page), perPage)
 	}
 	defs := make([]forge.Workflow, 0, len(page))
 	for i := range page {
