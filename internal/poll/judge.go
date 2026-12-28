@@ -41,6 +41,6 @@ func (s *Site) Judge(ctx context.Context, now time.Time) (waits int, changed boo
 			}
 		}
 		failing := needs.Judge(all.Runs, branches, needs.DefinedBy(all.Workflows, all.Listed), now)
-		return slices.Concat(needs.Items(all.Items, &rules), needs.Runs(failing, needs.HeldRuns(all.Runs, heads)), needs.Workflows(all.Workflows))
+		return slices.Concat(needs.Items(all.Items, &rules), needs.Runs(failing, needs.HeldRuns(all.Runs, heads)), needs.Workflows(all.Workflows), needs.Findings(all.Findings))
 	})
 }

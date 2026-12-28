@@ -53,14 +53,24 @@ func TestWhatWaitsKeepsWhenItCameUp(t *testing.T) {
 	want(waits(4, true, item(needs.ChecksFailing, "b2")), keep.Waits{Waiting: item(needs.ChecksFailing, "b2"), Up: at(3)})
 	want(waits(5, true))
 
-	// A repository's first runs are no news either, however long they take to
-	// be read whole.
+	// What began before the app first read the owner whole is no news, however
+	// late it is found. What has no date is news once the repository's runs were
+	// read whole.
+	if err := s.SaveRead(t.Context(), first, keep.RepositoriesOf("me"), at(6), true, ""); err != nil {
+		t.Fatal(err)
+	}
+	fresh, undated := line, line
+	fresh.Since, undated.Since = at(7), time.Time{}
+	want(waits(7, true, line), keep.Waits{Waiting: line})
+	waits(8, true)
+	want(waits(9, true, fresh), keep.Waits{Waiting: fresh, Up: at(9)})
+	waits(10, true)
+	want(waits(10, true, undated), keep.Waits{Waiting: undated})
 	if err := s.SaveRunWalk(t.Context(), site, first, 11, at(0)); err != nil {
 		t.Fatal(err)
 	}
-	want(waits(7, true, line), keep.Waits{Waiting: line})
-	waits(8, true)
-	want(waits(9, true, line), keep.Waits{Waiting: line, Up: at(9)})
+	waits(10, true)
+	want(waits(10, true, undated), keep.Waits{Waiting: undated, Up: at(10)})
 	waits(10, true)
 
 	// A reason goes with its item, whoever kept it.

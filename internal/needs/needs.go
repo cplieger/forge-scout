@@ -13,7 +13,7 @@ import (
 // Reason is why something waits. Its value is the code a program reads.
 type Reason string
 
-// The reasons an item or a workflow can wait for.
+// The reasons an item, a workflow or a finding can wait for.
 const (
 	WorkflowFailing  Reason = "workflow_failing"
 	ReleaseFailing   Reason = "release_failing"
@@ -27,6 +27,8 @@ const (
 	FromSomeoneElse  Reason = "from_someone_else"
 	Idle             Reason = "idle"
 	WorkflowDisabled Reason = "workflow_disabled_inactivity"
+	FindingSevere    Reason = "finding_severe"
+	SecretLeaked     Reason = "secret_leaked"
 )
 
 // Band is how pressing a reason is.
@@ -42,7 +44,7 @@ const (
 // Band is r's.
 func (r Reason) Band() Band {
 	switch r {
-	case WorkflowFailing, ReleaseFailing:
+	case WorkflowFailing, ReleaseFailing, FindingSevere, SecretLeaked:
 		return Broken
 	case Idle, WorkflowDisabled:
 		return Stale

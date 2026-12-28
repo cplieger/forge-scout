@@ -11,6 +11,25 @@ CREATE TABLE ended(
   asked_at integer not null,
   primary key(site, repo_ref, kind, number)
 ) strict, without rowid;
+CREATE TABLE findings(
+  site       integer not null,
+  repository integer not null,
+  kind       text    not null check(kind in ('code', 'dependency', 'secret')),
+  id         text    not null,
+  tool       text    not null,
+  rule       text    not null,
+  title      text    not null,
+  place      text    not null,
+  package    text    not null,
+  url        text    not null,
+  severity   text    not null check(severity in ('critical', 'high', 'medium', 'low', 'info', 'unknown')),
+  rated      integer not null check(rated in (0, 1)),
+  works      integer not null check(works between 0 and 2),
+  created_at integer,
+  updated_at integer,
+  primary key(site, repository, kind, id),
+  foreign key(site, repository) references repositories on delete cascade
+) strict, without rowid;
 CREATE TABLE item_labels(
   item integer not null references items on delete cascade,
   name text    not null,
@@ -68,11 +87,12 @@ CREATE TABLE mutes(
   workflow   text    not null,
   branch     text    not null,
   head       text    not null,
+  finding    text    not null,
   mark       text    not null,
   muted_by   text    not null,
   muted_at   integer not null,
   gone_at    integer,
-  unique(site, repository, kind, number, workflow, branch, head, reason)
+  unique(site, repository, kind, number, workflow, branch, head, finding, reason)
 ) strict;
 CREATE TABLE reads(
   connection     integer not null references connections on delete cascade,
@@ -162,6 +182,7 @@ CREATE TABLE waiting(
   workflow   text    not null,
   branch     text    not null,
   head       text    not null,
+  finding    text    not null,
   run        integer not null,
   since_at   integer,
   up_at      integer,
@@ -197,4 +218,4 @@ CREATE INDEX runs_by_line on runs(site, repository, workflow, branch, started_at
 CREATE INDEX runs_pending on runs(site, repository, workflow, branch) where verdict = 'pending';
 CREATE INDEX waiting_by_band on waiting(site, band, since_at, id);
 CREATE UNIQUE INDEX waiting_items on waiting(item, reason) where item is not null;
-CREATE UNIQUE INDEX waiting_lines on waiting(site, repository, workflow, branch, head, reason) where item is null;
+CREATE UNIQUE INDEX waiting_lines on waiting(site, repository, workflow, branch, head, finding, reason) where item is null;

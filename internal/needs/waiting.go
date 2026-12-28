@@ -22,6 +22,8 @@ type Waiting struct {
 	// Commit is a pull request's, for a run of one: branches of two forks can
 	// have one name.
 	Commit string
+	// Finding is a finding's kind and number, empty for everything else.
+	Finding string
 	// Item is where the item is, empty for a line of runs.
 	Item   forge.Address
 	RepoID int64
@@ -99,6 +101,24 @@ func Workflows(all []forge.Workflow) []Waiting {
 			}
 			out = append(out, off)
 		}
+	}
+	return out
+}
+
+// Findings answers the leaked secrets, and the findings of critical or high
+// security severity: how a tool rates its own style rules is none.
+func Findings(all []forge.Finding) []Waiting {
+	var out []Waiting
+	for i := range all {
+		f := &all[i]
+		w := Waiting{Reason: SecretLeaked, RepoID: f.RepoID, Finding: string(f.Kind) + " " + f.ID, Since: f.Created, Mark: strconv.FormatInt(f.Created.UnixMilli(), 10)}
+		if f.Kind != forge.FindingSecret {
+			if !f.Rated || f.Severity != forge.SeverityCritical && f.Severity != forge.SeverityHigh {
+				continue
+			}
+			w.Reason = FindingSevere
+		}
+		out = append(out, w)
 	}
 	return out
 }

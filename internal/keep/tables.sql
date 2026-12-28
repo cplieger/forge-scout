@@ -168,6 +168,26 @@ create table run_walks(
 ) strict, without rowid;
 create index run_walks_by_repository on run_walks(site, repository);
 
+create table findings(
+  site       integer not null,
+  repository integer not null,
+  kind       text    not null check(kind in ('code', 'dependency', 'secret')),
+  id         text    not null,
+  tool       text    not null,
+  rule       text    not null,
+  title      text    not null,
+  place      text    not null,
+  package    text    not null,
+  url        text    not null,
+  severity   text    not null check(severity in ('critical', 'high', 'medium', 'low', 'info', 'unknown')),
+  rated      integer not null check(rated in (0, 1)),
+  works      integer not null check(works between 0 and 2),
+  created_at integer,
+  updated_at integer,
+  primary key(site, repository, kind, id),
+  foreign key(site, repository) references repositories on delete cascade
+) strict, without rowid;
+
 create table waiting(
   id         integer primary key autoincrement,
   site       integer not null references sites on delete cascade,
@@ -178,13 +198,14 @@ create table waiting(
   workflow   text    not null,
   branch     text    not null,
   head       text    not null,
+  finding    text    not null,
   run        integer not null,
   since_at   integer,
   up_at      integer,
   mark       text    not null
 ) strict;
 create unique index waiting_items on waiting(item, reason) where item is not null;
-create unique index waiting_lines on waiting(site, repository, workflow, branch, head, reason) where item is null;
+create unique index waiting_lines on waiting(site, repository, workflow, branch, head, finding, reason) where item is null;
 create index waiting_by_band on waiting(site, band, since_at, id);
 
 create table mutes(
@@ -197,11 +218,12 @@ create table mutes(
   workflow   text    not null,
   branch     text    not null,
   head       text    not null,
+  finding    text    not null,
   mark       text    not null,
   muted_by   text    not null,
   muted_at   integer not null,
   gone_at    integer,
-  unique(site, repository, kind, number, workflow, branch, head, reason)
+  unique(site, repository, kind, number, workflow, branch, head, finding, reason)
 ) strict;
 
 create table usage(

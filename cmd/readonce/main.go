@@ -6,6 +6,7 @@
 //	FORGE_TOKEN=... FORGE_DATA=<folder> FORGE_ROUNDS=4 readonce https://github.com owner [owner ...]
 //
 // FORGE_RUNS=yes reads the workflow runs too, FORGE_RUNS=only nothing else.
+// FORGE_FINDINGS=yes reads the security findings with each whole round.
 package main
 
 import (

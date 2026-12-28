@@ -241,3 +241,9 @@ type WorkflowAsk struct {
 	Repo     forge.Repo
 	Workflow forge.Workflow
 }
+
+// FindingsAsk is one repository whose open findings of one kind are read.
+type FindingsAsk struct {
+	Kind forge.FindingKind
+	Repo forge.Repo
+}

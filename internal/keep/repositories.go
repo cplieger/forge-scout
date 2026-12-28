@@ -145,7 +145,8 @@ func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 	if _, err := tx.ExecContext(ctx, `delete from repository_owners where connection = ? and number = ?`, connection, r.ForgeID); err != nil {
 		return err
 	}
-	if err := dropReads(ctx, tx, connection, RunsOf(r.Ref), WorkflowsOf(r.Ref), RepositorysList(forge.KindPullRequest, r.Ref), RepositorysList(forge.KindIssue, r.Ref)); err != nil {
+	if err := dropReads(ctx, tx, connection, RunsOf(r.Ref), WorkflowsOf(r.Ref), RepositorysList(forge.KindPullRequest, r.Ref), RepositorysList(forge.KindIssue, r.Ref),
+		FindingsOf(forge.FindingCode, r.Ref), FindingsOf(forge.FindingDependency, r.Ref), FindingsOf(forge.FindingSecret, r.Ref)); err != nil {
 		return err
 	}
 	for _, q := range []string{

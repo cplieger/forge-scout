@@ -20,6 +20,11 @@ type Connection struct {
 	Store  *keep.Store
 	// Workflows is nil where the site has no workflow definitions.
 	Workflows WorkflowSource
+	// Findings is nil where nobody wants to know of them.
+	Findings FindingSource
+	// ForksFindings is whether a fork's are read too: GitHub reports what is
+	// wrong in the code a fork copied as the fork's own.
+	ForksFindings bool
 	// Owners are those whose items are all the person's.
 	Owners []string
 	Site   int64
@@ -37,6 +42,10 @@ type Told struct {
 	// many were asked for by their number.
 	Runs      int64
 	RunsAsked int
+	// Findings is how many findings were new or told something new, Resolved
+	// how many ended.
+	Findings int
+	Resolved int
 }
 
 // in reports a repository among repos by its address.

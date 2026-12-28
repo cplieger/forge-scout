@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/modules/findings"
 	"github.com/cplieger/forge-scout/internal/modules/workflows"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
@@ -31,6 +32,9 @@ func rounds(ctx context.Context, r *sites.Reader, web string, owners []string, n
 	c := poll.Connection{Reader: r, Store: s, Owners: owners}
 	if workflows.Offered(r.Client()) {
 		c.Workflows = workflows.Source{}
+	}
+	if os.Getenv("FORGE_FINDINGS") != "" {
+		c.Findings = findings.Source{}
 	}
 	if c.Site, err = s.Site(ctx, "github", web); err != nil {
 		return err
@@ -124,6 +128,7 @@ func round(ctx context.Context, c *poll.Connection, rep *report, repositories, l
 		{on: runs != "only", read: func() error { return read(ctx, &told) }},
 		{on: runs != "", read: func() error { return c.Runs(ctx, time.Now(), &told) }},
 		{on: runs != "" && repositories, read: func() error { return c.ReadWorkflows(ctx, time.Now(), true, &told) }},
+		{on: !look, read: func() error { return c.ReadFindings(ctx, &told) }},
 	}
 	for _, s := range steps {
 		if !s.on {
@@ -143,6 +148,6 @@ func round(ctx context.Context, c *poll.Connection, rep *report, repositories, l
 	known, err := c.Store.Known(ctx, c.ID)
 	return map[string]any{
 		"look": look, "seconds": time.Since(began).Seconds(), "calls": rep.Calls - calls, "unchanged": rep.Free - free, "open": len(known),
-		"wrote": told.Wrote, "left": told.Left, "asked": told.Asked, "cut": told.Cut, "runs": told.Runs, "runs_asked": told.RunsAsked, "waits": waits, "waits_changed": changed, "judged_ms": judged.Milliseconds(),
+		"wrote": told.Wrote, "left": told.Left, "asked": told.Asked, "cut": told.Cut, "runs": told.Runs, "runs_asked": told.RunsAsked, "findings": told.Findings, "resolved": told.Resolved, "waits": waits, "waits_changed": changed, "judged_ms": judged.Milliseconds(),
 	}, err
 }
