@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"reflect"
 	"slices"
+	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/sites"
@@ -38,7 +39,7 @@ func Compare(known map[forge.Address]*forge.Held, lists []sites.ItemList, ours f
 			}
 			told := now.Item.Why
 			Fill(&now.Item, &was.Item)
-			now.Item.Why = told.Or(untold(&was.Item, lists, ours))
+			now.Item.Why = told.Or(untold(&was.Item, now.Item.Updated, lists, ours))
 			if was.Lost.IsZero() && same(&now.Item, &was.Item) {
 				continue
 			}
@@ -46,7 +47,7 @@ func Compare(known map[forge.Address]*forge.Held, lists []sites.ItemList, ours f
 		out.Write = append(out.Write, *now)
 	}
 	for k, was := range known {
-		if seen[k] == nil && untold(&was.Item, lists, ours).None() {
+		if seen[k] == nil && untold(&was.Item, was.Item.Updated, lists, ours).None() {
 			out.Ask = append(out.Ask, k)
 		}
 	}
@@ -85,12 +86,13 @@ func together(lists []sites.ItemList) (map[forge.Address]*forge.Held, []forge.Ad
 	return seen, order
 }
 
-// untold is the part of what keeps it that no whole list answers for: its list was cut,
-// or was not read this time.
-func untold(it *forge.Item, lists []sites.ItemList, ours func(ref string) bool) forge.Why {
+// untold is the part of what keeps it that no whole list answers for: its list
+// was cut, was not read this time, or holds only what changed since it was
+// updated.
+func untold(it *forge.Item, updated time.Time, lists []sites.ItemList, ours func(ref string) bool) forge.Why {
 	told := forge.Why{Owner: !ours(it.RepoRef)}
 	for i := range lists {
-		if l := &lists[i]; l.Whole() && covers(l, it) {
+		if l := &lists[i]; l.Whole() && !updated.Before(l.Since) && covers(l, it) {
 			told = told.Or(l.For)
 		}
 	}

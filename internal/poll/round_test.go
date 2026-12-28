@@ -683,3 +683,51 @@ func news(t *testing.T, c *poll.Connection) (numbers []int) {
 	}
 	return numbers
 }
+
+// Each list is asked for its changes since its own newest one, so that one
+// list tells of an item that another one, asked from later on, does not.
+func TestALookTakesNoReasonAwayThatItDidNotAskFor(t *testing.T) {
+	f, c := home(t)
+	theirs := &githubtest.Repo{Name: "theirs", ID: 31, Owner: forgeapi.Owner{Login: "other", ForgeID: 9, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true}
+	f.AddRepo(theirs)
+	mine := func(repo string, n int, title string, assignees []string, minute int) {
+		f.Issues.Add(repo, &githubtest.Issue{Number: n, ID: int64(n), Title: title, Author: "her", AuthorType: "User", State: "open", CreatedAt: began, UpdatedAt: at(minute), Assignees: assignees})
+	}
+	why := func() forge.Why {
+		t.Helper()
+		known, err := c.Store.Known(t.Context(), c.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k, h := range known {
+			if k.Number == 1 {
+				return h.Item.Why
+			}
+		}
+		t.Fatal("issue 1 is not held")
+		return forge.Why{}
+	}
+	mine("me/app", 1, "one", []string{"me"}, 0)
+	mine("other/theirs", 2, "two", []string{"me"}, 60)
+	round(t, c)
+	both := forge.Why{Owner: true, Assigned: true}
+	if got := why(); got != both {
+		t.Fatalf("Setup: issue 1 is kept for %+v", got)
+	}
+	look := func() {
+		t.Helper()
+		if err := c.Changes(t.Context(), &poll.Told{}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if look(); why() != both {
+		t.Errorf("a look without news keeps issue 1 for %+v, want both reasons still", why())
+	}
+	f, c.Reader = gitHub(t, "app")
+	f.AddRepo(theirs)
+	mine("me/app", 1, "one", nil, 90)
+	mine("other/theirs", 2, "two", []string{"me"}, 60)
+	if look(); why() != (forge.Why{Owner: true}) {
+		t.Errorf("no longer assigned, issue 1 is kept for %+v, want its owner alone", why())
+	}
+}

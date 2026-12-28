@@ -1,6 +1,7 @@
 package findings_test
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -49,9 +50,7 @@ func TestGitHubsFindings(t *testing.T) {
 	at := found.Format(time.RFC3339)
 	add := func(class githubtest.AlertClass, more map[string]any) {
 		record := map[string]any{"number": 4, "state": "open", "created_at": at, "updated_at": at, "html_url": "https://github.com/me/app/security/4"}
-		for k, v := range more {
-			record[k] = v
-		}
+		maps.Copy(record, more)
 		f.Security.Add("me/app", class, record)
 	}
 	add(githubtest.AlertCode, map[string]any{

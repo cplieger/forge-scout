@@ -56,22 +56,32 @@ func (c *Connection) ReadFindings(ctx context.Context, told *Told) error {
 			return err
 		}
 		told.Findings += changed
-		switch l.Cut {
-		case "", sites.NotProven:
-			for _, id := range without {
-				lacking = append(lacking, lackingFinding{ask: a, asked: l.Asked, cut: l.Cut, id: id})
-			}
-		case forgeapi.CodeFeatureOff:
-			if err := c.Store.DropFindings(ctx, c.Site, a.Repo.ForgeID, a.Kind, without); err != nil {
-				return err
-			}
-			told.Resolved += len(without)
+		more, err := c.withoutFindings(ctx, told, &a, &l, without)
+		if err != nil {
+			return err
 		}
+		lacking = append(lacking, more...)
 		if err := c.read(ctx, told, keep.FindingsOf(a.Kind, a.Repo.Ref), l.Asked, l.Whole(), l.Cut); err != nil {
 			return err
 		}
 	}
 	return c.askFindings(ctx, told, lacking)
+}
+
+// withoutFindings answers those of without, the stored findings that l lacks,
+// that are to be asked for, and ends them where the repository has this kind
+// switched off.
+func (c *Connection) withoutFindings(ctx context.Context, told *Told, a *sites.FindingsAsk, l *sites.List[forge.Finding], without []string) (ask []lackingFinding, _ error) {
+	switch l.Cut {
+	case "", sites.NotProven:
+		for _, id := range without {
+			ask = append(ask, lackingFinding{ask: *a, asked: l.Asked, cut: l.Cut, id: id})
+		}
+	case forgeapi.CodeFeatureOff:
+		told.Resolved += len(without)
+		return nil, c.Store.DropFindings(ctx, c.Site, a.Repo.ForgeID, a.Kind, without)
+	}
+	return ask, nil
 }
 
 // lackingFinding is a stored finding that a list of this round did not hold.

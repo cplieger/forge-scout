@@ -82,7 +82,10 @@ type ItemList struct {
 	// Newest is the newest last update of any item the list told of, by the
 	// site's clock.
 	Newest time.Time
-	Kind   forge.Kind
+	// Since is from when on it holds only what changed, zero for a list of all
+	// that is open: it says nothing of an item last updated before.
+	Since time.Time
+	Kind  forge.Kind
 	// Repo is the address of the one repository it is of, empty for a list of
 	// an owner or across the site.
 	Repo string
@@ -253,6 +256,7 @@ func (r *Reader) Items(ctx context.Context, owners []string, since Since) []Item
 	}
 	return Each(asks, func(l ItemList) ItemList {
 		at := since.of(&l)
+		l.Since = at
 		if l.Kind == forge.KindIssue {
 			l.take(Walk(ctx, l.Of, r.issueTold(l.For),
 				func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Issue], error) {
@@ -349,6 +353,7 @@ func (r *Reader) InRepositories(ctx context.Context, kind forge.Kind, repos []fo
 			return out
 		}
 		at := since.of(&out)
+		out.Since = at
 		if kind == forge.KindIssue {
 			out.take(Walk(ctx, repo.Owner, r.issueTold(out.For),
 				func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Issue], error) {
