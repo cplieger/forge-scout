@@ -143,6 +143,9 @@ type Held struct {
 	// Hidden is a lost item whose whole repository does not answer this
 	// account. One that is lost otherwise could not be asked for.
 	Hidden bool
+	// Quiet is an item no list held before that was ever read whole: what
+	// waits on it was there before the app looked, so it is not news.
+	Quiet bool
 }
 
 // Trigger is what started a run, where it matters who may start one.

@@ -155,32 +155,73 @@ func TestARenamedRepositoryKeepsItsItems(t *testing.T) {
 	}
 }
 
+// turn is one whole round of c, judged at minute.
+func turn(t *testing.T, c *poll.Connection, minute int) (changed bool, all []keep.Waits) {
+	t.Helper()
+	var told poll.Told
+	for _, err := range []error{c.Repositories(t.Context(), &told), c.Items(t.Context(), &told), c.Runs(t.Context(), at(minute), &told)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	site := poll.Site{Store: c.Store, ID: c.Site, Persons: []string{"Me", "work"}}
+	_, changed, err := site.Judge(t.Context(), at(minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if all, err = c.Store.Waits(t.Context(), c.Site); err != nil {
+		t.Fatal(err)
+	}
+	return changed, all
+}
+
 func TestJudgeSaysWhatWaits(t *testing.T) {
 	f, c := home(t)
 	issue(f, "me/app", 1, "open", "hers")
 	workflowRun(f, 1, began, "completed", "failure")
-	judge := func(minute int, first bool) (told poll.Told, all []keep.Waits) {
-		t.Helper()
-		for _, step := range []error{c.Repositories(t.Context(), &told), c.Items(t.Context(), &told), c.Runs(t.Context(), at(minute), &told), c.Judge(t.Context(), at(minute), first, &told)} {
-			if step != nil {
-				t.Fatal(step)
-			}
-		}
-		all, err := c.Store.Waits(t.Context(), c.Site)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return told, all
+	changed, all := turn(t, c, 1)
+	if !changed || len(all) != 2 || all[0].Reason != needs.WorkflowFailing || all[1].Reason != needs.FromSomeoneElse || !all[0].Up.IsZero() || !all[1].Up.IsZero() {
+		t.Fatalf("the first round: %v and %+v, want a failing workflow, then her issue, neither of them new", changed, all)
 	}
-	told, all := judge(1, true)
-	if told.Waits != 2 || !told.WaitsChanged || len(all) != 2 || all[0].Reason != needs.WorkflowFailing || all[1].Reason != needs.FromSomeoneElse || !all[0].Up.IsZero() {
-		t.Fatalf("the first round: %+v and %+v, want a failing workflow, then her issue, neither of them new", told, all)
-	}
-	if told, _ = judge(2, false); told.WaitsChanged {
-		t.Errorf("a round without news: %+v, want no change", told)
+	if changed, _ = turn(t, c, 2); changed {
+		t.Error("a round without news changes what waits")
 	}
 	issue(f, "me/app", 2, "open", "hers too")
-	if _, all = judge(3, false); len(all) != 3 || !all[2].Up.Equal(at(3)) || all[2].Item.Number != 2 {
+	if _, all = turn(t, c, 3); len(all) != 3 || !all[2].Up.Equal(at(3)) || all[2].Item.Number != 2 {
 		t.Errorf("after a new issue: %+v, want it to have come up now", all)
+	}
+}
+
+func TestTwoAccountsAtOneSiteAreJudgedTogether(t *testing.T) {
+	f, c := home(t)
+	issue(f, "me/app", 1, "open", "hers")
+	workflowRun(f, 1, began, "completed", "failure")
+	_, before := turn(t, c, 1)
+
+	// The other account has an organisation of its own and sees nothing of the
+	// first one's.
+	g := githubtest.New(t, forgeapi.ProductGitHubCom)
+	g.SetUser(&githubtest.User{Login: "work", ID: 2})
+	g.AddRepo(&githubtest.Repo{Name: "tool", ID: 21, Owner: forgeapi.Owner{Login: "firm", ForgeID: 3, Kind: forgeapi.OwnerOrg}, DefaultBranch: "main", HasIssues: true, Push: true})
+	issue(g, "firm/tool", 5, "open", "of a colleague")
+	r, err := sites.NewReader(t.Context(), g.Client(t, "ghp_work"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := &poll.Connection{Reader: r, Store: c.Store, Owners: []string{"firm"}, Site: c.Site}
+	if other.ID, err = c.Store.Connection(t.Context(), c.Site); err != nil {
+		t.Fatal(err)
+	}
+	_, all := turn(t, other, 2)
+	if len(all) != len(before)+1 {
+		t.Fatalf("after the other account's round: %+v, want what waited before and the colleague's issue", all)
+	}
+	for i := range all {
+		if !all[i].Up.IsZero() {
+			t.Errorf("%+v is told as new, want what was there before the app looked", all[i])
+		}
+	}
+	if changed, _ := turn(t, c, 3); changed {
+		t.Error("the first account's next round changes what waits, want nothing taken from the other one")
 	}
 }

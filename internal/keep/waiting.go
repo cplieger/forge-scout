@@ -13,20 +13,40 @@ import (
 // ChangedWaiting is the kind of a change of what waits.
 const ChangedWaiting = "waiting"
 
-// SiteItems is every open item of a site once, kept for whatever any
-// connection to it keeps it for. Labels are left out.
-func (s *Store) SiteItems(ctx context.Context, site int64) (all []forge.Item, err error) {
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		all, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Item, error) {
-			h, _, failed := scanHeld(r)
-			return h.Item, failed
-		}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
-				i.checks, i.mergeable, i.changes_requested, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
-				i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), min(k.lost_at), min(k.hidden)
-			from items i join kept k on k.item = i.id where i.site = ? group by i.id`, site)
-		return err
-	})
-	return all, err
+// Stand is what is stored of a site, whichever connection read it.
+type Stand struct {
+	// Repositories are each owner's, a repository of two connections once: the
+	// token can push to it where one of theirs can.
+	Repositories []forge.Repo
+	// Items are the open ones, each kept for whatever any connection keeps it
+	// for. Labels are left out.
+	Items []forge.Item
+	// Runs are those that can judge a branch or a version, and those that have
+	// not ended.
+	Runs []forge.Run
+}
+
+func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err error) {
+	v.Repositories, err = sqlitestore.All(ctx, tx, scanRepository, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private,
+			max(o.owner), coalesce(min(nullif(o.push, 0)), 0)
+		from repositories r join repository_owners o on o.site = r.site and o.number = r.number where r.site = ? group by r.number`, site)
+	if err != nil {
+		return v, err
+	}
+	v.Items, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Item, error) {
+		h, _, failed := scanHeld(r)
+		return h.Item, failed
+	}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
+			i.checks, i.mergeable, i.changes_requested, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
+			i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), min(k.lost_at), min(k.hidden)
+		from items i join kept k on k.item = i.id where i.site = ? group by i.id`, site)
+	if err != nil {
+		return v, err
+	}
+	v.Runs, err = sqlitestore.All(ctx, tx, scanRun, `select `+runColumns+` from repositories p join runs r on r.site = p.site and r.repository = p.number
+		where p.site = ? and not p.archived and exists(select 1 from repository_owners o where o.site = p.site and o.number = p.number)
+			and (r.verdict = 'pending' or r.started_by = 'other' and (r.branch = p.default_branch or r.version))`, site)
+	return v, err
 }
 
 // reasonKey is what one stored reason is of: an item, or a line of runs.
@@ -44,37 +64,62 @@ type raised struct {
 	run   int64
 }
 
-// SaveWaiting makes now what waits at site: a reason that is still there
-// keeps when it came up, a new one came up at at, or never where first says
-// that this is what the app found when it began to look.
-func (s *Store) SaveWaiting(ctx context.Context, site int64, at time.Time, first bool, now []needs.Waiting) (changed bool, _ error) {
-	up := millis(at)
-	up.Valid = !first
+// Judge stores what judge says waits at site: a reason that is still there
+// keeps when it came up, and a new one came up at at, or never where it was
+// there before the app looked. All of it is one save, so that no reading comes
+// between what is judged and what is stored.
+func (s *Store) Judge(ctx context.Context, site int64, at time.Time, judge func(*Stand) []needs.Waiting) (waits int, changed bool, _ error) {
 	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		was, err := reasons(ctx, tx, site)
+		all, err := stand(ctx, tx, site)
 		if err != nil {
 			return err
 		}
-		for i := range now {
-			wrote, failed := saveWaiting(ctx, tx, site, up, was, &now[i])
-			if failed != nil {
-				return failed
-			}
-			changed = changed || wrote
+		now := judge(&all)
+		waits = len(now)
+		if changed, err = replace(ctx, tx, site, at, now); err != nil {
+			return err
 		}
-		// What is left of was no longer holds.
-		for _, r := range was {
-			changed = true
-			if _, err = tx.ExecContext(ctx, `delete from waiting where id = ?`, r.id); err != nil {
+		if changed {
+			if _, err = tx.Changed(ctx, ChangedWaiting); err != nil {
 				return err
 			}
 		}
-		if changed {
-			_, err = tx.Changed(ctx, ChangedWaiting)
-		}
-		return err
+		return told(ctx, tx, site)
 	})
-	return changed, err
+	return waits, changed, err
+}
+
+// replace makes now what waits at site.
+func replace(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time, now []needs.Waiting) (changed bool, _ error) {
+	was, err := reasons(ctx, tx, site)
+	if err != nil {
+		return false, err
+	}
+	for i := range now {
+		wrote, failed := saveWaiting(ctx, tx, site, at, was, &now[i])
+		if failed != nil {
+			return false, failed
+		}
+		changed = changed || wrote
+	}
+	// What is left of was no longer holds.
+	for _, r := range was {
+		if _, err := tx.ExecContext(ctx, `delete from waiting where id = ?`, r.id); err != nil {
+			return false, err
+		}
+	}
+	return changed || len(was) > 0, nil
+}
+
+// told ends the quiet of what was judged once, a repository's when its runs
+// were read whole.
+func told(ctx context.Context, tx *sqlitestore.Tx, site int64) error {
+	if _, err := tx.ExecContext(ctx, `update kept set quiet = 0 where quiet = 1 and connection in (select id from connections where site = ?)`, site); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `update repository_owners set quiet = 0 where quiet = 1 and site = ?
+		and exists(select 1 from run_walks w where w.connection = repository_owners.connection and w.repository = repository_owners.number)`, site)
+	return err
 }
 
 func reasons(ctx context.Context, tx *sqlitestore.Tx, site int64) (map[reasonKey]raised, error) {
@@ -92,7 +137,7 @@ func reasons(ctx context.Context, tx *sqlitestore.Tx, site int64) (map[reasonKey
 }
 
 // saveWaiting writes w where it is new or changed, and takes it out of was.
-func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, up sql.NullInt64, was map[reasonKey]raised, w *needs.Waiting) (bool, error) {
+func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time, was map[reasonKey]raised, w *needs.Waiting) (bool, error) {
 	k := reasonKey{reason: w.Reason, repository: w.RepoID, workflow: w.Workflow, branch: w.Branch}
 	if w.Item != (forge.Address{}) {
 		k.repository = 0
@@ -106,7 +151,9 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, up sql.Nul
 	since := millis(w.Since)
 	if !found {
 		_, err := tx.ExecContext(ctx, `insert into waiting(site, reason, band, item, repository, workflow, branch, run, since_at, up_at, mark)
-			values(?, ?, ?, nullif(?, 0), ?, ?, ?, ?, ?, ?, ?)`, site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, up, w.Mark)
+			values(?1, ?2, ?3, nullif(?4, 0), ?5, ?6, ?7, ?8, ?9,
+				iif(exists(select 1 from kept where item = ?4 and quiet = 1) or ?4 = 0 and exists(select 1 from repository_owners where site = ?1 and number = ?5 and quiet = 1), null, ?10), ?11)`,
+			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, at.UnixMilli(), w.Mark)
 		return true, err
 	}
 	if held == (raised{mark: w.Mark, since: since, id: held.id, run: w.Run}) {
@@ -135,8 +182,8 @@ func (s *Store) Waits(ctx context.Context, site int64) (all []Waits, err error) 
 	return all, err
 }
 
-// Waits is one stored reason. Up is when it came up here, zero for what the
-// app found when it began to look.
+// Waits is one stored reason. Up is when it came up here, zero for what was
+// there before the app looked.
 type Waits struct {
 	Up time.Time
 	needs.Waiting

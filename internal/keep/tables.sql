@@ -33,10 +33,12 @@ create table repository_owners(
   number     integer not null,
   owner      text    not null,
   push       integer not null check(push between 0 and 2),
+  quiet      integer not null check(quiet in (0, 1)),
   primary key(connection, number),
   foreign key(site, number) references repositories on delete cascade
 ) strict, without rowid;
 create index repository_owners_by_repository on repository_owners(site, number);
+create index repository_owners_quiet on repository_owners(site) where quiet = 1;
 
 create table items(
   id                integer primary key autoincrement,
@@ -86,10 +88,12 @@ create table kept(
   review     integer not null check(review in (0, 1)),
   lost_at    integer,
   hidden     integer not null check(hidden in (0, 1)),
+  quiet      integer not null check(quiet in (0, 1)),
   primary key(connection, item),
   check(listed + opened + assigned + review > 0)
 ) strict, without rowid;
 create index kept_by_item on kept(item);
+create index kept_quiet on kept(connection) where quiet = 1;
 
 create table reads(
   connection     integer not null references connections on delete cascade,

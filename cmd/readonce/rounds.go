@@ -66,12 +66,16 @@ func round(ctx context.Context, c *poll.Connection, rep *report, repositories bo
 			return nil, err
 		}
 	}
-	if err := c.Judge(ctx, time.Now(), repositories, &told); err != nil {
+	site := poll.Site{Store: c.Store, ID: c.Site, Persons: []string{c.Reader.Login()}}
+	judging := time.Now()
+	waits, changed, err := site.Judge(ctx, judging)
+	if err != nil {
 		return nil, err
 	}
+	judged := time.Since(judging)
 	known, err := c.Store.Known(ctx, c.ID)
 	return map[string]any{
 		"seconds": time.Since(began).Seconds(), "calls": rep.Calls - calls, "unchanged": rep.Free - free, "open": len(known),
-		"wrote": told.Wrote, "left": told.Left, "asked": told.Asked, "cut": told.Cut, "runs": told.Runs, "runs_asked": told.RunsAsked, "waits": told.Waits, "waits_changed": told.WaitsChanged,
+		"wrote": told.Wrote, "left": told.Left, "asked": told.Asked, "cut": told.Cut, "runs": told.Runs, "runs_asked": told.RunsAsked, "waits": waits, "waits_changed": changed, "judged_ms": judged.Milliseconds(),
 	}, err
 }

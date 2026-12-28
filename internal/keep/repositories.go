@@ -13,6 +13,10 @@ import (
 // ChangedRepositories is the kind of a change of the repositories.
 const ChangedRepositories = "repositories"
 
+// RepositoriesOf is how the list of owner's repositories is called in
+// [Store.Reads].
+func RepositoriesOf(owner string) string { return "repositories " + owner }
+
 // Repositories are those of connection's owners, by owner and path.
 func (s *Store) Repositories(ctx context.Context, connection int64) (all []forge.Repo, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
@@ -23,17 +27,20 @@ func (s *Store) Repositories(ctx context.Context, connection int64) (all []forge
 }
 
 func repositories(ctx context.Context, tx *sqlitestore.Tx, connection int64) ([]forge.Repo, error) {
-	return sqlitestore.All(ctx, tx, func(r *sql.Rows) (v forge.Repo, err error) {
-		err = r.Scan(&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.URL, &v.Archived, &v.Fork, &v.Private, &v.Owner, &v.Push)
-		return v, err
-	}, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private, o.owner, o.push
+	return sqlitestore.All(ctx, tx, scanRepository, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private, o.owner, o.push
 		from repository_owners o join repositories r on r.site = o.site and r.number = o.number
 		where o.connection = ? order by o.owner, r.path`, connection)
 }
 
+func scanRepository(r *sql.Rows) (v forge.Repo, err error) {
+	err = r.Scan(&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.URL, &v.Archived, &v.Fork, &v.Private, &v.Owner, &v.Push)
+	return v, err
+}
+
 // SaveRepositories writes what an owner's list, asked for at asked, told
 // connection. A list read whole ends those it lacks. A repository with a new
-// name or owner keeps its number, and its items follow it.
+// name or owner keeps its number, and its items follow it. Where the list was
+// never read whole before, what its repositories' runs show is not news.
 func (s *Store) SaveRepositories(ctx context.Context, site, connection int64, owner string, asked time.Time, whole bool, read []forge.Repo) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		known, err := repositories(ctx, tx, connection)
@@ -84,8 +91,9 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 			where excluded.asked_at >= asked_at`,
 			[]any{site, r.ForgeID, r.Ref, r.Path, r.DefaultBranch, r.URL, r.Archived, r.Fork, r.Private, asked.UnixMilli()},
 		},
-		{`insert into repository_owners(connection, site, number, owner, push) values(?, ?, ?, ?, ?)
-			on conflict(connection, number) do update set owner = excluded.owner, push = excluded.push`, []any{connection, site, r.ForgeID, owner, r.Push}},
+		{`insert into repository_owners(connection, site, number, owner, push, quiet) values(?1, ?2, ?3, ?4, ?5,
+				not exists(select 1 from reads where connection = ?1 and list = ?6 and first_whole_at is not null))
+			on conflict(connection, number) do update set owner = excluded.owner, push = excluded.push`, []any{connection, site, r.ForgeID, owner, r.Push, RepositoriesOf(owner)}},
 		// An item its new address already has is the same one, read since.
 		{`delete from items where site = ?1 and repo_number = ?2 and repo_ref <> ?3
 			and exists(select 1 from items n where n.site = ?1 and n.repo_ref = ?3 and n.kind = items.kind and n.number = items.number)`, []any{site, r.ForgeID, r.Ref}},

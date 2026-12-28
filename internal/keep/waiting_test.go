@@ -13,16 +13,21 @@ import (
 func TestWhatWaitsKeepsWhenItCameUp(t *testing.T) {
 	s, site, first, second := store(t)
 	h := full(1)
+	h.Quiet = true
 	save(t, s, site, first, []forge.Held{h})
+	repos := []forge.Repo{{ForgeID: 11, Ref: "v1.a", Path: "me/app", DefaultBranch: "main", Owner: "me"}}
+	if err := s.SaveRepositories(t.Context(), site, first, "me", at(1), true, repos); err != nil {
+		t.Fatal(err)
+	}
 	item := func(r needs.Reason, mark string) needs.Waiting {
 		return needs.Waiting{Reason: r, Item: h.Item.Address(), RepoID: 11, Since: at(-5), Mark: mark}
 	}
 	line := needs.Waiting{Reason: needs.WorkflowFailing, RepoID: 11, Workflow: "ci.yaml", Branch: "main", Run: 7, Since: at(-60), Mark: "7"}
-	waits := func(minute int, begins, changes bool, now ...needs.Waiting) []keep.Waits {
+	waits := func(minute int, changes bool, now ...needs.Waiting) []keep.Waits {
 		t.Helper()
-		changed, err := s.SaveWaiting(t.Context(), site, at(minute), begins, now)
-		if err != nil || changed != changes {
-			t.Fatalf("SaveWaiting at minute %d = %v, %v, want a change %v", minute, changed, err, changes)
+		n, changed, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now })
+		if err != nil || changed != changes || n != len(now) {
+			t.Fatalf("Judge at minute %d = %d, %v, %v, want a change %v", minute, n, changed, err, changes)
 		}
 		all, err := s.Waits(t.Context(), site)
 		if err != nil {
@@ -37,22 +42,35 @@ func TestWhatWaitsKeepsWhenItCameUp(t *testing.T) {
 		}
 	}
 	found := time.Time{}
-	want(waits(1, true, true, item(needs.Idle, "a"), line), keep.Waits{Waiting: line, Up: found}, keep.Waits{Waiting: item(needs.Idle, "a"), Up: found})
-	want(waits(2, false, false, line, item(needs.Idle, "a")), keep.Waits{Waiting: line}, keep.Waits{Waiting: item(needs.Idle, "a")})
+	want(waits(1, true, item(needs.Idle, "a"), line), keep.Waits{Waiting: line, Up: found}, keep.Waits{Waiting: item(needs.Idle, "a"), Up: found})
+	want(waits(2, false, line, item(needs.Idle, "a")), keep.Waits{Waiting: line}, keep.Waits{Waiting: item(needs.Idle, "a")})
 	later := line
 	later.Run = 9
-	want(waits(3, false, true, later, item(needs.ChecksFailing, "a1")), keep.Waits{Waiting: later}, keep.Waits{Waiting: item(needs.ChecksFailing, "a1"), Up: at(3)})
-	want(waits(4, false, true, item(needs.ChecksFailing, "b2")), keep.Waits{Waiting: item(needs.ChecksFailing, "b2"), Up: at(3)})
-	want(waits(5, false, true))
+	want(waits(3, true, later, item(needs.ChecksFailing, "a1")), keep.Waits{Waiting: later}, keep.Waits{Waiting: item(needs.ChecksFailing, "a1"), Up: at(3)})
+	want(waits(4, true, item(needs.ChecksFailing, "b2")), keep.Waits{Waiting: item(needs.ChecksFailing, "b2"), Up: at(3)})
+	want(waits(5, true))
+
+	// A repository's first runs are no news either, however long they take to
+	// be read whole.
+	if err := s.SaveRunWalk(t.Context(), site, first, 11, at(0)); err != nil {
+		t.Fatal(err)
+	}
+	want(waits(7, true, line), keep.Waits{Waiting: line})
+	waits(8, true)
+	want(waits(9, true, line), keep.Waits{Waiting: line, Up: at(9)})
+	waits(10, true)
 
 	// A reason goes with its item, whoever kept it.
-	waits(6, false, true, item(needs.Ready, "b2"))
 	b := full(1)
 	b.Item.Why = forge.Why{Review: true}
 	save(t, s, site, second, []forge.Held{b})
-	all, err := s.SiteItems(t.Context(), site)
-	if err != nil || len(all) != 1 || !all[0].Why.Owner || !all[0].Why.Review || all[0].Owner != "me" {
-		t.Errorf("SiteItems = %+v, %v, want the item once, for what both keep it for", all, err)
+	if _, _, err := s.Judge(t.Context(), site, at(11), func(all *keep.Stand) []needs.Waiting {
+		if len(all.Items) != 1 || !all.Items[0].Why.Owner || !all.Items[0].Why.Review || all.Items[0].Owner != "me" {
+			t.Errorf("Judge is given %+v, want the item once, for what both keep it for", all.Items)
+		}
+		return []needs.Waiting{item(needs.Ready, "b2")}
+	}); err != nil {
+		t.Fatal(err)
 	}
 	save(t, s, site, first, nil, h.Item.Address())
 	save(t, s, site, second, nil, h.Item.Address())

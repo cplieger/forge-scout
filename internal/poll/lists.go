@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/sites"
 )
 
@@ -26,6 +27,24 @@ func name(l *sites.ItemList) string {
 		parts = append(parts, "review")
 	}
 	return strings.Join(parts, " ")
+}
+
+// quiet marks those of write that are new and stand only in lists that were
+// never read whole before.
+func quiet(write []forge.Held, known map[forge.Address]*forge.Held, lists []sites.ItemList, reads map[string]keep.Read) {
+	news := map[forge.Address]bool{}
+	for i := range lists {
+		if reads[name(&lists[i])].FirstWhole.IsZero() {
+			continue
+		}
+		for j := range lists[i].Rows {
+			news[lists[i].Rows[j].Address()] = true
+		}
+	}
+	for i := range write {
+		k := write[i].Item.Address()
+		write[i].Quiet = known[k] == nil && !news[k]
+	}
 }
 
 // withPulls are the repositories an owner's list names a pull request of, or

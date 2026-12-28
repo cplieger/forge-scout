@@ -33,9 +33,6 @@ type Told struct {
 	// many were asked for by their number.
 	Runs      int64
 	RunsAsked int
-	// Waits is how many reasons hold.
-	Waits        int
-	WaitsChanged bool
 }
 
 // Repositories reads what each owner has.
@@ -44,7 +41,7 @@ func (c *Connection) Repositories(ctx context.Context, told *Told) error {
 		if err := c.Store.SaveRepositories(ctx, c.Site, c.ID, l.Of, l.Asked, l.Whole(), l.Rows); err != nil {
 			return err
 		}
-		if err := c.read(ctx, told, "repositories "+l.Of, l.Asked, l.Cut); err != nil {
+		if err := c.read(ctx, told, keep.RepositoriesOf(l.Of), l.Asked, l.Cut); err != nil {
 			return err
 		}
 	}
@@ -79,7 +76,12 @@ func (c *Connection) Items(ctx context.Context, told *Told) error {
 	for i := range lists {
 		lists[i].Rows = without(lists[i].Rows, closed)
 	}
+	reads, err := c.Store.Reads(ctx, c.ID)
+	if err != nil {
+		return err
+	}
 	compared := Compare(known, lists)
+	quiet(compared.Write, known, lists, reads)
 	if err := c.Store.SaveItems(ctx, c.Site, c.ID, compared.Write, leave); err != nil {
 		return err
 	}
