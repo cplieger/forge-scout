@@ -27,7 +27,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/spend"
 	"github.com/cplieger/forgeapi/v3/github"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/scheduler/v2"
+	"github.com/cplieger/go/scheduler/v3"
 	"github.com/cplieger/go/slogx"
 )
 
