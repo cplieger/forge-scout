@@ -1,8 +1,9 @@
 # LogQL alert rules for forge-scout, for Loki's ruler. Ship the container's logs
 # to Loki and load this file into Loki's ruler. They are the only rules: the app
-# has no metrics page. The rules read lines that log at info and assume the
-# default scan_interval of 15m. Thresholds and severity labels are starting
-# points. Change the container selector to the label your log collector sets.
+# has no metrics page. They read lines that every log_level the app accepts
+# writes, and assume the default scan_interval of 15m. Thresholds and severity
+# labels are starting points. Change the container selector to the label your log
+# collector sets.
 # docs/monitoring.md explains each rule and how to size its window.
 groups:
   - name: forge-scout

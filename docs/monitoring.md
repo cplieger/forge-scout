@@ -274,12 +274,12 @@ forge-scout has no metrics endpoint, so its state is in its logs. Load the rules
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
-| `ForgeScoutScanDegraded` | two scans of a connection in 100 minutes could not read everything or could not save the run state | warning |
-| `ForgeScoutScanStalled` | no scan has completed or stopped in 55 minutes, so every panel is out of date | warning |
+| `ForgeScoutScanDegraded` | two scans of a connection in 100 minutes logged `scan degraded`: a whole signal could not be read, or the run state could not be saved | warning |
+| `ForgeScoutScanStalled` | Loki has received no finished scan for 55 minutes: the scan loop, the container or the log pipeline has stopped | warning |
 
 Notes on each rule:
 
-- `ForgeScoutScanDegraded` means scans of that connection keep failing to read a signal whole or to save the run state. The count tiles read "Partial" for a count not read whole, and other connections keep their own counts. The `cause` values are in the table under [Scan summary and integrity](#scan-summary-and-integrity). A connection that keeps running past its limit logs `cause` `scan_timeout` on every scan, so this rule catches it. A run state that cannot be saved logs `cause` `state_unwritable` on every connection, and a `/data` whose folder cannot be synced logs `state_not_durable`.
+- `ForgeScoutScanDegraded` means scans of that connection keep losing a whole signal or failing to save the run state. A scan that only missed a part of one does not fire it. The count tiles read "Partial" for a count not read whole, and other connections keep their own counts. The `cause` values are in the table under [Scan summary and integrity](#scan-summary-and-integrity). A connection that keeps running past its limit logs `cause` `scan_timeout` on every scan, so this rule catches it. A run state that cannot be saved logs `cause` `state_unwritable` on every connection, and a `/data` whose folder cannot be synced logs `state_not_durable`.
 - `ForgeScoutScanStalled` counts a stopped scan as finished, because a scan held back by the budget reserve is working as intended. It fires when the scan loop stops, the container stops or is renamed, or the log pipeline stops shipping. The healthcheck turns the container unhealthy after 75 minutes, but that notifies nobody, so this rule is the alert for a stopped loop.
 
 Thresholds and the `severity` label are starting points. Both windows assume the default `scan_interval` of 15m. Two scans can end up to 3.1 intervals apart: the interval plus its 10% jitter, plus a scan at its limit of twice the interval.

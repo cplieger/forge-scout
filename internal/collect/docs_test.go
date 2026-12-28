@@ -242,7 +242,7 @@ func TestMonitoringDoc_degraded_alert_says_a_withheld_count_is_never_0(t *testin
 	note := docSection(t, page, "- `ForgeScoutScanDegraded` means")[0]
 	tile := nanText(t)
 	for _, problem := range checkDegradedAlertText(description, note, tile) {
-		t.Errorf("%s: %s", monitoringDoc, problem)
+		t.Errorf("%s and the note in %s: %s", alertRules, monitoringDoc, problem)
 	}
 	old := checkDegradedAlertText("so its counts may read 0 unchecked.", "means a zero on the dashboard for that connection may not have been checked.", tile)
 	if len(old) != 2 {
