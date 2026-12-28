@@ -19,6 +19,18 @@ import (
 // monitoringDoc is the operator page that documents the log contract.
 const monitoringDoc = "../../docs/monitoring.md"
 
+// alertRules is the rule file the page explains.
+const alertRules = "../../alerts/logql.yaml"
+
+func readAlertRules(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(alertRules)
+	if err != nil {
+		t.Fatalf("Setup: %v", err)
+	}
+	return string(raw)
+}
+
 var backticked = regexp.MustCompile("`([a-z0-9_]+)`")
 
 // docSection is the lines of the page from the first that starts with lead
@@ -220,12 +232,13 @@ func checkDegradedAlertText(description, note, tileText string) []string {
 
 func TestMonitoringDoc_degraded_alert_says_a_withheld_count_is_never_0(t *testing.T) {
 	page := readMonitoringDoc(t)
-	start := strings.Index(page, "- alert: ForgeScoutScanDegraded")
-	end := strings.Index(page, "- alert: ForgeScoutScanStalled")
+	rules := readAlertRules(t)
+	start := strings.Index(rules, "- alert: ForgeScoutScanDegraded")
+	end := strings.Index(rules, "- alert: ForgeScoutScanStalled")
 	if start < 0 || end < start {
-		t.Fatalf("Setup: %s has no ForgeScoutScanDegraded rule before ForgeScoutScanStalled", monitoringDoc)
+		t.Fatalf("Setup: %s has no ForgeScoutScanDegraded rule before ForgeScoutScanStalled", alertRules)
 	}
-	description := strings.Join(strings.Fields(page[start:end]), " ")
+	description := strings.Join(strings.Fields(rules[start:end]), " ")
 	note := docSection(t, page, "- `ForgeScoutScanDegraded` means")[0]
 	tile := nanText(t)
 	for _, problem := range checkDegradedAlertText(description, note, tile) {
@@ -574,17 +587,17 @@ func degradedRuleResolves(window, gap time.Duration, need int) bool {
 	return false
 }
 
-func TestMonitoringDoc_degraded_alert_stays_firing_across_the_widest_scan_gap(t *testing.T) {
-	page := readMonitoringDoc(t)
-	start := strings.Index(page, "- alert: ForgeScoutScanDegraded")
-	end := strings.Index(page, "- alert: ForgeScoutScanStalled")
+func TestAlertRules_degraded_alert_stays_firing_across_the_widest_scan_gap(t *testing.T) {
+	rules := readAlertRules(t)
+	start := strings.Index(rules, "- alert: ForgeScoutScanDegraded")
+	end := strings.Index(rules, "- alert: ForgeScoutScanStalled")
 	if start < 0 || end < start {
-		t.Fatalf("Setup: %s has no ForgeScoutScanDegraded rule before ForgeScoutScanStalled", monitoringDoc)
+		t.Fatalf("Setup: %s has no ForgeScoutScanDegraded rule before ForgeScoutScanStalled", alertRules)
 	}
-	rule := page[start:end]
+	rule := rules[start:end]
 	m := degradedRuleRe.FindStringSubmatch(rule)
 	if m == nil {
-		t.Fatalf("Setup: %s ForgeScoutScanDegraded has no count_over_time(...[<n>m])) >= <n>", monitoringDoc)
+		t.Fatalf("Setup: %s ForgeScoutScanDegraded has no count_over_time(...[<n>m])) >= <n>", alertRules)
 	}
 	minutes, _ := strconv.Atoi(m[1])
 	need, _ := strconv.Atoi(m[2])
@@ -594,26 +607,26 @@ func TestMonitoringDoc_degraded_alert_stays_firing_across_the_widest_scan_gap(t 
 	interval := config.DefaultScanInterval
 	gap := interval + interval*config.ScanJitterPercent/100 + config.ScanLimit(interval)
 	if need < 1 || degradedRuleResolves(window, gap, need) {
-		t.Errorf("%s ForgeScoutScanDegraded needs %d degraded scans in %v, so it resolves while every scan ends degraded %v apart", monitoringDoc, need, window, gap)
+		t.Errorf("%s ForgeScoutScanDegraded needs %d degraded scans in %v, so it resolves while every scan ends degraded %v apart", alertRules, need, window, gap)
 	}
 	if text := strings.Join(strings.Fields(rule), " "); !strings.Contains(text, "in the last "+m[1]+"m") {
-		t.Errorf("%s ForgeScoutScanDegraded description does not name its %sm window", monitoringDoc, m[1])
+		t.Errorf("%s ForgeScoutScanDegraded description does not name its %sm window", alertRules, m[1])
 	}
 	if !degradedRuleResolves(55*time.Minute, gap, 2) || degradedRuleResolves(100*time.Minute, gap, 2) {
 		t.Error("degradedRuleResolves(55m, 100m) disagree with two endings 46.5m apart, want 55m to resolve and 100m to hold")
 	}
 }
 
-func TestMonitoringDoc_stall_alert_counts_only_scan_complete_and_scan_stopped_lines(t *testing.T) {
-	page := readMonitoringDoc(t)
-	start := strings.Index(page, "- alert: ForgeScoutScanStalled")
+func TestAlertRules_stall_alert_counts_only_scan_complete_and_scan_stopped_lines(t *testing.T) {
+	rules := readAlertRules(t)
+	start := strings.Index(rules, "- alert: ForgeScoutScanStalled")
 	if start < 0 {
-		t.Fatalf("Setup: %s has no ForgeScoutScanStalled rule", monitoringDoc)
+		t.Fatalf("Setup: %s has no ForgeScoutScanStalled rule", alertRules)
 	}
-	block, _, _ := strings.Cut(page[start:], "for:")
+	block, _, _ := strings.Cut(rules[start:], "for:")
 	expr := strings.Join(strings.Fields(block), " ")
 	for _, problem := range checkStalledSelector(expr) {
-		t.Errorf("%s ForgeScoutScanStalled: %s", monitoringDoc, problem)
+		t.Errorf("%s ForgeScoutScanStalled: %s", alertRules, problem)
 	}
 	old := checkStalledSelector("absent_over_time({container=\"forge-scout\"} |~ `scan complete|scan stopped` [55m])")
 	if len(old) != 4 {

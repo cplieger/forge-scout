@@ -270,42 +270,12 @@ The Helm chart's `url` form, a Terraform `http` data source and the OCI artifact
 
 ## Alerting
 
-forge-scout has no metrics endpoint, so its state is in its logs. These rules are for Loki's ruler. Save the block below as a file in Loki's rules folder, as [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) shows. The first rule catches a connection whose scans ran but went blind. The second fires when no scan completes or stops at all.
+forge-scout has no metrics endpoint, so its state is in its logs. Load the rules in [`alerts/logql.yaml`](../alerts/logql.yaml) into Loki's ruler, as [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) shows.
 
-```yaml
-groups:
-  - name: forge-scout
-    rules:
-      - alert: ForgeScoutScanDegraded
-        expr: |
-          sum by (connection) (count_over_time(
-            {container="forge-scout"} |= `scan degraded`
-            | json msg, connection | msg=`scan degraded` [100m]
-          )) >= 2
-        for: 0m
-        labels:
-          severity: warning
-        annotations:
-          summary: "forge-scout scans of {{ $labels.connection }} are degraded"
-          description: >
-            Repeated degraded scans of this connection in the last 100m. A
-            count it could not read whole is withheld or marked by its _read
-            field, never shown as 0. Check the cause and failed_signals fields
-            of the scan degraded line.
-      - alert: ForgeScoutScanStalled
-        expr: |
-          absent_over_time({container="forge-scout"} |= "scan "
-            | json msg="msg" | msg="scan complete" or msg="scan stopped" [55m])
-        for: 0m
-        labels:
-          severity: warning
-        annotations:
-          summary: "forge-scout has not finished a scan in 55m"
-          description: >
-            No scan complete or scan stopped line in 55m, so every panel is
-            stale. Check that the container runs, that its logs reach Loki, and
-            that the scan loop is alive.
-```
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `ForgeScoutScanDegraded` | two scans of a connection in 100 minutes could not read everything or could not save the run state | warning |
+| `ForgeScoutScanStalled` | no scan has completed or stopped in 55 minutes, so every panel is out of date | warning |
 
 Notes on each rule:
 
