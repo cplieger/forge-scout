@@ -16,7 +16,7 @@ func ago(d time.Duration) time.Time { return now.Add(-d) }
 const day = 24 * time.Hour
 
 func TestItem(t *testing.T) {
-	rules := needs.Rules{Now: now, IdleAfter: 30 * day, PersonKnown: true, CanMerge: map[int64]forge.Known{1: forge.Yes, 2: forge.No}}
+	rules := needs.Rules{Now: now, IdleAfter: 30 * day, Persons: map[string]bool{"me": true, "work-me": true}, CanMerge: map[int64]forge.Known{1: forge.Yes, 2: forge.No}}
 	mine := forge.Item{
 		Kind: forge.KindPullRequest, RepoID: 1, Updated: ago(time.Hour), Checks: forge.VerdictPassing, Mergeable: forge.Yes,
 		Queued: forge.No, Robot: forge.No, Why: forge.Why{Owner: true, Opened: true},
@@ -53,6 +53,16 @@ func TestItem(t *testing.T) {
 		"my old issue in somebody else's project": {func(i *forge.Item) {
 			*i = forge.Item{Kind: forge.KindIssue, RepoID: 9, Updated: ago(90 * day), Why: forge.Why{Opened: true}}
 		}, nil},
+		"somebody else had the last word":    {func(i *forge.Item) { i.Draft, i.LastWord = true, &forge.Word{By: "her"} }, []needs.Reason{needs.Answered}},
+		"I had the last word":                {func(i *forge.Item) { i.Draft, i.LastWord = true, &forge.Word{By: "Me"} }, nil},
+		"my other account had the last word": {func(i *forge.Item) { i.Draft, i.LastWord = true, &forge.Word{By: "work-me"} }, nil},
+		"nobody wrote a word":                {func(i *forge.Item) { i.Draft, i.LastWord = true, &forge.Word{} }, nil},
+		"somebody else wrote where only my review is asked": {func(i *forge.Item) {
+			i.Why, i.RepoID, i.LastWord = forge.Why{Review: true}, 9, &forge.Word{By: "her"}
+		}, []needs.Reason{needs.ReviewRequested}},
+		"my other account opened it in a repository of mine": {func(i *forge.Item) {
+			i.Draft, i.Author, i.Why = true, "work-me", forge.Why{Owner: true}
+		}, nil},
 		"idle since exactly 30 days":  {func(i *forge.Item) { i.Checks, i.Updated = forge.VerdictPending, ago(30*day) }, []needs.Reason{needs.Idle}},
 		"an update time nobody told":  {func(i *forge.Item) { i.Checks, i.Updated = forge.VerdictPending, time.Time{} }, nil},
 		"nothing keeps it any longer": {func(i *forge.Item) { i.Why, i.Checks = forge.Why{}, forge.VerdictFailing }, nil},
@@ -67,8 +77,8 @@ func TestItem(t *testing.T) {
 	}
 	t.Run("a site connected only by a robot tells nobody apart", func(t *testing.T) {
 		robots := rules
-		robots.PersonKnown = false
-		it := forge.Item{Kind: forge.KindIssue, RepoID: 1, Updated: ago(day), Why: forge.Why{Owner: true}}
+		robots.Persons = nil
+		it := forge.Item{Kind: forge.KindIssue, RepoID: 1, Updated: ago(day), Why: forge.Why{Owner: true, Opened: true}, LastWord: &forge.Word{By: "her"}}
 		if got := needs.Item(&it, &robots); got != nil {
 			t.Errorf("Item = %v, want nothing", got)
 		}
@@ -163,6 +173,44 @@ func TestJudgeForgetsAWorkflowThatIsGone(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			if got := needs.Judge([]forge.Run{failed}, map[int64][]string{1: {"main"}}, tc.defined, now); len(got) != tc.want {
 				t.Errorf("Judge = %+v, want %d failing", got, tc.want)
+			}
+		})
+	}
+}
+
+func TestWaiting(t *testing.T) {
+	waits := func(id int64, at time.Time) forge.Run {
+		r := run(id, at, forge.VerdictPending)
+		r.Waiting, r.Head = true, "a1"
+		return r
+	}
+	pull := func(r forge.Run, head string) forge.Run {
+		r.Head = head
+		return by(on(r, "their-branch"), forge.TriggerPullRequest)
+	}
+	heads := map[int64]map[string]bool{1: {"b2": true}}
+	for name, tc := range map[string]struct {
+		runs []forge.Run
+		want []int64
+	}{
+		"nothing waits":                      {[]forge.Run{run(1, ago(day), forge.VerdictPassing)}, nil},
+		"the newest waits":                   {[]forge.Run{run(1, ago(2*day), forge.VerdictPassing), waits(2, ago(day))}, []int64{2}},
+		"a newer one overtook it":            {[]forge.Run{waits(1, ago(2*day)), run(2, ago(day), forge.VerdictPending)}, nil},
+		"it was let go":                      {[]forge.Run{waits(1, ago(day)), run(1, ago(day), forge.VerdictPassing)}, nil},
+		"two branches":                       {[]forge.Run{on(waits(2, ago(day)), "next"), waits(1, ago(2*day))}, []int64{1, 2}},
+		"an older version":                   {[]forge.Run{on(waits(1, ago(2*day)), "v1.2.3"), on(waits(2, ago(day)), "v1.2.4")}, []int64{2}},
+		"a request's newest commit":          {[]forge.Run{pull(waits(1, ago(day)), "b2")}, []int64{1}},
+		"a request's older commit":           {[]forge.Run{pull(waits(1, ago(day)), "a1")}, nil},
+		"a request that is no longer open":   {[]forge.Run{pull(waits(1, ago(day)), "c3")}, nil},
+		"a request does not overtake a push": {[]forge.Run{waits(1, ago(2*day)), by(run(2, ago(day), forge.VerdictPassing), forge.TriggerPullRequest)}, []int64{1}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []int64
+			for _, r := range needs.Waiting(tc.runs, heads) {
+				got = append(got, r.ID)
+			}
+			if !slices.Equal(got, tc.want) {
+				t.Errorf("Waiting = %v, want %v", got, tc.want)
 			}
 		})
 	}

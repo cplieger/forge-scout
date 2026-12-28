@@ -46,7 +46,8 @@ type Answer struct {
 	// Reason is why nothing was read, for FateUnread alone.
 	Reason string
 	// Item is the item as it is now, for FateOpen alone. Its Why says only
-	// what the item itself tells: who opened it and whose review is asked.
+	// what the item itself tells: who opened it, who is assigned and whose
+	// review is asked.
 	Item forge.Item
 }
 
@@ -114,14 +115,14 @@ func (q *repoQuestion) ask(ctx context.Context, a *ItemAsk) Answer {
 // item reads a into it, and reports whether it is open.
 func (r *Reader) item(ctx context.Context, ref forgeapi.RepoRef, a *ItemAsk, it *forge.Item) (bool, error) {
 	if a.Kind == forge.KindIssue {
-		v, err := r.c.ReadIssue(ctx, ref, forgeapi.IssueRef{Number: a.Number})
+		v, err := r.c.ReadIssue(ctx, ref, forgeapi.IssueRef{Number: a.Number}, forgeapi.WithLastWords(true))
 		if err != nil {
 			return false, err
 		}
 		*it = r.issueOf(&v, forge.Why{})
 		return v.State == forgeapi.IssueStateOpen, stated(v.State != forgeapi.IssueStateUnknown)
 	}
-	v, err := r.c.ReadPR(ctx, ref, forgeapi.PRRef{Number: a.Number})
+	v, err := r.c.ReadPR(ctx, ref, forgeapi.PRRef{Number: a.Number}, forgeapi.WithLastWords(true))
 	if err != nil {
 		return false, err
 	}

@@ -56,6 +56,11 @@ func (w Why) Or(o Why) Why {
 	return Why{Owner: w.Owner || o.Owner, Opened: w.Opened || o.Opened, Assigned: w.Assigned || o.Assigned, Review: w.Review || o.Review}
 }
 
+// Without is what of w is left when o falls away.
+func (w Why) Without(o Why) Why {
+	return Why{Owner: w.Owner && !o.Owner, Opened: w.Opened && !o.Opened, Assigned: w.Assigned && !o.Assigned, Review: w.Review && !o.Review}
+}
+
 // Repo is a repository as its site tells it.
 type Repo struct {
 	Path          string
@@ -70,26 +75,41 @@ type Repo struct {
 	Private  bool
 }
 
+// Word is who wrote last on an item, robots left out, By empty where nobody
+// did.
+type Word struct {
+	At time.Time
+	By string
+}
+
 // Item is an open pull request or issue as its site tells it.
 type Item struct {
-	Created          time.Time
-	Updated          time.Time
-	Target           string
-	Checks           Verdict
-	RepoRef          string
-	Title            string
-	Author           string
-	URL              string
-	Repo             string
-	Head             string
-	Kind             Kind
-	Labels           []string
-	RepoID           int64
-	Number           int
-	Comments         int
-	Why              Why
-	Robot            Known
-	Mergeable        Known
+	Created time.Time
+	Updated time.Time
+	// LastWord is nil where it was not read, or where the newest words the
+	// site gave are all a robot's.
+	LastWord  *Word
+	Target    string
+	Checks    Verdict
+	RepoRef   string
+	Title     string
+	Author    string
+	URL       string
+	Repo      string
+	// Owner is the owner in whose list the item stood, empty where only a
+	// list across the site held it.
+	Owner string
+	Head      string
+	Kind      Kind
+	Labels    []string
+	RepoID    int64
+	Number    int
+	Comments  int
+	Why       Why
+	Robot     Known
+	Mergeable Known
+	// ChangesRequested is whether a review of the newest commit asks for
+	// changes.
 	ChangesRequested Known
 	Queued           Known
 	Draft            bool
@@ -123,7 +143,8 @@ type Run struct {
 	Verdict Verdict
 	RepoID  int64
 	ID      int64
-	// Waiting is a run that goes on only after a person did something.
+	// Waiting is a run that goes on only after a person did something, so not
+	// one that waits for a timer.
 	Waiting bool
 }
 

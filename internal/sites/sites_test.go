@@ -39,6 +39,15 @@ func whole[T any](t *testing.T, what string, lists []sites.List[T]) (rows []T) {
 	return rows
 }
 
+// items is each list's rows, for whole.
+func items(lists []sites.ItemList) []sites.List[forge.Item] {
+	out := make([]sites.List[forge.Item], len(lists))
+	for i := range lists {
+		out[i] = lists[i].List
+	}
+	return out
+}
+
 func find(t *testing.T, items []forge.Item, kind forge.Kind, repo string, number int) forge.Item {
 	t.Helper()
 	i := slices.IndexFunc(items, func(i forge.Item) bool { return i.Kind == kind && i.Repo == repo && i.Number == number })
@@ -85,7 +94,7 @@ func TestGitHubItems(t *testing.T) {
 	if r.Login() != "me" || r.NeedsPullRequests() {
 		t.Errorf("Login = %q, NeedsPullRequests = %v, want me and lists that name each commit", r.Login(), r.NeedsPullRequests())
 	}
-	items := whole(t, "items", r.Items(t.Context(), []string{"me"}))
+	items := whole(t, "items", items(r.Items(t.Context(), []string{"me"})))
 
 	mine := find(t, items, forge.KindPullRequest, "me/app", 1)
 	if mine.Checks != forge.VerdictNone || mine.Mergeable != forge.Yes || mine.Head != "a1" || mine.Target != "main" || mine.RepoID != 11 ||
@@ -199,10 +208,10 @@ func TestGitLab(t *testing.T) {
 	if len(repos) != 1 || repos[0].DefaultBranch != "main" || !repos[0].Private {
 		t.Fatalf("Repositories = %+v", repos)
 	}
-	if it := find(t, whole(t, "items", r.Items(t.Context(), []string{"team"})), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictUnknown || it.Mergeable != forge.NotKnown {
+	if it := find(t, whole(t, "items", items(r.Items(t.Context(), []string{"team"}))), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictUnknown || it.Mergeable != forge.NotKnown {
 		t.Errorf("from the long list = %+v, want checks and merge state not known, never none", it)
 	}
-	if it := find(t, whole(t, "pull requests", r.PullRequests(t.Context(), repos)), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictFailing || !it.Why.Opened || !it.Why.Owner {
+	if it := find(t, whole(t, "pull requests", items(r.PullRequests(t.Context(), repos))), forge.KindPullRequest, "team/app", 1); it.Checks != forge.VerdictFailing || !it.Why.Opened || !it.Why.Owner {
 		t.Errorf("from the project = %+v, want failing checks", it)
 	}
 	got := map[int64]forge.Verdict{}
@@ -234,9 +243,47 @@ func TestGiteaAndForgejo(t *testing.T) {
 			if len(repos) != 1 || !r.NeedsPullRequests() {
 				t.Fatalf("Repositories = %+v, NeedsPullRequests = %v", repos, r.NeedsPullRequests())
 			}
-			if it := find(t, whole(t, "pull requests", r.PullRequests(t.Context(), repos)), forge.KindPullRequest, "me/app", 1); it.Checks != forge.VerdictFailing || it.Head != sha {
+			if it := find(t, whole(t, "pull requests", items(r.PullRequests(t.Context(), repos))), forge.KindPullRequest, "me/app", 1); it.Checks != forge.VerdictFailing || it.Head != sha {
 				t.Errorf("my pull request = %+v, want failing checks on its commit", it)
 			}
 		})
+	}
+}
+
+func TestWhoIsMeantAndWhoSpokeLast(t *testing.T) {
+	f := gitHub(t)
+	said := func(who, kind string, h int) githubtest.Word {
+		return githubtest.Word{Author: who, AuthorType: kind, At: began.Add(time.Duration(h) * time.Hour)}
+	}
+	issue := func(n int, author string, assignees []string, words ...githubtest.Word) {
+		f.Issues.Add("other/theirs", &githubtest.Issue{
+			Number: n, ID: int64(n), Title: "t", Author: author, AuthorType: "User", State: "open", CreatedAt: began, UpdatedAt: began,
+			Assignees: assignees, Comments: len(words), LastComments: words,
+		})
+	}
+	issue(1, "me", nil, said("me", "User", 1), said("her", "User", 2), said("renovate", "Bot", 3))
+	issue(2, "me", nil, said("her", "User", 1), said("me", "User", 2))
+	issue(3, "me", nil)
+	issue(4, "her", []string{"me"}, said("her", "User", 1))
+	robots := make([]githubtest.Word, 10)
+	for i := range robots {
+		robots[i] = said("renovate", "Bot", i)
+	}
+	issue(5, "me", nil, robots...)
+	items := whole(t, "items", items(reader(t, f.Client(t, "ghp_test")).Items(t.Context(), nil)))
+	for n, want := range map[int]struct {
+		why  forge.Why
+		word *forge.Word
+	}{
+		1: {forge.Why{Opened: true}, &forge.Word{By: "her", At: began.Add(2 * time.Hour)}},
+		2: {forge.Why{Opened: true}, &forge.Word{By: "me", At: began.Add(2 * time.Hour)}},
+		3: {forge.Why{Opened: true}, &forge.Word{}},
+		4: {forge.Why{Assigned: true}, &forge.Word{By: "her", At: began.Add(time.Hour)}},
+		5: {forge.Why{Opened: true}, nil},
+	} {
+		got := find(t, items, forge.KindIssue, "other/theirs", n)
+		if got.Why != want.why || (got.LastWord == nil) != (want.word == nil) || got.LastWord != nil && (got.LastWord.By != want.word.By || !got.LastWord.At.Equal(want.word.At)) {
+			t.Errorf("issue %d is kept for %+v with last word %+v, want %+v and %+v", n, got.Why, got.LastWord, want.why, want.word)
+		}
 	}
 }

@@ -124,6 +124,38 @@ func newestPass(line []*attempts) (newest time.Time) {
 	return newest
 }
 
+// Waiting answers the runs that go on only after a person did something, oldest
+// first: the newest of each workflow and branch, and the newest of each
+// workflow on an open pull request's newest commit, which heads holds by
+// repository. A newer run overtakes an older one, and a newer version an older
+// version, so a step nobody ever takes does not stay for good.
+func Waiting(runs []forge.Run, heads map[int64]map[string]bool) []forge.Run {
+	newest := map[lineKey]*forge.Run{}
+	for _, a := range newestAttempts(runs) {
+		r := &a.run
+		k := lineKey{workflow: r.Workflow, ref: "branch " + r.Branch, repo: r.RepoID}
+		switch {
+		case r.Trigger == forge.TriggerPullRequest && !heads[r.RepoID][r.Head]:
+			continue
+		case r.Trigger == forge.TriggerPullRequest:
+			k.ref = "commit " + r.Head
+		case versionTag.MatchString(r.Branch):
+			k.ref = "version"
+		}
+		if was := newest[k]; was == nil || byStart(was, r) < 0 {
+			newest[k] = r
+		}
+	}
+	var out []forge.Run
+	for _, r := range newest {
+		if r.Waiting {
+			out = append(out, *r)
+		}
+	}
+	slices.SortFunc(out, func(a, b forge.Run) int { return byStart(&a, &b) })
+	return out
+}
+
 // attempts is what is known of one run over all its attempts.
 type attempts struct {
 	run forge.Run

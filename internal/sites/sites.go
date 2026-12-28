@@ -6,6 +6,7 @@ package sites
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -69,6 +70,17 @@ type List[T any] struct {
 	// Cut is why Rows is not all of it, empty where it was read whole.
 	Cut  string
 	Rows []T
+}
+
+// ItemList is a list of open items with what it answers for.
+type ItemList struct {
+	List[forge.Item]
+	Kind forge.Kind
+	// Repo is the address of the one repository it is of, empty for a list of
+	// an owner or across the site.
+	Repo string
+	// For is what the list keeps each of its items for.
+	For forge.Why
 }
 
 // Refused is a list of which nothing could be read.
@@ -150,42 +162,61 @@ func (r *Reader) Repositories(ctx context.Context, owners []string) []List[forge
 }
 
 // Items reads the open pull requests and issues of each owner, and those the
-// account opened or is asked to review anywhere on the site. The site's long
+// account opened, is assigned to or is asked to review anywhere on the site.
+// Only of its own two it reads who had the last word. The site's long
 // lists of some sites name no commit: there the pull requests lack it, and
 // [Reader.PullRequests] reads them by repository.
-func (r *Reader) Items(ctx context.Context, owners []string) []List[forge.Item] {
+func (r *Reader) Items(ctx context.Context, owners []string) []ItemList {
 	type ask struct {
 		of     string
 		why    forge.Why
 		issues bool
 	}
-	asks := make([]ask, 0, 3+2*len(owners))
-	asks = append(asks, ask{why: forge.Why{Opened: true}}, ask{why: forge.Why{Opened: true}, issues: true}, ask{why: forge.Why{Review: true}})
+	asks := make([]ask, 0, 5+2*len(owners))
+	asks = append(asks, ask{why: forge.Why{Review: true}})
+	for _, own := range []forge.Why{{Opened: true}, {Assigned: true}} {
+		asks = append(asks, ask{why: own}, ask{why: own, issues: true})
+	}
 	for _, o := range owners {
 		asks = append(asks, ask{of: o, why: forge.Why{Owner: true}}, ask{of: o, why: forge.Why{Owner: true}, issues: true})
 	}
-	return Each(asks, func(a ask) List[forge.Item] {
+	return Each(asks, func(a ask) ItemList {
+		out := ItemList{Kind: forge.KindPullRequest, For: a.why}
 		if a.issues {
-			return Walk(ctx, a.of, func(v *forgeapi.Issue) forge.Item { return r.issueOf(v, a.why) },
+			out.Kind = forge.KindIssue
+			out.List = Walk(ctx, a.of, func(v *forgeapi.Issue) forge.Item { return r.issueOf(v, a.why) },
 				func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Issue], error) {
-					return r.c.ListMyIssues(ctx, scoped(opts, a.of)...)
+					return r.c.ListMyIssues(ctx, asked(opts, a.of, a.why)...)
 				})
+			return out.owned()
 		}
-		return Walk(ctx, a.of, func(v *forgeapi.PullRequest) forge.Item { return r.pullOf(v, a.why, r.heads) },
+		out.List = Walk(ctx, a.of, func(v *forgeapi.PullRequest) forge.Item { return r.pullOf(v, a.why, r.heads) },
 			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.PullRequest], error) {
 				if a.why.Review {
 					opts = append(opts, forgeapi.WithReviewRequested(true))
 				}
-				return r.c.ListMyPRs(ctx, scoped(opts, a.of)...)
+				return r.c.ListMyPRs(ctx, asked(opts, a.of, a.why)...)
 			})
+		return out.owned()
 	})
 }
 
-func scoped(opts []forgeapi.ListOption, owner string) []forgeapi.ListOption {
-	if owner == "" {
-		return opts
+// owned is l with its owner's name on each row.
+func (l ItemList) owned() ItemList {
+	for i := range l.Rows {
+		l.Rows[i].Owner = l.Of
 	}
-	return append(opts, forgeapi.WithOwner(owner))
+	return l
+}
+
+func asked(opts []forgeapi.ListOption, owner string, why forge.Why) []forgeapi.ListOption {
+	if owner != "" {
+		opts = append(opts, forgeapi.WithOwner(owner))
+	}
+	if why.Assigned {
+		opts = append(opts, forgeapi.WithAssigned(true))
+	}
+	return append(opts, forgeapi.WithLastWords(why.Opened || why.Assigned))
 }
 
 // NeedsPullRequests reports whether the long lists lack what a pull request
@@ -194,16 +225,19 @@ func (r *Reader) NeedsPullRequests() bool { return !r.heads }
 
 // PullRequests reads the open pull requests of each repository of an owner
 // whose items are all the person's.
-func (r *Reader) PullRequests(ctx context.Context, repos []forge.Repo) []List[forge.Item] {
-	return Each(repos, func(repo forge.Repo) List[forge.Item] {
+func (r *Reader) PullRequests(ctx context.Context, repos []forge.Repo) []ItemList {
+	return Each(repos, func(repo forge.Repo) ItemList {
+		out := ItemList{Kind: forge.KindPullRequest, Repo: repo.Ref, For: forge.Why{Owner: true}}
 		ref, err := r.Ref(&repo)
 		if err != nil {
-			return Refused[forge.Item](repo.Ref, err)
+			out.List = Refused[forge.Item](repo.Owner, err)
+			return out
 		}
-		return Walk(ctx, repo.Ref, func(v *forgeapi.PullRequest) forge.Item { return r.pullOf(v, forge.Why{Owner: true}, true) },
+		out.List = Walk(ctx, repo.Owner, func(v *forgeapi.PullRequest) forge.Item { return r.pullOf(v, out.For, true) },
 			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.PullRequest], error) {
 				return r.c.ListPRs(ctx, ref, append(opts, forgeapi.WithState(forgeapi.ListStateOpen))...)
 			})
+		return out.owned()
 	})
 }
 
@@ -226,7 +260,7 @@ func (r *Reader) Runs(ctx context.Context, asks []RunsAsk) []List[forge.Run] {
 				if r.dated {
 					opts = append(opts, forgeapi.WithSince(a.Since))
 				}
-				return r.c.ListRuns(ctx, ref, opts...)
+				return r.c.ListRuns(ctx, ref, append(opts, forgeapi.WithWaitReasons(true))...)
 			})
 	})
 }
@@ -240,22 +274,24 @@ func repoOf(v *forgeapi.Repository, owner string) forge.Repo {
 
 func (r *Reader) issueOf(v *forgeapi.Issue, why forge.Why) forge.Item {
 	why.Opened = why.Opened || r.mine(v.Author)
+	why.Assigned = why.Assigned || slices.ContainsFunc(v.Assignees, r.mine)
 	return forge.Item{
-		Kind: forge.KindIssue, Repo: v.Repo.DisplayPath, RepoRef: v.Repo.Encode(), Number: v.Ref.Number, Title: v.Title,
+		Kind: forge.KindIssue, Repo: v.Repo.DisplayPath, RepoRef: v.Repo.Encode(), RepoID: v.RepoForgeID, Number: v.Ref.Number, Title: v.Title,
 		Author: v.Author, Robot: robotOf(v.Author, v.AuthorKind), URL: v.WebURL, Labels: labelsOf(v.Labels), Comments: v.Comments,
-		Created: v.CreatedAt, Updated: v.UpdatedAt, Why: why,
+		Created: v.CreatedAt, Updated: v.UpdatedAt, Why: why, LastWord: lastWord(v.LastWords, false),
 	}
 }
 
 // pullOf is v, its checks and merge state read where head is set.
 func (r *Reader) pullOf(v *forgeapi.PullRequest, why forge.Why, head bool) forge.Item {
 	why.Opened = why.Opened || r.mine(v.Author)
+	why.Assigned = why.Assigned || slices.ContainsFunc(v.Assignees, r.mine)
 	why.Review = why.Review || v.ReviewRequested
 	it := forge.Item{
 		Kind: forge.KindPullRequest, Repo: v.Repo.DisplayPath, RepoRef: v.Repo.Encode(), RepoID: v.RepoForgeID, Number: v.Ref.Number,
 		Title: v.Title, Author: v.Author, Robot: robotOf(v.Author, v.AuthorKind), URL: v.WebURL, Labels: labelsOf(v.Labels),
 		Comments: max(v.Comments, 0), Created: v.CreatedAt, Updated: v.UpdatedAt, Why: why, Head: v.HeadSHA, Target: v.TargetBranch,
-		Draft: v.Draft,
+		Draft: v.Draft, LastWord: lastWord(v.LastWords, v.LastWordsCut),
 	}
 	if !head {
 		return it
@@ -267,10 +303,40 @@ func (r *Reader) pullOf(v *forgeapi.PullRequest, why forge.Why, head bool) forge
 		// queue. Whether it stands in one is the queue's own read.
 		it.Queued = forge.No
 	}
-	if n := v.Action.ChangesRequested; n != forgeapi.CountUnknown {
+	it.ChangesRequested = knownOf(v.Action.ChangesAtHead)
+	if n := v.Action.ChangesRequested; it.ChangesRequested == forge.NotKnown && n != forgeapi.CountUnknown {
+		// A site that names no commit for a review says at least whether one
+		// still stands.
 		it.ChangesRequested = forge.KnownOf(n > 0)
 	}
 	return it
+}
+
+func knownOf(s forgeapi.Support) forge.Known {
+	switch s {
+	case forgeapi.SupportYes:
+		return forge.Yes
+	case forgeapi.SupportNo:
+		return forge.No
+	}
+	return forge.NotKnown
+}
+
+// lastWord is the newest of words no robot wrote, cut saying that a newer one
+// can be missing. The site gives ten at most, so ten robots' hide a person's.
+func lastWord(words []forgeapi.Word, cut bool) *forge.Word {
+	if words == nil || cut {
+		return nil
+	}
+	for i := range words {
+		if robotOf(words[i].Author, words[i].AuthorKind) != forge.Yes {
+			return &forge.Word{By: words[i].Author, At: words[i].At}
+		}
+	}
+	if len(words) >= 10 {
+		return nil
+	}
+	return &forge.Word{}
 }
 
 func (r *Reader) mine(author string) bool { return author != "" && strings.EqualFold(author, r.login) }
@@ -357,7 +423,7 @@ func RunOf(v *forgeapi.Run, repo int64) forge.Run {
 	case forgeapi.RunCompleted:
 		out.Verdict = verdictOf(v.Conclusion)
 	case forgeapi.RunWaiting:
-		out.Waiting = true
+		out.Waiting = v.WaitingOn != forgeapi.WaitTimer
 	case forgeapi.RunUnknown:
 		out.Verdict = forge.VerdictUnknown
 	}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"strconv"
@@ -75,7 +76,7 @@ func (g *reading) readItems(ctx context.Context, owners []string) {
 	}
 	with := slices.DeleteFunc(slices.Clone(g.repos), func(r forge.Repo) bool { return !open[r.Ref] })
 	for _, l := range g.r.PullRequests(ctx, with) {
-		cut(g.rep, "pull requests "+l.Of, l.Cut)
+		cut(g.rep, "pull requests "+l.Repo, l.Cut)
 		for i := range l.Rows {
 			g.add(&l.Rows[i])
 		}
@@ -92,12 +93,13 @@ func (g *reading) add(it *forge.Item) {
 	key := string(it.Kind) + " " + it.RepoRef + " " + strconv.Itoa(it.Number)
 	if was, ok := g.items[key]; ok {
 		kept.Why = kept.Why.Or(was.Why)
+		kept.LastWord = cmp.Or(kept.LastWord, was.LastWord)
 	}
 	g.items[key] = kept
 }
 
 func (g *reading) judgeItems() {
-	rules := needs.Rules{Now: g.now, IdleAfter: 30 * 24 * time.Hour, PersonKnown: true, CanMerge: map[int64]forge.Known{}}
+	rules := needs.Rules{Now: g.now, IdleAfter: 30 * 24 * time.Hour, Persons: map[string]bool{strings.ToLower(g.r.Login()): true}, CanMerge: map[int64]forge.Known{}}
 	for i := range g.repos {
 		rules.CanMerge[g.repos[i].ForgeID] = forge.Yes
 	}
@@ -187,6 +189,20 @@ func (g *reading) judgeRuns(defined map[int64]needs.Defined) {
 	paths := map[int64]string{}
 	for i := range g.repos {
 		paths[g.repos[i].ForgeID] = g.repos[i].Path
+	}
+	heads := map[int64]map[string]bool{}
+	for key := range g.items {
+		if it := g.items[key]; it.Kind == forge.KindPullRequest && it.Head != "" {
+			if heads[it.RepoID] == nil {
+				heads[it.RepoID] = map[string]bool{}
+			}
+			heads[it.RepoID][it.Head] = true
+		}
+	}
+	held := needs.Waiting(g.runs, heads)
+	for i := range held {
+		r := &held[i]
+		g.rep.Waiting = append(g.rep.Waiting, waiting{Reason: needs.RunWaiting, Repo: paths[r.RepoID], Kind: "run", What: r.Workflow + " @ " + r.Branch, Since: r.Started})
 	}
 	failing := needs.Judge(g.runs, g.branches, defined, g.now)
 	for i := range failing {

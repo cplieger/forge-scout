@@ -4,6 +4,7 @@
 package needs
 
 import (
+	"strings"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -21,6 +22,7 @@ const (
 	ReviewRequested  Reason = "review_requested"
 	ChangesRequested Reason = "changes_requested"
 	Assigned         Reason = "assigned"
+	Answered         Reason = "answered"
 	RunWaiting       Reason = "run_waiting"
 	FromSomeoneElse  Reason = "from_someone_else"
 	Idle             Reason = "idle"
@@ -50,11 +52,15 @@ func (r Reason) Band() Band {
 
 // Rules are the person's choices that a reason depends on.
 type Rules struct {
-	Now         time.Time
-	CanMerge    map[int64]forge.Known
-	IdleAfter   time.Duration
-	PersonKnown bool
+	Now      time.Time
+	CanMerge map[int64]forge.Known
+	// Persons are the person's accounts at the site in lower case, empty
+	// where only a robot's token is connected.
+	Persons   map[string]bool
+	IdleAfter time.Duration
 }
+
+func (r *Rules) person(login string) bool { return r.Persons[strings.ToLower(login)] }
 
 // Item answers why it waits, most pressing first. An item that nothing keeps
 // any more waits for nothing.
@@ -74,10 +80,17 @@ func Item(it *forge.Item, r *Rules) []Reason {
 	add(it.Why.Review, ReviewRequested)
 	add(it.Why.Opened && it.ChangesRequested == forge.Yes, ChangesRequested)
 	add(it.Why.Assigned, Assigned)
-	add(it.Why.Owner && r.PersonKnown && !it.Why.Opened && !robot, FromSomeoneElse)
+	add((it.Why.Opened || it.Why.Assigned) && answered(it, r), Answered)
+	add(it.Why.Owner && len(r.Persons) > 0 && !it.Why.Opened && !r.person(it.Author) && !robot, FromSomeoneElse)
 	// What the person only opened in somebody else's project waits for others.
 	add(!robot && it.Why != (forge.Why{Opened: true}) && !it.Updated.IsZero() && r.Now.Sub(it.Updated) >= r.IdleAfter, Idle)
 	return out
+}
+
+// answered reports that somebody else had the last word. An item on which
+// nobody wrote is not answered, and neither is one whose words were not read.
+func answered(it *forge.Item, r *Rules) bool {
+	return len(r.Persons) > 0 && it.LastWord != nil && it.LastWord.By != "" && !r.person(it.LastWord.By)
 }
 
 // ready reports a pull request the person can merge now. Whatever is not
