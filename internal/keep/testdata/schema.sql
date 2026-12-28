@@ -71,6 +71,7 @@ CREATE TABLE repositories(
   fork           integer not null check(fork in (0, 1)),
   private        integer not null check(private in (0, 1)),
   asked_at       integer not null,
+  workflows_at   integer,
   primary key(site, number)
 ) strict, without rowid;
 CREATE TABLE repository_owners(
@@ -130,6 +131,24 @@ CREATE TABLE waiting(
   up_at      integer,
   mark       text    not null
 ) strict;
+CREATE TABLE workflow_off_since(
+  site       integer not null references sites on delete cascade,
+  repository integer not null,
+  workflow   integer not null,
+  since_at   integer not null,
+  primary key(site, repository, workflow)
+) strict, without rowid;
+CREATE TABLE workflows(
+  site       integer not null,
+  repository integer not null,
+  id         integer not null,
+  path       text    not null,
+  name       text    not null,
+  url        text    not null,
+  state      text    not null check(state in ('on', 'off_inactivity', 'deleted', 'other')),
+  primary key(site, repository, id),
+  foreign key(site, repository) references repositories on delete cascade
+) strict, without rowid;
 CREATE INDEX connections_by_site on connections(site);
 CREATE INDEX item_labels_by_name on item_labels(name);
 CREATE INDEX items_by_repository on items(site, repo_number);

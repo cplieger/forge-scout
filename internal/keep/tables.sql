@@ -23,6 +23,7 @@ create table repositories(
   fork           integer not null check(fork in (0, 1)),
   private        integer not null check(private in (0, 1)),
   asked_at       integer not null,
+  workflows_at   integer,
   primary key(site, number)
 ) strict, without rowid;
 create index repositories_by_ref on repositories(site, ref);
@@ -126,6 +127,26 @@ create table runs(
 ) strict, without rowid;
 create index runs_by_line on runs(site, repository, workflow, branch, started_at);
 create index runs_pending on runs(site, repository) where verdict = 'pending';
+
+create table workflows(
+  site       integer not null,
+  repository integer not null,
+  id         integer not null,
+  path       text    not null,
+  name       text    not null,
+  url        text    not null,
+  state      text    not null check(state in ('on', 'off_inactivity', 'deleted', 'other')),
+  primary key(site, repository, id),
+  foreign key(site, repository) references repositories on delete cascade
+) strict, without rowid;
+
+create table workflow_off_since(
+  site       integer not null references sites on delete cascade,
+  repository integer not null,
+  workflow   integer not null,
+  since_at   integer not null,
+  primary key(site, repository, workflow)
+) strict, without rowid;
 
 create table run_walks(
   connection integer not null references connections on delete cascade,

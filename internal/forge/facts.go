@@ -202,10 +202,13 @@ const (
 
 // Workflow is one workflow definition of a repository.
 type Workflow struct {
-	Path   string
-	Name   string
-	URL    string
-	State  WorkflowState
-	RepoID int64
-	ID     int64
+	// OffSince is since when the app knows that the site switched it off, zero
+	// for one that runs.
+	OffSince time.Time
+	Path     string
+	Name     string
+	URL      string
+	State    WorkflowState
+	RepoID   int64
+	ID       int64
 }

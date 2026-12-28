@@ -2,6 +2,7 @@ package poll
 
 import (
 	"context"
+	"slices"
 	"strings"
 	"time"
 
@@ -39,6 +40,7 @@ func (s *Site) Judge(ctx context.Context, now time.Time) (waits int, changed boo
 				of[all.Items[i].Head] = true
 			}
 		}
-		return append(needs.Items(all.Items, &rules), needs.Runs(needs.Judge(all.Runs, branches, nil, now), needs.HeldRuns(all.Runs, heads))...)
+		failing := needs.Judge(all.Runs, branches, needs.DefinedBy(all.Workflows, all.Listed), now)
+		return slices.Concat(needs.Items(all.Items, &rules), needs.Runs(failing, needs.HeldRuns(all.Runs, heads)), needs.Workflows(all.Workflows))
 	})
 }

@@ -133,8 +133,8 @@ func (g *reading) readWorkflows(ctx context.Context) map[int64]needs.Defined {
 	}
 	judged := g.judged()
 	defined := map[int64]needs.Defined{}
-	var asks []workflows.NewestAsk
-	for i, l := range workflows.List(ctx, g.r, g.repos) {
+	var asks []sites.WorkflowAsk
+	for i, l := range (workflows.Source{}).List(ctx, g.r, g.repos) {
 		cut(g.rep, "workflows "+l.Of, l.Cut)
 		if !l.Whole() {
 			continue
@@ -148,13 +148,13 @@ func (g *reading) readWorkflows(ctx context.Context) map[int64]needs.Defined {
 			d.Paths[w.Path] = true
 			g.judgeWorkflow(w, g.repos[i].Path)
 			if !judged[line{w.Path, w.RepoID}] {
-				asks = append(asks, workflows.NewestAsk{Repo: g.repos[i], Workflow: *w})
+				asks = append(asks, sites.WorkflowAsk{Repo: g.repos[i], Workflow: *w})
 			}
 		}
 		defined[g.repos[i].ForgeID] = d
 	}
 	g.rep.Counts["quiet_workflows"] = len(asks)
-	for _, l := range workflows.Newest(ctx, g.r, asks) {
+	for _, l := range (workflows.Source{}).Newest(ctx, g.r, asks) {
 		cut(g.rep, "newest runs "+l.Of, l.Cut)
 		g.runs = append(g.runs, l.Rows...)
 	}

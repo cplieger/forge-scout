@@ -15,6 +15,10 @@ const ChangedWaiting = "waiting"
 
 // Stand is what is stored of a site, whichever connection read it.
 type Stand struct {
+	// Listed says when each repository's workflows were last listed, and
+	// Workflows are those.
+	Listed    map[int64]time.Time
+	Workflows []forge.Workflow
 	// Repositories are each owner's, a repository of two connections once: the
 	// token can push to it where one of theirs can.
 	Repositories []forge.Repo
@@ -46,6 +50,10 @@ func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err er
 	v.Runs, err = sqlitestore.All(ctx, tx, scanRun, `select `+runColumns+` from repositories p join runs r on r.site = p.site and r.repository = p.number
 		where p.site = ? and not p.archived and exists(select 1 from repository_owners o where o.site = p.site and o.number = p.number)
 			and (r.verdict = 'pending' or r.started_by = 'other' and (r.branch = p.default_branch or r.version))`, site)
+	if err != nil {
+		return v, err
+	}
+	v.Workflows, v.Listed, err = workflowsOf(ctx, tx, site)
 	return v, err
 }
 

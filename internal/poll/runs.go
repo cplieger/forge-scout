@@ -78,28 +78,44 @@ func next(since time.Time, rows []forge.Run) time.Time {
 	return since
 }
 
-// askRuns asks for the runs that the lists from asks no longer hold and that
-// still matter: those that have not ended, and the failed ones behind what
-// waits, since an old run can be started again.
-func (c *Connection) askRuns(ctx context.Context, now time.Time, told *Told, asks []sites.RunsAsk) error {
+// mattering are the runs that can still change what waits: those that have not
+// ended, and the failed ones behind what waits, since an old run can be started
+// again.
+func (c *Connection) mattering(ctx context.Context, now time.Time, asks []sites.RunsAsk) ([]forge.Run, error) {
 	pending, err := c.Store.PendingRuns(ctx, c.ID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	judging, err := c.Store.JudgingRuns(ctx, c.ID)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	workflows, listed, err := c.Store.Workflows(ctx, c.Site)
+	if err != nil {
+		return nil, err
 	}
 	branches := map[int64][]string{}
-	from := map[int64]*sites.RunsAsk{}
 	for i := range asks {
 		branches[asks[i].Repo.ForgeID] = []string{asks[i].Repo.DefaultBranch}
-		from[asks[i].Repo.ForgeID] = &asks[i]
 	}
-	failing := needs.Judge(judging, branches, nil, now)
-	wanted := slices.Clone(newest(pending))
+	out := newest(pending)
+	failing := needs.Judge(judging, branches, needs.DefinedBy(workflows, listed), now)
 	for i := range failing {
-		wanted = append(wanted, failing[i].Last)
+		out = append(out, failing[i].Last)
+	}
+	return out, nil
+}
+
+// askRuns asks for the runs that matter and that the lists from asks no longer
+// hold.
+func (c *Connection) askRuns(ctx context.Context, now time.Time, told *Told, asks []sites.RunsAsk) error {
+	wanted, err := c.mattering(ctx, now, asks)
+	if err != nil {
+		return err
+	}
+	from := map[int64]*sites.RunsAsk{}
+	for i := range asks {
+		from[asks[i].Repo.ForgeID] = &asks[i]
 	}
 	var out []sites.RunAsk
 	for i := range wanted {

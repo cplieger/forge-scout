@@ -8,8 +8,8 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 )
 
-// failureLife is how long a failure stays without another judged run.
-const failureLife = 63 * 24 * time.Hour
+// FailureLife is how long a failure stays without another judged run.
+const FailureLife = 63 * 24 * time.Hour
 
 // Failing is a workflow whose newest judged run failed, on a branch that
 // counts or for a version.
@@ -31,6 +31,21 @@ type lineKey struct {
 type Defined struct {
 	Asked time.Time
 	Paths map[string]bool
+}
+
+// DefinedBy is what repositories have, from workflows and when each
+// repository's were listed.
+func DefinedBy(workflows []forge.Workflow, listed map[int64]time.Time) map[int64]Defined {
+	out := make(map[int64]Defined, len(listed))
+	for id, at := range listed {
+		out[id] = Defined{Asked: at, Paths: map[string]bool{}}
+	}
+	for i := range workflows {
+		if w := &workflows[i]; w.State != forge.WorkflowDeleted && out[w.RepoID].Paths != nil {
+			out[w.RepoID].Paths[w.Path] = true
+		}
+	}
+	return out
 }
 
 // gone reports a workflow that is not in the list although it had run before
@@ -107,7 +122,7 @@ func judgeLine(line []*attempts, now time.Time) (Failing, bool) {
 			failing = false
 		}
 	}
-	return f, failing && now.Sub(f.Last.Started) < failureLife
+	return f, failing && now.Sub(f.Last.Started) < FailureLife
 }
 
 func newestPass(line []*attempts) (newest time.Time) {

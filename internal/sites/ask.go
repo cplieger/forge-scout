@@ -225,3 +225,9 @@ func (r *Reader) AskRuns(ctx context.Context, asks []RunAsk) []RunAnswer {
 		return out
 	})
 }
+
+// WorkflowAsk is one workflow whose newest judged run is sought.
+type WorkflowAsk struct {
+	Repo     forge.Repo
+	Workflow forge.Workflow
+}

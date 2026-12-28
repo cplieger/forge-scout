@@ -35,7 +35,7 @@ func TestWorkflowsAndTheNewestRunOfAQuietOne(t *testing.T) {
 		t.Fatal("GitHub's workflows are not offered")
 	}
 	repos := r.Repositories(t.Context(), []string{"me"})[0].Rows
-	list := workflows.List(t.Context(), r, repos)[0]
+	list := workflows.Source{}.List(t.Context(), r, repos)[0]
 	got := map[int64]forge.WorkflowState{}
 	var quiet forge.Workflow
 	for _, w := range list.Rows {
@@ -50,7 +50,7 @@ func TestWorkflowsAndTheNewestRunOfAQuietOne(t *testing.T) {
 	if !list.Whole() || len(got) != 4 || got[5] != forge.WorkflowOn || got[6] != forge.WorkflowOffInactivity || got[7] != forge.WorkflowDeleted || got[8] != forge.WorkflowOther {
 		t.Errorf("List = %v (cut %q)", got, list.Cut)
 	}
-	newest := workflows.Newest(t.Context(), r, []workflows.NewestAsk{{Repo: repos[0], Workflow: quiet}})[0]
+	newest := workflows.Source{}.Newest(t.Context(), r, []sites.WorkflowAsk{{Repo: repos[0], Workflow: quiet}})[0]
 	if !newest.Whole() || len(newest.Rows) != 2 || newest.Rows[0].RepoID != 11 || newest.Rows[0].Workflow != quiet.Path {
 		t.Errorf("Newest = %+v (cut %q), want both old runs", newest.Rows, newest.Cut)
 	}

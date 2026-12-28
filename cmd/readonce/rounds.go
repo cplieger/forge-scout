@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/modules/workflows"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
 )
@@ -21,6 +22,9 @@ func rounds(ctx context.Context, r *sites.Reader, web string, owners []string, n
 	}
 	defer func() { _ = s.Close(context.WithoutCancel(ctx)) }()
 	c := poll.Connection{Reader: r, Store: s, Owners: owners}
+	if workflows.Offered(r.Client()) {
+		c.Workflows = workflows.Source{}
+	}
 	if c.Site, err = s.Site(ctx, "github", web); err != nil {
 		return err
 	}
@@ -64,6 +68,11 @@ func round(ctx context.Context, c *poll.Connection, rep *report, repositories bo
 	if runs != "" {
 		if err := c.Runs(ctx, time.Now(), &told); err != nil {
 			return nil, err
+		}
+		if repositories {
+			if err := c.ReadWorkflows(ctx, time.Now(), true, &told); err != nil {
+				return nil, err
+			}
 		}
 	}
 	site := poll.Site{Store: c.Store, ID: c.Site, Persons: []string{c.Reader.Login()}}

@@ -16,6 +16,8 @@ const maxAsked = 50
 type Connection struct {
 	Reader *sites.Reader
 	Store  *keep.Store
+	// Workflows is nil where the site has no workflow definitions.
+	Workflows WorkflowSource
 	// Owners are those whose items are all the person's.
 	Owners []string
 	Site   int64
@@ -33,6 +35,13 @@ type Told struct {
 	// many were asked for by their number.
 	Runs      int64
 	RunsAsked int
+}
+
+func (t *Told) cut(list, why string) {
+	if t.Cut == nil {
+		t.Cut = map[string]string{}
+	}
+	t.Cut[list] = why
 }
 
 // Repositories reads what each owner has.
@@ -123,10 +132,7 @@ func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Addres
 
 func (c *Connection) read(ctx context.Context, told *Told, list string, asked time.Time, cut string) error {
 	if cut != "" {
-		if told.Cut == nil {
-			told.Cut = map[string]string{}
-		}
-		told.Cut[list] = cut
+		told.cut(list, cut)
 	}
 	return c.Store.SaveRead(ctx, c.ID, list, asked, cut)
 }

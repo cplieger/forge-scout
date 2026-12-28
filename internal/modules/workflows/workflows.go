@@ -20,9 +20,12 @@ func Offered(c *forgeapi.Client) bool {
 	return s != forgeapi.SupportNo
 }
 
+// Source reads workflows for a round.
+type Source struct{}
+
 // List reads the workflows of each repository. Of is the repository's
 // address.
-func List(ctx context.Context, r *sites.Reader, repos []forge.Repo) []sites.List[forge.Workflow] {
+func (Source) List(ctx context.Context, r *sites.Reader, repos []forge.Repo) []sites.List[forge.Workflow] {
 	return sites.Each(repos, func(repo forge.Repo) sites.List[forge.Workflow] {
 		ref, err := r.Ref(&repo)
 		if err != nil {
@@ -35,16 +38,10 @@ func List(ctx context.Context, r *sites.Reader, repos []forge.Repo) []sites.List
 	})
 }
 
-// NewestAsk is one workflow whose newest judged run is sought.
-type NewestAsk struct {
-	Repo     forge.Repo
-	Workflow forge.Workflow
-}
-
 // Newest reads the newest ended runs of each workflow, one page of them. They
 // hold its newest judged run, unless a hundred later ones judge nothing.
-func Newest(ctx context.Context, r *sites.Reader, asks []NewestAsk) []sites.List[forge.Run] {
-	return sites.Each(asks, func(a NewestAsk) sites.List[forge.Run] {
+func (Source) Newest(ctx context.Context, r *sites.Reader, asks []sites.WorkflowAsk) []sites.List[forge.Run] {
+	return sites.Each(asks, func(a sites.WorkflowAsk) sites.List[forge.Run] {
 		l := sites.List[forge.Run]{Of: a.Repo.Ref, Asked: time.Now()}
 		ref, err := r.Ref(&a.Repo)
 		if err != nil {

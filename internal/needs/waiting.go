@@ -84,6 +84,18 @@ func Runs(failing []Failing, held []forge.Run) []Waiting {
 	return out
 }
 
+// Workflows answers the workflows that the site switched off because nothing
+// happened for long.
+func Workflows(all []forge.Workflow) []Waiting {
+	var out []Waiting
+	for i := range all {
+		if w := &all[i]; w.State == forge.WorkflowOffInactivity {
+			out = append(out, Waiting{Reason: WorkflowDisabled, RepoID: w.RepoID, Workflow: w.Path, Since: w.OffSince, Mark: strconv.FormatInt(w.OffSince.UnixMilli(), 10)})
+		}
+	}
+	return out
+}
+
 func ofRun(r *forge.Run, reason Reason) Waiting {
 	return Waiting{Reason: reason, RepoID: r.RepoID, Workflow: r.Workflow, Branch: r.Branch, Run: r.ID}
 }

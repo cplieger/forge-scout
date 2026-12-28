@@ -1,0 +1,97 @@
+package keep
+
+import (
+	"context"
+	"database/sql"
+	"slices"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/go/sqlitestore"
+)
+
+// ChangedWorkflows is the kind of a change of the workflows.
+const ChangedWorkflows = "workflows"
+
+const workflowColumns = `w.repository, w.id, w.path, w.name, w.url, w.state, o.since_at
+	from workflows w left join workflow_off_since o on o.site = w.site and o.repository = w.repository and o.workflow = w.id`
+
+func scanWorkflow(r *sql.Rows) (v forge.Workflow, err error) {
+	var off sql.NullInt64
+	err = r.Scan(&v.RepoID, &v.ID, &v.Path, &v.Name, &v.URL, &v.State, &off)
+	v.OffSince = timeOf(off)
+	return v, err
+}
+
+// SaveWorkflows writes a repository's workflows as they were at asked, from a
+// list read whole: those it lacks are gone.
+func (s *Store) SaveWorkflows(ctx context.Context, site, repository int64, asked time.Time, read []forge.Workflow) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		if _, err := tx.ExecContext(ctx, `update repositories set workflows_at = ? where site = ? and number = ?`, asked.UnixMilli(), site, repository); err != nil {
+			return err
+		}
+		known, err := sqlitestore.All(ctx, tx, scanWorkflow, `select `+workflowColumns+` where w.site = ? and w.repository = ?`, site, repository)
+		if err != nil || sameWorkflows(known, read) {
+			return err
+		}
+		err = replaceWorkflows(ctx, tx, site, repository, asked, read)
+		if err == nil {
+			_, err = tx.Changed(ctx, ChangedWorkflows)
+		}
+		return err
+	})
+}
+
+// sameWorkflows reports that read, which knows no times, tells what known does.
+func sameWorkflows(known, read []forge.Workflow) bool {
+	return len(known) == len(read) && !slices.ContainsFunc(known, func(k forge.Workflow) bool {
+		k.OffSince = time.Time{}
+		return !slices.Contains(read, k)
+	})
+}
+
+func replaceWorkflows(ctx context.Context, tx *sqlitestore.Tx, site, repository int64, asked time.Time, read []forge.Workflow) error {
+	if _, err := tx.ExecContext(ctx, `delete from workflows where site = ? and repository = ?`, site, repository); err != nil {
+		return err
+	}
+	for i := range read {
+		w := &read[i]
+		if _, err := tx.ExecContext(ctx, `insert into workflows(site, repository, id, path, name, url, state) values(?, ?, ?, ?, ?, ?, ?)`,
+			site, repository, w.ID, w.Path, w.Name, w.URL, w.State); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `delete from workflow_off_since where site = ?1 and repository = ?2
+		and workflow not in (select id from workflows where site = ?1 and repository = ?2 and state = 'off_inactivity')`, site, repository); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `insert into workflow_off_since(site, repository, workflow, since_at)
+		select site, repository, id, ?3 from workflows where site = ?1 and repository = ?2 and state = 'off_inactivity' on conflict do nothing`, site, repository, asked.UnixMilli())
+	return err
+}
+
+// Workflows are those of the site's repositories, and when each repository's
+// were last listed.
+func (s *Store) Workflows(ctx context.Context, site int64) (all []forge.Workflow, listed map[int64]time.Time, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		all, listed, err = workflowsOf(ctx, tx, site)
+		return err
+	})
+	return all, listed, err
+}
+
+func workflowsOf(ctx context.Context, tx *sqlitestore.Tx, site int64) ([]forge.Workflow, map[int64]time.Time, error) {
+	all, err := sqlitestore.All(ctx, tx, scanWorkflow, `select `+workflowColumns+` where w.site = ?`, site)
+	if err != nil {
+		return nil, nil, err
+	}
+	listed := map[int64]time.Time{}
+	err = sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
+		var repository int64
+		var at sql.NullInt64
+		failed := r.Scan(&repository, &at)
+		listed[repository] = timeOf(at)
+		return failed
+	}, `select number, workflows_at from repositories where site = ? and workflows_at is not null`, site)
+	return all, listed, err
+}

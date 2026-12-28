@@ -11,7 +11,7 @@ import (
 
 func workflowRun(f *githubtest.Fake, id int64, created time.Time, status, conclusion string) {
 	f.Actions.AddRun(&githubtest.WorkflowRun{
-		Repo: "me/app", RepoID: 11, ID: id, RunNumber: id, WorkflowID: 5, Path: ".github/workflows/ci.yaml", Name: "ci", HeadBranch: "main",
+		Repo: "me/app", RepoID: 11, ID: id, RunNumber: id, WorkflowID: 5, Path: ci, Name: "ci", HeadBranch: "main",
 		HeadSHA: "a1", Event: "push", Status: status, Conclusion: conclusion, CreatedAt: created, UpdatedAt: created,
 	})
 }
