@@ -1,6 +1,8 @@
 package keep_test
 
 import (
+	"context"
+	"database/sql"
 	"reflect"
 	"slices"
 	"testing"
@@ -8,6 +10,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 func ran(id int64, branch string, v forge.Verdict, by forge.Trigger) forge.Run {
@@ -110,5 +113,36 @@ func TestReadsKeepTheFirstAndTheLastWholeTime(t *testing.T) {
 	got, err := s.Reads(t.Context(), first)
 	if want := (keep.Read{Asked: at(5), FirstWhole: at(2), Whole: at(3), Cut: "timeout"}); err != nil || got["x"] != want {
 		t.Errorf("Reads = %+v, %v, want %+v", got["x"], err, want)
+	}
+}
+
+func TestOldRunsGo(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	const day = 24 * 60
+	old := func(id int64, days int, branch string, v forge.Verdict, by forge.Trigger) forge.Run {
+		r := ran(id, branch, v, by)
+		r.Created = at(-days * day)
+		return r
+	}
+	const pass, pending, other = forge.VerdictPassing, forge.VerdictPending, forge.TriggerOther
+	if _, err := s.SaveRuns(t.Context(), site, at(1), []forge.Run{
+		old(1, 9, "next", pass, other), old(2, 11, "next", pass, other), old(3, 11, "next", pending, other), old(4, 11, "main", pass, forge.TriggerPullRequest),
+		old(5, 63, "main", pass, other), old(6, 63, "v1.2.3", pass, other), old(7, 65, "main", pass, other), old(8, 65, "next", pending, other),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DropOldRuns(t.Context(), site, at(0)); err != nil {
+		t.Fatal(err)
+	}
+	var left []int64
+	if err := s.DB().Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		left, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (id int64, err error) { return id, r.Scan(&id) }, "select id from runs order by id")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if want := []int64{1, 3, 5, 6}; !slices.Equal(left, want) {
+		t.Errorf("runs %v are left, want %v", left, want)
 	}
 }

@@ -51,6 +51,21 @@ CREATE TABLE kept(
   primary key(connection, item),
   check(listed + opened + assigned + review > 0)
 ) strict, without rowid;
+CREATE TABLE mutes(
+  id         integer primary key autoincrement,
+  site       integer not null references sites on delete cascade,
+  reason     text    not null,
+  repository integer not null,
+  kind       text    not null,
+  number     integer not null,
+  workflow   text    not null,
+  branch     text    not null,
+  mark       text    not null,
+  muted_by   text    not null,
+  muted_at   integer not null,
+  gone_at    integer,
+  unique(site, repository, kind, number, workflow, branch, reason)
+) strict;
 CREATE TABLE reads(
   connection     integer not null references connections on delete cascade,
   list           text    not null,

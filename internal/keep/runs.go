@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -76,6 +77,25 @@ func (s *Store) DropRun(ctx context.Context, site, repository, id int64) error {
 			return err
 		}
 		_, err := tx.Changed(ctx, ChangedRuns)
+		return err
+	})
+}
+
+const (
+	// judgingLife is how long a run that judges is kept, as long as a failure
+	// can last.
+	judgingLife = needs.FailureLife + 24*time.Hour
+	// runLife is how long another ended run is kept.
+	runLife = 10 * 24 * time.Hour
+)
+
+// DropOldRuns ends the runs at site that are too old to change anything.
+func (s *Store) DropOldRuns(ctx context.Context, site int64, now time.Time) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `delete from runs where site = ?1 and (coalesce(created_at, asked_at) < ?2
+			or coalesce(created_at, asked_at) < ?3 and verdict <> 'pending' and not (started_by = 'other' and (version = 1
+				or branch = (select p.default_branch from repositories p where p.site = runs.site and p.number = runs.repository))))`,
+			site, now.Add(-judgingLife).UnixMilli(), now.Add(-runLife).UnixMilli())
 		return err
 	})
 }

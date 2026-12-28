@@ -1,0 +1,75 @@
+package keep
+
+import (
+	"context"
+	"time"
+
+	"github.com/cplieger/go/sqlitestore"
+)
+
+// ChangedMutes is the kind of a change of the mutes.
+const ChangedMutes = "mutes"
+
+// muteLife is how long a mute outlives its reason.
+const muteLife = 30 * 24 * time.Hour
+
+// sameLine holds where the mute m is of the reason w, i being w's item.
+const sameLine = `m.site = w.site and m.reason = w.reason and m.repository = w.repository and m.kind = coalesce(i.kind, '')
+	and m.number = coalesce(i.number, 0) and m.workflow = w.workflow and m.branch = w.branch`
+
+// Mute mutes the reason with this id for as long as its mark is the same, and
+// reports whether it did: not where the reason is gone, or was raised anew
+// since the person saw it.
+func (s *Store) Mute(ctx context.Context, id int64, mark, by string, at time.Time) (muted bool, _ error) {
+	return s.changeMute(ctx, `insert into mutes(site, reason, repository, kind, number, workflow, branch, mark, muted_by, muted_at)
+		select w.site, w.reason, w.repository, coalesce(i.kind, ''), coalesce(i.number, 0), w.workflow, w.branch, w.mark, ?3, ?4
+			from waiting w left join items i on i.id = w.item where w.id = ?1 and w.mark = ?2
+		on conflict do update set mark = excluded.mark, muted_by = excluded.muted_by, muted_at = excluded.muted_at, gone_at = null`, id, mark, by, at.UnixMilli())
+}
+
+// Unmute ends the mute of the reason with this id.
+func (s *Store) Unmute(ctx context.Context, id int64) (unmuted bool, _ error) {
+	return s.changeMute(ctx, `delete from mutes where id in
+		(select m.id from waiting w left join items i on i.id = w.item join mutes m on `+sameLine+` where w.id = ?)`, id)
+}
+
+func (s *Store) changeMute(ctx context.Context, query string, args ...any) (changed bool, _ error) {
+	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		res, err := tx.ExecContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		if changed = n > 0; err != nil || !changed {
+			return err
+		}
+		_, err = tx.Changed(ctx, ChangedMutes)
+		return err
+	})
+	return changed, err
+}
+
+// oneTime are the reasons whose mute ends with them: a site names nothing that
+// tells their second time from the first.
+const oneTime = `('pr_checks_failing', 'review_requested', 'changes_requested', 'assigned')`
+
+// settleMutes ends the mutes at site whose reason was raised anew or has been
+// gone for long. One whose reason is only away for a while stays.
+func settleMutes(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time) error {
+	const waits = ` from waiting w left join items i on i.id = w.item where ` + sameLine
+	res, err := tx.ExecContext(ctx, `delete from mutes as m where m.site = ?1 and (m.gone_at < ?2 or exists(select 1`+waits+` and w.mark <> m.mark)
+		or m.reason in `+oneTime+` and not exists(select 1`+waits+`))`, site, at.Add(-muteLife).UnixMilli())
+	if err != nil {
+		return err
+	}
+	ended, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if _, err = tx.ExecContext(ctx, `update mutes as m set gone_at = iif(m.gone_at is null, ?2, null)
+		where m.site = ?1 and (m.gone_at is null) = not exists(select 1`+waits+`)`, site, at.UnixMilli()); err != nil || ended == 0 {
+		return err
+	}
+	_, err = tx.Changed(ctx, ChangedMutes)
+	return err
+}

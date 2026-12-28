@@ -175,3 +175,19 @@ create table waiting(
 create unique index waiting_items on waiting(item, reason) where item is not null;
 create unique index waiting_lines on waiting(site, repository, workflow, branch, reason) where item is null;
 create index waiting_by_band on waiting(band, since_at, id);
+
+create table mutes(
+  id         integer primary key autoincrement,
+  site       integer not null references sites on delete cascade,
+  reason     text    not null,
+  repository integer not null,
+  kind       text    not null,
+  number     integer not null,
+  workflow   text    not null,
+  branch     text    not null,
+  mark       text    not null,
+  muted_by   text    not null,
+  muted_at   integer not null,
+  gone_at    integer,
+  unique(site, repository, kind, number, workflow, branch, reason)
+) strict;

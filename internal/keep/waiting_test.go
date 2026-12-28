@@ -33,6 +33,9 @@ func TestWhatWaitsKeepsWhenItCameUp(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		for i := range all {
+			all[i].ID = 0
+		}
 		return all
 	}
 	want := func(all []keep.Waits, want ...keep.Waits) {
