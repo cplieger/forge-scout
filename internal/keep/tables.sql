@@ -247,6 +247,7 @@ create table mutes(
 create table actions(
   id          integer primary key autoincrement,
   site        integer not null references sites on delete cascade,
+  web         text    not null,
   connection  text    not null,
   what        text    not null,
   repository  integer not null,

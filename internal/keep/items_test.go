@@ -156,6 +156,26 @@ func TestAnItemThatEndedStaysGone(t *testing.T) {
 	}
 }
 
+// TestAClosedItemIsGoneForEverybody has two connections hold one item, which one of
+// them hears is closed, or no longer keeps.
+func TestAClosedItemIsGoneForEverybody(t *testing.T) {
+	s, site, first, second := store(t)
+	h := full(1)
+	for _, step := range []struct {
+		closed bool
+		left   int
+	}{{false, 1}, {true, 0}} {
+		save(t, s, site, first, []forge.Held{h})
+		save(t, s, site, second, []forge.Held{h})
+		if err := s.SaveItems(t.Context(), site, first, nil, []keep.Ended{{Address: h.Item.Address(), Asked: h.Asked, Closed: step.closed}}); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(known(t, s, second)); n != step.left || rows(t, s, "items") != step.left {
+			t.Errorf("closed %v: the other connection holds %d of %d items, want %d", step.closed, n, rows(t, s, "items"), step.left)
+		}
+	}
+}
+
 // waiting is what waits.
 func waiting(t *testing.T, s *keep.Store) (all []keep.Waits) {
 	t.Helper()

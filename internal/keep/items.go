@@ -72,6 +72,11 @@ func scanHeld(r *sql.Rows, more ...any) (*forge.Held, int64, error) {
 type Ended struct {
 	Asked time.Time
 	forge.Address
+	// Closed says that the site called it closed, so it ended for every
+	// connection.
+	Closed bool
+	// LeftOut says that a person leaves it out: its mutes stay.
+	LeftOut bool
 }
 
 // endedLife is how long an item that ended is remembered, longer than any
@@ -201,8 +206,8 @@ func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *En
 		// What ends with its reason ends with the item too.
 		{`delete from mutes where reason in ` + oneTime + ` and exists(select 1 from items i where i.site = ?1 and i.repo_ref = ?2 and i.kind = ?3 and i.number = ?4
 			and mutes.site = i.site and mutes.repository = i.repo_number and mutes.kind = i.kind and mutes.number = i.number
-			and not exists(select 1 from kept where item = i.id and connection <> ?5))`, []any{connection}},
-		{`delete from kept where connection = ?5 and item = (select id from items where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4)`, []any{connection}},
+			and not ?7 and (?6 or not exists(select 1 from kept where item = i.id and connection <> ?5)))`, []any{connection, k.Closed, k.LeftOut}},
+		{`delete from kept where (connection = ?5 or ?6) and item = (select id from items where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4)`, []any{connection, k.Closed}},
 		{`delete from items where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4 and not exists(select 1 from kept where item = items.id)`, nil},
 		{`insert into ended(site, repo_ref, kind, number, asked_at) values(?1, ?2, ?3, ?4, ?5)
 			on conflict do update set asked_at = max(asked_at, excluded.asked_at)`, []any{k.Asked.UnixMilli()}},

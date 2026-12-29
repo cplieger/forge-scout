@@ -1,11 +1,15 @@
 package settings
 
 import (
+	"context"
+	"log/slog"
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 func rules(r ...Rule) *Values {
@@ -97,5 +101,49 @@ func TestWhatASaveRefuses(t *testing.T) {
 	}
 	if len(got) != len(want) {
 		t.Errorf("refused %v, want %v", got, want)
+	}
+}
+
+// TestOnlyWhatCountsIsReadAnew saves each section.
+func TestOnlyWhatCountsIsReadAnew(t *testing.T) {
+	s, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db := storetest.DB(t, s.Part())
+	heard := make(chan bool, 8)
+	if err := s.Open(t.Context(), db, slog.New(slog.DiscardHandler), func(_ *Values, counts bool) { heard <- counts }); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close(t.Context()) }()
+	if <-heard {
+		t.Error("the settings of the start count as a change")
+	}
+	for name, step := range map[string]struct {
+		save   func(ctx context.Context, tx *sqlitestore.Tx) error
+		counts bool
+	}{
+		"log": {save: func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := s.log.Change(ctx, tx, "kim", func(v *Log) error { v.Level = "debug"; return nil })
+			return err
+		}},
+		"reading": {counts: true, save: func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := s.reading.Change(ctx, tx, "kim", func(v *Reading) error { v.IdleDays = 7; return nil })
+			return err
+		}},
+		"left out": {counts: true, save: func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := s.leftOut.Change(ctx, tx, "kim", func(v *LeftOut) error {
+				v.Rules = Rules{{Kind: Any, Draft: EitherWay, Author: "x"}}
+				return nil
+			})
+			return err
+		}},
+	} {
+		if err := db.Save(t.Context(), step.save); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if counts := <-heard; counts != step.counts {
+			t.Errorf("%s: counts %v, want %v", name, counts, step.counts)
+		}
 	}
 }

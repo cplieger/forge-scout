@@ -36,6 +36,8 @@ type View struct {
 	Caller func(ctx context.Context) (id int64, name string)
 	// LeavesOut reports an item that a rule of the settings leaves out.
 	LeavesOut func(it *forge.Item) bool
+	// Unread reports a repository that a person does not want to read.
+	Unread func(r *forge.Repo) bool
 }
 
 // Calls are the calls that read what is stored, and those by which a person says
@@ -100,7 +102,7 @@ func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none,
 	chosen, items := []Need{}, map[string]bool{}
 	for i := range all {
 		n := need(&all[i], seen)
-		if c.Query.takes(&n) {
+		if c.Query.takes(&n) && !v.leavesOut(&all[i]) {
 			chosen = append(chosen, n)
 			items[thing(&all[i])] = true
 		}
@@ -108,6 +110,15 @@ func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none,
 	l.Items = Number(len(items))
 	l.List, err = wire.Short(&c, chosen, func(n *Need) string { return string(n.ID) })
 	return l, err
+}
+
+// leavesOut reports a reason of what the settings leave out. It is stored all the
+// same, with its mute, for the day the rule goes.
+func (v *View) leavesOut(n *keep.Need) bool {
+	if n.Item.Number == 0 {
+		return v.Unread(&forge.Repo{Path: n.Repo})
+	}
+	return v.LeavesOut(&forge.Item{Kind: n.Item.Kind, Repo: n.Repo, Author: n.Author, Labels: n.Labels, Title: n.Title, Draft: n.Draft})
 }
 
 // thing names what a reason is of.

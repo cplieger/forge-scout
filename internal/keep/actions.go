@@ -31,6 +31,12 @@ const (
 	Unknown Result = "unknown"
 )
 
+// The kinds of a Target that is no item.
+const (
+	TargetRun      = "run"
+	TargetWorkflow = "workflow"
+)
+
 // Target is what an action is on: an item by its number, a run or a workflow by
 // its id.
 type Target struct {
@@ -53,7 +59,8 @@ type Action struct {
 	Result     Result
 	// Reason is why the site refused, in one word.
 	Reason string
-	Web    string
+	// Web is the address the site had then.
+	Web string
 	Target
 	// Number is the action's own.
 	Number int64
@@ -79,9 +86,9 @@ func (s *Store) Actors(ctx context.Context, site, repository int64, item *forge.
 // Begin writes that a is sent now, before it is.
 func (s *Store) Begin(ctx context.Context, a *Action) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if err := tx.QueryRowContext(ctx, `insert into actions(site, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, result, reason)
-			values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '') returning id`,
-			a.Site, a.Connection, a.What, a.Repo.ForgeID, a.Repo.Ref, a.Repo.Path, a.Kind, a.ID, a.Title, a.URL, a.Detail, a.Who, a.Began.UnixMilli()).Scan(&a.Number); err != nil {
+		if err := tx.QueryRowContext(ctx, `insert into actions(site, web, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, result, reason)
+			values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '') returning id`,
+			a.Site, a.Web, a.Connection, a.What, a.Repo.ForgeID, a.Repo.Ref, a.Repo.Path, a.Kind, a.ID, a.Title, a.URL, a.Detail, a.Who, a.Began.UnixMilli()).Scan(&a.Number); err != nil {
 			return err
 		}
 		return errors.Join(
@@ -101,8 +108,8 @@ func (s *Store) End(ctx context.Context, a *Action) error {
 	})
 }
 
-// Interrupted ends the actions under way when the app stopped: nobody knows what
-// became of them.
+// Interrupted ends what stands as under way while nothing is: the app stopped, or
+// how it ended could not be written. Nobody knows what became of it.
 func (s *Store) Interrupted(ctx context.Context) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return exec(ctx, tx, `update actions set result = 'unknown', reason = 'interrupted' where result = 'pending'`)
@@ -111,10 +118,10 @@ func (s *Store) Interrupted(ctx context.Context) error {
 
 // Actions is the action log, the newest first.
 func (s *Store) Actions(ctx context.Context) ([]Action, error) {
-	return read(ctx, s, scanAction, `select `+actionColumns+` from actions a join sites s on s.id = a.site order by a.id desc`)
+	return read(ctx, s, scanAction, `select `+actionColumns+` from actions a order by a.id desc`)
 }
 
-const actionColumns = `a.id, a.site, s.web, a.connection, a.what, a.repository, a.ref, a.path, a.kind, a.number, a.title, a.url, a.detail, a.who, a.began_at, a.ended_at, a.result, a.reason`
+const actionColumns = `a.id, a.site, a.web, a.connection, a.what, a.repository, a.ref, a.path, a.kind, a.number, a.title, a.url, a.detail, a.who, a.began_at, a.ended_at, a.result, a.reason`
 
 func scanAction(r *sql.Rows) (a Action, err error) {
 	var began int64
@@ -142,11 +149,11 @@ func (s *Store) ItemAt(ctx context.Context, site int64, repository string, kind 
 	return first(all, err)
 }
 
-// ClosedAt is what the action log knows of an item that is no longer open.
+// ClosedAt is the last close of an item from here.
 func (s *Store) ClosedAt(ctx context.Context, site int64, repository string, kind forge.Kind, number int64) (Action, error) {
 	id, byRef := repositoryOf(repository)
-	return first(read(ctx, s, scanAction, `select `+actionColumns+` from actions a join sites s on s.id = a.site
-		where a.site = ? and iif(?, a.ref = ?, a.repository = ?) and a.kind = ? and a.number = ? order by a.id desc limit 1`, site, byRef, repository, id, kind, number))
+	return first(read(ctx, s, scanAction, `select `+actionColumns+` from actions a
+		where a.what like '%.close' and a.result <> 'refused' and a.site = ? and iif(?, a.ref = ?, a.repository = ?) and a.kind = ? and a.number = ? order by a.id desc limit 1`, site, byRef, repository, id, kind, number))
 }
 
 func repositoryOf(s string) (id int64, byRef bool) {
@@ -167,13 +174,13 @@ func first[T any](all []T, err error) (v T, _ error) {
 // RunAt is a stored run with its repository, and WorkflowAt a workflow.
 func (s *Store) RunAt(ctx context.Context, site, repository, id int64) (Target, error) {
 	return s.target(ctx, `select r.number, r.ref, r.path, n.name, n.url from runs n join repositories r on r.site = n.site and r.number = n.repository
-		where n.site = ? and n.repository = ? and n.id = ?`, "run", site, repository, id)
+		where n.site = ? and n.repository = ? and n.id = ?`, TargetRun, site, repository, id)
 }
 
 // WorkflowAt is a stored workflow with its repository.
 func (s *Store) WorkflowAt(ctx context.Context, site, repository, id int64) (Target, error) {
 	return s.target(ctx, `select r.number, r.ref, r.path, n.name, n.url from workflows n join repositories r on r.site = n.site and r.number = n.repository
-		where n.site = ? and n.repository = ? and n.id = ?`, "workflow", site, repository, id)
+		where n.site = ? and n.repository = ? and n.id = ?`, TargetWorkflow, site, repository, id)
 }
 
 func (s *Store) target(ctx context.Context, query, kind string, site, repository, id int64) (Target, error) {

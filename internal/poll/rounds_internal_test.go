@@ -163,3 +163,19 @@ func TestALookWithOneListCutHasReadSomething(t *testing.T) {
 		t.Errorf("a look with one list cut stands %+v, want one list missed and no trouble", d.standing)
 	}
 }
+
+// TestASaveDuringTheLastTryIsNotMissed saves a connection while its reading is
+// under way, which then stops.
+func TestASaveDuringTheLastTryIsNotMissed(t *testing.T) {
+	d := &reader{wake: make(chan struct{}, 1), at: keep.Connection{ID: 1, Binding: 7}, revision: 1}
+	r := &Rounds{readers: map[int64]*reader{1: d}}
+	for _, step := range []struct {
+		revision int64
+		wakes    int
+	}{{1, 0}, {2, 1}} {
+		r.follow(t.Context(), []keep.Connection{{ID: 1, Binding: 7, Revision: step.revision}})
+		if len(d.wake) != step.wakes {
+			t.Errorf("revision %d: %d rounds begin, want %d", step.revision, len(d.wake), step.wakes)
+		}
+	}
+}

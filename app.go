@@ -256,11 +256,14 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	a.later(conns.Close)
 	a.rounds = poll.NewRounds(&poll.Config{Store: own, Open: conns.Open, Modules: modules, Gate: gate, Logger: c.Logger, Choices: func() poll.Choices {
 		v := chosen.Now()
-		return poll.Choices{Unread: v.Repository, LeavesOut: v.Item, Robot: v.Robot, Every: v.Every(), IdleAfter: v.IdleAfter(), ForksFindings: v.Reading.ForksFindings}
+		return poll.Choices{Unread: v.Repository, Robot: v.Robot, Every: v.Every(), IdleAfter: v.IdleAfter(), ForksFindings: v.Reading.ForksFindings}
 	}})
-	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values) {
+	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
 		level.Set(v.Slog())
-		a.rounds.Refresh(0)
+		if counts {
+			a.rounds.Rejudge(context.WithoutCancel(ctx))
+			a.rounds.Refresh(0)
+		}
 	})
 	if err != nil {
 		return nil, err
@@ -286,7 +289,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	if err != nil {
 		return nil, err
 	}
-	lists := &view.View{Store: own, Caller: caller, LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }}
+	lists := &view.View{Store: own, Caller: caller, LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) }}
 	acts, err := act.New(ctx, &act.Service{
 		Store: own, Open: conns.OpenActing, Rounds: a.rounds, Logger: c.Logger, Who: func(ctx context.Context) string { _, name := caller(ctx); return name },
 	})

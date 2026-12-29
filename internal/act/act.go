@@ -45,30 +45,37 @@ func New(ctx context.Context, s *Service) (*Service, error) {
 	return s, s.Store.Interrupted(ctx)
 }
 
-// job is one action: on what, who can do it, how, and what is read afterwards.
+// job is one action: on what, who can do it, and how.
 type job struct {
-	item   *forge.Address
 	send   func(ctx context.Context, r *sites.Reader) error
 	actors []keep.Connection
 	keep.Action
 }
 
-// do runs j. What was sent is seen to its end, also when nobody waits for it any
-// more.
-func (s *Service) do(ctx context.Context, j *job) (keep.Action, error) {
-	if len(j.actors) == 0 {
-		return j.Action, &httpwire.Error{Code: codeSiteRefused, Reason: "not_seen", Message: "no connected account sees this now"}
-	}
+// do finds what to do once nothing else is under way, so that a second press finds
+// what the first one left, and does it. What was sent is seen to its end, also when
+// nobody waits for it any more.
+func (s *Service) do(ctx context.Context, find func(ctx context.Context) (*job, error)) (keep.Action, error) {
 	select {
 	case s.turn <- struct{}{}:
 		defer func() { <-s.turn }()
 	case <-ctx.Done():
-		return j.Action, ctx.Err()
+		return keep.Action{}, ctx.Err()
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), longest)
 	defer cancel()
+	if err := s.Store.Interrupted(ctx); err != nil {
+		return keep.Action{}, err
+	}
+	j, err := find(ctx)
+	if err != nil {
+		return keep.Action{}, err
+	}
+	if len(j.actors) == 0 {
+		return j.Action, &httpwire.Error{Code: codeSiteRefused, Reason: "not_seen", Message: "no connected account sees this now"}
+	}
 	by := &j.actors[0]
-	j.Connection, j.Who, j.Began, j.Result = by.Key, s.Who(ctx), time.Now(), keep.Pending
+	j.Connection, j.Web, j.Who, j.Began, j.Result = by.Key, by.Web, s.Who(ctx), time.Now(), keep.Pending
 	client, err := s.Open(ctx, by)
 	if err != nil {
 		return j.Action, refusal(err)
@@ -89,10 +96,10 @@ func (s *Service) do(ctx context.Context, j *job) (keep.Action, error) {
 			j.Result = keep.Unknown
 		}
 	}
-	s.after(ctx, j, by, reader)
-	// The person hears how it ended at the site, whatever becomes of its entry.
-	if err := s.Store.End(ctx, &j.Action); err != nil {
-		s.Logger.Error("act.log.unwritten", "action", j.Number, "result", j.Result, "error", err)
+	s.end(ctx, &j.Action)
+	// It has been done, so a reading that fails is no failure of it.
+	if err := s.Rounds.Reread(ctx, by, reader, &j.Target); err != nil {
+		s.Logger.Warn("act.unread", "action", j.Number, "error", err)
 	}
 	if failed != nil {
 		return j.Action, failed
@@ -100,19 +107,13 @@ func (s *Service) do(ctx context.Context, j *job) (keep.Action, error) {
 	return j.Action, nil
 }
 
-// after reads what the action changed. It has been done, so a reading that fails
-// is no failure of it: the next round brings the same.
-func (s *Service) after(ctx context.Context, j *job, by *keep.Connection, r *sites.Reader) {
-	var err error
-	if j.item != nil {
-		c := &poll.Connection{Reader: r, Store: s.Store, Owners: by.Owners, Site: by.Site, ID: by.ID}
-		err = errors.Join(c.Reread(ctx, *j.item), s.Rounds.Judge(ctx, by.Site))
-	}
-	if j.item == nil || err != nil {
-		s.Rounds.Refresh(by.ID)
-	}
-	if err != nil {
-		s.Logger.Warn("act.unread", "action", j.Number, "error", err)
+// end writes how a ended, whatever time its site took. The person hears it also
+// where it cannot be written.
+func (s *Service) end(ctx context.Context, a *keep.Action) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	if err := s.Store.End(ctx, a); err != nil {
+		s.Logger.Error("act.log.unwritten", "action", a.Number, "result", a.Result, "error", err)
 	}
 }
 
@@ -155,22 +156,24 @@ func at(id string) (site int64, repository string, number int64, err error) {
 
 // onItem is an action on an open item.
 func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, detail string, send func(ctx context.Context, r *sites.Reader, it *forge.Item) error) (keep.Action, error) {
-	site, repository, number, err := at(id)
-	if err != nil {
-		return keep.Action{}, err
-	}
-	it, err := s.Store.ItemAt(ctx, site, repository, kind, number)
-	if err != nil {
-		return keep.Action{}, err
-	}
-	address := it.Address()
-	actors, err := s.Store.Actors(ctx, site, it.RepoID, &address)
-	if err != nil {
-		return keep.Action{}, err
-	}
-	return s.do(ctx, &job{
-		item: &address, actors: actors, send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &it) },
-		What: what, Detail: detail, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
+	return s.do(ctx, func(ctx context.Context) (*job, error) {
+		site, repository, number, err := at(id)
+		if err != nil {
+			return nil, err
+		}
+		it, err := s.Store.ItemAt(ctx, site, repository, kind, number)
+		if err != nil {
+			return nil, err
+		}
+		address := it.Address()
+		actors, err := s.Store.Actors(ctx, site, it.RepoID, &address)
+		if err != nil {
+			return nil, err
+		}
+		return &job{
+			actors: actors, send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &it) },
+			What: what, Detail: detail, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
+		}, nil
 	})
 }
 
@@ -187,25 +190,28 @@ func (s *Service) close(ctx context.Context, what string, kind forge.Kind, id st
 // reopen opens what forge-scout closed: an item that is not open is in the action
 // log alone.
 func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id string) (keep.Action, error) {
-	site, repository, number, err := at(id)
-	if err != nil {
-		return keep.Action{}, err
-	}
-	was, err := s.Store.ClosedAt(ctx, site, repository, kind, number)
-	if err != nil {
-		return keep.Action{}, err
-	}
-	by, err := s.Store.ConnectionAt(ctx, was.Connection)
-	if err == nil && by.Site != site {
-		// The name went to a connection of another site.
-		err = keep.ErrNoTarget
-	}
-	if err != nil {
-		return keep.Action{}, err
-	}
-	return s.do(ctx, &job{
-		actors: []keep.Connection{by}, What: what, Target: was.Target,
-		send: func(ctx context.Context, r *sites.Reader) error { return r.Reopen(ctx, &was.Repo, kind, int(number)) },
+	return s.do(ctx, func(ctx context.Context) (*job, error) {
+		site, repository, number, err := at(id)
+		if err != nil {
+			return nil, err
+		}
+		was, err := s.Store.ClosedAt(ctx, site, repository, kind, number)
+		if err != nil {
+			return nil, err
+		}
+		by, err := s.Store.ConnectionAt(ctx, was.Connection)
+		if err != nil {
+			return nil, err
+		}
+		if by.Site != site || by.Web != was.Web {
+			// The name or the site has another address by now, where the same
+			// number is something else.
+			return nil, keep.ErrNoTarget
+		}
+		return &job{
+			actors: []keep.Connection{by}, What: what, Target: was.Target,
+			send: func(ctx context.Context, r *sites.Reader) error { return r.Reopen(ctx, &was.Repo, kind, int(number)) },
+		}, nil
 	})
 }
 
@@ -246,24 +252,26 @@ func (s *Service) enable(ctx context.Context, what, id string) (keep.Action, err
 func (s *Service) onRepository(ctx context.Context, what, id string, find func(ctx context.Context, site, repository, id int64) (keep.Target, error),
 	send func(ctx context.Context, r *sites.Reader, t *keep.Target) error,
 ) (keep.Action, error) {
-	site, repository, number, err := at(id)
-	if err != nil {
-		return keep.Action{}, err
-	}
-	of, err := strconv.ParseInt(repository, 10, 64)
-	if err != nil {
-		return keep.Action{}, keep.ErrNoTarget
-	}
-	t, err := find(ctx, site, of, number)
-	if err != nil {
-		return keep.Action{}, err
-	}
-	actors, err := s.Store.Actors(ctx, site, of, nil)
-	if err != nil {
-		return keep.Action{}, err
-	}
-	return s.do(ctx, &job{
-		actors: actors, What: what, Target: t,
-		send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &t) },
+	return s.do(ctx, func(ctx context.Context) (*job, error) {
+		site, repository, number, err := at(id)
+		if err != nil {
+			return nil, err
+		}
+		of, err := strconv.ParseInt(repository, 10, 64)
+		if err != nil {
+			return nil, keep.ErrNoTarget
+		}
+		t, err := find(ctx, site, of, number)
+		if err != nil {
+			return nil, err
+		}
+		actors, err := s.Store.Actors(ctx, site, of, nil)
+		if err != nil {
+			return nil, err
+		}
+		return &job{
+			actors: actors, What: what, Target: t,
+			send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &t) },
+		}, nil
 	})
 }

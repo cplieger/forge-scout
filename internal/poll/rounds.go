@@ -117,8 +117,8 @@ func (r *Rounds) follow(ctx context.Context, all []keep.Connection) {
 	defer r.mu.Unlock()
 	for i := range all {
 		if d := r.readers[all[i].ID]; d != nil {
-			// Whoever saved it saw its site take the token.
-			if d.revision != all[i].Revision && d.stopped() {
+			// A reading that has stopped, or is about to, tries again.
+			if d.revision != all[i].Revision {
 				signal(d.wake)
 			}
 			d.revision = all[i].Revision
@@ -192,6 +192,21 @@ func (r *Rounds) Refresh(connection int64) (n int) {
 		}
 	}
 	return n
+}
+
+// Rejudge says anew what waits at every site, from what is stored.
+func (r *Rounds) Rejudge(ctx context.Context) {
+	all, err := r.c.Store.Connections(ctx)
+	done := map[int64]bool{}
+	for i := range all {
+		if site := all[i].Site; !done[site] {
+			done[site] = true
+			err = errors.Join(err, r.Judge(ctx, site))
+		}
+	}
+	if err != nil {
+		r.c.Logger.Warn("poll.judge.failed", "error", err)
+	}
 }
 
 // reader reads one connection.
@@ -269,13 +284,6 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 	return wait
 }
 
-// stopped reports that only a person can start the reading again.
-func (d *reader) stopped() bool {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	return d.standing.Trouble != "" && d.standing.Next.IsZero()
-}
-
 func (d *reader) mark(began time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -305,7 +313,7 @@ func (d *reader) open(ctx context.Context) error {
 func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) error {
 	c := d.c
 	choices := d.r.c.Choices()
-	c.Unread, c.ForksFindings = choices.Unread, choices.ForksFindings
+	c.Unread, c.ForksFindings, c.Reader.Robot = choices.Unread, choices.ForksFindings, choices.Robot
 	// The first reading of the runs goes on where it was cut. After that all days
 	// are tried once a day, whether they come whole or not.
 	var daily, again bool

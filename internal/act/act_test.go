@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -128,39 +129,123 @@ func TestAHalfDoneChangeIsNotCalledRefused(t *testing.T) {
 }
 
 // TestWhatTheSiteDidIsToldWithoutItsEntry has the disk fill up while the site
-// closes the issue.
+// labels the issue. The entry says later that nobody knows.
 func TestWhatTheSiteDidIsToldWithoutItsEntry(t *testing.T) {
 	s, _, id := atWork(t)
-	a, err := s.onItem(t.Context(), "issues.close", forge.KindIssue, id, "", func(context.Context, *sites.Reader, *forge.Item) error {
-		storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
+	var undo func()
+	a, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, "", func(context.Context, *sites.Reader, *forge.Item) error {
+		undo = storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
 		return nil
 	})
 	if err != nil || a.Result != keep.Done {
-		t.Errorf("the close = %q, %v, want it done", a.Result, err)
+		t.Errorf("the change = %q, %v, want it done", a.Result, err)
 	}
-}
-
-// TestAnotherSiteUnderAnOldNameIsLeftAlone closes an issue, then gives the name of
-// its connection to another site.
-func TestAnotherSiteUnderAnOldNameIsLeftAlone(t *testing.T) {
-	s, f, id := atWork(t)
+	undo()
 	if _, err := s.close(t.Context(), "issues.close", forge.KindIssue, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.Store.RemoveConnection(t.Context(), "home", 0); err != nil {
+	all, err := s.Store.Actions(t.Context())
+	if err != nil || len(all) != 2 || all[0].Result != keep.Done || all[1].Result != keep.Unknown {
+		t.Errorf("the log = %+v, %v, want the second done and the first unknown", all, err)
+	}
+}
+
+// TestAnEntryIsWrittenHoweverLongTheSiteTook ends an action whose time is over.
+func TestAnEntryIsWrittenHoweverLongTheSiteTook(t *testing.T) {
+	s, _, _ := atWork(t)
+	a := keep.Action{Site: 1, What: "issues.close", Result: keep.Pending, Began: time.Now()}
+	if err := s.Store.Begin(t.Context(), &a); err != nil {
 		t.Fatal(err)
 	}
-	other := keep.Connection{Key: "home", Kind: "github", Web: "https://github.example", Account: "me", AccountID: 1}
-	if err := s.Store.SaveConnection(t.Context(), &other, 0); err != nil {
-		t.Fatal(err)
+	over, cancel := context.WithCancel(t.Context())
+	cancel()
+	a.Result, a.Ended = keep.Done, time.Now()
+	s.end(over, &a)
+	if got := last(t, s); got.Result != keep.Done {
+		t.Errorf("the log says %q, want done", got.Result)
 	}
-	before := len(f.Requests())
-	if _, err := s.reopen(t.Context(), "issues.reopen", forge.KindIssue, id); !errors.Is(err, keep.ErrNoTarget) {
-		t.Errorf("the reopening = %v, want no target", err)
+}
+
+// TestASecondPressFindsWhatTheFirstLeft presses twice at once.
+func TestASecondPressFindsWhatTheFirstLeft(t *testing.T) {
+	s, f, id := atWork(t)
+	ends := make(chan error)
+	for range 2 {
+		go func() {
+			_, err := s.close(t.Context(), "issues.close", forge.KindIssue, id)
+			ends <- err
+		}()
 	}
-	for _, r := range f.Requests()[before:] {
+	one, two := <-ends, <-ends
+	if one != nil {
+		one, two = two, one
+	}
+	if one != nil || !errors.Is(two, keep.ErrNoTarget) {
+		t.Errorf("two presses = %v and %v, want one done and one without a target", one, two)
+	}
+	sent := 0
+	for _, r := range f.Requests() {
 		if strings.HasPrefix(r.Route, "PATCH ") {
-			t.Errorf("%s went to the other site", r.Route)
+			sent++
 		}
+	}
+	if sent != 1 {
+		t.Errorf("%d closes were sent, want one", sent)
+	}
+}
+
+// TestOnlyWhatWasClosedHereIsReopened asks for an issue that was only labelled
+// here, then for a closed one whose connection leads elsewhere by now.
+func TestOnlyWhatWasClosedHereIsReopened(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before func(t *testing.T, s *Service, id string)
+		opens  bool
+	}{
+		"closed here": {before: func(t *testing.T, s *Service, id string) { closed(t, s, id) }, opens: true},
+		"labelled here": {before: func(t *testing.T, s *Service, id string) {
+			if _, err := s.label(t.Context(), "issues.labels", forge.KindIssue, id, []string{"new"}, nil); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		"the name is another site's": {before: func(t *testing.T, s *Service, id string) {
+			closed(t, s, id)
+			if _, err := s.Store.RemoveConnection(t.Context(), "home", 0); err != nil {
+				t.Fatal(err)
+			}
+			elsewhere(t, s)
+		}},
+		"the site moved": {before: func(t *testing.T, s *Service, id string) {
+			closed(t, s, id)
+			elsewhere(t, s)
+		}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, f, id := atWork(t)
+			tc.before(t, s, id)
+			before := len(f.Requests())
+			_, err := s.reopen(t.Context(), "issues.reopen", forge.KindIssue, id)
+			if tc.opens != (err == nil) || !tc.opens && !errors.Is(err, keep.ErrNoTarget) {
+				t.Errorf("the reopening = %v, want it done: %v", err, tc.opens)
+			}
+			sent := slices.ContainsFunc(f.Requests()[before:], func(r githubtest.Request) bool { return strings.HasPrefix(r.Route, "PATCH ") })
+			if sent != tc.opens {
+				t.Errorf("something was sent: %v, want %v", sent, tc.opens)
+			}
+		})
+	}
+}
+
+func closed(t *testing.T, s *Service, id string) {
+	t.Helper()
+	if _, err := s.close(t.Context(), "issues.close", forge.KindIssue, id); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// elsewhere gives the connection "home" another address.
+func elsewhere(t *testing.T, s *Service) {
+	t.Helper()
+	if err := s.Store.SaveConnection(t.Context(), &keep.Connection{Key: "home", Kind: "github", Web: "https://github.example", Account: "me", AccountID: 1}, 0); err != nil {
+		t.Fatal(err)
 	}
 }

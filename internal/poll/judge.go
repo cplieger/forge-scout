@@ -20,8 +20,6 @@ const idleAfter = 30 * 24 * time.Hour
 type Choices struct {
 	// Unread reports a repository nobody wants to read.
 	Unread func(r *forge.Repo) bool
-	// LeavesOut reports an item that waits for nobody by a rule.
-	LeavesOut func(it *forge.Item) bool
 	// Robot reports an account that counts as a robot.
 	Robot func(login string) bool
 	// Every is the time between two rounds of one connection.
@@ -68,22 +66,19 @@ func (s *Site) Judge(ctx context.Context, now time.Time) (waits int, changed boo
 	})
 }
 
-// items are those of all that no rule leaves out, with the robots the person
-// named.
+// items are all with the robots the person named.
 func (c *Choices) items(all []forge.Item) []forge.Item {
-	left := make([]forge.Item, 0, len(all))
+	if c.Robot == nil {
+		return all
+	}
 	for i := range all {
-		it := all[i]
-		if c.LeavesOut != nil && c.LeavesOut(&it) {
-			continue
-		}
-		if c.Robot != nil && c.Robot(it.Author) {
+		it := &all[i]
+		if c.Robot(it.Author) {
 			it.Robot = forge.Yes
 		}
-		if c.Robot != nil && it.LastWord != nil && c.Robot(it.LastWord.By) {
+		if it.LastWord != nil && c.Robot(it.LastWord.By) {
 			it.LastWord = nil
 		}
-		left = append(left, it)
 	}
-	return left
+	return all
 }

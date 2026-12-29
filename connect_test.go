@@ -458,3 +458,69 @@ func TestASettingHoldsAtOnce(t *testing.T) {
 		}
 	}
 }
+
+// TestAMuteOutlivesARule mutes a reason that ends with its item, leaves the issue
+// out by its label and then by its repository, and takes the rule back.
+func TestAMuteOutlivesARule(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	f, web := hub(t, "me", 1)
+	f.Issues.AddLabel("me/app", &githubtest.Label{Name: "later"})
+	f.Issues.Add("me/app", &githubtest.Issue{
+		Number: 1, ID: 1, Title: "mine", Author: "me", AuthorType: "User", State: "open", Assignees: []string{"me"}, Labels: []githubtest.Label{{Name: "later"}}, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	})
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	type row struct{ ID, Mark, Reason string }
+	needs := func(query string) (l struct{ Items []row }) {
+		t.Helper()
+		if a := p.do(t, http.MethodGet, "/needs"+query, nil, &l); a.status != http.StatusOK {
+			t.Fatalf("needs = %d %s", a.status, a.body)
+		}
+		return l
+	}
+	wait := func(what string, waits, muted int) {
+		t.Helper()
+		for deadline := time.Now().Add(20 * time.Second); len(needs("").Items) != waits || len(needs("?muted=true").Items) != muted; time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %+v wait and %+v are muted, want %d and %d", what, needs(""), needs("?muted=true"), waits, muted)
+			}
+		}
+	}
+	issues := func(query string) int {
+		t.Helper()
+		var l struct{ Total int }
+		if a := p.do(t, http.MethodGet, "/issues"+query, nil, &l); a.status != http.StatusOK {
+			t.Fatalf("issues = %d %s", a.status, a.body)
+		}
+		return l.Total
+	}
+	wait("at first", 1, 0)
+	first := needs("").Items[0]
+	if a := p.do(t, http.MethodPost, "/needs/mute", m{"id": first.ID, "mark": first.Mark}, nil); first.Reason != "assigned" || a.status != http.StatusNoContent {
+		t.Fatalf("the mute of %+v = %d %s", first, a.status, a.body)
+	}
+	save := func(rules ...m) {
+		t.Helper()
+		var at struct{ Tag string }
+		p.do(t, http.MethodGet, "/settings/left_out", nil, &at)
+		if a := p.do(t, http.MethodPut, "/settings/left_out", m{"value": m{"rules": append([]m{}, rules...)}}, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusOK {
+			t.Fatalf("the rules = %d %s", a.status, a.body)
+		}
+	}
+	for name, change := range map[string]m{"its label": {"label": "LATER"}, "its repository": {"repository": "me/app"}} {
+		rule := m{"kind": "any", "owner": "", "repository": "", "author": "", "label": "", "title": "", "draft": "either"}
+		maps.Copy(rule, change)
+		save(rule)
+		wait("with a rule on "+name, 0, 0)
+		// An issue of a repository that is not read is in no list at all.
+		for deadline := time.Now().Add(20 * time.Second); name == "its repository" && issues("?left_out=true") != 0; time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatal("the issue is still there")
+			}
+		}
+		save()
+		wait("without the rule on "+name, 0, 1)
+	}
+}

@@ -29,6 +29,7 @@ type Need struct {
 	// Place is where a finding is.
 	Place    string
 	Severity forge.Severity
+	Labels   []string
 	Site     int64
 	Draft    bool
 }
@@ -39,9 +40,11 @@ func (s *Store) Needs(ctx context.Context) (all []Need, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		all, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (v Need, err error) {
 			var since, up, muted, updated sql.NullInt64
+			var labels string
 			err = r.Scan(&v.ID, &v.Reason, &v.RepoID, &v.Workflow, &v.Branch, &v.Commit, &v.Finding, &v.Run, &since, &up, &v.Mark, &muted, &v.MutedBy,
-				&v.Site, &v.SiteKind, &v.Web, &v.Repo, &v.Kind, &v.Item.Repo, &v.Item.Number, &v.Author, &v.Draft, &updated, &v.Title, &v.URL, &v.Severity, &v.Place)
+				&v.Site, &v.SiteKind, &v.Web, &v.Repo, &v.Kind, &v.Item.Repo, &v.Item.Number, &v.Author, &v.Draft, &updated, &v.Title, &v.URL, &v.Severity, &v.Place, &labels)
 			v.Since, v.Up, v.MutedAt, v.Updated = timeOf(since), timeOf(up), timeOf(muted), timeOf(updated)
+			v.Labels = parts(labels)
 			if v.Item.Number != 0 {
 				v.Item.Kind = forge.Kind(v.Kind)
 			}
@@ -50,7 +53,8 @@ func (s *Store) Needs(ctx context.Context) (all []Need, err error) {
 				s.id, s.kind, s.web, coalesce(p.path, i.repo, ''),
 				coalesce(i.kind, iif(w.finding <> '', 'finding', 'workflow')), coalesce(i.repo_ref, ''), coalesce(i.number, 0), coalesce(i.author, ''), coalesce(i.draft, 0), i.updated_at,
 				coalesce(i.title, nullif(f.title, ''), f.rule, nullif(l.name, ''), nullif(r.name, ''), w.workflow), coalesce(i.url, f.url, r.url, l.url, p.url, s.web),
-				coalesce(f.severity, ''), coalesce(nullif(f.package, ''), f.place, '')
+				coalesce(f.severity, ''), coalesce(nullif(f.package, ''), f.place, ''),
+				coalesce((select group_concat(name, char(31)) from item_labels where item = i.id), '')
 			from waiting w join sites s on s.id = w.site
 				left join items i on i.id = w.item
 				left join mutes m on `+sameLine+`

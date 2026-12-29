@@ -148,8 +148,11 @@ func (c *Connection) askRuns(ctx context.Context, now time.Time, told *Told, ask
 		}
 		out = append(out, sites.RunAsk{Repo: a.Repo, ID: r.ID})
 	}
-	told.RunsAsked += len(out)
-	answers := c.Reader.AskRuns(ctx, out)
+	return c.saveAsked(ctx, told, c.Reader.AskRuns(ctx, out))
+}
+
+func (c *Connection) saveAsked(ctx context.Context, told *Told, answers []sites.RunAnswer) (err error) {
+	told.RunsAsked += len(answers)
 	for i := range answers {
 		a := &answers[i]
 		switch {

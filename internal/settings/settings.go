@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -146,7 +147,7 @@ type Settings struct {
 	now     atomic.Pointer[Values]
 	logger  *slog.Logger
 	db      *sqlitestore.DB
-	changed func(*Values)
+	changed func(v *Values, counts bool)
 	stop    func()
 }
 
@@ -196,8 +197,9 @@ func checkLeftOut(f settings.Findings, v LeftOut) {
 }
 
 // Open puts the stored settings of db in force, and each change from then on.
-// changed hears of each, and of the first.
-func (s *Settings) Open(ctx context.Context, db *sqlitestore.DB, logger *slog.Logger, changed func(*Values)) error {
+// changed hears of each, and of the first; counts says that it changes what is read
+// or what waits.
+func (s *Settings) Open(ctx context.Context, db *sqlitestore.DB, logger *slog.Logger, changed func(v *Values, counts bool)) error {
 	s.db, s.logger, s.changed = db, logger, changed
 	if err := s.read(ctx); err != nil {
 		return err
@@ -232,8 +234,8 @@ func (s *Settings) read(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
 	}
-	s.now.Store(v)
-	s.changed(v)
+	was := s.now.Swap(v)
+	s.changed(v, was != nil && (!reflect.DeepEqual(was.Reading, v.Reading) || !reflect.DeepEqual(was.LeftOut, v.LeftOut)))
 	return nil
 }
 

@@ -77,7 +77,7 @@ func endings(known map[forge.Address]*forge.Held, lists []sites.ItemList) (ended
 		case seen[k] != nil:
 			unclear = append(unclear, k)
 		case !asked.Before(known[k].Asked):
-			ended = append(ended, keep.Ended{Address: k, Asked: asked})
+			ended = append(ended, keep.Ended{Address: k, Asked: asked, Closed: true})
 		}
 	}
 	for i := range lists {

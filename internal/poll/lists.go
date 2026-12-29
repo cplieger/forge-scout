@@ -67,7 +67,7 @@ func leaveUnread(repos []forge.Repo, known map[forge.Address]*forge.Held, lists 
 	closed := unread(repos)
 	for k, h := range known {
 		if closed[k.Repo] {
-			leave = append(leave, keep.Ended{Address: k, Asked: h.Asked})
+			leave = append(leave, keep.Ended{Address: k, Asked: h.Asked, LeftOut: true})
 			delete(known, k)
 		}
 	}

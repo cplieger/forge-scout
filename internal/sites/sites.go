@@ -36,6 +36,8 @@ type Reader struct {
 	heads bool
 	// dated is whether the site gives its runs a date.
 	dated bool
+	// Robot reports an account that a person counts as a robot. Nil names none.
+	Robot func(login string) bool
 }
 
 // NewReader identifies the account c acts as.
@@ -407,7 +409,7 @@ func (r *Reader) issueOf(v *forgeapi.Issue, why forge.Why) forge.Item {
 	return forge.Item{
 		Kind: forge.KindIssue, Repo: v.Repo.DisplayPath, RepoRef: v.Repo.Encode(), RepoID: v.RepoForgeID, Number: v.Ref.Number, Title: v.Title,
 		Author: v.Author, Robot: robotOf(v.Author, v.AuthorKind), URL: v.WebURL, Labels: labelsOf(v.Labels), Comments: v.Comments,
-		Created: v.CreatedAt, Updated: v.UpdatedAt, Why: why, LastWord: lastWord(v.LastWords, false),
+		Created: v.CreatedAt, Updated: v.UpdatedAt, Why: why, LastWord: r.lastWord(v.LastWords, false),
 	}
 }
 
@@ -421,7 +423,7 @@ func (r *Reader) pullOf(v *forgeapi.PullRequest, why forge.Why, head bool) forge
 		Kind: forge.KindPullRequest, Repo: v.Repo.DisplayPath, RepoRef: v.Repo.Encode(), RepoID: v.RepoForgeID, Number: v.Ref.Number,
 		Title: v.Title, Author: v.Author, Robot: robotOf(v.Author, v.AuthorKind), URL: v.WebURL, Labels: labelsOf(v.Labels),
 		Comments: max(v.Comments, 0), Created: v.CreatedAt, Updated: v.UpdatedAt, Why: why, Head: v.HeadSHA, Target: v.TargetBranch,
-		Draft: v.Draft, LastWord: lastWord(v.LastWords, v.LastWordsCut),
+		Draft: v.Draft, LastWord: r.lastWord(v.LastWords, v.LastWordsCut),
 	}
 	if !head {
 		return it
@@ -454,12 +456,12 @@ func knownOf(s forgeapi.Support) forge.Known {
 
 // lastWord is the newest of words no robot wrote, cut saying that a newer one
 // can be missing. The site gives ten at most, so ten robots' hide a person's.
-func lastWord(words []forgeapi.Word, cut bool) *forge.Word {
+func (r *Reader) lastWord(words []forgeapi.Word, cut bool) *forge.Word {
 	if words == nil || cut {
 		return nil
 	}
 	for i := range words {
-		if robotOf(words[i].Author, words[i].AuthorKind) != forge.Yes {
+		if robotOf(words[i].Author, words[i].AuthorKind) != forge.Yes && (r.Robot == nil || !r.Robot(words[i].Author)) {
 			return &forge.Word{By: words[i].Author, At: words[i].At}
 		}
 	}

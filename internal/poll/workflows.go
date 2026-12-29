@@ -31,6 +31,13 @@ func (c *Connection) ReadWorkflows(ctx context.Context, now time.Time, quiet boo
 		return err
 	}
 	repos = inAnyOrder(slices.DeleteFunc(repos, func(r forge.Repo) bool { return r.Unread() }))
+	if err := c.listWorkflows(ctx, told, repos); err != nil || !quiet {
+		return err
+	}
+	return c.quietRuns(ctx, now, told, repos)
+}
+
+func (c *Connection) listWorkflows(ctx context.Context, told *Told, repos []forge.Repo) error {
 	for i, l := range c.Workflows.List(ctx, c.Reader, repos) {
 		if l.Whole() {
 			if err := c.Store.SaveWorkflows(ctx, c.Site, repos[i].ForgeID, l.Asked, l.Rows); err != nil {
@@ -41,10 +48,7 @@ func (c *Connection) ReadWorkflows(ctx context.Context, now time.Time, quiet boo
 			return err
 		}
 	}
-	if !quiet {
-		return nil
-	}
-	return c.quietRuns(ctx, now, told, repos)
+	return nil
 }
 
 func (c *Connection) quietRuns(ctx context.Context, now time.Time, told *Told, repos []forge.Repo) error {
