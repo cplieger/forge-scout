@@ -8,30 +8,10 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/go/textsafe"
 )
-
-// Key is a connection's name in the API: whoever connects a site chooses it, and
-// it never changes.
-type Key string
-
-const maxKey = 64
-
-// Bytes bounds a Key.
-func (Key) Bytes() (lo, hi int) { return 1, maxKey }
-
-// MarshalText is the key.
-func (k Key) MarshalText() ([]byte, error) { return []byte(k), nil }
-
-// UnmarshalText takes lowercase letters, digits, - and _.
-func (k *Key) UnmarshalText(b []byte) error {
-	if len(b) == 0 || len(b) > maxKey || strings.Trim(string(b), "abcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
-		return errors.New("connections: a key has 1 to 64 lowercase letters, digits, - and _")
-	}
-	*k = Key(b)
-	return nil
-}
 
 // Name is what people call a connection.
 type Name string
@@ -144,7 +124,7 @@ type Request struct {
 type Doc struct {
 	CreatedAt time.Time        `json:"created_at"`
 	APIURL    Address          `json:"api_url,omitempty"`
-	ID        Key              `json:"id"`
+	ID wire.ConnectionID `json:"id"`
 	Name      Name             `json:"name"`
 	Kind      forgewire.Family `json:"kind"`
 	WebURL    Address          `json:"web_url"`
@@ -155,12 +135,46 @@ type Doc struct {
 	Owners Owners `json:"owners"`
 	// Version is what forge.delete takes.
 	Version     forgewire.Version `json:"version"`
+	Reading     Reading           `json:"reading"`
 	HomeNetwork bool              `json:"home_network"`
+}
+
+// Reading is how the reading of a connection stands.
+type Reading struct {
+	// ReadAt is when the last round that read something ended, and WholeAt when
+	// the last one did that read every list to its end.
+	ReadAt  *time.Time `json:"read_at"`
+	WholeAt *time.Time `json:"whole_at"`
+	// NextAt is when the next round begins by itself.
+	NextAt *time.Time `json:"next_at"`
+	// Since is from when on Reason holds.
+	Since *time.Time `json:"since,omitempty"`
+	State State      `json:"state"`
+	// Reason is why nothing was read, a code of the site's library.
+	Reason Name `json:"reason,omitempty"`
+}
+
+// State is a reading's state in one word.
+type State string
+
+// The states: nothing read yet, all read, a list cut short, nothing read and
+// tried again, and nothing read until a person helps.
+const (
+	StateNone    State = "none"
+	StateCurrent State = "current"
+	StatePartial State = "partial"
+	StateFailing State = "failing"
+	StateStopped State = "stopped"
+)
+
+// Values lists the states.
+func (State) Values() []string {
+	return []string{string(StateNone), string(StateCurrent), string(StatePartial), string(StateFailing), string(StateStopped)}
 }
 
 // Params names a connection in a path.
 type Params struct {
-	ID Key `json:"id"`
+	ID wire.ConnectionID `json:"id"`
 }
 
 // Change is connections.save's body: the whole of what it changes.

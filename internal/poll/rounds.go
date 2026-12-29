@@ -1,0 +1,402 @@
+package poll
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"maps"
+	"math/rand/v2"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/half"
+	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/go/sqlitestore"
+)
+
+const (
+	// wholeEvery is how often a round reads everything. The others look for what
+	// changed.
+	wholeEvery = 15 * time.Minute
+	day        = 24 * time.Hour
+	// longest is what one round may take.
+	longest = 30 * time.Minute
+	// storeWait is how long after a failed read of the store it is tried again.
+	storeWait = time.Minute
+)
+
+// Config is what Rounds stands on. Every field is required.
+type Config struct {
+	Store *keep.Store
+	// Open opens the client of a connection, which reads and never writes.
+	Open func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error)
+	// Modules are what the client's site has beside items and runs.
+	Modules func(c *forgeapi.Client) (WorkflowSource, FindingSource)
+	Gate    *half.Gate
+	Logger  *slog.Logger
+	// Every is the time between two rounds of one connection.
+	Every time.Duration
+}
+
+// Rounds reads every connection again and again, each in its own time.
+type Rounds struct {
+	readers map[int64]*reader
+	// asked is when a refresh of each connection was asked for last, of all
+	// under 0.
+	asked map[int64]time.Time
+	c     Config
+	mu    sync.Mutex
+}
+
+// NewRounds makes the rounds of c, which Run runs.
+func NewRounds(c *Config) *Rounds { return &Rounds{c: *c, readers: map[int64]*reader{}, asked: map[int64]time.Time{}} }
+
+// Run reads until ctx ends. It follows the stored connections: a new one is read
+// at once, a changed one from the start, and one that is gone no more.
+func (r *Rounds) Run(ctx context.Context) error {
+	if used, err := r.c.Store.Usage(ctx); err != nil {
+		r.c.Logger.Warn("poll.usage.unread", "error", err)
+	} else {
+		r.c.Gate.Restore(used)
+	}
+	changed := make(chan struct{}, 1)
+	stop := r.c.Store.DB().OnSaved(func(all []sqlitestore.Change) {
+		if slices.ContainsFunc(all, func(c sqlitestore.Change) bool { return c.Kind == keep.ChangedConnections }) {
+			signal(changed)
+		}
+	})
+	defer r.follow(ctx, nil)
+	defer stop()
+	for {
+		var again <-chan time.Time
+		if all, err := r.c.Store.Connections(ctx); err != nil {
+			r.c.Logger.Warn("poll.connections.unread", "error", err)
+			again = time.After(storeWait)
+		} else {
+			r.follow(ctx, all)
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-changed:
+		case <-again:
+		}
+	}
+}
+
+// signal wakes whoever waits for c, once for all signals until then.
+func signal(c chan struct{}) {
+	select {
+	case c <- struct{}{}:
+	default:
+	}
+}
+
+// follow makes the readers those of all.
+func (r *Rounds) follow(ctx context.Context, all []keep.Connection) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, d := range r.readers {
+		if !slices.ContainsFunc(all, func(c keep.Connection) bool { return c.ID == id && readAlike(&c, &d.at) }) {
+			d.cancel()
+			<-d.done
+			delete(r.readers, id)
+		}
+	}
+	for i := range all {
+		if r.readers[all[i].ID] != nil {
+			continue
+		}
+		reading, cancel := context.WithCancel(ctx)
+		d := &reader{r: r, at: all[i], cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1)}
+		r.readers[all[i].ID] = d
+		go d.run(reading)
+	}
+}
+
+// readAlike reports that nothing changed that a reading depends on.
+func readAlike(a, b *keep.Connection) bool {
+	return a.Binding == b.Binding && a.Web == b.Web && a.API == b.API && a.Home == b.Home && slices.Equal(a.Owners, b.Owners)
+}
+
+// Standing is how the reading of a connection stands.
+type Standing struct {
+	// Read is when the last round ended that read something, Whole when the last
+	// one did that read every list to its end.
+	Read, Whole time.Time
+	// Since is from when on Trouble holds.
+	Since time.Time
+	// Next is when the next round begins, zero where none does by itself.
+	Next time.Time
+	// Trouble is why the last round read nothing, in one word.
+	Trouble string
+	// Cut is how many lists the last round did not read to their end.
+	Cut int
+}
+
+// Standing is how the reading of the connection stands, and false before its
+// first round began.
+func (r *Rounds) Standing(connection int64) (Standing, bool) {
+	r.mu.Lock()
+	d := r.readers[connection]
+	r.mu.Unlock()
+	if d == nil {
+		return Standing{}, false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.standing, true
+}
+
+// Stuck reports a round that goes on although its time is long over.
+func (r *Rounds) Stuck() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for d := range maps.Values(r.readers) {
+		d.mu.Lock()
+		began := d.began
+		d.mu.Unlock()
+		if !began.IsZero() && time.Since(began) > longest+longest/2 {
+			return true
+		}
+	}
+	return false
+}
+
+// Refresh begins a whole round of the connection now, or of every one with 0, and
+// answers how many that are. One under way is followed by another.
+func (r *Rounds) Refresh(connection int64) (n int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, d := range r.readers {
+		if connection == 0 || connection == id {
+			signal(d.wake)
+			n++
+		}
+	}
+	return n
+}
+
+// reader reads one connection.
+type reader struct {
+	whole, daily time.Time
+	r            *Rounds
+	cancel       context.CancelFunc
+	done, wake   chan struct{}
+	// c is nil until its site has said who the account is.
+	c     *Connection
+	at    keep.Connection
+	began time.Time
+	// refused and failed count the rounds in a row the site refused the token
+	// in, and those that read nothing for another reason.
+	refused, failed int
+	standing        Standing
+	mu              sync.Mutex
+}
+
+func (d *reader) run(ctx context.Context) {
+	defer close(d.done)
+	defer d.drop()
+	all := true
+	for {
+		wait := d.turn(ctx, all)
+		var next <-chan time.Time
+		if wait > 0 {
+			next = time.After(wait)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-next:
+			all = false
+		case <-d.wake:
+			all = true
+		}
+	}
+}
+
+// drop closes the client, so that the next round opens one with the token of
+// that time.
+func (d *reader) drop() {
+	if d.c != nil {
+		d.c.Reader.Client().Close()
+		d.c = nil
+	}
+}
+
+// turn is one round. It answers how long to wait for the next one, 0 where only a
+// person can help.
+func (d *reader) turn(ctx context.Context, all bool) time.Duration {
+	now := time.Now()
+	d.mark(now)
+	defer d.mark(time.Time{})
+	round, cancel := context.WithTimeout(ctx, longest)
+	defer cancel()
+	all = all || now.Sub(d.whole) >= wholeEvery
+	var told Told
+	err := d.open(round)
+	if err == nil {
+		err = d.read(round, now, all, &told)
+	}
+	if ctx.Err() != nil {
+		return 0
+	}
+	why := trouble(&told, err)
+	if why == "" && all {
+		d.whole = now
+	}
+	wait := d.wait(why, err)
+	d.settle(&told, why, wait)
+	return wait
+}
+
+func (d *reader) mark(began time.Time) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.began = began
+}
+
+func (d *reader) open(ctx context.Context) error {
+	if d.c != nil {
+		return nil
+	}
+	client, err := d.r.c.Open(ctx, &d.at)
+	if err != nil {
+		return err
+	}
+	reader, err := sites.NewReader(ctx, client)
+	if err != nil {
+		client.Close()
+		return err
+	}
+	d.c = &Connection{Reader: reader, Store: d.r.c.Store, Owners: d.at.Owners, Site: d.at.Site, ID: d.at.ID}
+	d.c.Workflows, d.c.Findings = d.r.c.Modules(client)
+	return nil
+}
+
+// read is what one round reads, and what then waits. Its error is one of the
+// store: what a site does not tell is in told.
+func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) error {
+	c := d.c
+	daily := all && now.Sub(d.daily) >= day
+	for _, step := range []struct {
+		do func() error
+		on bool
+	}{
+		{func() error { return c.Repositories(ctx, told) }, all},
+		{func() error { return c.Items(ctx, told) }, all},
+		{func() error { return c.Changes(ctx, told) }, !all},
+		{func() error { return c.Runs(ctx, now, told) }, true},
+		{func() error { return c.DaysOfRuns(ctx, now, told) }, daily},
+		{func() error { return c.ReadWorkflows(ctx, now, daily, told) }, all},
+		{func() error { return c.ReadFindings(ctx, told) }, all},
+		{func() error { return c.Store.DropOldRuns(ctx, c.Site, now) }, daily},
+		{func() error { return d.judge(ctx) }, true},
+		{func() error { return c.Store.SaveUsage(ctx, d.r.c.Gate.Usage()) }, true},
+	} {
+		if !step.on {
+			continue
+		}
+		if err := step.do(); err != nil {
+			return err
+		}
+	}
+	if daily {
+		d.daily = now
+	}
+	return nil
+}
+
+func (d *reader) judge(ctx context.Context) error {
+	all, err := d.r.c.Store.Connections(ctx)
+	if err != nil {
+		return err
+	}
+	site := Site{Store: d.r.c.Store, ID: d.at.Site}
+	for i := range all {
+		if all[i].Site == d.at.Site {
+			site.Persons = append(site.Persons, all[i].Account)
+		}
+	}
+	_, _, err = site.Judge(ctx, time.Now())
+	return err
+}
+
+// refusedReasons are those of a site that does not take the token.
+var refusedReasons = []string{forgeapi.CodeReconnectRequired, forgeapi.CodeCredentialChanged, forgeapi.KindUnauthorized.String()}
+
+// trouble is why a round read nothing, or that the site refused the token, and
+// empty for a round that read something.
+func trouble(told *Told, err error) string {
+	if err != nil {
+		return sites.Reason(err)
+	}
+	reasons := slices.Sorted(maps.Values(told.Cut))
+	for _, why := range reasons {
+		if slices.Contains(refusedReasons, why) {
+			return why
+		}
+	}
+	if told.Whole == 0 && len(reasons) > 0 {
+		return reasons[0]
+	}
+	return ""
+}
+
+// wait is how long until the next round after one that ended with why.
+func (d *reader) wait(why string, err error) time.Duration {
+	if why == "" {
+		d.refused, d.failed = 0, 0
+		return time.Duration(float64(d.r.c.Every) * (0.9 + rand.Float64()/5)) //nolint:gosec // G404: only spreads the rounds
+	}
+	if slices.Contains(refusedReasons, why) {
+		d.drop()
+		d.refused++
+		switch d.refused {
+		case 1:
+			return 5 * time.Minute
+		case 2:
+			return 30 * time.Minute
+		}
+		return 0
+	}
+	d.failed++
+	wait := min(time.Minute<<min(d.failed-1, 4), 15*time.Minute)
+	if fe, ok := errors.AsType[*forgeapi.Error](err); ok {
+		wait = max(wait, fe.RetryAfter)
+	}
+	return wait
+}
+
+// settle keeps how the round ended, and says it in the log where that is new.
+func (d *reader) settle(told *Told, why string, wait time.Duration) {
+	now := time.Now()
+	d.mu.Lock()
+	was := d.standing.Trouble
+	s := &d.standing
+	s.Cut, s.Next = len(told.Cut), time.Time{}
+	if wait > 0 {
+		s.Next = now.Add(wait)
+	}
+	if why != was {
+		s.Trouble, s.Since = why, now
+	}
+	if why == "" {
+		s.Read = now
+		if len(told.Cut) == 0 {
+			s.Whole = now
+		}
+	}
+	d.mu.Unlock()
+	log := d.r.c.Logger.With("connection", d.at.Key)
+	switch {
+	case why != "" && why != was:
+		log.Warn("poll.connection.failed", "reason", why, "stopped", wait == 0)
+	case why == "" && was != "":
+		log.Info("poll.connection.recovered", "reason", was)
+	}
+	log.Debug("poll.round", "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", len(told.Cut), "took", now.Sub(d.began).Round(time.Millisecond))
+}

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
@@ -92,6 +93,7 @@ func (p *person) connect(t *testing.T, key, web, tok string, owners ...string) *
 type connection struct {
 	ID, Name, Kind, Account, Token, Tag, Version string
 	WebURL                                       string `json:"web_url"`
+	Reading                                      struct{ State, Reason string }
 	Owners                                       []string
 }
 
@@ -121,6 +123,20 @@ func TestAPersonConnectsASite(t *testing.T) {
 	c := p.connection(t, "home")
 	if c.Account != "me" || c.Token != "set" || c.WebURL != web || c.Kind != "github" || fmt.Sprint(c.Owners) != "[me]" {
 		t.Errorf("the connection = %+v", c)
+	}
+
+	for deadline := time.Now().Add(20 * time.Second); c.Reading.State != "current"; time.Sleep(20 * time.Millisecond) {
+		if c = p.connection(t, "home"); time.Now().After(deadline) {
+			t.Fatalf("the site is not read: %+v", c)
+		}
+	}
+	for i, tc := range []struct {
+		of     any
+		status int
+	}{{m{"connection": "home"}, http.StatusNoContent}, {m{"connection": "home"}, http.StatusTooManyRequests}, {m{}, http.StatusNoContent}, {m{}, http.StatusTooManyRequests}, {m{"connection": "other"}, http.StatusNotFound}} {
+		if a := p.do(t, http.MethodPost, "/connections/refresh", tc.of, nil); a.status != tc.status || (a.status == http.StatusTooManyRequests) != (a.header.Get("Retry-After") != "") {
+			t.Errorf("refresh %d = %d %s, want %d", i, a.status, a.body, tc.status)
+		}
 	}
 
 	change := m{"name": "At home", "owners": []string{"me", "group/sub", "ME"}}

@@ -17,6 +17,7 @@ Version\: `1.0`
 - [Area `connections`](#area-connections)
   - [`GET /api/connections/{id}` connections.get](#get-apiconnectionsid-connectionsget)
   - [`GET /api/connections` connections.list](#get-apiconnections-connectionslist)
+  - [`POST /api/connections/refresh` connections.refresh](#post-apiconnectionsrefresh-connectionsrefresh)
   - [`PUT /api/connections/{id}` connections.save](#put-apiconnectionsid-connectionssave)
 - [Area `document`](#area-document)
   - [`GET /.well-known/api-catalog` document.api\_catalog](#get-well-knownapi-catalog-documentapi_catalog)
@@ -70,11 +71,14 @@ Version\: `1.0`
   - [Shape `ProbeRequest`](#shape-proberequest)
   - [Shape `Product`](#shape-product)
   - [Shape `RangeUnit`](#shape-rangeunit)
+  - [Shape `Reading`](#shape-reading)
+  - [Shape `RefreshRequest`](#shape-refreshrequest)
   - [Shape `RemoveResult`](#shape-removeresult)
   - [Shape `Request`](#shape-request)
   - [Shape `SaveRequest_Request`](#shape-saverequest_request)
   - [Shape `SaveResult`](#shape-saveresult)
   - [Shape `StartRequest_Request`](#shape-startrequest_request)
+  - [Shape `State`](#shape-state)
   - [Shape `Support`](#shape-support)
   - [Shape `SupportEntry`](#shape-supportentry)
   - [Shape `TokenKind`](#shape-tokenkind)
@@ -314,6 +318,49 @@ Errors of connections.list
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+### `POST /api/connections/refresh` connections.refresh
+
+Read the connections now
+
+Begins to read one connection, or all of them, from the start, and does not wait for the end\: reading.read\_at in connections.list moves when it is over. It tries again a connection that had stopped, too. One can be read again after 15 seconds, all after a minute.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `refresh`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`RefreshRequest`](#shape-refreshrequest)
+
+Parameters of connections.refresh
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of connections.refresh
+
+| Status | Answer |
+| --- | --- |
+| 204 No Content | no body |
+
+Errors of connections.refresh
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`connection_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`refresh_too_soon`](#errors), [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `PUT /api/connections/{id}` connections.save
 
@@ -872,7 +919,7 @@ Every error code
 | `connection_forbidden` | 403 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Ask an account that may change the app's forge connections to make this change. |
 | `connection_invalid` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the connection the reason names, then check it again. |
 | `connection_refused` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | This app does not take the connection, for the reason it names. |
-| `connection_unknown` | 404 | yes | no | `connections` | [the error envelope](#the-error-envelope) | Read connections.list again\: no connection has this id. |
+| `connection_unknown` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Read connections.list again\: no connection has this id. |
 | `cross_origin_refused` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Send the request from a page served by this server's own origin. |
 | `cursor_invalid` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Read the list again from its first page, without a cursor. |
 | `forge_app_key_invalid` | 400 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the App key or its App id, then check it again. |
@@ -906,6 +953,7 @@ Every error code
 | `person_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs a person's signed-in session. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |
 | `reconnect_required` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Connect the forge account again\: its saved credential can no longer be used. |
+| `refresh_too_soon` | 429 | yes | no | `refresh` | [the error envelope](#the-error-envelope) | Wait as long as Retry-After says\: the last refresh has just begun. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `stale_version` | 412 | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | `store_failed` | 503 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Nothing was written\: the app is stopping or its store failed; send the request again once it runs. |
@@ -1054,6 +1102,7 @@ Members of Doc
 | `kind` | [`Family`](#shape-family) | yes | |
 | `name` | string | yes | at most `100` bytes |
 | `owners` | array of string or null | yes | `0` to `100` items |
+| `reading` | [`Reading`](#shape-reading) | yes | |
 | `tag` | string | yes | |
 | `token` | [`Credential`](#shape-credential) | yes | |
 | `version` | string | yes | `1` to `19` bytes |
@@ -1404,6 +1453,31 @@ Type\: one of `"unknown"`, `"github.com"`, `"ghes"`, `"gitlab"`, `"gitea"`, `"fo
 
 Type\: one of `"value"`, `"characters"`, `"bytes"`, `"items"`
 
+### Shape `Reading`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Reading
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `next_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `read_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `reason` | string | no | at most `100` bytes |
+| `since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `state` | [`State`](#shape-state) | yes | |
+| `whole_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `RefreshRequest`
+
+A member not listed here is refused.
+
+Members of RefreshRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `connection` | string | no | `1` to `64` bytes |
+
 ### Shape `RemoveResult`
 
 An answer may carry members not listed here; a client ignores them.
@@ -1466,6 +1540,10 @@ Members of StartRequest\_Request
 | --- | --- | --- | --- |
 | `connection` | [`Request`](#shape-request) | yes | |
 | `key` | string | yes | `1` to `256` bytes |
+
+### Shape `State`
+
+Type\: one of `"none"`, `"current"`, `"partial"`, `"failing"`, `"stopped"`
 
 ### Shape `Support`
 

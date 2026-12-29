@@ -7,10 +7,13 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"strconv"
 
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/creds"
@@ -25,7 +28,7 @@ type Config struct {
 	// Keys seals each token.
 	Keys   *sealed.Sealer
 	Logger *slog.Logger
-	// Options are those of every client.
+	// Options are those of the clients that read by themselves.
 	Options []forgeapi.Option
 }
 
@@ -36,6 +39,7 @@ type Service struct {
 	custody   *creds.Custody
 	connector *forgewire.Connector
 	options   []forgeapi.Option
+	standing  func(connection int64) (poll.Standing, bool)
 }
 
 // New builds the service over the stored connections. It asks no site.
@@ -43,7 +47,7 @@ func New(c *Config) (*Service, error) {
 	s := &Service{store: c.Store, keys: c.Keys, options: append([]forgeapi.Option{forgeapi.WithLogger(c.Logger)}, c.Options...)}
 	s.custody = creds.NewCustody(keeper{s}, creds.WithLogger(c.Logger))
 	var err error
-	s.connector, err = forgewire.New(forgewire.Config{Custody: s.custody, ClientOptions: s.options, Logger: c.Logger})
+	s.connector, err = forgewire.New(forgewire.Config{Custody: s.custody, ClientOptions: []forgeapi.Option{forgeapi.WithLogger(c.Logger)}, Logger: c.Logger})
 	if err != nil {
 		return nil, fmt.Errorf("connections: %w", err)
 	}
@@ -54,6 +58,18 @@ func New(c *Config) (*Service, error) {
 func (s *Service) Close(ctx context.Context) error {
 	s.connector.Close()
 	return s.custody.Shutdown(ctx)
+}
+
+// Open opens a client on c, whose token stays the newest its site gave.
+func (s *Service) Open(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error) {
+	conn, reach := address(c)
+	opts := slices.Concat(s.options, []forgeapi.Option{forgeapi.WithPrivateAddresses(reach.PrivateAddresses), forgeapi.WithPlaintextHTTP(reach.PlaintextHTTP)})
+	source, err := s.custody.Source(conn, c.Key, c.Binding, opts...)
+	if err != nil {
+		return nil, err
+	}
+	conn.Credential = source
+	return forgeapi.Open(ctx, conn, opts...)
 }
 
 // keeper gives the custody the stored tokens.
@@ -116,7 +132,7 @@ var families = map[string]forgeapi.Family{
 
 func draft(_ context.Context, key string, r *Request) (*forgewire.Draft, error) {
 	if key != "" {
-		if err := new(Key).UnmarshalText([]byte(key)); err != nil {
+		if err := new(wire.ConnectionID).UnmarshalText([]byte(key)); err != nil {
 			return nil, fmt.Errorf("%w: %w", forgewire.ErrDraftInvalid, err)
 		}
 	}

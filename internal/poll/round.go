@@ -34,7 +34,9 @@ type Connection struct {
 // Told is what one round changed.
 type Told struct {
 	// Cut names each list that was not read whole, and why.
-	Cut   map[string]string
+	Cut map[string]string
+	// Whole is how many lists were read to their end.
+	Whole int
 	Wrote int
 	Left  int
 	Asked int
@@ -281,6 +283,9 @@ func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Addres
 func (c *Connection) read(ctx context.Context, told *Told, list string, asked time.Time, whole bool, cut string) error {
 	if cut != "" {
 		told.cut(list, cut)
+	}
+	if whole {
+		told.Whole++
 	}
 	return c.Store.SaveRead(ctx, c.ID, list, asked, whole, cut)
 }

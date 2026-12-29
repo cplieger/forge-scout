@@ -14,11 +14,16 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/connections"
+	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/modules/findings"
+	"github.com/cplieger/forge-scout/internal/modules/workflows"
 	"github.com/cplieger/forge-scout/internal/obs"
+	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/server"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forge-scout/internal/wirespec"
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
@@ -58,8 +63,10 @@ func serve(ctx context.Context, p *proc) int {
 
 // app is everything that runs.
 type app struct {
-	status  *health.Status
-	ports   *server.Ports
+	status *health.Status
+	ports  *server.Ports
+	// rounds is nil where a file of the store does not open.
+	rounds  *poll.Rounds
 	closers []func(context.Context) error
 }
 
@@ -122,6 +129,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		if c.API, err = a.api(ctx, c, files, keys.Sealer(), e); err != nil {
 			return nil, err
 		}
+		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
 	}
 	c.Ops = httpserver.OpsConfig{
 		Metrics: metrics.Handler(), Healthz: health.CheckHandler(checks...), Readyz: health.CheckHandler(checks...),
@@ -195,12 +203,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	if err != nil {
 		return nil, err
 	}
-	conns, err := connections.New(&connections.Config{Store: keep.New(files.Own), Keys: keys, Logger: c.Logger})
-	if err != nil {
-		return nil, err
-	}
-	a.later(conns.Close)
-	calls, err := conns.Calls()
+	calls, err := a.reading(ctx, c, keep.New(files.Own), keys)
 	if err != nil {
 		return nil, err
 	}
@@ -215,6 +218,40 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	names.Cookies = append(names.Cookies, accounts.CookieNames()...)
 	c.Credentials = func() httpserver.CredentialNames { return names }
 	return api, nil
+}
+
+// every is the time between two rounds of one connection.
+const every = 2 * time.Minute
+
+// reading connects the sites and begins to read them. It answers its calls.
+func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, keys *sealed.Sealer) ([]*httpwire.Adapter, error) {
+	gate := &half.Gate{}
+	conns, err := connections.New(&connections.Config{
+		Store: own, Keys: keys, Logger: c.Logger,
+		Options: []forgeapi.Option{forgeapi.WithMutations(false), forgeapi.WithAttemptHook(gate.Hook())},
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.later(conns.Close)
+	a.rounds = poll.NewRounds(&poll.Config{Store: own, Open: conns.Open, Modules: modules, Gate: gate, Logger: c.Logger, Every: every})
+	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan error, 1)
+	go func() { done <- a.rounds.Run(ctx) }()
+	a.later(func(context.Context) error {
+		stop()
+		return <-done
+	})
+	calls, err := conns.Calls(a.rounds.Standing)
+	return append(calls, a.rounds.Calls()), err
+}
+
+// modules are what a client's site has beside items and runs.
+func modules(c *forgeapi.Client) (poll.WorkflowSource, poll.FindingSource) {
+	if workflows.Offered(c) {
+		return workflows.Source{}, findings.Source{}
+	}
+	return nil, findings.Source{}
 }
 
 // refuse answers every request with code.

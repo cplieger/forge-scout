@@ -4,8 +4,12 @@ package wire
 
 import (
 	"encoding/binary"
+	"errors"
+	"net/http"
+	"strings"
 
 	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
 )
 
@@ -18,6 +22,37 @@ func Right(name string) httpwire.Access {
 // who they are.
 func Confirmed(name string) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Session, Scope: name, Schemes: []string{accesswire.SchemeSession}, PersonOnly: true, RecentAuth: httpwire.RecentStepUp}
+}
+
+// CodeConnectionUnknown refuses the id of a connection there is not.
+const CodeConnectionUnknown errcode.Code = "connection_unknown"
+
+// Specs are the codes more than one part answers.
+func Specs() map[errcode.Code]httpwire.Spec {
+	return map[errcode.Code]httpwire.Spec{
+		CodeConnectionUnknown: {Status: http.StatusNotFound, Remediation: "Read connections.list again: no connection has this id.", NoEffect: true},
+	}
+}
+
+// ConnectionID is a connection's name in the API: whoever connects a site chooses
+// it, and it never changes.
+type ConnectionID string
+
+const maxID = 64
+
+// Bytes bounds a ConnectionID.
+func (ConnectionID) Bytes() (lo, hi int) { return 1, maxID }
+
+// MarshalText is the id.
+func (c ConnectionID) MarshalText() ([]byte, error) { return []byte(c), nil }
+
+// UnmarshalText takes lowercase letters, digits, - and _.
+func (c *ConnectionID) UnmarshalText(b []byte) error {
+	if len(b) == 0 || len(b) > maxID || strings.Trim(string(b), "abcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
+		return errors.New("wire: an id has 1 to 64 lowercase letters, digits, - and _")
+	}
+	*c = ConnectionID(b)
+	return nil
 }
 
 // Query pages a list.

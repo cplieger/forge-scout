@@ -7,6 +7,7 @@ import (
 
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/accounts"
+	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 )
@@ -31,7 +32,7 @@ var Catalog = mustCatalog()
 
 // mustCatalog panics on a refusal: its input is constant, so every test finds it.
 func mustCatalog() *httpwire.Catalog {
-	c, err := httpwire.NewCatalog(accesswire.Specs(), accesswire.RouteSpecs(), httpwire.PlainSpecs(httpserver.HostRefusalSpecs(HostsSetting)))
+	c, err := httpwire.NewCatalog(wire.Specs(), accesswire.Specs(), accesswire.RouteSpecs(), httpwire.PlainSpecs(httpserver.HostRefusalSpecs(HostsSetting)))
 	if err != nil {
 		panic(err)
 	}
