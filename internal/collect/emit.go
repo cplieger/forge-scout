@@ -10,7 +10,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/runstate"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/textsafe/v2"
 )
 
 func stamp(t time.Time) string { return t.UTC().Format(time.RFC3339) }
