@@ -23,7 +23,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/ghquota"
 	"github.com/cplieger/forge-scout/internal/urlsafe"
-	"github.com/cplieger/go/httpcache"
+	"github.com/cplieger/go/httpcache/v2"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/jsonx/v2"
 	"github.com/cplieger/go/masked"
