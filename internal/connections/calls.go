@@ -1,0 +1,123 @@
+package connections
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"reflect"
+	"strconv"
+	"strings"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/wire"
+	"github.com/cplieger/forgeapi/forgewire"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire"
+)
+
+type none = httpwire.None
+
+const codeUnknown errcode.Code = "connection_unknown"
+
+// Calls are the calls that read and change the connections, and forgewire's,
+// which make and remove them.
+func (s *Service) Calls() ([]*httpwire.Adapter, error) {
+	confirmed := wire.Confirmed(access.RightConnections)
+	forge, err := forgewire.Adapter(s.connector, forgewire.Rows[Request]{
+		Access: confirmed, Change: confirmed, Caller: caller, Draft: draft, Save: s.save, Remove: s.remove,
+	})
+	if err != nil {
+		return nil, err
+	}
+	const name = "connections"
+	own := &httpwire.Adapter{
+		Name: name,
+		Specs: map[errcode.Code]httpwire.Spec{
+			codeUnknown: {Status: http.StatusNotFound, Remediation: "Read connections.list again: no connection has this id.", NoEffect: true},
+		},
+		Owners: []*httpwire.Owner{storewire.Owner()},
+		Areas:  []httpwire.Area{{Name: name, Description: "The accounts forge-scout reads and acts as, each at one site."}},
+		Endpoints: []httpwire.Endpoint{
+			{
+				Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: wire.Right(access.RightView), List: true, Adapter: name,
+				Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Doc]](),
+				Summary: "List the connections", Description: "Every connected account by name, with its site and whose repositories it reads whole. Of a token it says only whether it is there: with `missing`, a person has to connect the site again. forge.connect makes and changes one, forge.delete removes it.",
+			},
+			{
+				Name: "connections.get", Method: http.MethodGet, Path: "/connections/{id}", Access: wire.Right(access.RightView), Adapter: name,
+				Params: reflect.TypeFor[Params](), Response: reflect.TypeFor[Doc](), Codes: []errcode.Code{codeUnknown},
+				Summary: "Read a connection", Description: "One connection as connections.list has it. Send tag as If-Match to connections.save, and version to forge.delete.",
+			},
+			{
+				Name: "connections.save", Method: http.MethodPut, Path: "/connections/{id}", Access: wire.Right(access.RightConnections), IfMatch: true, Adapter: name,
+				Params: reflect.TypeFor[Params](), Request: reflect.TypeFor[Change](), Response: reflect.TypeFor[Doc](), Codes: []errcode.Code{codeUnknown},
+				Summary: "Change a connection", Description: "Gives a connection another name and other owners, both whole. Its address and its token are changed with forge.check and forge.connect.",
+			},
+		},
+		Bindings: []httpwire.Binding{
+			httpwire.Bind("connections.list", s.list), httpwire.Bind("connections.get", s.get), httpwire.Bind("connections.save", s.change),
+		},
+	}
+	return []*httpwire.Adapter{own, forge}, nil
+}
+
+func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[Doc], err error) {
+	all, err := s.store.Connections(ctx)
+	if err != nil {
+		return l, err
+	}
+	docs := make([]Doc, len(all))
+	for i := range all {
+		docs[i] = s.doc(&all[i])
+	}
+	return wire.Short(&c, docs)
+}
+
+func (s *Service) get(ctx context.Context, c httpwire.Call[Params, none, none, none]) (Doc, error) {
+	v, err := s.store.ConnectionAt(ctx, string(c.Params.ID))
+	if err != nil {
+		return Doc{}, answer(err)
+	}
+	return s.doc(&v), nil
+}
+
+func (s *Service) change(ctx context.Context, c httpwire.Call[Params, none, Change, none]) (Doc, error) {
+	revision, err := strconv.ParseInt(c.IfMatch, 10, 64)
+	if err != nil {
+		revision = 0
+	}
+	v, err := s.store.ChangeConnection(ctx, string(c.Params.ID), revision, string(c.Body.Name), c.Body.Owners.each())
+	if err != nil {
+		return Doc{}, answer(err)
+	}
+	return s.doc(&v), nil
+}
+
+func answer(err error) error {
+	switch {
+	case errors.Is(err, keep.ErrNoConnection):
+		return &httpwire.Error{Code: codeUnknown, Message: "no connection has this id"}
+	case errors.Is(err, keep.ErrChangedConnection):
+		return &httpwire.Error{Code: httpwire.CodeStaleVersion, Message: "the connection was changed since you read it"}
+	}
+	return err
+}
+
+func (s *Service) doc(c *keep.Connection) Doc {
+	d := Doc{
+		CreatedAt: c.Created, APIURL: Address(c.API), ID: Key(c.Key), Name: Name(c.Name), Kind: forgewire.Family(c.Kind), WebURL: Address(c.Web), Account: Name(c.Account),
+		Token: CredentialMissing, Tag: strconv.FormatInt(c.Revision, 10), Owners: make(Owners, len(c.Owners)), Version: forgewire.VersionOf(c.Binding), HomeNetwork: c.Home,
+	}
+	for i, o := range c.Owners {
+		d.Owners[i] = Owner(o)
+	}
+	if _, ok := s.open(c); ok {
+		d.Token = CredentialSet
+	}
+	if d.Name == "" {
+		d.Name = Name(strings.TrimPrefix(c.Web, "https://"))
+	}
+	return d
+}

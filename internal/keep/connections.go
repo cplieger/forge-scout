@@ -1,0 +1,255 @@
+package keep
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/cplieger/go/sqlitestore"
+)
+
+// ChangedConnections is the kind of a change of the connections.
+const ChangedConnections = "connections"
+
+// Connection is one account at one site.
+type Connection struct {
+	Created time.Time
+	// Key is its name in the API, which never changes.
+	Key string
+	// Name is what people call it.
+	Name string
+	// Kind and Web are the site's: which program runs there, and its address.
+	Kind, Web string
+	// API is a second address for programs, or empty.
+	API     string
+	Account string
+	// Token is the sealed credential, empty where there is none, as after a restore.
+	Token     string
+	Owners    []string
+	ID, Site  int64
+	AccountID int64
+	// Binding names the credential and is a new one with each.
+	Binding int64
+	// Revision grows with every change a person makes.
+	Revision int64
+	// Home says that a person allowed an address of the home network.
+	Home bool
+}
+
+// Why a connection is not saved.
+var (
+	ErrNoConnection      = errors.New("keep: no such connection")
+	ErrChangedConnection = errors.New("keep: the connection was changed since")
+	ErrOtherAccount      = errors.New("keep: the connection is another account's")
+	ErrOtherSite         = errors.New("keep: the address is another site's")
+)
+
+// Connections are all of them, by name.
+func (s *Store) Connections(ctx context.Context) (all []Connection, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		all, err = connections(ctx, tx, "order by lower(c.name), c.key")
+		return err
+	})
+	return all, err
+}
+
+// ConnectionAt is the one with key, or [ErrNoConnection].
+func (s *Store) ConnectionAt(ctx context.Context, key string) (c Connection, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		c, err = connectionAt(ctx, tx, key)
+		return err
+	})
+	return c, err
+}
+
+func connectionAt(ctx context.Context, tx *sqlitestore.Tx, key string) (Connection, error) {
+	all, err := connections(ctx, tx, "where c.key = ?", key)
+	if err != nil {
+		return Connection{}, err
+	}
+	if len(all) == 0 {
+		return Connection{}, ErrNoConnection
+	}
+	return all[0], nil
+}
+
+func connections(ctx context.Context, tx *sqlitestore.Tx, which string, args ...any) ([]Connection, error) {
+	all, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (c Connection, err error) {
+		var token sql.NullString
+		var created int64
+		err = r.Scan(&c.ID, &c.Key, &c.Site, &c.Kind, &c.Web, &c.Name, &c.API, &c.Home, &c.Account, &c.AccountID, &c.Binding, &token, &c.Revision, &created)
+		c.Token, c.Created = token.String, time.UnixMilli(created).UTC()
+		return c, err
+	}, `select c.id, c.key, c.site, s.kind, s.web, c.name, c.api, c.home, c.account, c.account_id, c.binding, c.token, c.revision, c.created_at
+		from connections c join sites s on s.id = c.site `+which, args...)
+	if err != nil {
+		return nil, err
+	}
+	for i := range all {
+		all[i].Owners, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (o string, err error) {
+			err = r.Scan(&o)
+			return o, err
+		},
+			`select owner from connection_owners where connection = ? order by lower(owner)`, all[i].ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return all, nil
+}
+
+// SaveConnection writes c, new or in the place of the one with its key, whose
+// binding is expected, 0 for none. An empty Token leaves the stored credential.
+// Its site is the one at c.Web: a connection that moves takes its site along, so
+// everything that hangs on the site stays.
+func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int64) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		was, err := connectionAt(ctx, tx, c.Key)
+		if err != nil && !errors.Is(err, ErrNoConnection) {
+			return err
+		}
+		if was.Binding != expected {
+			return ErrChangedConnection
+		}
+		if was.AccountID != 0 && was.AccountID != c.AccountID {
+			return ErrOtherAccount
+		}
+		if c.Site, err = siteOf(ctx, tx, &was, c); err != nil {
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `insert into connections(key, site, name, api, home, account, account_id, binding, token, revision, created_at)
+				values(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, nullif(?9, ''), 1, ?10)
+			on conflict(key) do update set site = ?2, name = ?3, api = ?4, home = ?5, account = ?6, account_id = ?7,
+				binding = ?8, token = coalesce(nullif(?9, ''), token), revision = revision + 1
+			returning id`,
+			c.Key, c.Site, c.Name, c.API, c.Home, c.Account, c.AccountID, c.Binding, c.Token, time.Now().UnixMilli()).Scan(&c.ID); err != nil {
+			return err
+		}
+		return saveOwners(ctx, tx, c.ID, c.Owners)
+	})
+}
+
+// siteOf is the site at c.Web, made where it is new. Where was has a site
+// already, that one moves to the address.
+func siteOf(ctx context.Context, tx *sqlitestore.Tx, was, c *Connection) (id int64, err error) {
+	var kind string
+	err = tx.QueryRowContext(ctx, `select id, kind from sites where web = ?`, c.Web).Scan(&id, &kind)
+	switch {
+	case err != nil && !errors.Is(err, sql.ErrNoRows):
+		return 0, err
+	case err == nil:
+		if kind != c.Kind || was.Site != 0 && was.Site != id {
+			return 0, ErrOtherSite
+		}
+		return id, nil
+	case was.Site == 0:
+		err = tx.QueryRowContext(ctx, `insert into sites(kind, web, created_at) values(?, ?, ?) returning id`, c.Kind, c.Web, time.Now().UnixMilli()).Scan(&id)
+		return id, err
+	case was.Kind != c.Kind:
+		return 0, ErrOtherSite
+	}
+	_, err = tx.ExecContext(ctx, `update sites set web = ? where id = ?`, c.Web, was.Site)
+	return was.Site, err
+}
+
+func saveOwners(ctx context.Context, tx *sqlitestore.Tx, connection int64, owners []string) error {
+	if err := exec(ctx, tx, `delete from connection_owners where connection = ?`, connection); err != nil {
+		return err
+	}
+	for _, o := range owners {
+		if err := exec(ctx, tx, `insert into connection_owners(connection, owner) values(?, ?)`, connection, o); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Changed(ctx, ChangedConnections)
+	return err
+}
+
+// ChangeConnection gives the connection with key another name and other owners,
+// where it is still at revision.
+func (s *Store) ChangeConnection(ctx context.Context, key string, revision int64, name string, owners []string) (c Connection, _ error) {
+	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		was, err := connectionAt(ctx, tx, key)
+		if err != nil {
+			return err
+		}
+		if was.Revision != revision {
+			return ErrChangedConnection
+		}
+		err = errors.Join(
+			exec(ctx, tx, `update connections set name = ?, revision = revision + 1 where id = ?`, name, was.ID),
+			saveOwners(ctx, tx, was.ID, owners))
+		if err != nil {
+			return err
+		}
+		c, err = connectionAt(ctx, tx, key)
+		return err
+	})
+	return c, err
+}
+
+func exec(ctx context.Context, tx *sqlitestore.Tx, query string, args ...any) error {
+	_, err := tx.ExecContext(ctx, query, args...)
+	return err
+}
+
+// SaveToken puts token in the place of the stored one, where the connection
+// with key still has binding, and reports whether it did.
+func (s *Store) SaveToken(ctx context.Context, key string, binding int64, token string) (saved bool, _ error) {
+	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		res, err := tx.ExecContext(ctx, `update connections set token = ? where key = ? and binding = ?`, token, key, binding)
+		if err != nil {
+			return err
+		}
+		n, err := res.RowsAffected()
+		saved = n > 0
+		return err
+	})
+	return saved && err == nil, err
+}
+
+// What only a connection that is gone had read at the site ?1.
+var orphans = []string{
+	`delete from items where site = ?1 and not exists(select 1 from kept where item = items.id)`,
+	`delete from repositories where site = ?1 and not exists(select 1 from repository_owners o where o.site = ?1 and o.number = repositories.number)`,
+	`delete from workflow_off_since where site = ?1 and not exists(select 1 from repositories r where r.site = ?1 and r.number = workflow_off_since.repository)`,
+	`delete from waiting where site = ?1 and item is null and not exists(select 1 from repositories r where r.site = ?1 and r.number = waiting.repository)`,
+}
+
+// RemoveConnection ends the connection with key, whose binding is expected, and
+// everything read for it alone, and returns what it was. Mutes stay with the
+// site. One that is gone is no error.
+func (s *Store) RemoveConnection(ctx context.Context, key string, expected int64) (was Connection, _ error) {
+	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		was, err = connectionAt(ctx, tx, key)
+		if err != nil {
+			return err
+		}
+		if was.Binding != expected {
+			return ErrChangedConnection
+		}
+		return endConnection(ctx, tx, &was)
+	})
+	if errors.Is(err, ErrNoConnection) {
+		return Connection{}, nil
+	}
+	return was, err
+}
+
+func endConnection(ctx context.Context, tx *sqlitestore.Tx, c *Connection) error {
+	if err := exec(ctx, tx, `delete from connections where id = ?`, c.ID); err != nil {
+		return err
+	}
+	for _, q := range orphans {
+		if err := exec(ctx, tx, q, c.Site); err != nil {
+			return err
+		}
+	}
+	for _, kind := range []string{ChangedConnections, ChangedRepositories, ChangedPulls, ChangedIssues, ChangedRuns, ChangedWorkflows, ChangedFindings, ChangedWaiting} {
+		if _, err := tx.Changed(ctx, kind); err != nil {
+			return err
+		}
+	}
+	return nil
+}

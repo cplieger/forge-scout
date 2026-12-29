@@ -38,9 +38,9 @@ func mustCatalog() *httpwire.Catalog {
 	return c
 }
 
-// Table is a fresh copy of the API with auth, the calls for the accounts. A nil
-// auth leaves those out.
-func Table(auth *httpwire.Adapter) *httpwire.Table {
+// Table is a fresh copy of the API: calls, each part's own, and auth, those for
+// the accounts. A nil auth leaves those out.
+func Table(auth *httpwire.Adapter, calls ...*httpwire.Adapter) *httpwire.Table {
 	description := httpwire.DescriptionAdapter()
 	t := &httpwire.Table{
 		Catalog: Catalog,
@@ -50,11 +50,11 @@ func Table(auth *httpwire.Adapter) *httpwire.Table {
 			{Name: accesswire.SchemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: accounts.SessionCookie()},
 			{Name: accesswire.SchemeKey, Kind: httpwire.SchemeBearer},
 		},
-		Adapters: []httpwire.AdapterUse{{Adapter: &description, Mount: rows(&description)}},
 	}
-	if auth == nil {
-		t.Schemes = nil // until a call of forge-scout's own takes one
-	} else {
+	for _, a := range append([]*httpwire.Adapter{&description}, calls...) {
+		t.Adapters = append(t.Adapters, httpwire.AdapterUse{Adapter: a, Mount: rows(a)})
+	}
+	if auth != nil {
 		t.Adapters = append(t.Adapters, httpwire.AdapterUse{Adapter: auth, Mount: rows(auth), Admits: true})
 	}
 	return t

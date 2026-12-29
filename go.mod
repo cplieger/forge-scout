@@ -23,6 +23,7 @@ require (
 )
 
 require (
+	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.5 // indirect
 	github.com/cplieger/go/filesafe v1.3.0-dev.24 // indirect
 	github.com/cplieger/go/httpcache/v2 v2.0.0-dev.2 // indirect
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.41 // indirect
@@ -33,6 +34,7 @@ require (
 	github.com/cplieger/go/proxyrule v1.0.0-dev.3 // indirect
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.50 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.26 // indirect
+	github.com/cplieger/go/storewire v1.0.0-dev.7 // indirect
 	github.com/cplieger/go/urlform v1.3.0-dev.6 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect

@@ -65,13 +65,11 @@ func home(t *testing.T) (*githubtest.Fake, *poll.Connection) {
 	f, r := gitHub(t, "app")
 	s := keep.New(storetest.DB(t, keep.Part))
 	c := &poll.Connection{Reader: r, Store: s, Owners: []string{"me"}}
-	var err error
-	if c.Site, err = s.Site(t.Context(), "github", "https://github.com"); err != nil {
+	at := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com"}
+	if err := s.SaveConnection(t.Context(), at, 0); err != nil {
 		t.Fatal(err)
 	}
-	if c.ID, err = s.Connection(t.Context(), c.Site); err != nil {
-		t.Fatal(err)
-	}
+	c.ID, c.Site = at.ID, at.Site
 	return f, c
 }
 
@@ -231,10 +229,11 @@ func TestTwoAccountsAtOneSiteAreJudgedTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other := &poll.Connection{Reader: r, Store: c.Store, Owners: []string{"firm"}, Site: c.Site}
-	if other.ID, err = c.Store.Connection(t.Context(), c.Site); err != nil {
+	at := &keep.Connection{Key: "work", Kind: "github", Web: "https://github.com"}
+	if err := c.Store.SaveConnection(t.Context(), at, 0); err != nil {
 		t.Fatal(err)
 	}
+	other := &poll.Connection{Reader: r, Store: c.Store, Owners: []string{"firm"}, Site: at.Site, ID: at.ID}
 	_, all := turn(t, other, 2)
 	if len(all) != len(before)+1 {
 		t.Fatalf("after the other account's round: %+v, want what waited before and the colleague's issue", all)

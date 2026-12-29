@@ -1,16 +1,31 @@
 create table sites(
   id         integer primary key autoincrement,
-  kind       text not null check(kind in ('github', 'gitlab', 'gitea', 'forgejo')),
+  kind       text not null check(kind in ('github', 'gitlab', 'gitea')),
   web        text not null unique,
   created_at integer not null
 ) strict;
 
 create table connections(
   id         integer primary key autoincrement,
+  key        text    not null unique,
   site       integer not null references sites on delete restrict,
+  name       text    not null,
+  api        text    not null,
+  home       integer not null check(home in (0, 1)),
+  account    text    not null,
+  account_id integer not null,
+  binding    integer not null,
+  token      text,
+  revision   integer not null,
   created_at integer not null
 ) strict;
 create index connections_by_site on connections(site);
+
+create table connection_owners(
+  connection integer not null references connections on delete cascade,
+  owner      text    not null,
+  primary key(connection, owner)
+) strict, without rowid;
 
 create table repositories(
   site           integer not null references sites on delete cascade,

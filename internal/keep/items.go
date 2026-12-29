@@ -15,23 +15,6 @@ const (
 	ChangedIssues = "issues"
 )
 
-// Site is the number of the site at web, made where it is new.
-func (s *Store) Site(ctx context.Context, kind, web string) (id int64, err error) {
-	err = s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return tx.QueryRowContext(ctx, `insert into sites(kind, web, created_at) values(?, ?, ?)
-			on conflict(web) do update set kind = excluded.kind returning id`, kind, web, time.Now().UnixMilli()).Scan(&id)
-	})
-	return id, err
-}
-
-// Connection makes a connection to site.
-func (s *Store) Connection(ctx context.Context, site int64) (id int64, err error) {
-	err = s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return tx.QueryRowContext(ctx, `insert into connections(site, created_at) values(?, ?) returning id`, site, time.Now().UnixMilli()).Scan(&id)
-	})
-	return id, err
-}
-
 // Known is every open item connection knows, for the comparison with what is
 // read.
 func (s *Store) Known(ctx context.Context, connection int64) (map[forge.Address]*forge.Held, error) {

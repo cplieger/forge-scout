@@ -13,6 +13,8 @@ import (
 
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/accounts"
+	"github.com/cplieger/forge-scout/internal/connections"
+	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/obs"
 	"github.com/cplieger/forge-scout/internal/server"
 	"github.com/cplieger/forge-scout/internal/store"
@@ -100,7 +102,8 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		HTTPS: e.https, Plain: e.plain, Logger: p.logger, Errors: httpwire.ListenerResponder(wirespec.Catalog),
 		Credentials: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
 	}
-	if err := a.transport(ctx, c, e); err != nil {
+	err = a.transport(ctx, c, e)
+	if err != nil {
 		return nil, err
 	}
 	metrics := obs.New(version)
@@ -192,7 +195,16 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	if err != nil {
 		return nil, err
 	}
-	api, err := httpwire.New(wirespec.Table(auth), nil,
+	conns, err := connections.New(&connections.Config{Store: keep.New(files.Own), Keys: keys, Logger: c.Logger})
+	if err != nil {
+		return nil, err
+	}
+	a.later(conns.Close)
+	calls, err := conns.Calls()
+	if err != nil {
+		return nil, err
+	}
+	api, err := httpwire.New(wirespec.Table(auth, calls...), nil,
 		httpwire.WithGuard(guard), httpwire.WithSchema(wirespec.Document), httpwire.WithReference(wirespec.Reference),
 		httpwire.WithSealer(keys), httpwire.WithKeyRate(rate), httpwire.WithAppVersion(version), httpwire.WithLogger(c.Logger),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))

@@ -1,0 +1,187 @@
+package connections
+
+import (
+	"errors"
+	"net/url"
+	"slices"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/cplieger/forgeapi/forgewire"
+	"github.com/cplieger/go/textsafe"
+)
+
+// Key is a connection's name in the API: whoever connects a site chooses it, and
+// it never changes.
+type Key string
+
+const maxKey = 64
+
+// Bytes bounds a Key.
+func (Key) Bytes() (lo, hi int) { return 1, maxKey }
+
+// MarshalText is the key.
+func (k Key) MarshalText() ([]byte, error) { return []byte(k), nil }
+
+// UnmarshalText takes lowercase letters, digits, - and _.
+func (k *Key) UnmarshalText(b []byte) error {
+	if len(b) == 0 || len(b) > maxKey || strings.Trim(string(b), "abcdefghijklmnopqrstuvwxyz0123456789-_") != "" {
+		return errors.New("connections: a key has 1 to 64 lowercase letters, digits, - and _")
+	}
+	*k = Key(b)
+	return nil
+}
+
+// Name is what people call a connection.
+type Name string
+
+const maxName = 100
+
+// Bytes bounds a Name.
+func (Name) Bytes() (lo, hi int) { return 0, maxName }
+
+// MarshalText is the name.
+func (n Name) MarshalText() ([]byte, error) { return []byte(n), nil }
+
+// UnmarshalText takes one line of text.
+func (n *Name) UnmarshalText(b []byte) error {
+	if len(b) > maxName || !oneLine(string(b)) {
+		return errors.New("connections: a name is one line of up to 100 bytes")
+	}
+	*n = Name(b)
+	return nil
+}
+
+// Owner is a person, an organization or a group at a site, as its address there
+// names it.
+type Owner string
+
+const maxOwner = 255
+
+// Bytes bounds an Owner.
+func (Owner) Bytes() (lo, hi int) { return 1, maxOwner }
+
+// MarshalText is the owner.
+func (o Owner) MarshalText() ([]byte, error) { return []byte(o), nil }
+
+// UnmarshalText takes the path of an owner.
+func (o *Owner) UnmarshalText(b []byte) error {
+	parts := strings.Split(string(b), "/")
+	if len(b) == 0 || len(b) > maxOwner || slices.ContainsFunc(parts, func(p string) bool { return strings.Trim(p, ".") == "" || !plain(p) }) {
+		return errors.New("connections: an owner is the path of a person, an organization or a group")
+	}
+	*o = Owner(b)
+	return nil
+}
+
+// plain reports letters, digits, dots, dashes and underscores alone.
+func plain(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool {
+		return (r < 'a' || r > 'z') && (r < 'A' || r > 'Z') && (r < '0' || r > '9') && !strings.ContainsRune(".-_", r)
+	})
+}
+
+// Owners are whose repositories a connection reads whole.
+type Owners []Owner
+
+// Count bounds the list.
+func (Owners) Count() (lo, hi int) { return 0, 100 }
+
+// each is every owner once: no site tells upper from lower case in one.
+func (o Owners) each() []string {
+	var out []string
+	for _, v := range o {
+		if !slices.ContainsFunc(out, func(s string) bool { return strings.EqualFold(s, string(v)) }) {
+			out = append(out, string(v))
+		}
+	}
+	return out
+}
+
+// Address is an http or https address.
+type Address string
+
+const maxAddress = 512
+
+// Bytes bounds an Address.
+func (Address) Bytes() (lo, hi int) { return 1, maxAddress }
+
+// Credential is how a connection's token is.
+type Credential string
+
+// The states: it is there, or a person has to connect the site again, as after a
+// restore.
+const (
+	CredentialSet     Credential = "set"
+	CredentialMissing Credential = "missing"
+)
+
+// Values lists the states.
+func (Credential) Values() []string {
+	return []string{string(CredentialSet), string(CredentialMissing)}
+}
+
+// Request is the part of a connection a person gives.
+type Request struct {
+	// APIURL is a second address for programs, where a site has one.
+	APIURL Address `json:"api_url,omitempty"`
+	// Kind is what forge.detect answered as family. Every call but that one
+	// needs it.
+	Kind   forgewire.Family `json:"kind,omitempty"`
+	WebURL Address          `json:"web_url"`
+	Name   Name             `json:"name"`
+	// Owners are those of whom everything counts. What the account opened, is
+	// assigned to or is asked to review counts everywhere.
+	Owners Owners `json:"owners"`
+	// HomeNetwork allows an address of the home network, and plain HTTP there.
+	HomeNetwork bool `json:"home_network,omitempty"`
+	// KeepToken keeps the stored token, in place of a new one.
+	KeepToken bool `json:"keep_token,omitempty"`
+}
+
+// Doc is a connection as a read answers it, never with its token.
+type Doc struct {
+	CreatedAt time.Time        `json:"created_at"`
+	APIURL    Address          `json:"api_url,omitempty"`
+	ID        Key              `json:"id"`
+	Name      Name             `json:"name"`
+	Kind      forgewire.Family `json:"kind"`
+	WebURL    Address          `json:"web_url"`
+	Account   Name             `json:"account"`
+	Token     Credential       `json:"token"`
+	// Tag is what connections.save takes as If-Match.
+	Tag    string `json:"tag"`
+	Owners Owners `json:"owners"`
+	// Version is what forge.delete takes.
+	Version     forgewire.Version `json:"version"`
+	HomeNetwork bool              `json:"home_network"`
+}
+
+// Params names a connection in a path.
+type Params struct {
+	ID Key `json:"id"`
+}
+
+// Change is connections.save's body: the whole of what it changes.
+type Change struct {
+	Name   Name   `json:"name"`
+	Owners Owners `json:"owners"`
+}
+
+func oneLine(s string) bool {
+	return utf8.ValidString(s) && !strings.ContainsFunc(s, textsafe.IsUnsafeSingleLine)
+}
+
+// overPlainHTTP reports an address nobody encrypts.
+func overPlainHTTP(a Address) bool { return strings.HasPrefix(strings.ToLower(string(a)), "http:") }
+
+// atHome reports a host only a home network answers for: an address of a private
+// network, a name without a dot, or one below a name the internet does not have.
+func atHome(a Address) bool {
+	u, err := url.Parse(string(a))
+	if err != nil {
+		return false
+	}
+	return homeHost(u.Hostname())
+}

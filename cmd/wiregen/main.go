@@ -5,12 +5,17 @@ package main
 import (
 	"context"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 
+	"github.com/cplieger/forge-scout/internal/connections"
+	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/wirespec"
+	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/go/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/wiregen/v3"
 )
 
@@ -23,7 +28,16 @@ func main() {
 
 // generate writes every file below root.
 func generate(ctx context.Context, root string) error {
-	table, err := httpwire.Derive(wirespec.Table(nil), func(httpwire.Access) []errcode.Code { return nil })
+	conns, err := connections.New(&connections.Config{Store: keep.New(nil), Keys: &sealed.Sealer{}, Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		return err
+	}
+	calls, err := conns.Calls()
+	if err != nil {
+		return err
+	}
+	// access's calls are served, and stand in the document once its types can.
+	table, err := httpwire.Derive(wirespec.Table(nil, calls...), func(httpwire.Access) []errcode.Code { return nil })
 	if err != nil {
 		return err
 	}
@@ -32,6 +46,11 @@ func generate(ctx context.Context, root string) error {
 		OpenAPI: wiregen.OpenAPIInfo{
 			Title:       "forge-scout",
 			Description: "What waits for you across your forges: pull requests, issues, failing workflows and security findings, and what you can do about each.",
+		},
+		Enums: []wiregen.EnumRef{
+			wiregen.StringEnum[connections.Credential](),
+			wiregen.StringEnum[forgewire.Support](), wiregen.StringEnum[forgewire.TokenKind](), wiregen.StringEnum[forgewire.EvidenceSource](), wiregen.StringEnum[forgewire.OwnerKind](),
+			wiregen.StringEnum[forgewire.Family](), wiregen.StringEnum[forgewire.Product](), wiregen.StringEnum[forgewire.DeviceStatus](),
 		},
 	}
 	at := func(p string) string { return filepath.Join(root, filepath.FromSlash(p)) }

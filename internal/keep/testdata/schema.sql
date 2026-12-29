@@ -1,6 +1,20 @@
+CREATE TABLE connection_owners(
+  connection integer not null references connections on delete cascade,
+  owner      text    not null,
+  primary key(connection, owner)
+) strict, without rowid;
 CREATE TABLE connections(
   id         integer primary key autoincrement,
+  key        text    not null unique,
   site       integer not null references sites on delete restrict,
+  name       text    not null,
+  api        text    not null,
+  home       integer not null check(home in (0, 1)),
+  account    text    not null,
+  account_id integer not null,
+  binding    integer not null,
+  token      text,
+  revision   integer not null,
   created_at integer not null
 ) strict;
 CREATE TABLE ended(
@@ -161,7 +175,7 @@ CREATE TABLE runs(
 ) strict, without rowid;
 CREATE TABLE sites(
   id         integer primary key autoincrement,
-  kind       text not null check(kind in ('github', 'gitlab', 'gitea', 'forgejo')),
+  kind       text not null check(kind in ('github', 'gitlab', 'gitea')),
   web        text not null unique,
   created_at integer not null
 ) strict;

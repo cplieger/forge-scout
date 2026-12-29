@@ -14,14 +14,11 @@ import (
 // them on the default branch and a tenth not ended.
 func BenchmarkJudge(b *testing.B) {
 	s := keep.New(storetest.DB(b, keep.Part))
-	site, err := s.Site(b.Context(), "github", "https://github.com")
-	if err != nil {
+	home := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com"}
+	if err := s.SaveConnection(b.Context(), home, 0); err != nil {
 		b.Fatal(err)
 	}
-	conn, err := s.Connection(b.Context(), site)
-	if err != nil {
-		b.Fatal(err)
-	}
+	site, conn := home.Site, home.ID
 	var repos []forge.Repo
 	var runs []forge.Run
 	for r := range int64(500) {

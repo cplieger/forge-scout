@@ -38,12 +38,11 @@ func rounds(ctx context.Context, r *sites.Reader, web string, owners []string, n
 	if os.Getenv("FORGE_FINDINGS") != "" {
 		c.Findings = findings.Source{}
 	}
-	if c.Site, err = s.Site(ctx, "github", web); err != nil {
+	at := &keep.Connection{Key: "trial", Kind: "github", Web: web}
+	if err := s.SaveConnection(ctx, at, 0); err != nil {
 		return err
 	}
-	if c.ID, err = s.Connection(ctx, c.Site); err != nil {
-		return err
-	}
+	c.ID, c.Site = at.ID, at.Site
 	enc := json.NewEncoder(out)
 	for i := range n {
 		if i > 0 {

@@ -54,13 +54,11 @@ func TestEndings(t *testing.T) {
 func TestOnlyAWholeListMovesItsTimeOn(t *testing.T) {
 	s := keep.New(storetest.DB(t, keep.Part))
 	c := &Connection{Store: s}
-	var err error
-	if c.Site, err = s.Site(t.Context(), "github", "https://github.com"); err != nil {
+	at := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com"}
+	if err := s.SaveConnection(t.Context(), at, 0); err != nil {
 		t.Fatal(err)
 	}
-	if c.ID, err = s.Connection(t.Context(), c.Site); err != nil {
-		t.Fatal(err)
-	}
+	c.ID, c.Site = at.ID, at.Site
 	noon := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
 	list := func(of, cut string) sites.ItemList {
 		return sites.ItemList{Kind: forge.KindIssue, For: forge.Why{Owner: true}, Of: of, Cut: cut, Asked: noon.Add(time.Hour), Newest: noon}

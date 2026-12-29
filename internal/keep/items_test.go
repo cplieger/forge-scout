@@ -26,14 +26,12 @@ func open(t *testing.T) *keep.Store {
 func store(t *testing.T) (s *keep.Store, site, first, second int64) {
 	t.Helper()
 	s = open(t)
-	site, err := s.Site(t.Context(), "github", "https://github.com")
-	if err != nil {
-		t.Fatalf("Site = %v", err)
-	}
-	for _, id := range []*int64{&first, &second} {
-		if *id, err = s.Connection(t.Context(), site); err != nil {
-			t.Fatalf("Connection = %v", err)
+	for key, id := range map[string]*int64{"first": &first, "second": &second} {
+		c := &keep.Connection{Key: key, Kind: "github", Web: "https://github.com"}
+		if err := s.SaveConnection(t.Context(), c, 0); err != nil {
+			t.Fatalf("SaveConnection = %v", err)
 		}
+		*id, site = c.ID, c.Site
 	}
 	return s, site, first, second
 }
