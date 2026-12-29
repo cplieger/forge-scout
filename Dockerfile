@@ -12,7 +12,7 @@ COPY internal/ internal/
 RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${BUILD_VERSION}" -o /forge-scout . \
-    && mkdir -p /out/data /out/run/forge-scout
+    && mkdir -p /out/data
 COPY LICENSE NOTICE ./
 COPY scripts/collect-licenses.sh scripts/
 RUN --mount=type=cache,target=/go/pkg/mod \
@@ -22,12 +22,9 @@ FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11
 
 COPY --chmod=755 --from=builder /forge-scout /forge-scout
 COPY --chown=65532:65532 --from=builder /out/data /data
-# ownersock binds only in a directory of mode 0700 its uid owns, only root
-# can create one under /run, and COPY makes a directory 0755 unless told.
-COPY --chown=65532:65532 --chmod=700 --from=builder /out/run/forge-scout /run/forge-scout
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 USER 65532:65532
-# 29240 is the HTTPS product port of forge-scout's block; nothing binds it yet.
+# HTTPS, health and metrics, and plain HTTP, which sends browsers on to HTTPS.
 EXPOSE 29240 29241 29242
 # `forge-scout health` gives up at 4 s with its reason, below the timeout.
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \

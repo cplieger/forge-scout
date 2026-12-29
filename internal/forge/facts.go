@@ -25,6 +25,15 @@ func KnownOf(b bool) Known {
 	return No
 }
 
+// Kind is what an item is. Its value is the kind label a metric carries.
+type Kind string
+
+// The Kind members.
+const (
+	KindPullRequest Kind = "pull_request"
+	KindIssue       Kind = "issue"
+)
+
 // Verdict is how checks or a run ended.
 type Verdict string
 
