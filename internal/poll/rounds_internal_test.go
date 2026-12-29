@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
 )
 
@@ -30,8 +31,8 @@ func TestWhyARoundReadNothing(t *testing.T) {
 }
 
 func TestAListThatASiteDoesNotHaveIsNotMissed(t *testing.T) {
-	told := Told{Cut: map[string]string{"a": forgeapi.CodeFeatureOff, "b": "timeout", "c": forgeapi.CodeTierRequired}}
-	if n := told.missed(); n != 1 {
+	told := Told{Cut: map[string]string{"a": forgeapi.CodeFeatureOff, "b": "timeout", "c": forgeapi.CodeTierRequired, "d": sites.NotProven}}
+	if n := told.missed(""); n != 1 {
 		t.Errorf("%d lists are missed, want the one that timed out", n)
 	}
 }

@@ -244,6 +244,27 @@ create table mutes(
   unique(site, repository, kind, number, workflow, branch, head, finding, reason)
 ) strict;
 
+create table actions(
+  id          integer primary key autoincrement,
+  site        integer not null references sites on delete cascade,
+  connection  text    not null,
+  what        text    not null,
+  repository  integer not null,
+  ref         text    not null,
+  path        text    not null,
+  kind        text    not null,
+  number      integer not null,
+  title       text    not null,
+  url         text    not null,
+  detail      text    not null,
+  who         text    not null,
+  began_at    integer not null,
+  ended_at    integer,
+  result      text    not null check(result in ('pending', 'done', 'refused', 'unknown')),
+  reason      text    not null
+) strict;
+create index actions_by_target on actions(site, repository, kind, number, id);
+
 create table marks(
   person  integer primary key,
   seen_at integer not null

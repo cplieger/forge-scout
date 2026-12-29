@@ -14,6 +14,8 @@ Version\: `1.0`
   - [Sending a write again](#sending-a-write-again)
   - [Caching, waits and HTTP versions](#caching-waits-and-http-versions)
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
+- [Area `actions`](#area-actions)
+  - [`GET /api/actions` actions.list](#get-apiactions-actionslist)
 - [Area `connections`](#area-connections)
   - [`GET /api/connections/{id}` connections.get](#get-apiconnectionsid-connectionsget)
   - [`GET /api/connections` connections.list](#get-apiconnections-connectionslist)
@@ -35,18 +37,26 @@ Version\: `1.0`
   - [`POST /api/forges/devices/{handle}/cancel` forge.device.cancel](#post-apiforgesdeviceshandlecancel-forgedevicecancel)
   - [`GET /api/forges/devices/{handle}/read` forge.device.read](#get-apiforgesdeviceshandleread-forgedeviceread)
 - [Area `issues`](#area-issues)
+  - [`POST /api/issues/{id}/close` issues.close](#post-apiissuesidclose-issuesclose)
+  - [`POST /api/issues/{id}/labels` issues.labels](#post-apiissuesidlabels-issueslabels)
   - [`GET /api/issues` issues.list](#get-apiissues-issueslist)
+  - [`POST /api/issues/{id}/reopen` issues.reopen](#post-apiissuesidreopen-issuesreopen)
 - [Area `needs`](#area-needs)
   - [`GET /api/needs` needs.list](#get-apineeds-needslist)
   - [`POST /api/needs/mute` needs.mute](#post-apineedsmute-needsmute)
   - [`POST /api/needs/seen` needs.seen](#post-apineedsseen-needsseen)
   - [`POST /api/needs/unmute` needs.unmute](#post-apineedsunmute-needsunmute)
 - [Area `pulls`](#area-pulls)
+  - [`POST /api/pulls/{id}/close` pulls.close](#post-apipullsidclose-pullsclose)
+  - [`POST /api/pulls/{id}/labels` pulls.labels](#post-apipullsidlabels-pullslabels)
   - [`GET /api/pulls` pulls.list](#get-apipulls-pullslist)
+  - [`POST /api/pulls/{id}/reopen` pulls.reopen](#post-apipullsidreopen-pullsreopen)
+  - [`POST /api/pulls/{id}/rerun-failed` pulls.rerun\_failed](#post-apipullsidrerun-failed-pullsrerun_failed)
 - [Area `repositories`](#area-repositories)
   - [`GET /api/repositories` repositories.list](#get-apirepositories-repositorieslist)
 - [Area `runs`](#area-runs)
   - [`GET /api/runs` runs.list](#get-apiruns-runslist)
+  - [`POST /api/runs/{id}/rerun-failed` runs.rerun\_failed](#post-apirunsidrerun-failed-runsrerun_failed)
 - [Area `settings`](#area-settings)
   - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges)
   - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport)
@@ -62,10 +72,12 @@ Version\: `1.0`
   - [`POST /api/settings/reading/check` settings.reading.save.check](#post-apisettingsreadingcheck-settingsreadingsavecheck)
   - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections)
 - [Area `workflows`](#area-workflows)
+  - [`POST /api/workflows/{id}/enable` workflows.enable](#post-apiworkflowsidenable-workflowsenable)
   - [`GET /api/workflows` workflows.list](#get-apiworkflows-workflowslist)
 - [Errors](#errors)
 - [Shapes](#shapes)
   - [Shape `AccountDetail`](#shape-accountdetail)
+  - [Shape `Action`](#shape-action)
   - [Shape `AppRequest`](#shape-apprequest)
   - [Shape `Band`](#shape-band)
   - [Shape `CapsDetail`](#shape-capsdetail)
@@ -110,9 +122,11 @@ Version\: `1.0`
   - [Shape `Kept`](#shape-kept)
   - [Shape `Kind`](#shape-kind)
   - [Shape `Known`](#shape-known)
+  - [Shape `LabelsRequest`](#shape-labelsrequest)
   - [Shape `LeftOut`](#shape-leftout)
   - [Shape `LeftOutInput`](#shape-leftoutinput)
   - [Shape `Level`](#shape-level)
+  - [Shape `List_Action`](#shape-list_action)
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_Doc`](#shape-list_doc)
   - [Shape `List_Finding`](#shape-list_finding)
@@ -127,6 +141,7 @@ Version\: `1.0`
   - [Shape `Need`](#shape-need)
   - [Shape `Needs`](#shape-needs)
   - [Shape `NoSecrets`](#shape-nosecrets)
+  - [Shape `Outcome`](#shape-outcome)
   - [Shape `Owner`](#shape-owner)
   - [Shape `OwnerKind`](#shape-ownerkind)
   - [Shape `ProbeRequest`](#shape-proberequest)
@@ -141,6 +156,7 @@ Version\: `1.0`
   - [Shape `RemoveResult`](#shape-removeresult)
   - [Shape `Repository`](#shape-repository)
   - [Shape `Request`](#shape-request)
+  - [Shape `RerunRequest`](#shape-rerunrequest)
   - [Shape `Result`](#shape-result)
   - [Shape `Rule`](#shape-rule)
   - [Shape `RuleDraft`](#shape-ruledraft)
@@ -329,6 +345,48 @@ Anything else, such as an undeclared 2xx or a 300\: `decode`.
 #### Body reads that fail
 
 A body read that fails after the headers, under rule 6 or 7, is `truncated`, or `cancelled` or `timeout` when the caller's signal or the timeout aborted it.
+
+## Area `actions`
+
+What was pressed here, by whom, and how it ended.
+
+### `GET /api/actions` actions.list
+
+List what was done here
+
+The action log, the newest first\: each press with who pressed it, on what, and how it ended. unknown is one whose answer was lost. It is kept for 90 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `act`
+
+Parameters of actions.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of actions.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_Action`](#shape-list_action) |
+
+Errors of actions.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
 
 ## Area `connections`
 
@@ -1044,6 +1102,106 @@ Errors of forge.device.read
 
 The open issues.
 
+### `POST /api/issues/{id}/close` issues.close
+
+Close\: issue
+
+Closes the issue at its site. issues.reopen takes it back.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of issues.close
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of issues.close
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of issues.close
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of issues.close
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
+### `POST /api/issues/{id}/labels` issues.labels
+
+Change the labels\: issue
+
+Puts the labels add on the issue and takes remove off. A label that its repository does not have is refused, except at GitHub, which makes it.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`LabelsRequest`](#shape-labelsrequest)
+
+Parameters of issues.labels
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of issues.labels
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of issues.labels
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of issues.labels
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
 ### `GET /api/issues` issues.list
 
 List the open issues
@@ -1089,6 +1247,54 @@ Errors of issues.list
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+### `POST /api/issues/{id}/reopen` issues.reopen
+
+Reopen\: issue
+
+Opens again what was closed from here. It is in the lists after the next round.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of issues.reopen
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of issues.reopen
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of issues.reopen
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of issues.reopen
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
 
 ## Area `needs`
 
@@ -1272,6 +1478,106 @@ Errors of needs.unmute
 
 The open pull requests.
 
+### `POST /api/pulls/{id}/close` pulls.close
+
+Close\: pull request
+
+Closes the pull request at its site. pulls.reopen takes it back.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of pulls.close
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of pulls.close
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of pulls.close
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of pulls.close
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
+### `POST /api/pulls/{id}/labels` pulls.labels
+
+Change the labels\: pull request
+
+Puts the labels add on the pull request and takes remove off. A label that its repository does not have is refused, except at GitHub, which makes it.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`LabelsRequest`](#shape-labelsrequest)
+
+Parameters of pulls.labels
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of pulls.labels
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of pulls.labels
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of pulls.labels
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
 ### `GET /api/pulls` pulls.list
 
 List the open pull requests
@@ -1319,6 +1625,106 @@ Errors of pulls.list
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+### `POST /api/pulls/{id}/reopen` pulls.reopen
+
+Reopen\: pull request
+
+Opens again what was closed from here. It is in the lists after the next round.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of pulls.reopen
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of pulls.reopen
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of pulls.reopen
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of pulls.reopen
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
+### `POST /api/pulls/{id}/rerun-failed` pulls.rerun\_failed
+
+Run the failed checks again
+
+Runs the failed checks of the commit head again. Where the pull request has a newer commit by now, nothing runs.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`RerunRequest`](#shape-rerunrequest)
+
+Parameters of pulls.rerun\_failed
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of pulls.rerun\_failed
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of pulls.rerun\_failed
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of pulls.rerun\_failed
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
 
 ## Area `repositories`
 
@@ -1416,6 +1822,54 @@ Errors of runs.list
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+### `POST /api/runs/{id}/rerun-failed` runs.rerun\_failed
+
+Run what failed in a run again
+
+Starts the failed jobs of a run again. Only a run that has ended can be started again.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of runs.rerun\_failed
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of runs.rerun\_failed
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of runs.rerun\_failed
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of runs.rerun\_failed
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
 
 ## Area `settings`
 
@@ -1991,6 +2445,54 @@ Errors of settings.sections
 
 The workflows, and whether they run and pass.
 
+### `POST /api/workflows/{id}/enable` workflows.enable
+
+Switch a workflow on
+
+Switches on a workflow that GitHub switched off after 60 days without a change, or that a person switched off.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of workflows.enable
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of workflows.enable
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of workflows.enable
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of workflows.enable
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
 ### `GET /api/workflows` workflows.list
 
 List the workflows
@@ -2090,11 +2592,14 @@ Every error code
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `secret_in_the_open` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Leave this entry out\: its name is that of a secret, and it would stand in every backup as plain text. |
 | `settings_file_foreign` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Choose a file of settings that this app has written in the version it has now. |
+| `site_refused` | 409 | yes | no | `act` | [the error envelope](#the-error-envelope) | Open it at its site to see why\: reason has the site's answer in one word. |
+| `site_unreachable` | 502 | yes | no | `act` | [the error envelope](#the-error-envelope) | Try again later\: the site did not answer, and nothing was done. |
 | `stale_version` | 412 | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
 | `store_damaged` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The server cannot read its data. Restore a backup, then send the request again. |
 | `store_failed` | 503 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Nothing was written\: the app is stopping or its store failed; send the request again once it runs. |
 | `store_full` | 507 | yes | no | | [the error envelope](#the-error-envelope) | The disk with the server's data is full. Free some space on it, then send the request again. |
 | `store_unavailable` | 503 | yes | no | | [the error envelope](#the-error-envelope) | Wait for the server's data store to open, then retry. |
+| `target_unknown` | 404 | yes | no | `act` | [the error envelope](#the-error-envelope) | Read the list again\: nothing is open under this id. |
 | `unsupported_media_type` | 415 | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | `upload_over_cap` | 413 | no | no | | [the error envelope](#the-error-envelope) | The body went over its cap while the request ran, so part of it may have taken effect. Read the result, then send a smaller body. |
 | `wire_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Reload the page, or update the program\: it was built for a version of the API this server does not have. |
@@ -2111,6 +2616,30 @@ Members of AccountDetail
 | --- | --- | --- | --- |
 | `found` | string | yes | |
 | `saved` | string | yes | |
+
+### Shape `Action`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Action
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `connection` | string | yes | `1` to `64` bytes |
+| `detail` | string | no | at most `4096` bytes |
+| `ended_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | string | yes | `1` to `400` bytes |
+| `kind` | string | yes | at most `4096` bytes |
+| `reason` | string | no | at most `4096` bytes |
+| `repository` | string | yes | at most `4096` bytes |
+| `result` | [`Outcome`](#shape-outcome) | yes | |
+| `site` | string | yes | at most `4096` bytes |
+| `target` | string | yes | `1` to `400` bytes |
+| `title` | string | yes | at most `4096` bytes |
+| `url` | string | yes | at most `4096` bytes |
+| `what` | string | yes | at most `4096` bytes |
+| `who` | string | yes | at most `4096` bytes |
 
 ### Shape `AppRequest`
 
@@ -2706,6 +3235,17 @@ Type\: one of `"pull_request"`, `"issue"`, `"workflow"`, `"finding"`
 
 Type\: one of `"yes"`, `"no"`, `"unknown"`
 
+### Shape `LabelsRequest`
+
+A member not listed here is refused.
+
+Members of LabelsRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `add` | array of string or null | yes | `0` to `20` items |
+| `remove` | array of string or null | yes | `0` to `20` items |
+
 ### Shape `LeftOut`
 
 An answer may carry members not listed here; a client ignores them.
@@ -2729,6 +3269,20 @@ Members of LeftOutInput
 ### Shape `Level`
 
 Type\: one of `"debug"`, `"info"`, `"warn"`, `"error"`
+
+### Shape `List_Action`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_Action
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`Action`](#shape-action) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
 
 ### Shape `List_Change`
 
@@ -2921,6 +3475,10 @@ Members of Needs
 
 A member not listed here is refused.
 
+### Shape `Outcome`
+
+Type\: one of `"pending"`, `"done"`, `"refused"`, `"unknown"`
+
 ### Shape `Owner`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3013,6 +3571,7 @@ Members of Reading
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `every_minutes` | integer | yes | `2` to `60` |
+| `forks_findings` | boolean | yes | |
 | `idle_days` | integer | yes | `1` to `365` |
 | `leave_out_forks` | boolean | yes | |
 | `robots` | array of string or null | yes | `0` to `100` items |
@@ -3026,6 +3585,7 @@ Members of ReadingInput
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `every_minutes` | integer | yes | `2` to `60` |
+| `forks_findings` | boolean | yes | |
 | `idle_days` | integer | yes | `1` to `365` |
 | `leave_out_forks` | boolean | yes | |
 | `robots` | array of string or null | yes | `0` to `100` items |
@@ -3092,6 +3652,16 @@ Members of Request
 | `name` | string | yes | at most `100` bytes |
 | `owners` | array of string or null | yes | `0` to `100` items |
 | `web_url` | string | yes | `1` to `512` bytes |
+
+### Shape `RerunRequest`
+
+A member not listed here is refused.
+
+Members of RerunRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `head` | string | yes | `7` to `64` bytes |
 
 ### Shape `Result`
 

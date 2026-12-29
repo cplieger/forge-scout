@@ -60,10 +60,23 @@ func (s *Service) Close(ctx context.Context) error {
 	return s.custody.Shutdown(ctx)
 }
 
-// Open opens a client on c, whose token stays the newest its site gave.
+// Open opens a client on c that reads by itself, whose token stays the newest its
+// site gave.
 func (s *Service) Open(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error) {
+	return s.client(ctx, c, s.options)
+}
+
+// reserve is what an action leaves of an account's requests for everybody else.
+const reserve = 250
+
+// OpenActing opens a client on c for what a person presses.
+func (s *Service) OpenActing(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error) {
+	return s.client(ctx, c, []forgeapi.Option{s.options[0], forgeapi.WithMutationReserve(reserve)})
+}
+
+func (s *Service) client(ctx context.Context, c *keep.Connection, options []forgeapi.Option) (*forgeapi.Client, error) {
 	conn, reach := address(c)
-	opts := slices.Concat(s.options, []forgeapi.Option{forgeapi.WithPrivateAddresses(reach.PrivateAddresses), forgeapi.WithPlaintextHTTP(reach.PlaintextHTTP)})
+	opts := slices.Concat(options, []forgeapi.Option{forgeapi.WithPrivateAddresses(reach.PrivateAddresses), forgeapi.WithPlaintextHTTP(reach.PlaintextHTTP)})
 	source, err := s.custody.Source(conn, c.Key, c.Binding, opts...)
 	if err != nil {
 		return nil, err

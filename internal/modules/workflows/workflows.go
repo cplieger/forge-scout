@@ -95,3 +95,12 @@ func workflowOf(w *actions.Workflow, repo int64) forge.Workflow {
 	}
 	return out
 }
+
+// Enable switches on a workflow that its site, or a person, switched off.
+func Enable(ctx context.Context, r *sites.Reader, repo *forge.Repo, id int64) error {
+	ref, err := r.Ref(repo)
+	if err != nil {
+		return err
+	}
+	return actions.EnableWorkflow(ctx, r.Client(), ref, strconv.FormatInt(id, 10))
+}

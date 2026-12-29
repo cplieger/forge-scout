@@ -116,11 +116,16 @@ func (r *Rounds) follow(ctx context.Context, all []keep.Connection) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for i := range all {
-		if r.readers[all[i].ID] != nil {
+		if d := r.readers[all[i].ID]; d != nil {
+			// Whoever saved it saw its site take the token.
+			if d.revision != all[i].Revision && d.stopped() {
+				signal(d.wake)
+			}
+			d.revision = all[i].Revision
 			continue
 		}
 		reading, cancel := context.WithCancel(ctx)
-		d := &reader{r: r, at: all[i], cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1)}
+		d := &reader{r: r, at: all[i], revision: all[i].Revision, cancel: cancel, done: make(chan struct{}), wake: make(chan struct{}, 1)}
 		r.readers[all[i].ID] = d
 		go d.run(reading)
 	}
@@ -199,6 +204,8 @@ type reader struct {
 	c     *Connection
 	at    keep.Connection
 	began time.Time
+	// revision is the connection's as follow saw it last.
+	revision int64
 	// refused and failed count the rounds in a row the site refused the token
 	// in, and those that read nothing for another reason.
 	refused, failed int
@@ -262,6 +269,13 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 	return wait
 }
 
+// stopped reports that only a person can start the reading again.
+func (d *reader) stopped() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.standing.Trouble != "" && d.standing.Next.IsZero()
+}
+
 func (d *reader) mark(began time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
@@ -290,7 +304,8 @@ func (d *reader) open(ctx context.Context) error {
 // store: what a site does not tell is in told.
 func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) error {
 	c := d.c
-	c.Unread = d.r.c.Choices().Unread
+	choices := d.r.c.Choices()
+	c.Unread, c.ForksFindings = choices.Unread, choices.ForksFindings
 	// The first reading of the runs goes on where it was cut. After that all days
 	// are tried once a day, whether they come whole or not.
 	var daily, again bool
@@ -315,7 +330,9 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 		{func() error { return d.judge(ctx) }, daily},
 		{func() error { return c.Runs(ctx, now, daily && again, told) }, true},
 		{func() error { return c.ReadWorkflows(ctx, now, daily, told) }, all},
-		{func() error { return c.Store.SaveRead(ctx, c.ID, keep.DaysOfRuns, now, told.missed() == 0, "") }, daily},
+		{func() error {
+			return c.Store.SaveRead(ctx, c.ID, keep.DaysOfRuns, now, told.missed(keep.RunsOf("")) == 0, "")
+		}, daily},
 		{func() error { return c.Store.DropOldRuns(ctx, c.Site, now) }, daily},
 		{func() error { return d.judge(ctx) }, true},
 		{func() error { return c.Store.SaveUsage(ctx, d.r.c.Gate.Usage()) }, true},
@@ -330,20 +347,7 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 	return nil
 }
 
-func (d *reader) judge(ctx context.Context) error {
-	all, err := d.r.c.Store.Connections(ctx)
-	if err != nil {
-		return err
-	}
-	site := Site{Store: d.r.c.Store, ID: d.at.Site, Choices: d.r.c.Choices()}
-	for i := range all {
-		if all[i].Site == d.at.Site {
-			site.Persons = append(site.Persons, all[i].Account)
-		}
-	}
-	_, _, err = site.Judge(ctx, time.Now())
-	return err
-}
+func (d *reader) judge(ctx context.Context) error { return d.r.Judge(ctx, d.at.Site) }
 
 // refusedReasons are those of a site that does not take the token.
 var refusedReasons = []string{forgeapi.CodeReconnectRequired, forgeapi.CodeCredentialChanged, forgeapi.KindUnauthorized.String()}
@@ -397,7 +401,7 @@ func (d *reader) settle(told *Told, all bool, why string, wait time.Duration) {
 	d.mu.Lock()
 	was := d.standing.Trouble
 	s := &d.standing
-	s.Cut, s.Next = told.missed(), time.Time{}
+	s.Cut, s.Next = told.missed(""), time.Time{}
 	if wait > 0 {
 		s.Next = now.Add(wait)
 	}
@@ -418,5 +422,5 @@ func (d *reader) settle(told *Told, all bool, why string, wait time.Duration) {
 	case why == "" && was != "":
 		log.Info("poll.connection.recovered", "reason", was)
 	}
-	log.Debug("poll.round", "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", told.missed(), "took", now.Sub(d.began).Round(time.Millisecond))
+	log.Debug("poll.round", "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", told.missed(""), "took", now.Sub(d.began).Round(time.Millisecond))
 }

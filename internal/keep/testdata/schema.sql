@@ -1,3 +1,22 @@
+CREATE TABLE actions(
+  id          integer primary key autoincrement,
+  site        integer not null references sites on delete cascade,
+  connection  text    not null,
+  what        text    not null,
+  repository  integer not null,
+  ref         text    not null,
+  path        text    not null,
+  kind        text    not null,
+  number      integer not null,
+  title       text    not null,
+  url         text    not null,
+  detail      text    not null,
+  who         text    not null,
+  began_at    integer not null,
+  ended_at    integer,
+  result      text    not null check(result in ('pending', 'done', 'refused', 'unknown')),
+  reason      text    not null
+) strict;
 CREATE TABLE connection_owners(
   connection integer not null references connections on delete cascade,
   owner      text    not null,
@@ -227,6 +246,7 @@ CREATE TABLE workflows(
   primary key(site, repository, id),
   foreign key(site, repository) references repositories on delete cascade
 ) strict, without rowid;
+CREATE INDEX actions_by_target on actions(site, repository, kind, number, id);
 CREATE INDEX connections_by_site on connections(site);
 CREATE INDEX items_by_repository on items(site, repo_number);
 CREATE INDEX kept_by_item on kept(item);

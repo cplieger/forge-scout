@@ -70,11 +70,12 @@ func (c *Connection) ours(repos []forge.Repo, reads map[string]keep.Read) func(i
 	}
 }
 
-// missed is how many lists were not read whole that another try can read: a
-// site that has none, or that will not show them, has answered.
-func (t *Told) missed() (n int) {
-	for _, why := range t.Cut {
-		if !slices.Contains(refusals, why) {
+// missed is how many lists whose names begin with of were not read whole and can
+// be with another try: a site that has none, will not show them, or cannot prove
+// that they are whole has answered.
+func (t *Told) missed(of string) (n int) {
+	for name, why := range t.Cut {
+		if strings.HasPrefix(name, of) && why != sites.NotProven && !slices.Contains(refusals, why) {
 			n++
 		}
 	}

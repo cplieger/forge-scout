@@ -1,0 +1,202 @@
+package act
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"reflect"
+	"strconv"
+	"time"
+
+	"github.com/cplieger/access"
+	"github.com/cplieger/forge-scout/internal/accounts"
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/view"
+	"github.com/cplieger/forge-scout/internal/wire"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire"
+)
+
+type none = httpwire.None
+
+const (
+	codeTargetUnknown   errcode.Code = "target_unknown"
+	codeSiteRefused     errcode.Code = "site_refused"
+	codeSiteUnreachable errcode.Code = "site_unreachable"
+)
+
+// TargetParams names what an action is on, by the id its list has.
+type TargetParams struct {
+	ID view.ID `json:"id"`
+}
+
+// Label is the name of a label.
+type Label string
+
+// Bytes bounds a Label.
+func (Label) Bytes() (lo, hi int) { return 1, 255 }
+
+// Labels are several.
+type Labels []Label
+
+// Count bounds the list.
+func (Labels) Count() (lo, hi int) { return 0, 20 }
+
+// LabelsRequest puts labels on an item and takes others off.
+type LabelsRequest struct {
+	Add    Labels `json:"add"`
+	Remove Labels `json:"remove"`
+}
+
+// Commit is the name of a commit.
+type Commit string
+
+// Bytes bounds a Commit.
+func (Commit) Bytes() (lo, hi int) { return 7, 64 }
+
+// RerunRequest says which commit's checks the person saw.
+type RerunRequest struct {
+	Head Commit `json:"head"`
+}
+
+// Outcome is how an action ended.
+type Outcome string
+
+// Values lists the results.
+func (Outcome) Values() []string {
+	return []string{string(keep.Pending), string(keep.Done), string(keep.Refused), string(keep.Unknown)}
+}
+
+// Action is one entry of the action log.
+type Action struct {
+	At      time.Time  `json:"at"`
+	EndedAt *time.Time `json:"ended_at"`
+	ID      view.ID    `json:"id"`
+	// What is the name of the call, and Detail what it was given.
+	What   view.Text `json:"what"`
+	Detail view.Text `json:"detail,omitempty"`
+	Who    view.Text `json:"who"`
+	Result Outcome   `json:"result"`
+	// Reason is why the site refused, a code of the site's library.
+	Reason     view.Text         `json:"reason,omitempty"`
+	Connection wire.ConnectionID `json:"connection"`
+	Site       view.Text         `json:"site"`
+	Repository view.Text         `json:"repository"`
+	// Target is the id of what it was on.
+	Target view.ID   `json:"target"`
+	Kind   view.Text `json:"kind"`
+	Title  view.Text `json:"title"`
+	URL    view.Text `json:"url"`
+}
+
+func doc(a *keep.Action) Action {
+	n := func(v int64) string { return strconv.FormatInt(v, 10) }
+	repository := n(a.Repo.ForgeID)
+	if a.Repo.ForgeID == 0 {
+		repository = a.Repo.Ref
+	}
+	d := Action{
+		At: a.Began.UTC(), ID: view.ID(n(a.Number)), What: view.Text(a.What), Detail: view.Cut(a.Detail), Who: view.Text(a.Who), Result: Outcome(a.Result), Reason: view.Text(a.Reason),
+		Connection: wire.ConnectionID(a.Connection), Site: view.Text(a.Web), Repository: view.Text(a.Repo.Path), Target: view.ID(n(a.Site) + "." + repository + "." + n(a.ID)),
+		Kind: view.Text(a.Kind), Title: view.Cut(a.Title), URL: view.Cut(a.URL),
+	}
+	if !a.Ended.IsZero() {
+		d.EndedAt = new(a.Ended.UTC())
+	}
+	return d
+}
+
+// Calls are the calls of the actions and of their log.
+func (s *Service) Calls() *httpwire.Adapter {
+	const name = "act"
+	a := &httpwire.Adapter{
+		Name: name,
+		Specs: map[errcode.Code]httpwire.Spec{
+			codeTargetUnknown:   {Status: http.StatusNotFound, Remediation: "Read the list again: nothing is open under this id.", NoEffect: true},
+			codeSiteRefused:     {Status: http.StatusConflict, Remediation: "Open it at its site to see why: reason has the site's answer in one word.", NoEffect: true},
+			codeSiteUnreachable: {Status: http.StatusBadGateway, Remediation: "Try again later: the site did not answer, and nothing was done.", NoEffect: true},
+		},
+		Owners: []*httpwire.Owner{storewire.Owner()},
+		Areas:  []httpwire.Area{{Name: "actions", Description: "What was pressed here, by whom, and how it ended."}},
+		Endpoints: []httpwire.Endpoint{{
+			Name: "actions.list", Method: http.MethodGet, Path: "/actions", Access: wire.Right(access.RightView), List: true, Adapter: name,
+			Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Action]](), Summary: "List what was done here",
+			Description: "The action log, the newest first: each press with who pressed it, on what, and how it ended. unknown is one whose answer was lost. It is kept for 90 days.",
+		}},
+		Bindings: []httpwire.Binding{httpwire.Bind("actions.list", s.list)},
+	}
+	add := func(e httpwire.Endpoint, b httpwire.Binding) {
+		open := map[errcode.Code]httpwire.ReasonSet{codeSiteRefused: {Open: true}, codeSiteUnreachable: {Open: true}}
+		e.Method, e.Access, e.Adapter = http.MethodPost, wire.Right(accounts.RightTriage), name
+		e.Params, e.Response, e.Reasons = reflect.TypeFor[TargetParams](), reflect.TypeFor[Action](), open
+		e.Codes = []errcode.Code{codeTargetUnknown, codeSiteRefused, codeSiteUnreachable, httpwire.CodeOutcomeUnknown}
+		a.Endpoints, a.Bindings = append(a.Endpoints, e), append(a.Bindings, b)
+	}
+	for kind, of := range map[forge.Kind]struct{ list, word string }{forge.KindPullRequest: {"pulls", "pull request"}, forge.KindIssue: {"issues", "issue"}} {
+		act := func(verb string) (name, path string) { return of.list + "." + verb, "/" + of.list + "/{id}/" + verb }
+		closing, path := act("close")
+		add(httpwire.Endpoint{Name: closing, Path: path, Summary: "Close: " + of.word, Description: "Closes the " + of.word + " at its site. " + of.list + ".reopen takes it back."},
+			httpwire.Bind(closing, func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
+				return answer(s.close(ctx, closing, kind, string(c.Params.ID)))
+			}))
+		opening, path := act("reopen")
+		add(httpwire.Endpoint{Name: opening, Path: path, Summary: "Reopen: " + of.word, Description: "Opens again what was closed from here. It is in the lists after the next round."},
+			httpwire.Bind(opening, func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
+				return answer(s.reopen(ctx, opening, kind, string(c.Params.ID)))
+			}))
+		labels, path := act("labels")
+		add(httpwire.Endpoint{
+			Name: labels, Path: path, Request: reflect.TypeFor[LabelsRequest](), Summary: "Change the labels: " + of.word,
+			Description: "Puts the labels add on the " + of.word + " and takes remove off. A label that its repository does not have is refused, except at GitHub, which makes it.",
+		}, httpwire.Bind(labels, func(ctx context.Context, c httpwire.Call[TargetParams, none, LabelsRequest, none]) (Action, error) {
+			return answer(s.label(ctx, labels, kind, string(c.Params.ID), texts(c.Body.Add), texts(c.Body.Remove)))
+		}))
+	}
+	add(httpwire.Endpoint{
+		Name: "pulls.rerun_failed", Path: "/pulls/{id}/rerun-failed", Request: reflect.TypeFor[RerunRequest](), Summary: "Run the failed checks again",
+		Description: "Runs the failed checks of the commit head again. Where the pull request has a newer commit by now, nothing runs.",
+	}, httpwire.Bind("pulls.rerun_failed", func(ctx context.Context, c httpwire.Call[TargetParams, none, RerunRequest, none]) (Action, error) {
+		return answer(s.rerunChecks(ctx, "pulls.rerun_failed", string(c.Params.ID), string(c.Body.Head)))
+	}))
+	add(httpwire.Endpoint{Name: "runs.rerun_failed", Path: "/runs/{id}/rerun-failed", Summary: "Run what failed in a run again", Description: "Starts the failed jobs of a run again. Only a run that has ended can be started again."},
+		httpwire.Bind("runs.rerun_failed", func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
+			return answer(s.rerunRun(ctx, "runs.rerun_failed", string(c.Params.ID)))
+		}))
+	add(httpwire.Endpoint{Name: "workflows.enable", Path: "/workflows/{id}/enable", Summary: "Switch a workflow on", Description: "Switches on a workflow that GitHub switched off after 60 days without a change, or that a person switched off."},
+		httpwire.Bind("workflows.enable", func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
+			return answer(s.enable(ctx, "workflows.enable", string(c.Params.ID)))
+		}))
+	return a
+}
+
+func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[Action], err error) {
+	all, err := s.Store.Actions(ctx)
+	if err != nil {
+		return l, err
+	}
+	docs := make([]Action, len(all))
+	for i := range all {
+		docs[i] = doc(&all[i])
+	}
+	return wire.Short(&c, docs, func(a *Action) string { return string(a.ID) })
+}
+
+func answer(a keep.Action, err error) (Action, error) {
+	if errors.Is(err, keep.ErrNoTarget) || errors.Is(err, keep.ErrNoConnection) {
+		err = &httpwire.Error{Code: codeTargetUnknown, Message: "nothing is open under this id"}
+	}
+	if err != nil {
+		return Action{}, err
+	}
+	return doc(&a), nil
+}
+
+func texts(all Labels) []string {
+	out := make([]string, len(all))
+	for i, l := range all {
+		out[i] = string(l)
+	}
+	return out
+}

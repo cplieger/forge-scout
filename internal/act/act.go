@@ -1,0 +1,264 @@
+// Package act does at a site what a person presses: it closes, labels and runs
+// again, one thing after the other, writes each into the action log before it is
+// sent, and reads the result back.
+package act
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/modules/workflows"
+	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/go/httpwire"
+)
+
+// longest is what one action may take, with the reading after it.
+const longest = 2 * time.Minute
+
+// Service does the actions. Every field is required.
+type Service struct {
+	Store *keep.Store
+	// Open opens a client of a connection that may write.
+	Open func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error)
+	// Rounds judge anew what waits, and read again what an action changed.
+	Rounds *poll.Rounds
+	// Who names the person behind a request.
+	Who    func(ctx context.Context) string
+	Logger *slog.Logger
+	// turn is held by the action under way.
+	turn chan struct{}
+}
+
+// New is a service with the turn free, after it has ended what was under way when
+// the app stopped.
+func New(ctx context.Context, s *Service) (*Service, error) {
+	s.turn = make(chan struct{}, 1)
+	return s, s.Store.Interrupted(ctx)
+}
+
+// job is one action: on what, who can do it, how, and what is read afterwards.
+type job struct {
+	item   *forge.Address
+	send   func(ctx context.Context, r *sites.Reader) error
+	actors []keep.Connection
+	keep.Action
+}
+
+// do runs j. What was sent is seen to its end, also when nobody waits for it any
+// more.
+func (s *Service) do(ctx context.Context, j *job) (keep.Action, error) {
+	if len(j.actors) == 0 {
+		return j.Action, &httpwire.Error{Code: codeSiteRefused, Reason: "not_seen", Message: "no connected account sees this now"}
+	}
+	select {
+	case s.turn <- struct{}{}:
+		defer func() { <-s.turn }()
+	case <-ctx.Done():
+		return j.Action, ctx.Err()
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), longest)
+	defer cancel()
+	by := &j.actors[0]
+	j.Connection, j.Who, j.Began, j.Result = by.Key, s.Who(ctx), time.Now(), keep.Pending
+	client, err := s.Open(ctx, by)
+	if err != nil {
+		return j.Action, refusal(err)
+	}
+	defer client.Close()
+	reader, err := sites.NewReader(ctx, client)
+	if err != nil {
+		return j.Action, refusal(err)
+	}
+	if err := s.Store.Begin(ctx, &j.Action); err != nil {
+		return j.Action, err
+	}
+	failed := refusal(j.send(ctx, reader))
+	j.Ended, j.Result = time.Now(), keep.Done
+	if failed != nil {
+		j.Result, j.Reason = keep.Refused, failed.Reason
+		if failed.Code == httpwire.CodeOutcomeUnknown {
+			j.Result = keep.Unknown
+		}
+	}
+	s.after(ctx, j, by, reader)
+	if err := s.Store.End(ctx, &j.Action); err != nil {
+		return j.Action, err
+	}
+	if failed != nil {
+		return j.Action, failed
+	}
+	return j.Action, nil
+}
+
+// after reads what the action changed. It has been done, so a reading that fails
+// is no failure of it: the next round brings the same.
+func (s *Service) after(ctx context.Context, j *job, by *keep.Connection, r *sites.Reader) {
+	var err error
+	if j.item != nil {
+		c := &poll.Connection{Reader: r, Store: s.Store, Owners: by.Owners, Site: by.Site, ID: by.ID}
+		err = errors.Join(c.Reread(ctx, *j.item), s.Rounds.Judge(ctx, by.Site))
+	}
+	if j.item == nil || err != nil {
+		s.Rounds.Refresh(by.ID)
+	}
+	if err != nil {
+		s.Logger.Warn("act.unread", "action", j.Number, "error", err)
+	}
+}
+
+// refusal is why a site did not do it, or that nobody knows whether it did.
+func refusal(err error) *httpwire.Error {
+	if err == nil {
+		return nil
+	}
+	e := &httpwire.Error{Code: codeSiteUnreachable, Reason: sites.Reason(err), Message: "the site did not answer"}
+	fe, ok := errors.AsType[*forgeapi.Error](err)
+	away := []forgeapi.ErrorKind{forgeapi.KindTransient, forgeapi.KindUpstream, forgeapi.KindRateLimited, forgeapi.KindDeferred, forgeapi.KindUnknown}
+	switch {
+	case !ok:
+	case fe.Code == forgeapi.CodeOutcomeUnknown:
+		e.Code, e.Reason, e.Message = httpwire.CodeOutcomeUnknown, "", "the site may have done it"
+	case slices.Contains(away, fe.Kind) && (fe.Status < 400 || fe.Status >= 500 || fe.Kind == forgeapi.KindRateLimited):
+		e.RetryAfter = fe.RetryAfter
+	default:
+		e.Code, e.Message = codeSiteRefused, "the site refused it"
+	}
+	return e
+}
+
+// at is an id in its parts: the site, its repository and the number there. The
+// repository can hold dots.
+func at(id string) (site int64, repository string, number int64, err error) {
+	first, last := strings.IndexByte(id, '.'), strings.LastIndexByte(id, '.')
+	if first < 1 || last <= first {
+		return 0, "", 0, keep.ErrNoTarget
+	}
+	site, err1 := strconv.ParseInt(id[:first], 10, 64)
+	number, err2 := strconv.ParseInt(id[last+1:], 10, 64)
+	if err1 != nil || err2 != nil || number < 1 {
+		return 0, "", 0, keep.ErrNoTarget
+	}
+	return site, id[first+1 : last], number, nil
+}
+
+// onItem is an action on an open item.
+func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, detail string, send func(ctx context.Context, r *sites.Reader, it *forge.Item) error) (keep.Action, error) {
+	site, repository, number, err := at(id)
+	if err != nil {
+		return keep.Action{}, err
+	}
+	it, err := s.Store.ItemAt(ctx, site, repository, kind, number)
+	if err != nil {
+		return keep.Action{}, err
+	}
+	address := it.Address()
+	actors, err := s.Store.Actors(ctx, site, it.RepoID, &address)
+	if err != nil {
+		return keep.Action{}, err
+	}
+	return s.do(ctx, &job{
+		item: &address, actors: actors, send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &it) },
+		What: what, Detail: detail, Target: keep.Target{
+			Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
+		},
+	})
+}
+
+func repoOf(it *forge.Item) forge.Repo {
+	return forge.Repo{ForgeID: it.RepoID, Ref: it.RepoRef, Path: it.Repo}
+}
+
+func (s *Service) close(ctx context.Context, what string, kind forge.Kind, id string) (keep.Action, error) {
+	return s.onItem(ctx, what, kind, id, "", func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
+		return r.Close(ctx, new(repoOf(it)), kind, it.Number)
+	})
+}
+
+// reopen opens what forge-scout closed: an item that is not open is in the action
+// log alone.
+func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id string) (keep.Action, error) {
+	site, repository, number, err := at(id)
+	if err != nil {
+		return keep.Action{}, err
+	}
+	was, err := s.Store.ClosedAt(ctx, site, repository, kind, number)
+	if err != nil {
+		return keep.Action{}, err
+	}
+	by, err := s.Store.ConnectionAt(ctx, was.Connection)
+	if err != nil {
+		return keep.Action{}, err
+	}
+	return s.do(ctx, &job{
+		actors: []keep.Connection{by}, What: what, Target: was.Target,
+		send: func(ctx context.Context, r *sites.Reader) error { return r.Reopen(ctx, &was.Repo, kind, int(number)) },
+	})
+}
+
+func (s *Service) label(ctx context.Context, what string, kind forge.Kind, id string, add, remove []string) (keep.Action, error) {
+	detail := make([]string, 0, len(add)+len(remove))
+	for _, l := range add {
+		detail = append(detail, "+"+l)
+	}
+	for _, l := range remove {
+		detail = append(detail, "-"+l)
+	}
+	return s.onItem(ctx, what, kind, id, strings.Join(detail, " "), func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
+		return r.Label(ctx, new(repoOf(it)), kind, it.Number, add, remove)
+	})
+}
+
+// rerunChecks runs the failed checks of the commit head again, and nothing where
+// the pull request has another one by now.
+func (s *Service) rerunChecks(ctx context.Context, what, id, head string) (keep.Action, error) {
+	return s.onItem(ctx, what, forge.KindPullRequest, id, head, func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
+		return r.RerunChecks(ctx, new(repoOf(it)), it.Number, head)
+	})
+}
+
+func (s *Service) rerunRun(ctx context.Context, what, id string) (keep.Action, error) {
+	return s.onRepository(ctx, what, id, s.Store.RunAt, func(ctx context.Context, r *sites.Reader, t *keep.Target) error {
+		return r.RerunRun(ctx, &t.Repo, t.ID)
+	})
+}
+
+func (s *Service) enable(ctx context.Context, what, id string) (keep.Action, error) {
+	return s.onRepository(ctx, what, id, s.Store.WorkflowAt, func(ctx context.Context, r *sites.Reader, t *keep.Target) error {
+		return workflows.Enable(ctx, r, &t.Repo, t.ID)
+	})
+}
+
+// onRepository is an action on a run or a workflow, which find finds.
+func (s *Service) onRepository(ctx context.Context, what, id string, find func(ctx context.Context, site, repository, id int64) (keep.Target, error),
+	send func(ctx context.Context, r *sites.Reader, t *keep.Target) error,
+) (keep.Action, error) {
+	site, repository, number, err := at(id)
+	if err != nil {
+		return keep.Action{}, err
+	}
+	of, err := strconv.ParseInt(repository, 10, 64)
+	if err != nil {
+		return keep.Action{}, keep.ErrNoTarget
+	}
+	t, err := find(ctx, site, of, number)
+	if err != nil {
+		return keep.Action{}, err
+	}
+	actors, err := s.Store.Actors(ctx, site, of, nil)
+	if err != nil {
+		return keep.Action{}, err
+	}
+	return s.do(ctx, &job{
+		actors: actors, What: what, Target: t,
+		send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &t) },
+	})
+}

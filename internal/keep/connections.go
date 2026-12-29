@@ -133,6 +133,12 @@ func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int6
 // siteOf is the site at c.Web, made where it is new. Where was has a site
 // already, that one moves to the address.
 func siteOf(ctx context.Context, tx *sqlitestore.Tx, was, c *Connection) (id int64, err error) {
+	// A site without a connection gives its address up, and keeps its mutes and its
+	// part of the action log.
+	if err = exec(ctx, tx, `update sites set web = web || ' #' || id where web = ?1 and (kind <> ?2 or ?3 <> 0 and id <> ?3)
+		and not exists(select 1 from connections where site = sites.id)`, c.Web, c.Kind, was.Site); err != nil {
+		return 0, err
+	}
 	var kind string
 	err = tx.QueryRowContext(ctx, `select id, kind from sites where web = ?`, c.Web).Scan(&id, &kind)
 	switch {

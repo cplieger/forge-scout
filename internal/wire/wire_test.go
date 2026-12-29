@@ -67,10 +67,11 @@ func TestShortWalksAList(t *testing.T) {
 		now        []int
 		next, prev []int
 	}{
-		"one comes before":      {now: []int{0, 1, 2, 3, 4, 5, 6, 7}, next: []int{4, 5, 6}, prev: []int{1, 2, 3}},
-		"one goes before":       {now: []int{2, 3, 4, 5, 6, 7}, next: []int{4, 5, 6}, prev: []int{2, 3, 4}},
-		"the last one goes":     {now: []int{1, 2, 4, 5, 6, 7}, next: []int{5, 6, 7}, prev: []int{1, 2, 4}},
-		"nothing is left there": {now: []int{1}, prev: []int{1}},
+		"one comes before":              {now: []int{0, 1, 2, 3, 4, 5, 6, 7}, next: []int{4, 5, 6}, prev: []int{1, 2, 3}},
+		"one goes before":               {now: []int{2, 3, 4, 5, 6, 7}, next: []int{4, 5, 6}, prev: []int{2, 3, 4}},
+		"the last one goes":             {now: []int{1, 2, 4, 5, 6, 7}, next: []int{5, 6, 7}, prev: []int{1, 2, 4}},
+		"the last one moves to the end": {now: []int{1, 2, 4, 5, 6, 7, 8, 9, 10, 3}, next: []int{5, 6, 7}, prev: []int{1, 2, 4}},
+		"nothing is left there":         {now: []int{1}, prev: []int{1}},
 	} {
 		all = tc.now
 		if got := read(first.NextCursor).Items; !slices.Equal(got, tc.next) {

@@ -59,6 +59,9 @@ type Reading struct {
 	IdleDays Days `json:"idle_days"`
 	// LeaveOutForks reads no fork.
 	LeaveOutForks bool `json:"leave_out_forks"`
+	// ForksFindings reads the security findings of forks too: GitHub reports what is
+	// wrong in the code a fork copied as the fork's own.
+	ForksFindings bool `json:"forks_findings"`
 	// Robots are accounts that count as robots although their site does not say so.
 	Robots Texts `json:"robots"`
 }

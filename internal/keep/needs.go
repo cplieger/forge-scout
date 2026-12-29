@@ -58,7 +58,8 @@ func (s *Store) Needs(ctx context.Context) (all []Need, err error) {
 				left join findings f on f.site = w.site and f.repository = w.repository
 					and f.kind = substr(w.finding, 1, instr(w.finding, ' ') - 1) and f.id = substr(w.finding, instr(w.finding, ' ') + 1)
 				left join runs r on r.site = w.site and r.repository = w.repository and r.id = w.run
-				left join workflows l on w.workflow <> '' and l.site = w.site and l.repository = w.repository and l.path = w.workflow
+				left join workflows l on l.site = w.site and l.repository = w.repository
+					and l.id = (select max(id) from workflows where site = w.site and repository = w.repository and path = w.workflow and w.workflow <> '')
 			order by w.band, w.since_at, w.id`)
 		return err
 	})

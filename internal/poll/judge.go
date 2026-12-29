@@ -26,6 +26,8 @@ type Choices struct {
 	Robot func(login string) bool
 	// Every is the time between two rounds of one connection.
 	Every time.Duration
+	// ForksFindings reads the findings of forks too.
+	ForksFindings bool
 	// IdleAfter is how long nothing happens to an item before it waits.
 	IdleAfter time.Duration
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/access/accesswire/accesswiretest"
 	"github.com/cplieger/forge-scout/internal/accounts"
+	"github.com/cplieger/forge-scout/internal/act"
 	"github.com/cplieger/forge-scout/internal/connections"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/poll"
@@ -34,7 +35,7 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{}).Calls())...)
+	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{}).Calls(), (&act.Service{}).Calls())...)
 }
 
 // TestWhoMayCallWhat sends every call as every kind of caller: nobody, people and
@@ -67,6 +68,8 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]string{
+		"pulls.close": "triage", "pulls.reopen": "triage", "pulls.labels": "triage", "pulls.rerun_failed": "triage", "issues.close": "triage", "issues.reopen": "triage", "issues.labels": "triage",
+		"runs.rerun_failed": "triage", "workflows.enable": "triage",
 		"connections.save": "connections", "connections.refresh": "triage", "needs.mute": "triage", "needs.unmute": "triage", "needs.seen": "view, a person",
 		"forge.detect": "connections, a person, confirmed", "forge.check": "connections, a person, confirmed", "forge.connect": "connections, a person, confirmed", "forge.delete": "connections, a person, confirmed",
 		"forge.device.begin": "connections, a person, confirmed", "forge.device.read": "connections, a person, confirmed", "forge.device.cancel": "connections, a person, confirmed",

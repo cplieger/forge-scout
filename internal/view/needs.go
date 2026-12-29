@@ -118,8 +118,8 @@ func thing(n *keep.Need) string {
 func need(n *keep.Need, seen time.Time) Need {
 	return Need{
 		Since: told(n.Since), UpdatedAt: told(n.Updated), MutedAt: told(n.MutedAt), MutedBy: Text(n.MutedBy), ID: NeedID(strconv.FormatInt(n.ID, 10)), Mark: Text(n.Mark),
-		Reason: Reason(n.Reason), Band: bands[n.Reason.Band()], Kind: Kind(n.Kind), Site: Text(n.Web), Repository: Text(n.Repo), Title: text(n.Title), URL: text(n.URL),
-		Author: Text(n.Author), Branch: text(n.Branch), Place: text(n.Place), Severity: Severity(n.Severity), Number: Number(n.Item.Number), Draft: n.Draft,
+		Reason: Reason(n.Reason), Band: bands[n.Reason.Band()], Kind: Kind(n.Kind), Site: Text(n.Web), Repository: Text(n.Repo), Title: Cut(n.Title), URL: Cut(n.URL),
+		Author: Text(n.Author), Branch: Cut(n.Branch), Place: Cut(n.Place), Severity: Severity(n.Severity), Number: Number(n.Item.Number), Draft: n.Draft,
 		New: n.Up.After(seen),
 	}
 }
@@ -131,8 +131,8 @@ func told(t time.Time) *time.Time {
 	return new(t.UTC())
 }
 
-// text cuts what a stranger wrote longer than any site shows.
-func text(s string) Text {
+// Cut takes the end off what a stranger wrote longer than any site shows.
+func Cut(s string) Text {
 	_, most := Text("").Bytes()
 	if len(s) > most {
 		s = strings.ToValidUTF8(s[:most], "")

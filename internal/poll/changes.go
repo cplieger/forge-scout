@@ -46,7 +46,9 @@ func (c *Connection) Changes(ctx context.Context, told *Told) error {
 		return err
 	}
 	for i := range lists {
-		if lists[i].Cut != "" {
+		if lists[i].Whole() {
+			told.Whole++
+		} else {
 			told.cut("changes "+name(&lists[i]), lists[i].Cut)
 		}
 	}

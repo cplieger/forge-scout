@@ -72,10 +72,14 @@ func Short[P, Q, B, H, T any](c *httpwire.Call[P, Q, B, H], all []T, key func(*T
 	}
 	at := 0
 	if len(pos) >= 4 {
-		if at = slices.IndexFunc(all, func(v T) bool { return key(&v) == string(pos[4:]) }); at < 0 {
-			at = min(int(binary.BigEndian.Uint32(pos)), len(all)) // the row is gone
-		} else if !back {
+		was := int(binary.BigEndian.Uint32(pos))
+		at = slices.IndexFunc(all, func(v T) bool { return key(&v) == string(pos[4:]) })
+		if at >= 0 && !back {
 			at++
+		}
+		// Where the row is gone, or has moved far, its old place says where to go on.
+		if at < 0 || at > was+c.Limit || at < was-c.Limit {
+			at = min(was, len(all))
 		}
 	}
 	if back {

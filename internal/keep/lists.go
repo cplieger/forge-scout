@@ -47,7 +47,7 @@ func (s *Store) OpenItems(ctx context.Context, kind forge.Kind) ([]ListedItem, e
 		return v, nil
 	}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
 			i.checks, i.mergeable, i.changes_requested, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
-			i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), min(k.lost_at), min(k.hidden),
+			i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), iif(count(k.lost_at) = count(*), min(k.lost_at), null), min(k.hidden),
 			i.site, s.web,
 			coalesce((select group_concat(name, char(31)) from (select name from item_labels where item = i.id order by name)), ''),
 			coalesce((select group_concat(reason, char(31)) from (select reason from waiting where item = i.id order by band, id)), '')
