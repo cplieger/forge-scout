@@ -146,7 +146,7 @@ func (c *Connection) findingsAsks(ctx context.Context, reads map[string]keep.Rea
 	kinds := c.Findings.Kinds(c.Reader.Client())
 	var asks []sites.FindingsAsk
 	for i := range repos {
-		if repos[i].Archived || repos[i].Fork && !c.ForksFindings {
+		if repos[i].Unread() || repos[i].Fork && !c.ForksFindings {
 			continue
 		}
 		for _, kind := range kinds {

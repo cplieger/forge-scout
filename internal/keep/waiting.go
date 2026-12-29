@@ -35,7 +35,7 @@ type Stand struct {
 }
 
 func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err error) {
-	v.Repositories, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private,
+	v.Repositories, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.left_out, r.fork, r.private,
 			max(o.owner), coalesce(min(nullif(o.push, 0)), 0)
 		from repositories r join repository_owners o on o.site = r.site and o.number = r.number where r.site = ? group by r.number`, site)
 	if err != nil {
@@ -52,7 +52,7 @@ func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err er
 		return v, err
 	}
 	runs, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (keptRun, error) { return scanRun(r) }, `select `+runColumns+` from repositories p join runs r on r.site = p.site and r.repository = p.number
-		where p.site = ? and not p.archived and exists(select 1 from repository_owners o where o.site = p.site and o.number = p.number)
+		where p.site = ? and not p.archived and not p.left_out and exists(select 1 from repository_owners o where o.site = p.site and o.number = p.number)
 			and (r.started_by = 'other' and (r.branch = p.default_branch or r.version)
 				or exists(select 1 from runs w where w.site = r.site and w.repository = r.repository and w.workflow = r.workflow and w.branch = r.branch and w.verdict = 'pending'))`, site)
 	if err != nil {
@@ -62,7 +62,7 @@ func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err er
 	if v.Workflows, v.Listed, err = workflowsOf(ctx, tx, site); err != nil {
 		return v, err
 	}
-	v.Findings, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Finding, error) { return scanFinding(r) }, `select `+findingColumns+` from findings f join repositories p on p.site = f.site and p.number = f.repository and not p.archived where f.site = ?`, site)
+	v.Findings, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Finding, error) { return scanFinding(r) }, `select `+findingColumns+` from findings f join repositories p on p.site = f.site and p.number = f.repository and not p.archived and not p.left_out where f.site = ?`, site)
 	return v, err
 }
 

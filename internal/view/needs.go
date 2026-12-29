@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/forge-scout/internal/accounts"
+	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/errcode"
@@ -33,6 +34,8 @@ type View struct {
 	// Caller is the person behind a request, or whose key it carries, and
 	// their name.
 	Caller func(ctx context.Context) (id int64, name string)
+	// LeavesOut reports an item that a rule of the settings leaves out.
+	LeavesOut func(it *forge.Item) bool
 }
 
 // Calls are the calls that read what is stored, and those by which a person says

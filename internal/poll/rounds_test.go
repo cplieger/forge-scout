@@ -32,7 +32,7 @@ func TestRoundsFollowTheConnections(t *testing.T) {
 	s := keep.New(storetest.DB(t, keep.Part))
 	var opened, closed atomic.Int32
 	r := poll.NewRounds(&poll.Config{
-		Store: s, Gate: &half.Gate{}, Logger: slog.New(slog.DiscardHandler), Every: 20 * time.Millisecond,
+		Store: s, Gate: &half.Gate{}, Logger: slog.New(slog.DiscardHandler), Choices: func() poll.Choices { return poll.Choices{Every: 20 * time.Millisecond} },
 		Open: func(context.Context, *keep.Connection) (*forgeapi.Client, error) {
 			opened.Add(1)
 			return f.Client(t, "ghp_test"), nil

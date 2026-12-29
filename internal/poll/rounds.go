@@ -37,8 +37,8 @@ type Config struct {
 	Modules func(c *forgeapi.Client) (WorkflowSource, FindingSource)
 	Gate    *half.Gate
 	Logger  *slog.Logger
-	// Every is the time between two rounds of one connection.
-	Every time.Duration
+	// Choices are those of this moment.
+	Choices func() Choices
 }
 
 // Rounds reads every connection again and again, each in its own time.
@@ -290,6 +290,7 @@ func (d *reader) open(ctx context.Context) error {
 // store: what a site does not tell is in told.
 func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) error {
 	c := d.c
+	c.Unread = d.r.c.Choices().Unread
 	// The first reading of the runs goes on where it was cut. After that all days
 	// are tried once a day, whether they come whole or not.
 	var daily, again bool
@@ -334,7 +335,7 @@ func (d *reader) judge(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	site := Site{Store: d.r.c.Store, ID: d.at.Site}
+	site := Site{Store: d.r.c.Store, ID: d.at.Site, Choices: d.r.c.Choices()}
 	for i := range all {
 		if all[i].Site == d.at.Site {
 			site.Persons = append(site.Persons, all[i].Account)
@@ -369,7 +370,7 @@ func trouble(told *Told, err error) string {
 func (d *reader) wait(why string, err error) time.Duration {
 	if why == "" {
 		d.refused, d.failed = 0, 0
-		return time.Duration(float64(d.r.c.Every) * (0.9 + rand.Float64()/5)) //nolint:gosec // G404: only spreads the rounds
+		return time.Duration(float64(d.r.c.Choices().Every) * (0.9 + rand.Float64()/5)) //nolint:gosec // G404: only spreads the rounds
 	}
 	if slices.Contains(refusedReasons, why) {
 		d.drop()

@@ -47,13 +47,13 @@ type Broken struct {
 
 // Open opens the files below data, or makes them where the app has never
 // started there. Its error is one of the folder, the lock or an update; a file
-// that does not open is in Broken.
-func Open(ctx context.Context, data, version string, logger *slog.Logger) (*Files, error) {
+// that does not open is in Broken. more are parts of the app's own file.
+func Open(ctx context.Context, data, version string, logger *slog.Logger, more ...sqlitestore.Part) (*Files, error) {
 	c := sqlitestore.Config{
 		Dir: filepath.Join(data, folder), Version: version, Logger: logger,
 		Files: []sqlitestore.File{
 			{Name: Accounts, Parts: []sqlitestore.Part{accessdb.Part()}},
-			{Name: Own, Parts: []sqlitestore.Part{keep.Part}},
+			{Name: Own, Parts: append(more, keep.Part)},
 		},
 	}
 	f := &Files{}

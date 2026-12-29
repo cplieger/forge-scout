@@ -98,7 +98,7 @@ func (s *Store) AllWorkflows(ctx context.Context) ([]ListedWorkflow, error) {
 			left join runs r on r.site = w.site and r.repository = w.repository and r.id = (select n.id from runs n
 				where n.site = w.site and n.repository = w.repository and n.workflow = w.path and n.branch = p.default_branch and n.started_by = 'other'
 				order by n.started_at desc, n.id desc limit 1)
-		where not p.archived`)
+		where not p.archived and not p.left_out`)
 }
 
 // ListedFinding is an open security finding.
@@ -113,7 +113,7 @@ func (s *Store) AllFindings(ctx context.Context) ([]ListedFinding, error) {
 		v.Finding, err = scanFinding(r, &v.Site, &v.Web, &v.Repo)
 		return v, err
 	}, `select `+findingColumns+`, f.site, s.web, p.path from findings f join sites s on s.id = f.site
-		join repositories p on p.site = f.site and p.number = f.repository and not p.archived`)
+		join repositories p on p.site = f.site and p.number = f.repository and not p.archived and not p.left_out`)
 }
 
 // ListedRepository is a repository with how much is open there.
@@ -129,7 +129,7 @@ func (s *Store) AllRepositories(ctx context.Context) ([]ListedRepository, error)
 	return read(ctx, s, func(r *sql.Rows) (v ListedRepository, err error) {
 		v.Repo, err = scanRepository(r, &v.Site, &v.Web, &v.Pulls, &v.Issues, &v.Findings)
 		return v, err
-	}, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private, max(o.owner), coalesce(min(nullif(o.push, 0)), 0), r.site, s.web,
+	}, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.left_out, r.fork, r.private, max(o.owner), coalesce(min(nullif(o.push, 0)), 0), r.site, s.web,
 			(select count(*) from items i where i.site = r.site and i.repo_number = r.number and i.kind = 'pull_request'),
 			(select count(*) from items i where i.site = r.site and i.repo_number = r.number and i.kind = 'issue'),
 			(select count(*) from findings f where f.site = r.site and f.repository = r.number)

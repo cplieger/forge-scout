@@ -84,11 +84,17 @@ type Repo struct {
 	Ref      string
 	ForgeID  int64
 	Archived bool
-	Fork     bool
-	Private  bool
+	// LeftOut is one that a person does not want to read.
+	LeftOut bool
+	Fork    bool
+	Private bool
 	// Push is whether the account may push there, and so merge.
 	Push Known
 }
+
+// Unread reports a repository whose items, runs and findings are not read: the
+// site refuses every action in an archived one.
+func (r *Repo) Unread() bool { return r.Archived || r.LeftOut }
 
 // Word is who wrote last on an item, robots left out, By empty where nobody
 // did.

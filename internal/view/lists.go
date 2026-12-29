@@ -29,11 +29,11 @@ func (v *View) lists() (rows []httpwire.Endpoint, calls []httpwire.Binding) {
 	}
 	add(httpwire.Endpoint{
 		Name: "pulls.list", Path: "/pulls", Query: reflect.TypeFor[PullQuery](), Response: reflect.TypeFor[httpwire.List[Pull]](), Summary: "List the open pull requests",
-		Description: "Every open pull request of your owners, and those elsewhere that you opened, are assigned to or are asked to review, the last changed first. q finds every word of it in the title or the path. An item has to have each label that is asked for.",
+		Description: "Every open pull request of your owners, and those elsewhere that you opened, are assigned to or are asked to review, the last changed first. q finds every word of it in the title or the path. An item has to have each label that is asked for. left_out=true has those that a rule of the settings leaves out, in place of the others.",
 	}, httpwire.Bind("pulls.list", v.pulls))
 	add(httpwire.Endpoint{
 		Name: "issues.list", Path: "/issues", Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[httpwire.List[Item]](), Summary: "List the open issues",
-		Description: "Every open issue of your owners, and those elsewhere that you opened or are assigned to, the last changed first. The conditions are those of pulls.list.",
+		Description: "Every open issue of your owners, and those elsewhere that you opened or are assigned to, the last changed first. The conditions are those of pulls.list. left_out=true has those that a rule of the settings leaves out.",
 	}, httpwire.Bind("issues.list", v.issues))
 	add(httpwire.Endpoint{
 		Name: "runs.list", Path: "/runs", Query: reflect.TypeFor[RunQuery](), Response: reflect.TypeFor[httpwire.List[Run]](), Summary: "List the runs",
@@ -91,6 +91,12 @@ func alphabetic(a, b Text) int {
 
 func number(n int64) string { return strconv.FormatInt(n, 10) }
 
+func (v *View) itemRow(i *keep.ListedItem) Item {
+	r := itemRow(i)
+	r.LeftOut = v.LeavesOut(&i.Item)
+	return r
+}
+
 func itemRow(v *keep.ListedItem) Item {
 	at := number(v.RepoID)
 	if v.RepoID == 0 {
@@ -112,7 +118,7 @@ func itemRow(v *keep.ListedItem) Item {
 }
 
 func (q *ItemQuery) takes(r *Item) bool {
-	return q.covers(r.Repository, r.Title) && (q.Author == "" || same(q.Author, r.Author)) &&
+	return q.LeftOut == r.LeftOut && q.covers(r.Repository, r.Title) && (q.Author == "" || same(q.Author, r.Author)) &&
 		!slices.ContainsFunc(q.Label, func(l Text) bool { return !slices.ContainsFunc(r.Labels, func(has Text) bool { return same(l, has) }) }) &&
 		(len(q.Reason) == 0 || slices.ContainsFunc(q.Reason, func(w Reason) bool { return slices.Contains(r.Reasons, w) }))
 }
@@ -141,7 +147,7 @@ func (v *View) issues(ctx context.Context, c httpwire.Call[none, ItemQuery, none
 	if err != nil {
 		return l, err
 	}
-	return listed(&c, all, itemRow, (*ItemQuery).takes, c.Query.before, func(r *Item) ID { return r.ID })
+	return listed(&c, all, v.itemRow, (*ItemQuery).takes, c.Query.before, func(r *Item) ID { return r.ID })
 }
 
 func (v *View) pulls(ctx context.Context, c httpwire.Call[none, PullQuery, none, none]) (l httpwire.List[Pull], err error) {
@@ -149,10 +155,10 @@ func (v *View) pulls(ctx context.Context, c httpwire.Call[none, PullQuery, none,
 	if err != nil {
 		return l, err
 	}
-	return listed(&c, all, func(v *keep.ListedItem) Pull {
+	return listed(&c, all, func(i *keep.ListedItem) Pull {
 		return Pull{
-			Item: itemRow(v), Head: Text(v.Head), Target: text(v.Target), Checks: result(v.Checks), Mergeable: knowns[v.Mergeable],
-			ChangesRequested: knowns[v.ChangesRequested], Queued: knowns[v.Queued], Draft: v.Draft,
+			Item: v.itemRow(i), Head: Text(i.Head), Target: text(i.Target), Checks: result(i.Checks), Mergeable: knowns[i.Mergeable],
+			ChangesRequested: knowns[i.ChangesRequested], Queued: knowns[i.Queued], Draft: i.Draft,
 		}
 	}, func(q *PullQuery, r *Pull) bool {
 		return q.takes(&r.Item) && wished(q.Draft, r.Draft) && among(q.Check, r.Checks)
@@ -231,10 +237,10 @@ func (v *View) repositories(ctx context.Context, c httpwire.Call[none, Repositor
 	return listed(&c, all, func(v *keep.ListedRepository) Repository {
 		return Repository{
 			ID: ID(number(v.Site) + "." + number(v.ForgeID)), Site: Text(v.Web), Path: Text(v.Path), Owner: Text(v.Owner), DefaultBranch: text(v.DefaultBranch), URL: text(v.URL), Push: knowns[v.Push],
-			Pulls: Number(v.Pulls), Issues: Number(v.Issues), Findings: Number(v.Findings), Archived: v.Archived, Fork: v.Fork, Private: v.Private,
+			Pulls: Number(v.Pulls), Issues: Number(v.Issues), Findings: Number(v.Findings), Archived: v.Archived, LeftOut: v.LeftOut, Fork: v.Fork, Private: v.Private,
 		}
 	}, func(q *RepositoryQuery, r *Repository) bool {
-		return q.covers(r.Path) && wished(q.Archived, r.Archived) && wished(q.Fork, r.Fork)
+		return q.covers(r.Path) && wished(q.Archived, r.Archived) && wished(q.Fork, r.Fork) && wished(q.LeftOut, r.LeftOut)
 	}, func(a, b *Repository) int {
 		return cmp.Or(alphabetic(a.Path, b.Path), strings.Compare(string(a.ID), string(b.ID)))
 	}, func(r *Repository) ID { return r.ID })

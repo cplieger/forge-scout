@@ -135,7 +135,7 @@ func (s *Store) DropOldRuns(ctx context.Context, site int64, now time.Time) erro
 // branch or for a version.
 func (s *Store) JudgingRuns(ctx context.Context, connection int64) ([]forge.Run, error) {
 	return s.runs(ctx, `select `+runColumns+` from repository_owners o
-		join repositories p on p.site = o.site and p.number = o.number and not p.archived
+		join repositories p on p.site = o.site and p.number = o.number and not p.archived and not p.left_out
 		join runs r on r.site = o.site and r.repository = o.number
 		where o.connection = ? and r.started_by = 'other' and (r.branch = p.default_branch or r.version)`, connection)
 }
@@ -144,7 +144,7 @@ func (s *Store) JudgingRuns(ctx context.Context, connection int64) ([]forge.Run,
 // owners, one started again with how it went before.
 func (s *Store) PendingRuns(ctx context.Context, connection int64) ([]forge.Run, error) {
 	return s.runs(ctx, `select `+runColumns+` from repository_owners o
-		join repositories p on p.site = o.site and p.number = o.number and not p.archived
+		join repositories p on p.site = o.site and p.number = o.number and not p.archived and not p.left_out
 		join runs r on r.site = o.site and r.repository = o.number and r.verdict = 'pending'
 		where o.connection = ?`, connection)
 }

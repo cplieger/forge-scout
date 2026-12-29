@@ -3,6 +3,8 @@ package main
 import (
 	"encoding/json"
 	"fmt"
+	"log/slog"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -388,5 +390,71 @@ func TestWhatWaitsIsListed(t *testing.T) {
 			t.Fatalf("what is new = %+v", needs("?new=true"))
 		}
 		p.do(t, http.MethodPost, "/connections/refresh", m{"connection": "home"}, nil)
+	}
+}
+
+// TestASettingHoldsAtOnce leaves a repository out by a rule, then one author, and
+// takes both back.
+func TestASettingHoldsAtOnce(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	f, web := hub(t, "me", 1)
+	f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "hers", Author: "her", AuthorType: "User", State: "open", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	total := func(path string) int {
+		t.Helper()
+		var l struct{ Total int }
+		if a := p.do(t, http.MethodGet, path, nil, &l); a.status != http.StatusOK {
+			t.Fatalf("%s = %d %s", path, a.status, a.body)
+		}
+		return l.Total
+	}
+	wait := func(what string, needs, issues, leftOut int) {
+		t.Helper()
+		for deadline := time.Now().Add(20 * time.Second); total("/needs") != needs || total("/issues") != issues || total("/issues?left_out=true") != leftOut; time.Sleep(20 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %d wait, %d issues, %d left out; want %d, %d, %d", what, total("/needs"), total("/issues"), total("/issues?left_out=true"), needs, issues, leftOut)
+			}
+		}
+	}
+	save := func(section string, value any) *answer {
+		t.Helper()
+		var at struct{ Tag string }
+		p.do(t, http.MethodGet, "/settings/"+section, nil, &at)
+		return p.do(t, http.MethodPut, "/settings/"+section, m{"value": value}, nil, "If-Match", `"`+at.Tag+`"`)
+	}
+	rule := func(change m) m {
+		r := m{"kind": "any", "owner": "", "repository": "", "author": "", "label": "", "title": "", "draft": "either"}
+		maps.Copy(r, change)
+		return m{"rules": []m{r}}
+	}
+	wait("at first", 1, 1, 0)
+	if a := save("left_out", rule(m{"author": "HER"})); a.status != http.StatusOK {
+		t.Fatalf("the rule on an author = %d %s", a.status, a.body)
+	}
+	wait("with a rule on her", 0, 0, 1)
+	if a := save("left_out", rule(m{"repository": "me/app"})); a.status != http.StatusOK {
+		t.Fatalf("the rule on a repository = %d %s", a.status, a.body)
+	}
+	wait("with a rule on the repository", 0, 0, 0)
+	if n := total("/repositories?left_out=true"); n != 1 {
+		t.Errorf("%d repositories are left out, want the one", n)
+	}
+	if a := save("left_out", m{"rules": []m{}}); a.status != http.StatusOK {
+		t.Fatalf("no rule = %d %s", a.status, a.body)
+	}
+	wait("without a rule again", 1, 1, 0)
+	if a := save("left_out", rule(nil)); a.status != http.StatusBadRequest || !strings.Contains(a.body, "rules[0]") {
+		t.Errorf("a rule that leaves out everything = %d %s", a.status, a.body)
+	}
+	if a := save("log", m{"level": "warn"}); a.status != http.StatusOK {
+		t.Fatalf("the log = %d %s", a.status, a.body)
+	}
+	for deadline := time.Now().Add(20 * time.Second); p.level.Level() != slog.LevelWarn; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the log goes on at its old level")
+		}
 	}
 }

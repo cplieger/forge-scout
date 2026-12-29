@@ -25,6 +25,8 @@ type Connection struct {
 	// ForksFindings is whether a fork's are read too: GitHub reports what is
 	// wrong in the code a fork copied as the fork's own.
 	ForksFindings bool
+	// Unread reports a repository nobody wants to read. Nil reads all.
+	Unread func(r *forge.Repo) bool
 	// Owners are those whose items are all the person's.
 	Owners []string
 	Site   int64
@@ -90,6 +92,9 @@ func (t *Told) cut(list, why string) {
 func (c *Connection) Repositories(ctx context.Context, told *Told) error {
 	lists := c.Reader.Repositories(ctx, c.Owners)
 	for i := range lists {
+		for j := range lists[i].Rows {
+			lists[i].Rows[j].LeftOut = c.Unread != nil && c.Unread(&lists[i].Rows[j])
+		}
 		if err := c.Store.SaveRepositories(ctx, c.Site, c.ID, lists[i].Of, lists[i].Asked, lists[i].Rows); err != nil {
 			return err
 		}
@@ -162,7 +167,7 @@ func (c *Connection) Items(ctx context.Context, told *Told) error {
 	if err != nil {
 		return err
 	}
-	leave := leaveArchived(repos, known, lists)
+	leave := leaveUnread(repos, known, lists)
 	reads, err := c.Store.Reads(ctx, c.ID)
 	if err != nil {
 		return err
@@ -213,7 +218,7 @@ func (c *Connection) pastTheWindow(ctx context.Context, repos []forge.Repo, list
 		}
 		// Where the long lists tell too little, they are read already.
 		if l.Kind != forge.KindPullRequest || !c.Reader.NeedsPullRequests() {
-			theirs := slices.DeleteFunc(slices.Clone(repos), func(r forge.Repo) bool { return r.Archived || r.Owner != l.Of })
+			theirs := slices.DeleteFunc(slices.Clone(repos), func(r forge.Repo) bool { return r.Unread() || r.Owner != l.Of })
 			all = append(all, c.Reader.InRepositories(ctx, l.Kind, theirs, nil)...)
 		}
 		large = append(large, sites.ItemList{Kind: l.Kind, For: l.For, Of: l.Of, Asked: l.Asked, Newest: l.Newest})

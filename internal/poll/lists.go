@@ -57,14 +57,14 @@ func withPulls(repos []forge.Repo, lists []sites.ItemList) []forge.Repo {
 			with[l.Rows[j].RepoRef] = true
 		}
 	}
-	return slices.DeleteFunc(slices.Clone(repos), func(r forge.Repo) bool { return r.Archived || !with[r.Ref] && !cut[r.Owner] })
+	return slices.DeleteFunc(slices.Clone(repos), func(r forge.Repo) bool { return r.Unread() || !with[r.Ref] && !cut[r.Owner] })
 }
 
-// leaveArchived takes the items of archived repositories out of known and
-// lists, and answers the known ones: the site refuses every action there, so
-// they are nobody's work.
-func leaveArchived(repos []forge.Repo, known map[forge.Address]*forge.Held, lists []sites.ItemList) (leave []keep.Ended) {
-	closed := archived(repos)
+// leaveUnread takes the items of repositories that are not read out of known and
+// lists, and answers the known ones: they are
+// nobody's work.
+func leaveUnread(repos []forge.Repo, known map[forge.Address]*forge.Held, lists []sites.ItemList) (leave []keep.Ended) {
+	closed := unread(repos)
 	for k, h := range known {
 		if closed[k.Repo] {
 			leave = append(leave, keep.Ended{Address: k, Asked: h.Asked})
@@ -77,10 +77,10 @@ func leaveArchived(repos []forge.Repo, known map[forge.Address]*forge.Held, list
 	return leave
 }
 
-func archived(repos []forge.Repo) map[string]bool {
+func unread(repos []forge.Repo) map[string]bool {
 	out := map[string]bool{}
 	for i := range repos {
-		if repos[i].Archived {
+		if repos[i].Unread() {
 			out[repos[i].Ref] = true
 		}
 	}

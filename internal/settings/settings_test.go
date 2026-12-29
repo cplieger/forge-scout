@@ -1,0 +1,101 @@
+package settings
+
+import (
+	"testing"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/sqlitestore/settings"
+)
+
+func rules(r ...Rule) *Values {
+	for i := range r {
+		if r[i].Kind == "" {
+			r[i].Kind = Any
+		}
+		if r[i].Draft == "" {
+			r[i].Draft = EitherWay
+		}
+	}
+	return &Values{LeftOut: LeftOut{Rules: r}}
+}
+
+func TestWhatARuleLeavesOut(t *testing.T) {
+	pull := &forge.Item{Kind: forge.KindPullRequest, Repo: "Group/sub/app", Author: "Renovate", Title: "Update the Ünï lib", Labels: []string{"Deps", "ui"}, Draft: true}
+	for name, tc := range map[string]struct {
+		rule Rule
+		want bool
+	}{
+		"its kind":                       {Rule{Kind: Pull}, true},
+		"another kind":                   {Rule{Kind: Issue}, false},
+		"its owner":                      {Rule{Owner: "group"}, true},
+		"a group below":                  {Rule{Owner: "group/SUB"}, true},
+		"the beginning of an owner":      {Rule{Owner: "gro"}, false},
+		"its repository":                 {Rule{Repository: "group/sub/APP"}, true},
+		"a part of its repository":       {Rule{Repository: "group/sub"}, false},
+		"its author":                     {Rule{Author: "renovate"}, true},
+		"another author":                 {Rule{Author: "reno"}, false},
+		"one of its labels":              {Rule{Label: "deps"}, true},
+		"a label it lacks":               {Rule{Label: "dep"}, false},
+		"a part of its title":            {Rule{Title: "UPDATE THE"}, true},
+		"a draft":                        {Rule{Draft: IsDraft}, true},
+		"no draft":                       {Rule{Draft: NoDraft}, false},
+		"all of several":                 {Rule{Kind: Pull, Owner: "group", Label: "ui", Draft: IsDraft}, true},
+		"all of several but one":         {Rule{Kind: Pull, Owner: "group", Label: "bug", Draft: IsDraft}, false},
+		"a rule for drafts, on an issue": {Rule{Kind: Issue, Draft: IsDraft}, false},
+	} {
+		if got := rules(tc.rule).Item(pull); got != tc.want {
+			t.Errorf("%s: left out %v, want %v", name, got, tc.want)
+		}
+	}
+	if rules().Item(pull) || !rules(Rule{Kind: Issue}, Rule{Kind: Pull}).Item(pull) {
+		t.Error("no rule leaves something out, or one of two does not")
+	}
+}
+
+// TestWhichRepositoriesAreNotRead holds apart a rule on a repository, which stops
+// its reading, and one on some of its items, which does not.
+func TestWhichRepositoriesAreNotRead(t *testing.T) {
+	repo := &forge.Repo{Path: "me/app", Fork: true}
+	for name, tc := range map[string]struct {
+		v    *Values
+		want bool
+	}{
+		"nothing chosen":                {rules(), false},
+		"forks left out":                {&Values{Reading: Reading{LeaveOutForks: true}}, true},
+		"its owner":                     {rules(Rule{Owner: "ME"}), true},
+		"itself":                        {rules(Rule{Repository: "me/app"}), true},
+		"another one":                   {rules(Rule{Repository: "me/other"}), false},
+		"its pull requests":             {rules(Rule{Repository: "me/app", Kind: Pull}), false},
+		"what one author opens there":   {rules(Rule{Repository: "me/app", Author: "x"}), false},
+		"a rule without any condition":  {rules(Rule{}), false},
+		"a rule on another, and itself": {rules(Rule{Repository: "x/y"}, Rule{Owner: "me"}), true},
+	} {
+		if got := tc.v.Repository(repo); got != tc.want {
+			t.Errorf("%s: not read %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+type refused map[string]errcode.Code
+
+func (r refused) Refuse(path string, code errcode.Code, _ ...string) { r[path] = code }
+func (r refused) RefuseRange(path string, _ errcode.Range, restsOn ...string) {
+	r.Refuse(path, errcode.FieldRange, restsOn...)
+}
+
+func TestWhatASaveRefuses(t *testing.T) {
+	var _ settings.Findings = refused{}
+	got := refused{}
+	checkLeftOut(got, rules(Rule{}, Rule{Kind: Pull}, Rule{Title: "a\nb"}).LeftOut)
+	checkReading(got, Reading{Robots: Texts{"bot", "", "a\tb"}})
+	want := refused{"rules[0]": errcode.FieldRequired, "rules[2].title": errcode.FieldMalformed, "robots[1]": errcode.FieldMalformed, "robots[2]": errcode.FieldMalformed}
+	for path, code := range want {
+		if got[path] != code {
+			t.Errorf("%s is refused as %q, want %q", path, got[path], code)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("refused %v, want %v", got, want)
+	}
+}

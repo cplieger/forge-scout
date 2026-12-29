@@ -43,13 +43,13 @@ func (s *Store) Repositories(ctx context.Context, connection int64) (all []forge
 }
 
 func repositories(ctx context.Context, tx *sqlitestore.Tx, connection int64) ([]forge.Repo, error) {
-	return sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private, o.owner, o.push
+	return sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.left_out, r.fork, r.private, o.owner, o.push
 		from repository_owners o join repositories r on r.site = o.site and r.number = o.number
 		where o.connection = ? order by o.owner, r.path`, connection)
 }
 
 func scanRepository(r *sql.Rows, more ...any) (v forge.Repo, err error) {
-	err = r.Scan(append([]any{&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.URL, &v.Archived, &v.Fork, &v.Private, &v.Owner, &v.Push}, more...)...)
+	err = r.Scan(append([]any{&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.URL, &v.Archived, &v.LeftOut, &v.Fork, &v.Private, &v.Owner, &v.Push}, more...)...)
 	return v, err
 }
 
@@ -123,11 +123,11 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 		args []any
 	}{
 		{
-			`insert into repositories(site, number, ref, path, default_branch, url, archived, fork, private, asked_at) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`insert into repositories(site, number, ref, path, default_branch, url, archived, left_out, fork, private, asked_at) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict(site, number) do update set ref = excluded.ref, path = excluded.path, default_branch = excluded.default_branch, url = excluded.url,
-				archived = excluded.archived, fork = excluded.fork, private = excluded.private, asked_at = excluded.asked_at
+				archived = excluded.archived, left_out = excluded.left_out, fork = excluded.fork, private = excluded.private, asked_at = excluded.asked_at
 			where excluded.asked_at >= asked_at`,
-			[]any{site, r.ForgeID, r.Ref, r.Path, r.DefaultBranch, r.URL, r.Archived, r.Fork, r.Private, asked.UnixMilli()},
+			[]any{site, r.ForgeID, r.Ref, r.Path, r.DefaultBranch, r.URL, r.Archived, r.LeftOut, r.Fork, r.Private, asked.UnixMilli()},
 		},
 		{`insert into repository_owners(connection, site, number, owner, push, quiet) values(?1, ?2, ?3, ?4, ?5,
 				not exists(select 1 from reads where connection = ?1 and list = ?6 and first_whole_at is not null))

@@ -14,6 +14,7 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/connections"
+	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/modules/findings"
@@ -21,6 +22,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/obs"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/server"
+	"github.com/cplieger/forge-scout/internal/settings"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forge-scout/internal/wirespec"
@@ -96,7 +98,11 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 			err = errors.Join(err, a.close(ctx))
 		}
 	}()
-	files, err := store.Open(ctx, e.dataDir, version, p.logger)
+	chosen, err := settings.New()
+	if err != nil {
+		return nil, err
+	}
+	files, err := store.Open(ctx, e.dataDir, version, p.logger, chosen.Part())
 	if err != nil {
 		return nil, err
 	}
@@ -127,7 +133,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	}
 	if files.Accounts == nil {
 		c.API = refuse(c.Errors, httpwire.CodeAccountsUnavailable)
-	} else if c.API, err = a.api(ctx, c, files, keys.Sealer(), e); err != nil {
+	} else if c.API, err = a.api(ctx, c, files, keys.Sealer(), chosen, p.level, e); err != nil {
 		return nil, err
 	}
 	if a.rounds != nil {
@@ -189,7 +195,7 @@ func (a *app) transport(ctx context.Context, c *server.Config, e *env) (err erro
 
 // api builds the accounts and the API over the open files, and tells the ports
 // what it takes for a credential.
-func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, e *env) (http.Handler, error) {
+func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar, e *env) (http.Handler, error) {
 	accts, err := accounts.New(ctx, &accounts.Config{
 		DB: files.Accounts, Keys: keys, Logger: c.Logger,
 		Copy: func(context.Context) bool { return store.HasBackup(e.dataDir) },
@@ -212,7 +218,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	}
 	var calls []*httpwire.Adapter
 	if files.Own != nil {
-		if calls, err = a.reading(ctx, c, keep.New(files.Own), keys); err != nil {
+		if calls, err = a.reading(ctx, c, keep.New(files.Own), keys, chosen, level); err != nil {
 			return nil, err
 		}
 	}
@@ -236,11 +242,8 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	return mux, nil
 }
 
-// every is the time between two rounds of one connection.
-const every = 2 * time.Minute
-
 // reading connects the sites and begins to read them. It answers its calls.
-func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, keys *sealed.Sealer) ([]*httpwire.Adapter, error) {
+func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) ([]*httpwire.Adapter, error) {
 	gate := &half.Gate{}
 	conns, err := connections.New(&connections.Config{
 		Store: own, Keys: keys, Logger: c.Logger,
@@ -250,7 +253,18 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		return nil, err
 	}
 	a.later(conns.Close)
-	a.rounds = poll.NewRounds(&poll.Config{Store: own, Open: conns.Open, Modules: modules, Gate: gate, Logger: c.Logger, Every: every})
+	a.rounds = poll.NewRounds(&poll.Config{Store: own, Open: conns.Open, Modules: modules, Gate: gate, Logger: c.Logger, Choices: func() poll.Choices {
+		v := chosen.Now()
+		return poll.Choices{Unread: v.Repository, LeavesOut: v.Item, Robot: v.Robot, Every: v.Every(), IdleAfter: v.IdleAfter()}
+	}})
+	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values) {
+		level.Set(v.Slog())
+		a.rounds.Refresh(0)
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.later(chosen.Close)
 	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	done := make(chan error, 1)
 	go func() { done <- a.rounds.Run(ctx) }()
@@ -264,7 +278,15 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		}
 	})
 	calls, err := conns.Calls(a.rounds.Standing)
-	return append(calls, a.rounds.Calls(), (&view.View{Store: own, Caller: caller}).Calls()), err
+	if err != nil {
+		return nil, err
+	}
+	choices, err := chosen.Calls(func(ctx context.Context) string { _, name := caller(ctx); return name })
+	if err != nil {
+		return nil, err
+	}
+	lists := &view.View{Store: own, Caller: caller, LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }}
+	return append(calls, a.rounds.Calls(), lists.Calls(), choices), nil
 }
 
 // caller is the person behind a request, or whose key it carries.

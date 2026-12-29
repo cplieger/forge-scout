@@ -30,7 +30,7 @@ func (c *Connection) ReadWorkflows(ctx context.Context, now time.Time, quiet boo
 	if err != nil {
 		return err
 	}
-	repos = inAnyOrder(slices.DeleteFunc(repos, func(r forge.Repo) bool { return r.Archived }))
+	repos = inAnyOrder(slices.DeleteFunc(repos, func(r forge.Repo) bool { return r.Unread() }))
 	for i, l := range c.Workflows.List(ctx, c.Reader, repos) {
 		if l.Whole() {
 			if err := c.Store.SaveWorkflows(ctx, c.Site, repos[i].ForgeID, l.Asked, l.Rows); err != nil {

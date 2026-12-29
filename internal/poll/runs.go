@@ -70,7 +70,7 @@ func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.
 func runsAsks(repos []forge.Repo, since map[int64]time.Time, now time.Time) []sites.RunsAsk {
 	var asks []sites.RunsAsk
 	for i := range repos {
-		if repos[i].Archived {
+		if repos[i].Unread() {
 			continue
 		}
 		from, ok := since[repos[i].ForgeID]

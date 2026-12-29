@@ -85,6 +85,8 @@ type Item struct {
 	Number   Number  `json:"number"`
 	Comments Number  `json:"comments"`
 	Kept     Kept    `json:"kept"`
+	// LeftOut says that a rule of the settings leaves it out.
+	LeftOut bool `json:"left_out,omitempty"`
 }
 
 // Pull is an open pull request.
@@ -131,6 +133,8 @@ type ItemQuery struct {
 	Label  Texts   `json:"label,omitempty"`
 	Reason Reasons `json:"reason,omitempty"`
 	Sort   Sort    `json:"sort,omitempty"`
+	// LeftOut chooses what a rule leaves out in place of what it does not.
+	LeftOut bool `json:"left_out,omitempty"`
 	httpwire.Page
 }
 
@@ -295,8 +299,10 @@ type Repository struct {
 	Issues        Number `json:"issues"`
 	Findings      Number `json:"findings"`
 	Archived      bool   `json:"archived"`
-	Fork          bool   `json:"fork"`
-	Private       bool   `json:"private"`
+	// LeftOut says that it is not read, by a rule or because it is a fork.
+	LeftOut bool `json:"left_out"`
+	Fork    bool `json:"fork"`
+	Private bool `json:"private"`
 }
 
 // RepositoryQuery chooses among repositories.
@@ -304,5 +310,6 @@ type RepositoryQuery struct {
 	Of
 	Archived *bool `json:"archived,omitempty"`
 	Fork     *bool `json:"fork,omitempty"`
+	LeftOut  *bool `json:"left_out,omitempty"`
 	httpwire.Page
 }

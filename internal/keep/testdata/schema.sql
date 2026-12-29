@@ -132,6 +132,7 @@ CREATE TABLE repositories(
   default_branch text    not null,
   url            text    not null,
   archived       integer not null check(archived in (0, 1)),
+  left_out       integer not null check(left_out in (0, 1)),
   fork           integer not null check(fork in (0, 1)),
   private        integer not null check(private in (0, 1)),
   asked_at       integer not null,

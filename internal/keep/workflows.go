@@ -93,7 +93,7 @@ func (s *Store) Workflows(ctx context.Context, site int64) (all []forge.Workflow
 }
 
 func workflowsOf(ctx context.Context, tx *sqlitestore.Tx, site int64) ([]forge.Workflow, map[int64]time.Time, error) {
-	all, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Workflow, error) { return scanWorkflow(r) }, `select `+workflowColumns+` join repositories r on r.site = w.site and r.number = w.repository and not r.archived where w.site = ?`, site)
+	all, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Workflow, error) { return scanWorkflow(r) }, `select `+workflowColumns+` join repositories r on r.site = w.site and r.number = w.repository and not r.archived and not r.left_out where w.site = ?`, site)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -104,6 +104,6 @@ func workflowsOf(ctx context.Context, tx *sqlitestore.Tx, site int64) ([]forge.W
 		failed := r.Scan(&repository, &at)
 		listed[repository] = timeOf(at)
 		return failed
-	}, `select number, workflows_at from repositories where site = ? and workflows_at is not null and not archived`, site)
+	}, `select number, workflows_at from repositories where site = ? and workflows_at is not null and not archived and not left_out`, site)
 	return all, listed, err
 }

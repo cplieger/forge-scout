@@ -50,7 +50,7 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool)) (
 			},
 			{
 				Name: "connections.save", Method: http.MethodPut, Path: "/connections/{id}", Access: wire.Right(access.RightConnections), IfMatch: true, Adapter: name,
-				Params: reflect.TypeFor[Params](), Request: reflect.TypeFor[Change](), Response: reflect.TypeFor[Doc](), Codes: []errcode.Code{wire.CodeConnectionUnknown},
+				Params: reflect.TypeFor[Params](), Request: reflect.TypeFor[Edit](), Response: reflect.TypeFor[Doc](), Codes: []errcode.Code{wire.CodeConnectionUnknown},
 				Summary: "Change a connection", Description: "Gives a connection another name and other owners, both whole. Its address and its token are changed with forge.check and forge.connect.",
 			},
 		},
@@ -81,7 +81,7 @@ func (s *Service) get(ctx context.Context, c httpwire.Call[Params, none, none, n
 	return s.doc(&v), nil
 }
 
-func (s *Service) change(ctx context.Context, c httpwire.Call[Params, none, Change, none]) (Doc, error) {
+func (s *Service) change(ctx context.Context, c httpwire.Call[Params, none, Edit, none]) (Doc, error) {
 	revision, err := strconv.ParseInt(c.IfMatch, 10, 64)
 	if err != nil {
 		revision = 0
@@ -125,14 +125,14 @@ func (s *Service) doc(c *keep.Connection) Doc {
 	return d
 }
 
-func reading(at *poll.Standing) Reading {
+func reading(at *poll.Standing) Progress {
 	told := func(t time.Time) *time.Time {
 		if t.IsZero() {
 			return nil
 		}
 		return new(t.UTC())
 	}
-	r := Reading{ReadAt: told(at.Read), WholeAt: told(at.Whole), NextAt: told(at.Next), Reason: Name(at.Trouble), State: StateCurrent}
+	r := Progress{ReadAt: told(at.Read), WholeAt: told(at.Whole), NextAt: told(at.Next), Reason: Name(at.Trouble), State: StateCurrent}
 	switch {
 	case at.Trouble != "":
 		r.State, r.Since = StateFailing, told(at.Since)

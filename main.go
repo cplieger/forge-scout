@@ -31,13 +31,15 @@ type proc struct {
 	stdout io.Writer
 	stderr io.Writer
 	logger *slog.Logger
-	args   []string
+	// level is the logger's, which a setting changes.
+	level *slog.LevelVar
+	args  []string
 }
 
 func main() {
-	slogx.Setup(slogx.Options{Format: slogx.JSON, Output: os.Stdout})
+	level := slogx.Setup(slogx.Options{Format: slogx.JSON, Output: os.Stdout})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default()})
+	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level})
 	stop()
 	os.Exit(code)
 }

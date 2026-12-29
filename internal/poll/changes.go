@@ -37,7 +37,7 @@ func (c *Connection) Changes(ctx context.Context, told *Told) error {
 	if err != nil {
 		return err
 	}
-	leave := leaveArchived(repos, known, lists)
+	leave := leaveUnread(repos, known, lists)
 	ended, unclear := endings(known, lists)
 	ours := c.ours(repos, reads)
 	compared := Compare(known, lists, ours)

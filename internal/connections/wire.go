@@ -135,12 +135,12 @@ type Doc struct {
 	Owners Owners `json:"owners"`
 	// Version is what forge.delete takes.
 	Version     forgewire.Version `json:"version"`
-	Reading     Reading           `json:"reading"`
+	Reading     Progress          `json:"reading"`
 	HomeNetwork bool              `json:"home_network"`
 }
 
-// Reading is how the reading of a connection stands.
-type Reading struct {
+// Progress is how the reading of a connection stands.
+type Progress struct {
 	// ReadAt is when the last round that read something ended, and WholeAt when
 	// the last one did that read everything, and not only what had changed.
 	ReadAt  *time.Time `json:"read_at"`
@@ -177,8 +177,8 @@ type Params struct {
 	ID wire.ConnectionID `json:"id"`
 }
 
-// Change is connections.save's body: the whole of what it changes.
-type Change struct {
+// Edit is connections.save's body: the whole of what it changes.
+type Edit struct {
 	Name   Name   `json:"name"`
 	Owners Owners `json:"owners"`
 }

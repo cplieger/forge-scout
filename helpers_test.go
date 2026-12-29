@@ -53,12 +53,14 @@ func (l *logBuf) find(msg string) (map[string]any, bool) {
 func newProc(vars map[string]string, args ...string) (*proc, *logBuf, *bytes.Buffer) {
 	logs, stderr := &logBuf{}, &bytes.Buffer{}
 	lookup := func(k string) (string, bool) { v, ok := vars[k]; return v, ok }
-	return &proc{args: args, lookup: lookup, stdout: &bytes.Buffer{}, stderr: stderr, logger: slog.New(slog.NewJSONHandler(logs, nil))}, logs, stderr
+	level := &slog.LevelVar{}
+	return &proc{args: args, lookup: lookup, stdout: &bytes.Buffer{}, stderr: stderr, level: level, logger: slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: level}))}, logs, stderr
 }
 
 // daemon is a forge-scout running in the test.
 type daemon struct {
 	logs              *logBuf
+	level             *slog.LevelVar
 	cancel            context.CancelFunc
 	code              chan int
 	client            *http.Client
@@ -76,7 +78,7 @@ func start(t *testing.T, vars map[string]string) *daemon {
 	t.Helper()
 	p, logs, _ := newProc(vars)
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &daemon{logs: logs, cancel: cancel, code: make(chan int, 1)}
+	d := &daemon{logs: logs, level: p.level, cancel: cancel, code: make(chan int, 1)}
 	go func() { d.code <- run(ctx, p) }()
 	t.Cleanup(func() { d.stop(t) })
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {

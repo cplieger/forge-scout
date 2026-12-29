@@ -38,7 +38,7 @@ func TestAListThatASiteDoesNotHaveIsNotMissed(t *testing.T) {
 
 func TestHowLongARoundWaits(t *testing.T) {
 	const minute = time.Minute
-	d := &reader{r: NewRounds(&Config{Every: 10 * minute})}
+	d := &reader{r: NewRounds(&Config{Choices: func() Choices { return Choices{Every: 10 * minute} }})}
 	for i, step := range []struct {
 		why      string
 		err      error
