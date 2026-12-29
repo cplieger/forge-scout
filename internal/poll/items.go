@@ -26,9 +26,9 @@ type Compared struct {
 
 // Compare holds lists against known. A list that was cut takes nothing away,
 // what is not known never replaces what is, and an answer to an older request
-// never replaces a newer one's. ours reports a repository that still stands in
-// an owner's list: an item of another is kept for no owner.
-func Compare(known map[forge.Address]*forge.Held, lists []sites.ItemList, ours func(ref string) bool) Compared {
+// never replaces a newer one's. ours reports an item whose repository can still
+// stand in an owner's list: one of another repository is kept for no owner.
+func Compare(known map[forge.Address]*forge.Held, lists []sites.ItemList, ours func(it *forge.Item) bool) Compared {
 	seen, order := together(lists)
 	var out Compared
 	for _, k := range order {
@@ -89,8 +89,8 @@ func together(lists []sites.ItemList) (map[forge.Address]*forge.Held, []forge.Ad
 // untold is the part of what keeps it that no whole list answers for: its list
 // was cut, was not read this time, or holds only what changed since it was
 // updated.
-func untold(it *forge.Item, updated time.Time, lists []sites.ItemList, ours func(ref string) bool) forge.Why {
-	told := forge.Why{Owner: !ours(it.RepoRef)}
+func untold(it *forge.Item, updated time.Time, lists []sites.ItemList, ours func(it *forge.Item) bool) forge.Why {
+	told := forge.Why{Owner: !ours(it)}
 	for i := range lists {
 		if l := &lists[i]; l.Whole() && !updated.Before(l.Since) && covers(l, it) {
 			told = told.Or(l.For)

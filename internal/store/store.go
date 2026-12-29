@@ -35,6 +35,8 @@ type Files struct {
 	Own, Accounts *sqlitestore.DB // nil where the file does not open
 	set           *sqlitestore.Set
 	broken        []Broken
+	// New says that the files were made just now.
+	New bool
 }
 
 // Broken is a file that does not open, and why.
@@ -54,14 +56,16 @@ func Open(ctx context.Context, data, version string, logger *slog.Logger) (*File
 			{Name: Own, Parts: []sqlitestore.Part{keep.Part}},
 		},
 	}
-	set, err := sqlitestore.Open(ctx, c)
+	f := &Files{}
+	var err error
+	f.set, err = sqlitestore.Open(ctx, c)
 	if errors.Is(err, sqlitestore.ErrMissing) && neverStarted(data) {
-		set, err = sqlitestore.Create(ctx, c)
+		f.New = true
+		f.set, err = sqlitestore.Create(ctx, c)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("store: %w", err)
 	}
-	f := &Files{set: set}
 	f.Accounts = f.open(Accounts)
 	if f.Own = f.open(Own); f.Own != nil {
 		if err := f.Own.Limit(ctx, maxBytes); err != nil {

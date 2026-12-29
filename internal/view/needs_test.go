@@ -52,3 +52,28 @@ func TestWhatAQueryTakes(t *testing.T) {
 		}
 	}
 }
+
+// TestHowManyThingsWait holds two reasons of one thing together, and things that
+// look alike apart.
+func TestHowManyThingsWait(t *testing.T) {
+	row := func(change func(*keep.Need)) string {
+		n := &keep.Need{Kind: "finding", Site: 1, RepoID: 11, Title: "the same title"}
+		change(n)
+		return thing(n)
+	}
+	apart := []string{
+		row(func(n *keep.Need) { n.Finding = "code 1" }), row(func(n *keep.Need) { n.Finding = "code 2" }), row(func(n *keep.Need) { n.Finding, n.RepoID = "code 1", 12 }),
+		row(func(n *keep.Need) { n.Kind, n.Workflow, n.Branch = "workflow", "ci", "main" }), row(func(n *keep.Need) { n.Kind, n.Workflow, n.Branch = "workflow", "ci", "v1" }),
+		row(func(n *keep.Need) { n.Kind, n.Item.Number = "issue", 1 }), row(func(n *keep.Need) { n.Kind, n.Item.Number = "pull_request", 1 }), row(func(n *keep.Need) { n.Kind, n.Item.Number, n.Site = "issue", 1, 2 }),
+	}
+	for i, a := range apart {
+		for j, b := range apart {
+			if (a == b) != (i == j) {
+				t.Errorf("things %d and %d are one: %v", i, j, a == b)
+			}
+		}
+	}
+	if row(func(n *keep.Need) { n.Finding, n.Reason = "code 1", needs.FindingSevere }) != apart[0] {
+		t.Error("two reasons of one thing are two things")
+	}
+}

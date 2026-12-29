@@ -4,9 +4,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -153,8 +157,17 @@ func TestAPersonConnectsASite(t *testing.T) {
 		t.Errorf("a connection that is not there = %d %s", a.status, a.body)
 	}
 
-	header := p.header
+	header, before := p.header, p.logs
 	p.stop(t)
+	files, err := filepath.Glob(filepath.Join(data, "sqlite-live", "*"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if b, err := os.ReadFile(f); err != nil || strings.Contains(string(b), token) {
+			t.Errorf("%s has the token in clear, or does not read: %v", filepath.Base(f), err)
+		}
+	}
 	p = &person{daemon: start(t, local(data)), header: header}
 	var list struct {
 		Items []connection
@@ -178,17 +191,8 @@ func TestAPersonConnectsASite(t *testing.T) {
 		t.Errorf("the list after the removal = %d %s", a.status, a.body)
 	}
 
-	if strings.Contains(p.logs.String(), token) {
+	if strings.Contains(before.String()+p.logs.String(), token) {
 		t.Error("the log has the token")
-	}
-	files, err := filepath.Glob(filepath.Join(data, "sqlite-live", "*"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		if b, err := os.ReadFile(f); err != nil || strings.Contains(string(b), token) {
-			t.Errorf("%s has the token in clear, or does not read: %v", filepath.Base(f), err)
-		}
 	}
 }
 
@@ -214,9 +218,54 @@ func TestAConnectionKeepsItsAccountAndItsSite(t *testing.T) {
 	if c := p.connection(t, "mine"); c.WebURL != moved {
 		t.Errorf("after the move: %+v", c)
 	}
-	// The old address is free again, the new one is not.
 	if a := p.connect(t, "again", moved, token); a.status != http.StatusOK {
 		t.Errorf("a second token of the same account = %d %s", a.status, a.body)
+	}
+}
+
+// TestATokenStaysAtItsSite moves one of two connections at a site to another
+// address: the other one's token is not sent there.
+func TestATokenStaysAtItsSite(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	_, old := hub(t, "me", 1)
+	_, behind := hub(t, "me", 1)
+	at, err := url.Parse(behind)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	sent := map[string]int{}
+	watched := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		sent[r.Header.Get("Authorization")]++
+		mu.Unlock()
+		httputil.NewSingleHostReverseProxy(at).ServeHTTP(w, r)
+	}))
+	t.Cleanup(watched.Close)
+	moved := watched.URL
+	const other = "ghp_of-another-connection"
+	for key, tok := range map[string]string{"mine": token, "other": other} {
+		if a := p.connect(t, key, old, tok, "me"); a.status != http.StatusOK {
+			t.Fatalf("connect %s = %d %s", key, a.status, a.body)
+		}
+	}
+	if a := p.connect(t, "mine", moved, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("the move = %d %s", a.status, a.body)
+	}
+	var c connection
+	for deadline := time.Now().Add(20 * time.Second); c.Reading.State != "failing" || p.connection(t, "mine").Reading.State != "current"; time.Sleep(20 * time.Millisecond) {
+		if c = p.connection(t, "other"); time.Now().After(deadline) {
+			t.Fatalf("the other connection = %+v", c)
+		}
+	}
+	if c.WebURL != moved || c.Reading.Reason != "reconnect_required" {
+		t.Errorf("the other connection = %+v, want it to ask for a new token", c)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if sent["Bearer "+other] != 0 || sent["Bearer "+token] == 0 {
+		t.Errorf("the new address saw the other connection's token %d times and its own %d times", sent["Bearer "+other], sent["Bearer "+token])
 	}
 }
 
@@ -243,6 +292,7 @@ func TestAKeyConnectsNothing(t *testing.T) {
 		body         any
 	}{
 		{http.MethodPost, "/forges/check", m{"key": "x", "token": token, "connection": m{"web_url": web, "kind": "github", "name": "", "owners": []string{}, "home_network": true}}},
+		{http.MethodPost, "/forges/connect", m{"key": "x", "token": token, "check_ticket": "x", "connection": m{"web_url": web, "kind": "github", "name": "", "owners": []string{}, "home_network": true}}},
 		{http.MethodDelete, "/forges/home?version=" + version, nil},
 	} {
 		if a := p.do(t, tc.method, tc.path, tc.body, nil); a.status != http.StatusForbidden || a.code(t) != "person_required" {

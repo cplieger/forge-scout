@@ -19,8 +19,8 @@ type Settled struct {
 
 // Settle reads answers about items that known holds. Only what the site says
 // has ended leaves: an answer that did not come takes nothing away. ours reports
-// a repository that still stands in an owner's list.
-func Settle(known map[forge.Address]*forge.Held, answers []sites.Answer, ours func(ref string) bool) Settled {
+// an item whose repository can still stand in an owner's list.
+func Settle(known map[forge.Address]*forge.Held, answers []sites.Answer, ours func(it *forge.Item) bool) Settled {
 	var out Settled
 	for i := range answers {
 		a := &answers[i]
@@ -33,7 +33,7 @@ func Settle(known map[forge.Address]*forge.Held, answers []sites.Answer, ours fu
 		case sites.FateClosed, sites.FateGone:
 			out.Leave = append(out.Leave, keep.Ended{Address: k, Asked: a.Asked})
 		case sites.FateOpen:
-			out.open(k, was, a, ours(k.Repo))
+			out.open(k, was, a, ours(&was.Item))
 		case sites.FateHidden, sites.FateUnread:
 			out.lost(was, a)
 		}

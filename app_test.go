@@ -123,8 +123,16 @@ func TestADamagedFileIsNamed(t *testing.T) {
 			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_store_open_failed{file="`+file+`"} 1`) {
 				t.Error("/metrics does not name the file")
 			}
-			if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", nil); a.status != http.StatusServiceUnavailable || a.code(t) != "store_unavailable" {
-				t.Errorf("the API = %d %s", a.status, a.body)
+			// People still sign in while the app's own file is damaged.
+			state, code := http.StatusServiceUnavailable, "accounts_unavailable"
+			if file == "forge-scout" {
+				state, code = http.StatusOK, "store_unavailable"
+			}
+			if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", nil); a.status != state {
+				t.Errorf("the state of the sign-in = %d %s, want %d", a.status, a.body, state)
+			}
+			if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/needs", "", nil); a.status != http.StatusServiceUnavailable || a.code(t) != code {
+				t.Errorf("a call of the app's own = %d %s, want %s", a.status, a.body, code)
 			}
 			d.stop(t)
 			if now, err := os.ReadFile(path); err != nil || string(now) != string(kept) {
@@ -174,6 +182,39 @@ func TestAStartThatIsRefused(t *testing.T) {
 			// Nothing is left running: a start with good variables works.
 			start(t, local(data)).stop(t)
 		})
+	}
+}
+
+// TestALostKeyIsNoFirstStart takes the key file away, and puts it back.
+func TestALostKeyIsNoFirstStart(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	p := signedIn(t, local(data))
+	if _, found := p.logs.find("store.key.lost"); found {
+		t.Error("a first start says that the key is lost")
+	}
+	_, web := hub(t, "me", 1)
+	if a := p.connect(t, "home", web, token); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	header := p.header
+	p.stop(t)
+	key := filepath.Join(data, "keys", "forge-scout.key")
+	for _, step := range []struct {
+		from, to, token string
+		lost            bool
+	}{{key, key + ".away", "missing", true}, {key + ".away", key, "set", false}} {
+		if err := os.Rename(step.from, step.to); err != nil {
+			t.Fatal(err)
+		}
+		p = &person{daemon: start(t, local(data)), header: header}
+		if _, found := p.logs.find("store.key.lost"); found != step.lost {
+			t.Errorf("with the key at %s the log says that it is lost: %v", filepath.Base(step.to), found)
+		}
+		if c := p.connection(t, "home"); c.Token != step.token {
+			t.Errorf("with the key at %s the token is %s, want %s", filepath.Base(step.to), c.Token, step.token)
+		}
+		p.stop(t)
 	}
 }
 

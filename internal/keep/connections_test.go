@@ -6,6 +6,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/needs"
 )
 
 // TestARemovedConnectionLeavesNothingBehind removes one of two connections at a
@@ -37,6 +38,38 @@ func TestARemovedConnectionLeavesNothingBehind(t *testing.T) {
 	}
 	if n := rows(t, s, "sites"); n != 1 {
 		t.Errorf("%d sites, want the one the mutes hang on", n)
+	}
+}
+
+// TestASiteThatMovesIsReadAgain gives a site another address: a mute stays, and
+// nothing that was read at the old one.
+func TestASiteThatMovesIsReadAgain(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	h := full(1)
+	save(t, s, site, first, []forge.Held{h})
+	if err := s.SaveRead(t.Context(), first, "any list", at(1), true, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Judge(t.Context(), site, at(2), func(*keep.Stand) []needs.Waiting {
+		return []needs.Waiting{{Reason: needs.Idle, Item: h.Item.Address(), RepoID: 11, Mark: "a"}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waits, err := s.Waits(t.Context(), site)
+	if err != nil || len(waits) != 1 {
+		t.Fatalf("Waits = %+v, %v", waits, err)
+	}
+	if done, err := s.Mute(t.Context(), waits[0].ID, "a", "me", at(3)); err != nil || !done {
+		t.Fatalf("Mute = %v, %v", done, err)
+	}
+	if err := s.SaveConnection(t.Context(), &keep.Connection{Key: "first", Kind: "github", Web: "https://moved.example"}, 0); err != nil {
+		t.Fatal(err)
+	}
+	for table, want := range map[string]int{"items": 0, "repositories": 0, "waiting": 0, "reads": 0, "kept": 0, "mutes": 1, "connections": 2, "sites": 1} {
+		if n := rows(t, s, table); n != want {
+			t.Errorf("%d rows in %s after the move, want %d", n, table, want)
+		}
 	}
 }
 

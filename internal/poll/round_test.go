@@ -180,7 +180,7 @@ func TestARenamedRepositoryKeepsItsItems(t *testing.T) {
 func turn(t *testing.T, c *poll.Connection, minute int) (changed bool, all []keep.Waits) {
 	t.Helper()
 	var told poll.Told
-	for _, err := range []error{c.Repositories(t.Context(), &told), c.Items(t.Context(), &told), c.Runs(t.Context(), at(minute), &told)} {
+	for _, err := range []error{c.Repositories(t.Context(), &told), c.Items(t.Context(), &told), c.Runs(t.Context(), at(minute), false, &told)} {
 		if err != nil {
 			t.Fatal(err)
 		}

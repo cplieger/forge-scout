@@ -149,9 +149,30 @@ func siteOf(ctx context.Context, tx *sqlitestore.Tx, was, c *Connection) (id int
 	case was.Kind != c.Kind:
 		return 0, ErrOtherSite
 	}
-	_, err = tx.ExecContext(ctx, `update sites set web = ? where id = ?`, c.Web, was.Site)
-	return was.Site, err
+	return was.Site, move(ctx, tx, was.Site, c.Web)
 }
+
+// move gives a site another address. What was read there goes, since nobody knows
+// that the same repositories have the same numbers here: it is read again. What
+// people made stays.
+func move(ctx context.Context, tx *sqlitestore.Tx, site int64, web string) error {
+	for _, q := range []string{
+		`delete from waiting where site = ?1`,
+		`delete from items where site = ?1`,
+		`delete from repositories where site = ?1`,
+		`delete from ended where site = ?1`,
+		`delete from workflow_off_since where site = ?1`,
+		`delete from reads where connection in (select id from connections where site = ?1)`,
+	} {
+		if err := exec(ctx, tx, q, site); err != nil {
+			return err
+		}
+	}
+	return errors.Join(exec(ctx, tx, `update sites set web = ? where id = ?`, web, site), changed(ctx, tx, readKinds...))
+}
+
+// readKinds are the kinds of what a reading brings.
+var readKinds = []string{ChangedRepositories, ChangedPulls, ChangedIssues, ChangedRuns, ChangedWorkflows, ChangedFindings, ChangedWaiting}
 
 func saveOwners(ctx context.Context, tx *sqlitestore.Tx, connection int64, owners []string) error {
 	if err := exec(ctx, tx, `delete from connection_owners where connection = ?`, connection); err != nil {
@@ -247,5 +268,5 @@ func endConnection(ctx context.Context, tx *sqlitestore.Tx, c *Connection) error
 			return err
 		}
 	}
-	return changed(ctx, tx, ChangedConnections, ChangedRepositories, ChangedPulls, ChangedIssues, ChangedRuns, ChangedWorkflows, ChangedFindings, ChangedWaiting)
+	return errors.Join(changed(ctx, tx, ChangedConnections), changed(ctx, tx, readKinds...))
 }

@@ -13,6 +13,10 @@ import (
 // ChangedRepositories is the kind of a change of the repositories.
 const ChangedRepositories = "repositories"
 
+// DaysOfRuns is how the last days of all runs are called, which are read once a
+// day.
+const DaysOfRuns = "days of runs"
+
 // RepositoriesOf is how the list of owner's repositories is called in
 // [Store.Reads].
 func RepositoriesOf(owner string) string { return "repositories " + owner }

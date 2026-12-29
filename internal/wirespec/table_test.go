@@ -1,0 +1,97 @@
+package wirespec_test
+
+import (
+	"cmp"
+	"log/slog"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/cplieger/access/accesswire/accesswiretest"
+	"github.com/cplieger/forge-scout/internal/accounts"
+	"github.com/cplieger/forge-scout/internal/connections"
+	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/view"
+	"github.com/cplieger/forge-scout/internal/wirespec"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/go/sealed/v2"
+)
+
+// table is forge-scout's own calls.
+func table(t *testing.T) *httpwire.Table {
+	t.Helper()
+	conns, err := connections.New(&connections.Config{Store: keep.New(nil), Keys: &sealed.Sealer{}, Logger: slog.New(slog.DiscardHandler)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rounds := poll.NewRounds(&poll.Config{})
+	calls, err := conns.Calls(rounds.Standing)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{}).Calls())...)
+}
+
+// TestWhoMayCallWhat sends every call as every kind of caller: nobody, people and
+// keys with and without the right, with an old and a fresh sign-in.
+func TestWhoMayCallWhat(t *testing.T) {
+	rate, err := httpserver.NewKeyedRateLimiter(httpserver.KeyedRate{Burst: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := sealed.OpenKeyFile(t.Context(), filepath.Join(t.TempDir(), "keys", "key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = keys.Close() })
+	if err := keys.Create(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	api := table(t)
+	api.Adapters = api.Adapters[1:] // without the document, whose calls ask nobody
+	httpwiretest.AccessMatrix(t, api, accesswiretest.Guard(t, accounts.Rights()), accesswiretest.Credentials(t, accounts.Rights()), accesswiretest.Expect,
+		httpwire.WithSchema(wirespec.Document), httpwire.WithSealer(keys.Sealer()), httpwire.WithKeyRate(rate),
+		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))
+}
+
+// TestTheRightEachCallAsksFor holds the calls that change something to the list a
+// person agreed to.
+func TestTheRightEachCallAsksFor(t *testing.T) {
+	derived, err := httpwire.Derive(table(t), accesswiretest.Guard(t, accounts.Rights()).Codes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		"connections.save": "connections", "connections.refresh": "triage", "needs.mute": "triage", "needs.unmute": "triage", "needs.seen": "view, a person",
+		"forge.detect": "connections, a person, confirmed", "forge.check": "connections, a person, confirmed", "forge.connect": "connections, a person, confirmed", "forge.delete": "connections, a person, confirmed",
+		"forge.device.begin": "connections, a person, confirmed", "forge.device.read": "connections, a person, confirmed", "forge.device.cancel": "connections, a person, confirmed",
+	}
+	for i := range derived.Endpoints {
+		e := &derived.Endpoints[i]
+		if e.Access.Class == httpwire.Public {
+			if e.Method != http.MethodGet || !slices.Contains([]string{"document.get", "document.version", "document.reference", "document.api_catalog"}, e.Name) {
+				t.Errorf("%s asks nobody who they are", e.Name)
+			}
+			continue
+		}
+		got := []string{e.Access.Scope}
+		if e.Access.Class == httpwire.Session {
+			got = append(got, "a person")
+		}
+		if e.Access.RecentAuth != 0 {
+			got = append(got, "confirmed")
+		}
+		if text := strings.Join(got, ", "); text != cmp.Or(want[e.Name], "view") {
+			t.Errorf("%s asks for %s, want %s", e.Name, text, cmp.Or(want[e.Name], "view"))
+		}
+		delete(want, e.Name)
+	}
+	if len(want) > 0 {
+		t.Errorf("no such calls: %v", want)
+	}
+}

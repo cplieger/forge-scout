@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"reflect"
 	"slices"
+	"strconv"
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/wire"
@@ -29,7 +30,7 @@ func TestShortWalksAList(t *testing.T) {
 			Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[int]](), Summary: "List", Description: "Lists.",
 		}},
 	}, []httpwire.Binding{httpwire.Bind("numbers.list", func(_ context.Context, c httpwire.Call[httpwire.None, wire.Query, httpwire.None, httpwire.None]) (httpwire.List[int], error) {
-		return wire.Short(&c, all)
+		return wire.Short(&c, all, func(n *int) string { return strconv.Itoa(*n) })
 	})}, httpwire.WithSchema([]byte(`{"openapi":"3.2.0"}`)))
 	if err != nil {
 		t.Fatal(err)
@@ -59,5 +60,24 @@ func TestShortWalksAList(t *testing.T) {
 	}
 	if first.PrevCursor != "" || last.NextCursor != "" {
 		t.Error("the list goes on beyond its ends")
+	}
+
+	// Rows come and go between two pages.
+	for name, tc := range map[string]struct {
+		now        []int
+		next, prev []int
+	}{
+		"one comes before":      {now: []int{0, 1, 2, 3, 4, 5, 6, 7}, next: []int{4, 5, 6}, prev: []int{1, 2, 3}},
+		"one goes before":       {now: []int{2, 3, 4, 5, 6, 7}, next: []int{4, 5, 6}, prev: []int{2, 3, 4}},
+		"the last one goes":     {now: []int{1, 2, 4, 5, 6, 7}, next: []int{5, 6, 7}, prev: []int{1, 2, 4}},
+		"nothing is left there": {now: []int{1}, prev: []int{1}},
+	} {
+		all = tc.now
+		if got := read(first.NextCursor).Items; !slices.Equal(got, tc.next) {
+			t.Errorf("%s: the page after 1, 2, 3 = %v, want %v", name, got, tc.next)
+		}
+		if got := read(second.PrevCursor).Items; !slices.Equal(got, tc.prev) {
+			t.Errorf("%s: the page before 4 = %v, want %v", name, got, tc.prev)
+		}
 	}
 }

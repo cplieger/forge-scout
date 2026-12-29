@@ -6,6 +6,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/cplieger/access/accesswire"
@@ -61,29 +62,41 @@ type Query struct {
 }
 
 // Short answers the page of all a call asks for, where all is a list that is
-// short enough to be read whole each time.
-func Short[P, Q, B, H, T any](c *httpwire.Call[P, Q, B, H], all []T) (l httpwire.List[T], err error) {
+// short enough to be read whole each time. key names a row and is its own: a page
+// goes on behind the last row of the one before, also when rows have come or gone
+// since.
+func Short[P, Q, B, H, T any](c *httpwire.Call[P, Q, B, H], all []T, key func(*T) string) (l httpwire.List[T], err error) {
 	pos, back, err := c.OpenCursor(nil)
 	if err != nil {
 		return l, err
 	}
-	at, size := 0, c.Limit
-	if len(pos) == 4 {
-		at = min(int(binary.BigEndian.Uint32(pos)), len(all))
+	at := 0
+	if len(pos) >= 4 {
+		if at = slices.IndexFunc(all, func(v T) bool { return key(&v) == string(pos[4:]) }); at < 0 {
+			at = min(int(binary.BigEndian.Uint32(pos)), len(all)) // the row is gone
+		} else if !back {
+			at++
+		}
 	}
 	if back {
-		at = max(at-size, 0)
+		at = max(at-c.Limit, 0)
 	}
-	end := min(at+size, len(all))
+	end := min(at+c.Limit, len(all))
 	l.Items, l.Offset, l.Total = all[at:end], int64(at), int64(len(all))
-	place := func(n int) []byte { return binary.BigEndian.AppendUint32(nil, uint32(n)) } //nolint:gosec // G115: a short list
+	place := func(n, row int) []byte {
+		pos := binary.BigEndian.AppendUint32(nil, uint32(n)) //nolint:gosec // G115: a short list
+		if row < len(all) {
+			pos = append(pos, key(&all[row])...)
+		}
+		return pos
+	}
 	if end < len(all) {
-		if l.NextCursor, err = c.SealNext(place(end)); err != nil {
+		if l.NextCursor, err = c.SealNext(place(end, end-1)); err != nil {
 			return l, err
 		}
 	}
 	if at > 0 {
-		l.PrevCursor, err = c.SealPrev(place(at))
+		l.PrevCursor, err = c.SealPrev(place(at, at))
 	}
 	return l, err
 }

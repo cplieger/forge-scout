@@ -97,17 +97,24 @@ func signal(c chan struct{}) {
 	}
 }
 
-// follow makes the readers those of all.
+// follow makes the readers those of all. It waits for each that ends, so that no
+// connection is ever read twice at a time.
 func (r *Rounds) follow(ctx context.Context, all []keep.Connection) {
+	var over []*reader
 	r.mu.Lock()
-	defer r.mu.Unlock()
 	for id, d := range r.readers {
 		if !slices.ContainsFunc(all, func(c keep.Connection) bool { return c.ID == id && readAlike(&c, &d.at) }) {
 			d.cancel()
-			<-d.done
+			over = append(over, d)
 			delete(r.readers, id)
 		}
 	}
+	r.mu.Unlock()
+	for _, d := range over {
+		<-d.done
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
 	for i := range all {
 		if r.readers[all[i].ID] != nil {
 			continue
@@ -127,7 +134,7 @@ func readAlike(a, b *keep.Connection) bool {
 // Standing is how the reading of a connection stands.
 type Standing struct {
 	// Read is when the last round ended that read something, Whole when the last
-	// one did that read every list to its end.
+	// one did that read everything to its end.
 	Read, Whole time.Time
 	// Since is from when on Trouble holds.
 	Since time.Time
@@ -184,10 +191,10 @@ func (r *Rounds) Refresh(connection int64) (n int) {
 
 // reader reads one connection.
 type reader struct {
-	whole, daily time.Time
-	r            *Rounds
-	cancel       context.CancelFunc
-	done, wake   chan struct{}
+	whole      time.Time
+	r          *Rounds
+	cancel     context.CancelFunc
+	done, wake chan struct{}
 	// c is nil until its site has said who the account is.
 	c     *Connection
 	at    keep.Connection
@@ -251,7 +258,7 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 		d.whole = now
 	}
 	wait := d.wait(why, err)
-	d.settle(&told, why, wait)
+	d.settle(&told, all, why, wait)
 	return wait
 }
 
@@ -283,20 +290,31 @@ func (d *reader) open(ctx context.Context) error {
 // store: what a site does not tell is in told.
 func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) error {
 	c := d.c
-	daily := all && now.Sub(d.daily) >= day
+	// The first reading of the runs goes on where it was cut. After that all days
+	// are tried once a day, whether they come whole or not.
+	var daily, again bool
+	if all {
+		reads, err := c.Store.Reads(ctx, c.ID)
+		if err != nil {
+			return err
+		}
+		last := reads[keep.DaysOfRuns]
+		again = !last.FirstWhole.IsZero()
+		daily = !again || now.Sub(last.Asked) >= day
+	}
 	for _, step := range []struct {
 		do func() error
 		on bool
 	}{
 		{func() error { return c.Repositories(ctx, told) }, all},
 		{func() error { return c.Items(ctx, told) }, all},
-		// The first reading of the runs takes minutes, and what waits is known now.
-		{func() error { return d.judge(ctx) }, d.whole.IsZero()},
 		{func() error { return c.Changes(ctx, told) }, !all},
-		{func() error { return c.Runs(ctx, now, told) }, true},
-		{func() error { return c.DaysOfRuns(ctx, now, told) }, daily},
-		{func() error { return c.ReadWorkflows(ctx, now, daily, told) }, all},
 		{func() error { return c.ReadFindings(ctx, told) }, all},
+		// Days of runs take minutes, and what else waits is known now.
+		{func() error { return d.judge(ctx) }, daily},
+		{func() error { return c.Runs(ctx, now, daily && again, told) }, true},
+		{func() error { return c.ReadWorkflows(ctx, now, daily, told) }, all},
+		{func() error { return c.Store.SaveRead(ctx, c.ID, keep.DaysOfRuns, now, told.missed() == 0, "") }, daily},
 		{func() error { return c.Store.DropOldRuns(ctx, c.Site, now) }, daily},
 		{func() error { return d.judge(ctx) }, true},
 		{func() error { return c.Store.SaveUsage(ctx, d.r.c.Gate.Usage()) }, true},
@@ -307,9 +325,6 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 		if err := step.do(); err != nil {
 			return err
 		}
-	}
-	if daily {
-		d.daily = now
 	}
 	return nil
 }
@@ -376,12 +391,12 @@ func (d *reader) wait(why string, err error) time.Duration {
 }
 
 // settle keeps how the round ended, and says it in the log where that is new.
-func (d *reader) settle(told *Told, why string, wait time.Duration) {
+func (d *reader) settle(told *Told, all bool, why string, wait time.Duration) {
 	now := time.Now()
 	d.mu.Lock()
 	was := d.standing.Trouble
 	s := &d.standing
-	s.Cut, s.Next = len(told.Cut), time.Time{}
+	s.Cut, s.Next = told.missed(), time.Time{}
 	if wait > 0 {
 		s.Next = now.Add(wait)
 	}
@@ -390,7 +405,7 @@ func (d *reader) settle(told *Told, why string, wait time.Duration) {
 	}
 	if why == "" {
 		s.Read = now
-		if len(told.Cut) == 0 {
+		if all && s.Cut == 0 {
 			s.Whole = now
 		}
 	}
@@ -402,5 +417,5 @@ func (d *reader) settle(told *Told, why string, wait time.Duration) {
 	case why == "" && was != "":
 		log.Info("poll.connection.recovered", "reason", was)
 	}
-	log.Debug("poll.round", "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", len(told.Cut), "took", now.Sub(d.began).Round(time.Millisecond))
+	log.Debug("poll.round", "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", told.missed(), "took", now.Sub(d.began).Round(time.Millisecond))
 }

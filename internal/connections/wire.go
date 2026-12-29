@@ -142,7 +142,7 @@ type Doc struct {
 // Reading is how the reading of a connection stands.
 type Reading struct {
 	// ReadAt is when the last round that read something ended, and WholeAt when
-	// the last one did that read every list to its end.
+	// the last one did that read everything, and not only what had changed.
 	ReadAt  *time.Time `json:"read_at"`
 	WholeAt *time.Time `json:"whole_at"`
 	// NextAt is when the next round begins by itself.

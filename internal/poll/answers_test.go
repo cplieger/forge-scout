@@ -49,7 +49,7 @@ func TestSettle(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			ask := sites.ItemAsk{Kind: forge.KindPullRequest, Repo: forge.Repo{Ref: "app"}, Number: 1}
-			got := poll.Settle(tc.known, []sites.Answer{{Ask: ask, Asked: at(tc.asked), Fate: tc.fate, Item: tc.item}}, func(string) bool { return !tc.moved })
+			got := poll.Settle(tc.known, []sites.Answer{{Ask: ask, Asked: at(tc.asked), Fate: tc.fate, Item: tc.item}}, func(*forge.Item) bool { return !tc.moved })
 			if (len(got.Leave) == 1) != tc.leaves || (len(got.Overlooked) == 1) != tc.overlooked {
 				t.Errorf("Settle = leaves %v, overlooked %v, want %v and %v", got.Leave, got.Overlooked, tc.leaves, tc.overlooked)
 			}

@@ -2,7 +2,6 @@
 package view
 
 import (
-	"cmp"
 	"context"
 	"net/http"
 	"reflect"
@@ -100,12 +99,17 @@ func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none,
 		n := need(&all[i], seen)
 		if c.Query.takes(&n) {
 			chosen = append(chosen, n)
-			items[string(n.Site)+" "+string(n.Repository)+" "+string(n.Kind)+" "+string(n.Branch)+" "+cmp.Or(strconv.FormatInt(int64(n.Number), 10), string(n.Title))] = true
+			items[thing(&all[i])] = true
 		}
 	}
 	l.Items = Number(len(items))
-	l.List, err = wire.Short(&c, chosen)
+	l.List, err = wire.Short(&c, chosen, func(n *Need) string { return string(n.ID) })
 	return l, err
+}
+
+// thing names what a reason is of.
+func thing(n *keep.Need) string {
+	return strings.Join([]string{number(n.Site), number(n.RepoID), n.Item.Repo, n.Kind, number(int64(n.Item.Number)), n.Finding, n.Workflow, n.Branch}, "\x1f")
 }
 
 func need(n *keep.Need, seen time.Time) Need {

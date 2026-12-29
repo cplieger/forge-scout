@@ -30,7 +30,7 @@ func TestRunsOverSeveralRounds(t *testing.T) {
 		if err := c.Repositories(t.Context(), &told); err != nil {
 			t.Fatal(err)
 		}
-		if err := c.Runs(t.Context(), now, &told); err != nil {
+		if err := c.Runs(t.Context(), now, false, &told); err != nil {
 			t.Fatalf("Runs = %v", err)
 		}
 		all, err := c.Store.JudgingRuns(t.Context(), c.ID)
@@ -120,7 +120,7 @@ func TestEachRequestsRunIsAskedForByItself(t *testing.T) {
 		workflowRun(f, 9, began.Add(5*time.Hour), "completed", "success")
 		_, all := turn(t, c, 1)
 		var told poll.Told
-		if err := c.Runs(t.Context(), at(1), &told); err != nil || told.RunsAsked > 2 {
+		if err := c.Runs(t.Context(), at(1), false, &told); err != nil || told.RunsAsked > 2 {
 			t.Errorf("Runs = %+v, %v, want no run of the closed request asked for", told, err)
 		}
 		for i := range all {
@@ -154,7 +154,7 @@ func TestAWalkThatWasCutIsReadFromWhereItBegan(t *testing.T) {
 	}
 	c.Reader = refusing(t, f, "ListRuns", 1)
 	var told poll.Told
-	if err := c.Runs(t.Context(), at(1), &told); err != nil || told.Runs != 100 || len(told.Cut) != 1 {
+	if err := c.Runs(t.Context(), at(1), false, &told); err != nil || told.Runs != 100 || len(told.Cut) != 1 {
 		t.Fatalf("Setup: Runs = %+v, %v, want the first page alone", told, err)
 	}
 	after, err := c.Store.RunWalks(t.Context(), c.ID)
@@ -183,7 +183,7 @@ func TestAnOldRunStartedAgainIsFoundOnceADay(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := c.DaysOfRuns(t.Context(), at(91), &poll.Told{}); err != nil {
+	if err := c.Runs(t.Context(), at(91), true, &poll.Told{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, all := turn(t, c, 92); len(all) != 1 || all[0].Reason != needs.WorkflowFailing || all[0].Run != 1 {

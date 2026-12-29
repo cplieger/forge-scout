@@ -62,6 +62,15 @@ func TestRoundsFollowTheConnections(t *testing.T) {
 	}
 	until(t, "the first issue", func() bool { return items() == 1 })
 	until(t, "a whole reading", func() bool { st, ok := r.Standing(at.ID); return ok && !st.Whole.IsZero() && st.Trouble == "" })
+	// All days are read once, however many whole readings follow.
+	runs := f.Sent("GET /repos/{owner}/{repo}/actions/runs")
+	first, _ := r.Standing(at.ID)
+	r.Refresh(at.ID)
+	until(t, "another whole reading", func() bool { st, _ := r.Standing(at.ID); return st.Whole.After(first.Whole) })
+	reads, err := s.Reads(t.Context(), at.ID)
+	if err != nil || reads[keep.DaysOfRuns].Whole.IsZero() || reads[keep.DaysOfRuns].Whole.After(first.Read) {
+		t.Errorf("the days of runs = %+v, %v, want read with the first round alone; %d lists of runs", reads[keep.DaysOfRuns], err, runs)
+	}
 	issue(f, "me/app", 2, "open", "second")
 	until(t, "an issue that came later", func() bool { return items() == 2 })
 	if r.Refresh(at.ID) != 1 || r.Refresh(0) != 1 || r.Refresh(at.ID+1) != 0 {

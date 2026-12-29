@@ -70,7 +70,7 @@ func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, no
 	for i := range all {
 		docs[i] = s.doc(&all[i])
 	}
-	return wire.Short(&c, docs)
+	return wire.Short(&c, docs, func(d *Doc) string { return string(d.ID) })
 }
 
 func (s *Service) get(ctx context.Context, c httpwire.Call[Params, none, none, none]) (Doc, error) {

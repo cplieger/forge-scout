@@ -56,7 +56,7 @@ func (v *View) lists() (rows []httpwire.Endpoint, calls []httpwire.Binding) {
 
 // listed answers the page of those of all that takes takes, in the order of
 // before.
-func listed[Q, S, R any](c *httpwire.Call[none, Q, none, none], all []S, row func(*S) R, takes func(*Q, *R) bool, before func(a, b *R) int) (httpwire.List[R], error) {
+func listed[Q, S, R any](c *httpwire.Call[none, Q, none, none], all []S, row func(*S) R, takes func(*Q, *R) bool, before func(a, b *R) int, id func(*R) ID) (httpwire.List[R], error) {
 	chosen := []R{}
 	for i := range all {
 		if r := row(&all[i]); takes(&c.Query, &r) {
@@ -64,7 +64,7 @@ func listed[Q, S, R any](c *httpwire.Call[none, Q, none, none], all []S, row fun
 		}
 	}
 	slices.SortStableFunc(chosen, func(a, b R) int { return before(&a, &b) })
-	return wire.Short(c, chosen)
+	return wire.Short(c, chosen, func(r *R) string { return string(id(r)) })
 }
 
 // wished reports got as asked for, or not asked for.
@@ -141,7 +141,7 @@ func (v *View) issues(ctx context.Context, c httpwire.Call[none, ItemQuery, none
 	if err != nil {
 		return l, err
 	}
-	return listed(&c, all, itemRow, (*ItemQuery).takes, c.Query.before)
+	return listed(&c, all, itemRow, (*ItemQuery).takes, c.Query.before, func(r *Item) ID { return r.ID })
 }
 
 func (v *View) pulls(ctx context.Context, c httpwire.Call[none, PullQuery, none, none]) (l httpwire.List[Pull], err error) {
@@ -156,7 +156,7 @@ func (v *View) pulls(ctx context.Context, c httpwire.Call[none, PullQuery, none,
 		}
 	}, func(q *PullQuery, r *Pull) bool {
 		return q.takes(&r.Item) && wished(q.Draft, r.Draft) && among(q.Check, r.Checks)
-	}, func(a, b *Pull) int { return c.Query.before(&a.Item, &b.Item) })
+	}, func(a, b *Pull) int { return c.Query.before(&a.Item, &b.Item) }, func(r *Pull) ID { return r.ID })
 }
 
 func (v *View) runs(ctx context.Context, c httpwire.Call[none, RunQuery, none, none]) (l httpwire.List[Run], err error) {
@@ -174,7 +174,7 @@ func (v *View) runs(ctx context.Context, c httpwire.Call[none, RunQuery, none, n
 			among(q.Result, r.Result) && wished(q.Waiting, r.Waiting)
 	}, func(a, b *Run) int {
 		return cmp.Or(newest(a.StartedAt, b.StartedAt), strings.Compare(string(b.ID), string(a.ID)))
-	})
+	}, func(r *Run) ID { return r.ID })
 }
 
 func (v *View) workflows(ctx context.Context, c httpwire.Call[none, WorkflowQuery, none, none]) (l httpwire.List[Workflow], err error) {
@@ -201,7 +201,7 @@ func (v *View) workflows(ctx context.Context, c httpwire.Call[none, WorkflowQuer
 			return 1
 		}
 		return cmp.Or(alphabetic(a.Repository, b.Repository), alphabetic(a.Name, b.Name), strings.Compare(string(a.ID), string(b.ID)))
-	})
+	}, func(r *Workflow) ID { return r.ID })
 }
 
 func (v *View) findings(ctx context.Context, c httpwire.Call[none, FindingQuery, none, none]) (l httpwire.List[Finding], err error) {
@@ -220,7 +220,7 @@ func (v *View) findings(ctx context.Context, c httpwire.Call[none, FindingQuery,
 		return q.covers(r.Repository, r.Title, r.Rule, r.Package, r.Place) && among(q.Kind, r.Kind) && among(q.Severity, r.Severity) && wished(q.Leaked, r.Leaked)
 	}, func(a, b *Finding) int {
 		return cmp.Or(cmp.Compare(slices.Index(worst, string(a.Severity)), slices.Index(worst, string(b.Severity))), newest(a.CreatedAt, b.CreatedAt), strings.Compare(string(a.ID), string(b.ID)))
-	})
+	}, func(r *Finding) ID { return r.ID })
 }
 
 func (v *View) repositories(ctx context.Context, c httpwire.Call[none, RepositoryQuery, none, none]) (l httpwire.List[Repository], err error) {
@@ -237,5 +237,5 @@ func (v *View) repositories(ctx context.Context, c httpwire.Call[none, Repositor
 		return q.covers(r.Path) && wished(q.Archived, r.Archived) && wished(q.Fork, r.Fork)
 	}, func(a, b *Repository) int {
 		return cmp.Or(alphabetic(a.Path, b.Path), strings.Compare(string(a.ID), string(b.ID)))
-	})
+	}, func(r *Repository) ID { return r.ID })
 }

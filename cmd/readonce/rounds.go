@@ -127,7 +127,7 @@ func round(ctx context.Context, c *poll.Connection, rep *report, repositories, l
 		on   bool
 	}{
 		{on: runs != "only", read: func() error { return read(ctx, &told) }},
-		{on: runs != "", read: func() error { return c.Runs(ctx, time.Now(), &told) }},
+		{on: runs != "", read: func() error { return c.Runs(ctx, time.Now(), false, &told) }},
 		{on: runs != "" && repositories, read: func() error { return c.ReadWorkflows(ctx, time.Now(), true, &told) }},
 		{on: !look, read: func() error { return c.ReadFindings(ctx, &told) }},
 	}

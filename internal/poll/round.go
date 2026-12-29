@@ -59,6 +59,26 @@ func in(repos []forge.Repo) func(ref string) bool {
 	return func(ref string) bool { return refs[ref] }
 }
 
+// ours reports an item of a repository of one of c's owners: one of repos, or one
+// whose owner's repositories were never read whole, so that nobody knows.
+func (c *Connection) ours(repos []forge.Repo, reads map[string]keep.Read) func(it *forge.Item) bool {
+	held := in(repos)
+	return func(it *forge.Item) bool {
+		return held(it.RepoRef) || slices.Contains(c.Owners, it.Owner) && reads[keep.RepositoriesOf(it.Owner)].FirstWhole.IsZero()
+	}
+}
+
+// missed is how many lists were not read whole that another try can read: a
+// site that has none, or that will not show them, has answered.
+func (t *Told) missed() (n int) {
+	for _, why := range t.Cut {
+		if !slices.Contains(refusals, why) {
+			n++
+		}
+	}
+	return n
+}
+
 func (t *Told) cut(list, why string) {
 	if t.Cut == nil {
 		t.Cut = map[string]string{}
@@ -147,12 +167,13 @@ func (c *Connection) Items(ctx context.Context, told *Told) error {
 	if err != nil {
 		return err
 	}
-	compared := Compare(known, lists, in(repos))
+	ours := c.ours(repos, reads)
+	compared := Compare(known, lists, ours)
 	quiet(compared.Write, known, lists, reads)
 	if failed := c.save(ctx, told, known, compared.Write, leave); failed != nil {
 		return failed
 	}
-	overlooked, err := c.ask(ctx, told, known, compared.Ask, c.outdated(known, lists, compared.Write), repos)
+	overlooked, err := c.ask(ctx, told, known, compared.Ask, c.outdated(known, lists, compared.Write), repos, ours)
 	if err != nil {
 		return err
 	}
@@ -237,7 +258,7 @@ func (c *Connection) save(ctx context.Context, told *Told, known map[forge.Addre
 // ask asks for known items by their number, at most [maxAsked]: those missing
 // from the lists that should hold them, and the outdated ones. It answers the
 // missing ones that are open after all.
-func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Address]*forge.Held, missing, outdated []forge.Address, repos []forge.Repo) ([]forge.Item, error) {
+func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Address]*forge.Held, missing, outdated []forge.Address, repos []forge.Repo, ours func(it *forge.Item) bool) ([]forge.Item, error) {
 	byRef, lacks := map[string]forge.Repo{}, map[forge.Address]bool{}
 	for i := range repos {
 		byRef[repos[i].Ref] = repos[i]
@@ -273,7 +294,7 @@ func (c *Connection) ask(ctx context.Context, told *Told, known map[forge.Addres
 		// Only a missing item is in doubt, and only where the site was asked.
 		return a.Reason == sites.HalfUsed || !lacks[forge.Address{Repo: a.Ask.Repo.Ref, Kind: a.Ask.Kind, Number: a.Ask.Number}]
 	})
-	settled := Settle(known, answers, in(repos))
+	settled := Settle(known, answers, ours)
 	told.Wrote += len(settled.Write)
 	told.Left += len(settled.Leave)
 	overlooked := slices.DeleteFunc(settled.Overlooked, func(it forge.Item) bool { return !lacks[it.Address()] })

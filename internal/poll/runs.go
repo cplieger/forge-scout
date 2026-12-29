@@ -21,25 +21,23 @@ const (
 	maxRunsAsked = 100
 )
 
-// Runs reads the runs each repository started since the last whole reading,
-// then those by their number that can still change what waits.
-func (c *Connection) Runs(ctx context.Context, now time.Time, told *Told) error {
-	since, err := c.Store.RunWalks(ctx, c.ID)
-	if err != nil {
-		return err
+// Runs reads the runs each repository started since the last whole reading, then
+// those by their number that can still change what waits. With days it reads all
+// of the last [firstDays] days: an old one that was started again is in no list
+// of new ones.
+func (c *Connection) Runs(ctx context.Context, now time.Time, days bool, told *Told) error {
+	var since map[int64]time.Time
+	if !days {
+		var err error
+		if since, err = c.Store.RunWalks(ctx, c.ID); err != nil {
+			return err
+		}
 	}
 	asks, err := c.runs(ctx, told, since, now)
 	if err != nil {
 		return err
 	}
 	return c.askRuns(ctx, now, told, asks)
-}
-
-// DaysOfRuns reads the runs of the last [firstDays] days once more: an old one
-// that was started again is in no list of new ones.
-func (c *Connection) DaysOfRuns(ctx context.Context, now time.Time, told *Told) error {
-	_, err := c.runs(ctx, told, nil, now)
-	return err
 }
 
 func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.Time, now time.Time) ([]sites.RunsAsk, error) {

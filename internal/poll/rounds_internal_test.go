@@ -29,6 +29,13 @@ func TestWhyARoundReadNothing(t *testing.T) {
 	}
 }
 
+func TestAListThatASiteDoesNotHaveIsNotMissed(t *testing.T) {
+	told := Told{Cut: map[string]string{"a": forgeapi.CodeFeatureOff, "b": "timeout", "c": forgeapi.CodeTierRequired}}
+	if n := told.missed(); n != 1 {
+		t.Errorf("%d lists are missed, want the one that timed out", n)
+	}
+}
+
 func TestHowLongARoundWaits(t *testing.T) {
 	const minute = time.Minute
 	d := &reader{r: NewRounds(&Config{Every: 10 * minute})}

@@ -101,7 +101,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	a.later(files.Close)
-	keys, err := openKeys(ctx, e.keyPath, p.logger)
+	keys, err := openKeys(ctx, e.keyPath, files.New, p.logger)
 	if err != nil {
 		return nil, err
 	}
@@ -124,12 +124,13 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		p.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err)
 		metrics.SetStoreFile(b.File, false)
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
-		c.API = refuse(c.Errors, httpwire.CodeStoreUnavailable)
 	}
-	if c.API == nil {
-		if c.API, err = a.api(ctx, c, files, keys.Sealer(), e); err != nil {
-			return nil, err
-		}
+	if files.Accounts == nil {
+		c.API = refuse(c.Errors, httpwire.CodeAccountsUnavailable)
+	} else if c.API, err = a.api(ctx, c, files, keys.Sealer(), e); err != nil {
+		return nil, err
+	}
+	if a.rounds != nil {
 		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
 	}
 	c.Ops = httpserver.OpsConfig{
@@ -142,20 +143,25 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	return a, nil
 }
 
-// openKeys opens the key file, and makes one where none is. Under a new key
-// every token and every authenticator app has to be given again.
-func openKeys(ctx context.Context, path string, logger *slog.Logger) (*sealed.KeyFile, error) {
+// openKeys opens the key file, and makes one where none is. Where the store is
+// older than that, somebody has lost the key: every token and every authenticator
+// app has to be given again, unless they put the old file back.
+func openKeys(ctx context.Context, path string, first bool, logger *slog.Logger) (*sealed.KeyFile, error) {
 	ctx, cancel := context.WithTimeout(ctx, keysWait)
 	defer cancel()
 	keys, err := sealed.OpenKeyFile(ctx, path, sealed.WithLogger(logger))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", envKeyPath, err)
 	}
-	if keys.Sealer().KeyIDs().Current == "" {
-		logger.Warn("store.key.created", "setting", envKeyPath.String())
-		if err := keys.Create(ctx); err != nil {
-			return nil, errors.Join(fmt.Errorf("%s: %w", envKeyPath, err), keys.Close())
-		}
+	if keys.Sealer().KeyIDs().Current != "" {
+		return keys, nil
+	}
+	if !first {
+		logger.Error("store.key.lost", "setting", envKeyPath.String(),
+			"hint", "the key file is gone and a new one is made: stop forge-scout and put the old one back, or connect every site and every authenticator app again")
+	}
+	if err := keys.Create(ctx); err != nil {
+		return nil, errors.Join(fmt.Errorf("%s: %w", envKeyPath, err), keys.Close())
 	}
 	return keys, nil
 }
@@ -204,9 +210,11 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	if err != nil {
 		return nil, err
 	}
-	calls, err := a.reading(ctx, c, keep.New(files.Own), keys)
-	if err != nil {
-		return nil, err
+	var calls []*httpwire.Adapter
+	if files.Own != nil {
+		if calls, err = a.reading(ctx, c, keep.New(files.Own), keys); err != nil {
+			return nil, err
+		}
 	}
 	api, err := httpwire.New(wirespec.Table(auth, calls...), nil,
 		httpwire.WithGuard(guard), httpwire.WithSchema(wirespec.Document), httpwire.WithReference(wirespec.Reference),
@@ -218,7 +226,14 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	names := api.Table().CredentialNames()
 	names.Cookies = append(names.Cookies, accounts.CookieNames()...)
 	c.Credentials = func() httpserver.CredentialNames { return names }
-	return api, nil
+	if files.Own != nil {
+		return api, nil
+	}
+	// People sign in while the app's own file does not open.
+	mux := http.NewServeMux()
+	mux.Handle(wirespec.Prefix+"/auth/", api)
+	mux.Handle("/", refuse(c.Errors, httpwire.CodeStoreUnavailable))
+	return mux, nil
 }
 
 // every is the time between two rounds of one connection.
@@ -239,9 +254,14 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
 	done := make(chan error, 1)
 	go func() { done <- a.rounds.Run(ctx) }()
-	a.later(func(context.Context) error {
+	a.later(func(ctx context.Context) error {
 		stop()
-		return <-done
+		select {
+		case ended := <-done:
+			return ended
+		case <-ctx.Done():
+			return errors.New("a reading did not end in time")
+		}
 	})
 	calls, err := conns.Calls(a.rounds.Standing)
 	return append(calls, a.rounds.Calls(), (&view.View{Store: own, Caller: caller}).Calls()), err

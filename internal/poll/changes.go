@@ -39,7 +39,8 @@ func (c *Connection) Changes(ctx context.Context, told *Told) error {
 	}
 	leave := leaveArchived(repos, known, lists)
 	ended, unclear := endings(known, lists)
-	compared := Compare(known, lists, in(repos))
+	ours := c.ours(repos, reads)
+	compared := Compare(known, lists, ours)
 	quiet(compared.Write, known, lists, reads)
 	if err := c.save(ctx, told, known, compared.Write, append(leave, ended...)); err != nil {
 		return err
@@ -49,7 +50,7 @@ func (c *Connection) Changes(ctx context.Context, told *Told) error {
 			told.cut("changes "+name(&lists[i]), lists[i].Cut)
 		}
 	}
-	if _, err := c.ask(ctx, told, known, nil, append(unclear, c.outdated(known, lists, compared.Write)...), repos); err != nil {
+	if _, err := c.ask(ctx, told, known, nil, append(unclear, c.outdated(known, lists, compared.Write)...), repos, ours); err != nil {
 		return err
 	}
 	return c.moveOn(ctx, lists)
