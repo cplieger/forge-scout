@@ -34,7 +34,7 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool)) (
 	}
 	const name = "connections"
 	own := &httpwire.Adapter{
-		Name: name,
+		Name:   name,
 		Owners: []*httpwire.Owner{storewire.Owner()},
 		Areas:  []httpwire.Area{{Name: name, Description: "The accounts forge-scout reads and acts as, each at one site."}},
 		Endpoints: []httpwire.Endpoint{

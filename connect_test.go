@@ -254,3 +254,83 @@ func TestAKeyConnectsNothing(t *testing.T) {
 		t.Errorf("the list for nobody = %d", a.status)
 	}
 }
+
+type need struct {
+	ID, Mark, Reason, Band, Kind, Site, Repository, Title, URL, Author string
+	Number                                                             int
+	New                                                                bool
+	MutedBy                                                            string `json:"muted_by"`
+}
+
+type needList struct {
+	Items []need
+	Total int
+	Kinds int `json:"items_total"`
+}
+
+// TestWhatWaitsIsListed reads what waits at a site, mutes it, and says that it
+// was seen.
+func TestWhatWaitsIsListed(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	f, web := hub(t, "me", 1)
+	issue := func(n int, title string) {
+		f.Issues.Add("me/app", &githubtest.Issue{Number: n, ID: int64(n), Title: title, Author: "her", AuthorType: "User", State: "open", CreatedAt: time.Now().Add(-time.Hour), UpdatedAt: time.Now().Add(-time.Hour)})
+	}
+	issue(1, "An issue <b>of</b> hers")
+	issue(2, "Another one")
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	needs := func(query string) (l needList) {
+		t.Helper()
+		if a := p.do(t, http.MethodGet, "/needs"+query, nil, &l); a.status != http.StatusOK {
+			t.Fatalf("needs%s = %d %s", query, a.status, a.body)
+		}
+		return l
+	}
+	var l needList
+	for deadline := time.Now().Add(20 * time.Second); l.Total < 2; time.Sleep(20 * time.Millisecond) {
+		if l = needs(""); time.Now().After(deadline) {
+			t.Fatalf("what waits = %+v", l)
+		}
+	}
+	first := needs("?q=hers").Items[0]
+	want := need{ID: first.ID, Mark: first.Mark, Reason: "from_someone_else", Band: "decide", Kind: "issue", Site: web, Repository: "me/app", Title: "An issue <b>of</b> hers", URL: first.URL, Author: "her", Number: 1}
+	if first != want || !strings.HasSuffix(first.URL, "/me/app/issues/1") || l.Kinds != 2 {
+		t.Errorf("the row = %+v, want %+v; %d things", first, want, l.Kinds)
+	}
+	if one := needs("?limit=1"); len(one.Items) != 1 || one.Total != 2 {
+		t.Errorf("a page of one = %+v", one)
+	}
+	if got := needs("?reason=idle&reason=pr_ready"); got.Total != 0 {
+		t.Errorf("other reasons = %+v", got)
+	}
+	if a := p.do(t, http.MethodGet, "/needs?reason=nonsense", nil, nil); a.status != http.StatusBadRequest {
+		t.Errorf("a reason there is not = %d %s", a.status, a.body)
+	}
+
+	if a := p.do(t, http.MethodPost, "/needs/mute", m{"id": first.ID, "mark": first.Mark + "x"}, nil); a.status != http.StatusNotFound {
+		t.Errorf("a mute of something older = %d %s", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodPost, "/needs/mute", m{"id": first.ID, "mark": first.Mark}, nil); a.status != http.StatusNoContent {
+		t.Errorf("the mute = %d %s", a.status, a.body)
+	}
+	if left, muted := needs(""), needs("?muted=true"); left.Total != 1 || muted.Total != 1 || muted.Items[0].ID != first.ID || muted.Items[0].MutedBy != "kim@example.org" {
+		t.Errorf("after the mute: %+v, muted %+v", left, muted)
+	}
+	if a := p.do(t, http.MethodPost, "/needs/unmute", m{"id": first.ID}, nil); a.status != http.StatusNoContent || needs("").Total != 2 {
+		t.Errorf("the end of the mute = %d %s", a.status, a.body)
+	}
+
+	if a := p.do(t, http.MethodPost, "/needs/seen", m{"at": time.Now().Add(time.Hour)}, nil); a.status != http.StatusNoContent {
+		t.Errorf("seen = %d %s", a.status, a.body)
+	}
+	issue(3, "What came later")
+	for deadline := time.Now().Add(20 * time.Second); needs("?new=true").Total != 1; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("what is new = %+v", needs("?new=true"))
+		}
+		p.do(t, http.MethodPost, "/connections/refresh", m{"connection": "home"}, nil)
+	}
+}

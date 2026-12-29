@@ -179,7 +179,8 @@ func (s *Store) ChangeConnection(ctx context.Context, key string, revision int64
 		}
 		err = errors.Join(
 			exec(ctx, tx, `update connections set name = ?, revision = revision + 1 where id = ?`, name, was.ID),
-			saveOwners(ctx, tx, was.ID, owners))
+			saveOwners(ctx, tx, was.ID, owners),
+		)
 		if err != nil {
 			return err
 		}
@@ -246,10 +247,5 @@ func endConnection(ctx context.Context, tx *sqlitestore.Tx, c *Connection) error
 			return err
 		}
 	}
-	for _, kind := range []string{ChangedConnections, ChangedRepositories, ChangedPulls, ChangedIssues, ChangedRuns, ChangedWorkflows, ChangedFindings, ChangedWaiting} {
-		if _, err := tx.Changed(ctx, kind); err != nil {
-			return err
-		}
-	}
-	return nil
+	return changed(ctx, tx, ChangedConnections, ChangedRepositories, ChangedPulls, ChangedIssues, ChangedRuns, ChangedWorkflows, ChangedFindings, ChangedWaiting)
 }

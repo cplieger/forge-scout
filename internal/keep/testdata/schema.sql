@@ -93,6 +93,10 @@ CREATE TABLE kept(
   primary key(connection, item),
   check(listed + opened + assigned + review > 0)
 ) strict, without rowid;
+CREATE TABLE marks(
+  person  integer primary key,
+  seen_at integer not null
+) strict;
 CREATE TABLE mutes(
   id         integer primary key autoincrement,
   site       integer not null references sites on delete cascade,

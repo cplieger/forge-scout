@@ -31,6 +31,12 @@ const (
 	SecretLeaked     Reason = "secret_leaked"
 )
 
+// Reasons are all of them, the most pressing first.
+var Reasons = []Reason{
+	WorkflowFailing, ReleaseFailing, FindingSevere, SecretLeaked, ChecksFailing, Ready, ReviewRequested, ChangesRequested, Assigned, Answered, RunWaiting,
+	FromSomeoneElse, Idle, WorkflowDisabled,
+}
+
 // Band is how pressing a reason is.
 type Band int
 

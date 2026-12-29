@@ -62,7 +62,7 @@ type Query struct {
 
 // Short answers the page of all a call asks for, where all is a list that is
 // short enough to be read whole each time.
-func Short[P, B, H, T any](c *httpwire.Call[P, Query, B, H], all []T) (l httpwire.List[T], err error) {
+func Short[P, Q, B, H, T any](c *httpwire.Call[P, Q, B, H], all []T) (l httpwire.List[T], err error) {
 	pos, back, err := c.OpenCursor(nil)
 	if err != nil {
 		return l, err

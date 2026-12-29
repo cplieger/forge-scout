@@ -243,6 +243,11 @@ create table mutes(
   unique(site, repository, kind, number, workflow, branch, head, finding, reason)
 ) strict;
 
+create table marks(
+  person  integer primary key,
+  seen_at integer not null
+) strict;
+
 create table usage(
   site    text    not null,
   kind    integer not null,

@@ -1,0 +1,103 @@
+package keep
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/go/sqlitestore"
+)
+
+// ChangedMarks is the kind of a change of when somebody last left the list.
+const ChangedMarks = "marks"
+
+// Need is one reason with what it is of.
+type Need struct {
+	Waits
+	Updated time.Time
+	// Kind is the item's, or workflow or finding.
+	Kind string
+	// SiteKind and Web are the site's.
+	SiteKind, Web string
+	// Repo is the path of the repository.
+	Repo string
+	// Title is what the site calls it, and URL where it is there.
+	Title, URL string
+	Author     string
+	// Place is where a finding is.
+	Place    string
+	Severity forge.Severity
+	Site     int64
+	Draft    bool
+}
+
+// Needs is what waits at every site, the most pressing first and the oldest
+// before the others.
+func (s *Store) Needs(ctx context.Context) (all []Need, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		all, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (v Need, err error) {
+			var since, up, muted, updated sql.NullInt64
+			err = r.Scan(&v.ID, &v.Reason, &v.RepoID, &v.Workflow, &v.Branch, &v.Commit, &v.Finding, &v.Run, &since, &up, &v.Mark, &muted, &v.MutedBy,
+				&v.Site, &v.SiteKind, &v.Web, &v.Repo, &v.Kind, &v.Item.Repo, &v.Item.Number, &v.Author, &v.Draft, &updated, &v.Title, &v.URL, &v.Severity, &v.Place)
+			v.Since, v.Up, v.MutedAt, v.Updated = timeOf(since), timeOf(up), timeOf(muted), timeOf(updated)
+			if v.Item.Number != 0 {
+				v.Item.Kind = forge.Kind(v.Kind)
+			}
+			return v, err
+		}, `select w.id, w.reason, coalesce(i.repo_number, w.repository), w.workflow, w.branch, w.head, w.finding, w.run, w.since_at, w.up_at, w.mark, m.muted_at, coalesce(m.muted_by, ''),
+				s.id, s.kind, s.web, coalesce(p.path, i.repo, ''),
+				coalesce(i.kind, iif(w.finding <> '', 'finding', 'workflow')), coalesce(i.repo_ref, ''), coalesce(i.number, 0), coalesce(i.author, ''), coalesce(i.draft, 0), i.updated_at,
+				coalesce(i.title, nullif(f.title, ''), f.rule, nullif(l.name, ''), nullif(r.name, ''), w.workflow), coalesce(i.url, f.url, r.url, l.url, p.url, s.web),
+				coalesce(f.severity, ''), coalesce(nullif(f.package, ''), f.place, '')
+			from waiting w join sites s on s.id = w.site
+				left join items i on i.id = w.item
+				left join mutes m on `+sameLine+`
+				left join repositories p on p.site = w.site and p.number = coalesce(i.repo_number, w.repository)
+				left join findings f on f.site = w.site and f.repository = w.repository
+					and f.kind = substr(w.finding, 1, instr(w.finding, ' ') - 1) and f.id = substr(w.finding, instr(w.finding, ' ') + 1)
+				left join runs r on r.site = w.site and r.repository = w.repository and r.id = w.run
+				left join workflows l on w.workflow <> '' and l.site = w.site and l.repository = w.repository and l.path = w.workflow
+			order by w.band, w.since_at, w.id`)
+		return err
+	})
+	return all, err
+}
+
+// Seen is when the person last left the list, zero for never.
+func (s *Store) Seen(ctx context.Context, person int64) (at time.Time, _ error) {
+	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		var ms int64
+		switch err := tx.QueryRowContext(ctx, `select seen_at from marks where person = ?`, person).Scan(&ms); {
+		case errors.Is(err, sql.ErrNoRows):
+			return nil
+		case err != nil:
+			return err
+		}
+		at = time.UnixMilli(ms).UTC()
+		return nil
+	})
+	return at, err
+}
+
+// See keeps that the person saw at at what waits, never an earlier time than
+// before.
+func (s *Store) See(ctx context.Context, person int64, at time.Time) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return errors.Join(
+			exec(ctx, tx, `insert into marks(person, seen_at) values(?1, ?2) on conflict do update set seen_at = max(seen_at, ?2)`, person, at.UnixMilli()),
+			changed(ctx, tx, ChangedMarks),
+		)
+	})
+}
+
+// changed says that this save changes data of kinds.
+func changed(ctx context.Context, tx *sqlitestore.Tx, kinds ...string) error {
+	for _, k := range kinds {
+		if _, err := tx.Changed(ctx, k); err != nil {
+			return err
+		}
+	}
+	return nil
+}

@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/connections"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forge-scout/internal/wirespec"
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/go/errcode"
@@ -38,7 +39,7 @@ func generate(ctx context.Context, root string) error {
 	if err != nil {
 		return err
 	}
-	calls = append(calls, rounds.Calls())
+	calls = append(calls, rounds.Calls(), (&view.View{}).Calls())
 	// access's calls are served, and stand in the document once its types can.
 	table, err := httpwire.Derive(wirespec.Table(nil, calls...), func(httpwire.Access) []errcode.Code { return nil })
 	if err != nil {
@@ -52,6 +53,7 @@ func generate(ctx context.Context, root string) error {
 		},
 		Enums: []wiregen.EnumRef{
 			wiregen.StringEnum[connections.Credential](), wiregen.StringEnum[connections.State](),
+			wiregen.StringEnum[view.Reason](), wiregen.StringEnum[view.Band](), wiregen.StringEnum[view.Kind](), wiregen.StringEnum[view.Severity](),
 			wiregen.StringEnum[forgewire.Support](), wiregen.StringEnum[forgewire.TokenKind](), wiregen.StringEnum[forgewire.EvidenceSource](), wiregen.StringEnum[forgewire.OwnerKind](),
 			wiregen.StringEnum[forgewire.Family](), wiregen.StringEnum[forgewire.Product](), wiregen.StringEnum[forgewire.DeviceStatus](),
 		},

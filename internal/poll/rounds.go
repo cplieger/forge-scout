@@ -52,7 +52,9 @@ type Rounds struct {
 }
 
 // NewRounds makes the rounds of c, which Run runs.
-func NewRounds(c *Config) *Rounds { return &Rounds{c: *c, readers: map[int64]*reader{}, asked: map[int64]time.Time{}} }
+func NewRounds(c *Config) *Rounds {
+	return &Rounds{c: *c, readers: map[int64]*reader{}, asked: map[int64]time.Time{}}
+}
 
 // Run reads until ctx ends. It follows the stored connections: a new one is read
 // at once, a changed one from the start, and one that is gone no more.
@@ -288,6 +290,8 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 	}{
 		{func() error { return c.Repositories(ctx, told) }, all},
 		{func() error { return c.Items(ctx, told) }, all},
+		// The first reading of the runs takes minutes, and what waits is known now.
+		{func() error { return d.judge(ctx) }, d.whole.IsZero()},
 		{func() error { return c.Changes(ctx, told) }, !all},
 		{func() error { return c.Runs(ctx, now, told) }, true},
 		{func() error { return c.DaysOfRuns(ctx, now, told) }, daily},

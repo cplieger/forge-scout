@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/server"
 	"github.com/cplieger/forge-scout/internal/store"
+	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forge-scout/internal/wirespec"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/errcode"
@@ -243,7 +244,16 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		return <-done
 	})
 	calls, err := conns.Calls(a.rounds.Standing)
-	return append(calls, a.rounds.Calls()), err
+	return append(calls, a.rounds.Calls(), (&view.View{Store: own, Caller: caller}).Calls()), err
+}
+
+// caller is the person behind a request, or whose key it carries.
+func caller(ctx context.Context) (id int64, name string) {
+	p, ok := accesswire.Principal(ctx)
+	if !ok || p.User == nil {
+		return 0, ""
+	}
+	return p.User.ID, p.User.Username
 }
 
 // modules are what a client's site has beside items and runs.

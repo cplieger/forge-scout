@@ -52,9 +52,12 @@ func readEnv(lookup func(string) (string, bool)) (*env, error) {
 		hosts:   httpserver.SplitHostSetting(src.String(envHosts)),
 	}
 	e.keyPath = cmp.Or(src.String(envKeyPath), filepath.Join(e.dataDir, "keys", "forge-scout.key"))
-	for key, path := range map[envx.Key]string{envDataDir: e.dataDir, envKeyPath: e.keyPath} {
-		if !filepath.IsAbs(path) {
-			return nil, fmt.Errorf("%s %q is not an absolute path", key, shown(path))
+	for _, p := range []struct {
+		key  envx.Key
+		path string
+	}{{envDataDir, e.dataDir}, {envKeyPath, e.keyPath}} {
+		if !filepath.IsAbs(p.path) {
+			return nil, fmt.Errorf("%s %q is not an absolute path", p.key, shown(p.path))
 		}
 	}
 	info, err := os.Stat(e.dataDir)

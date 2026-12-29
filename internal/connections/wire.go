@@ -122,14 +122,14 @@ type Request struct {
 
 // Doc is a connection as a read answers it, never with its token.
 type Doc struct {
-	CreatedAt time.Time        `json:"created_at"`
-	APIURL    Address          `json:"api_url,omitempty"`
-	ID wire.ConnectionID `json:"id"`
-	Name      Name             `json:"name"`
-	Kind      forgewire.Family `json:"kind"`
-	WebURL    Address          `json:"web_url"`
-	Account   Name             `json:"account"`
-	Token     Credential       `json:"token"`
+	CreatedAt time.Time         `json:"created_at"`
+	APIURL    Address           `json:"api_url,omitempty"`
+	ID        wire.ConnectionID `json:"id"`
+	Name      Name              `json:"name"`
+	Kind      forgewire.Family  `json:"kind"`
+	WebURL    Address           `json:"web_url"`
+	Account   Name              `json:"account"`
+	Token     Credential        `json:"token"`
 	// Tag is what connections.save takes as If-Match.
 	Tag    string `json:"tag"`
 	Owners Owners `json:"owners"`
