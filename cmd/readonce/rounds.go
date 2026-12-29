@@ -15,15 +15,17 @@ import (
 	"github.com/cplieger/forge-scout/internal/modules/workflows"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/forge-scout/internal/store"
 )
 
 // rounds reads n rounds into a store in data, and prints a line for each.
 func rounds(ctx context.Context, r *sites.Reader, web string, owners []string, n int, data string, rep *report, gate *half.Gate, out io.Writer) error {
-	s, err := keep.Open(ctx, data, "trial", slog.Default())
+	files, err := store.Open(ctx, data, "trial", slog.Default())
 	if err != nil {
 		return err
 	}
-	defer func() { _ = s.Close(context.WithoutCancel(ctx)) }()
+	defer func() { _ = files.Close(context.WithoutCancel(ctx)) }()
+	s := keep.New(files.Own)
 	usage, err := s.Usage(ctx)
 	if err != nil {
 		return err

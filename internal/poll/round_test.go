@@ -3,7 +3,6 @@ package poll_test
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"net/http"
 	"slices"
 	"sync/atomic"
@@ -20,6 +19,7 @@ import (
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/forgeapi/v3/gitlab/gitlabtest"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 // gitHub is a simulated GitHub where "me" owns repository 11, called app, and
@@ -63,12 +63,9 @@ func refusing(t *testing.T, f *githubtest.Fake, op string, after int64) *sites.R
 func home(t *testing.T) (*githubtest.Fake, *poll.Connection) {
 	t.Helper()
 	f, r := gitHub(t, "app")
-	s, err := keep.Open(t.Context(), t.TempDir(), "4.0.0", slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close(t.Context()) })
+	s := keep.New(storetest.DB(t, keep.Part))
 	c := &poll.Connection{Reader: r, Store: s, Owners: []string{"me"}}
+	var err error
 	if c.Site, err = s.Site(t.Context(), "github", "https://github.com"); err != nil {
 		t.Fatal(err)
 	}

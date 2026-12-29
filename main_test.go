@@ -15,7 +15,7 @@ import (
 // echo it.
 const canary = "ghp_canary0123456789"
 
-// TestRunCLI runs each command that needs no server with a getenv that
+// TestRunCLI runs each command that needs no server with a lookup that
 // fails the test, so none reads a variable or reaches serve.
 func TestRunCLI(t *testing.T) {
 	t.Parallel()
@@ -44,9 +44,9 @@ func TestRunCLI(t *testing.T) {
 			t.Parallel()
 			var stdout, stderr bytes.Buffer
 			logs := &logBuf{}
-			p := &proc{args: tc.args, stdout: &stdout, stderr: &stderr, logger: slog.New(slog.NewJSONHandler(logs, nil)), getenv: func(k string) string {
-				t.Errorf("getenv(%q) called", k)
-				return ""
+			p := &proc{args: tc.args, stdout: &stdout, stderr: &stderr, logger: slog.New(slog.NewJSONHandler(logs, nil)), lookup: func(k string) (string, bool) {
+				t.Errorf("the variable %q is read", k)
+				return "", false
 			}}
 			if code := run(t.Context(), p); code != tc.code {
 				t.Errorf("run = %d, want %d", code, tc.code)

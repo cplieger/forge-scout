@@ -1,13 +1,13 @@
 package poll
 
 import (
-	"log/slog"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 func TestEndings(t *testing.T) {
@@ -52,12 +52,9 @@ func TestEndings(t *testing.T) {
 }
 
 func TestOnlyAWholeListMovesItsTimeOn(t *testing.T) {
-	s, err := keep.Open(t.Context(), t.TempDir(), "4.0.0", slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { _ = s.Close(t.Context()) })
+	s := keep.New(storetest.DB(t, keep.Part))
 	c := &Connection{Store: s}
+	var err error
 	if c.Site, err = s.Site(t.Context(), "github", "https://github.com"); err != nil {
 		t.Fatal(err)
 	}

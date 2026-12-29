@@ -1,0 +1,213 @@
+package main
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/forge-scout/internal/accounts"
+	"github.com/cplieger/forge-scout/internal/obs"
+	"github.com/cplieger/forge-scout/internal/server"
+	"github.com/cplieger/forge-scout/internal/store"
+	"github.com/cplieger/forge-scout/internal/wirespec"
+	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sealed/v2"
+)
+
+// The bounds of what waits for something outside.
+const (
+	keysWait  = 5 * time.Second
+	closeWait = 5 * time.Second
+)
+
+// tlsName is the name in every serving certificate that a proxy on another
+// machine asks for.
+const tlsName = "forge-scout.internal"
+
+// serve runs forge-scout until ctx is done: 0 after a clean stop, 1 when the
+// start or a listener fails. A file that does not open is no failed start: the
+// ports answer, and say which.
+func serve(ctx context.Context, p *proc) int {
+	a, err := open(ctx, p)
+	if err != nil {
+		p.logger.Error("app.server.start_failed", "error", err)
+		return 1
+	}
+	a.status.Set(true)
+	https, plain, ops := a.ports.Addrs()
+	p.logger.Info("forge-scout started", "version", version, "https", https, "plain", plain, "ops", ops)
+	err = errors.Join(a.ports.Run(ctx, a.status.BeginDrain), a.close(ctx))
+	if err != nil {
+		p.logger.Error("app.server.stopped", "error", err)
+		return 1
+	}
+	return 0
+}
+
+// app is everything that runs.
+type app struct {
+	status  *health.Status
+	ports   *server.Ports
+	closers []func(context.Context) error
+}
+
+// close ends everything in the opposite order of its start.
+func (a *app) close(ctx context.Context) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeWait)
+	defer cancel()
+	var errs []error
+	for _, c := range slices.Backward(a.closers) {
+		errs = append(errs, c(ctx))
+	}
+	return errors.Join(errs...)
+}
+
+func (a *app) later(c func(context.Context) error) { a.closers = append(a.closers, c) }
+
+// open builds everything and binds the ports, or leaves nothing running.
+func open(ctx context.Context, p *proc) (_ *app, err error) {
+	e, err := readEnv(p.lookup)
+	if err != nil {
+		return nil, err
+	}
+	a := &app{status: health.NewStatus(health.WithLogger(p.logger))}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, a.close(ctx))
+		}
+	}()
+	files, err := store.Open(ctx, e.dataDir, version, p.logger)
+	if err != nil {
+		return nil, err
+	}
+	a.later(files.Close)
+	keys, err := openKeys(ctx, e.keyPath, p.logger)
+	if err != nil {
+		return nil, err
+	}
+	a.later(func(context.Context) error { return keys.Close() })
+	c := &server.Config{
+		HTTPS: e.https, Plain: e.plain, Logger: p.logger, Errors: httpwire.ListenerResponder(wirespec.Catalog),
+		Credentials: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
+	}
+	if err := a.transport(ctx, c, e); err != nil {
+		return nil, err
+	}
+	metrics := obs.New(version)
+	c.Record = metrics.RecordHTTP
+	checks := []health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}
+	for _, name := range []string{store.Accounts, store.Own} {
+		metrics.SetStoreFile(name, true)
+	}
+	for _, b := range files.Broken() {
+		p.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err)
+		metrics.SetStoreFile(b.File, false)
+		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
+		c.API = refuse(c.Errors, httpwire.CodeStoreUnavailable)
+	}
+	if c.API == nil {
+		if c.API, err = a.api(ctx, c, files, keys.Sealer(), e); err != nil {
+			return nil, err
+		}
+	}
+	c.Ops = httpserver.OpsConfig{
+		Metrics: metrics.Handler(), Healthz: health.CheckHandler(checks...), Readyz: health.CheckHandler(checks...),
+		Errors: c.Errors, Logger: p.logger, Setting: e.ops.Name, Addr: e.ops.Addr, HostsSetting: envHosts.String(), Hosts: e.hosts,
+	}
+	if a.ports, err = server.Listen(ctx, c); err != nil {
+		return nil, err
+	}
+	return a, nil
+}
+
+// openKeys opens the key file, and makes one where none is. Under a new key
+// every token and every authenticator app has to be given again.
+func openKeys(ctx context.Context, path string, logger *slog.Logger) (*sealed.KeyFile, error) {
+	ctx, cancel := context.WithTimeout(ctx, keysWait)
+	defer cancel()
+	keys, err := sealed.OpenKeyFile(ctx, path, sealed.WithLogger(logger))
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", envKeyPath, err)
+	}
+	if keys.Sealer().KeyIDs().Current == "" {
+		logger.Warn("store.key.created", "setting", envKeyPath.String())
+		if err := keys.Create(ctx); err != nil {
+			return nil, errors.Join(fmt.Errorf("%s: %w", envKeyPath, err), keys.Close())
+		}
+	}
+	return keys, nil
+}
+
+// transport opens the certificates and the list of trusted proxies.
+func (a *app) transport(ctx context.Context, c *server.Config, e *env) (err error) {
+	names := make([]string, len(e.hosts))
+	for i, h := range e.hosts {
+		if h != "" {
+			names[i] = "https://" + h
+		}
+	}
+	authorities, _ := httpserver.NewAuthorities(nil, names) // the health port names an entry nothing can match
+	c.Certs, err = httpserver.OpenCerts(ctx, httpserver.CertConfig{
+		Dir: filepath.Join(e.dataDir, "tls"), TrustBundleFile: filepath.Join(e.dataDir, "tls-public", "bundle.pem"), FixedName: tlsName, Logger: c.Logger,
+	}, authorities)
+	if err != nil {
+		return err
+	}
+	a.later(func(context.Context) error { return c.Certs.Close() })
+	c.Trusted, _ = httpserver.NewTrustedProxies(ctx, nil, c.Logger)
+	a.later(func(context.Context) error { return c.Trusted.Close() })
+	return nil
+}
+
+// api builds the accounts and the API over the open files, and tells the ports
+// what it takes for a credential.
+func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, e *env) (http.Handler, error) {
+	accts, err := accounts.New(ctx, &accounts.Config{
+		DB: files.Accounts, Keys: keys, Logger: c.Logger,
+		Copy: func(context.Context) bool { return store.HasBackup(e.dataDir) },
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.later(accts.Close)
+	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: c.Logger})
+	if err != nil {
+		return nil, err
+	}
+	rate, err := httpserver.NewKeyedRateLimiter(httpserver.KeyedRate{})
+	if err != nil {
+		return nil, err
+	}
+	auth, err := guard.Routes(accesswire.RoutesConfig{Catalog: wirespec.Catalog, KeyRate: rate, Prefix: wirespec.Prefix})
+	if err != nil {
+		return nil, err
+	}
+	api, err := httpwire.New(wirespec.Table(auth), nil,
+		httpwire.WithGuard(guard), httpwire.WithSchema(wirespec.Document), httpwire.WithReference(wirespec.Reference),
+		httpwire.WithSealer(keys), httpwire.WithKeyRate(rate), httpwire.WithAppVersion(version), httpwire.WithLogger(c.Logger),
+		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))
+	if err != nil {
+		return nil, err
+	}
+	names := api.Table().CredentialNames()
+	names.Cookies = append(names.Cookies, accounts.CookieNames()...)
+	c.Credentials = func() httpserver.CredentialNames { return names }
+	return api, nil
+}
+
+// refuse answers every request with code.
+func refuse(errs httpserver.ErrorResponder, code errcode.Code) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		errs(w, r, http.StatusServiceUnavailable, code, "a file of forge-scout does not open")
+	})
+}

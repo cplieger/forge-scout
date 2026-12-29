@@ -1,0 +1,219 @@
+package main
+
+import (
+	"errors"
+	"maps"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// The person of these tests.
+const signIn = `{"username":"kim@example.org","password":"a long enough passphrase"}`
+
+// page is what a browser sends with a write from forge-scout's own page.
+var page = http.Header{"Sec-Fetch-Site": {"same-origin"}}
+
+// cookie is header with the session a answered.
+func cookie(t *testing.T, a *answer, header http.Header) http.Header {
+	t.Helper()
+	h := header.Clone()
+	if h == nil {
+		h = http.Header{}
+	}
+	for _, c := range (&http.Response{Header: a.header}).Cookies() {
+		if strings.HasSuffix(c.Name, "forge_scout_session") {
+			h.Set("Cookie", c.Name+"="+c.Value)
+			return h
+		}
+	}
+	t.Fatalf("%d %s sets no session: %v", a.status, a.body, a.header["Set-Cookie"])
+	return nil
+}
+
+// TestAPersonSetsForgeScoutUp goes from an empty folder to a person who is
+// signed in, over a restart.
+func TestAPersonSetsForgeScoutUp(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	d := start(t, local(data))
+	auth := func() string { return "https://" + d.https + "/api/auth" }
+
+	if a := d.call(t, http.MethodGet, auth()+"/state", "", nil); a.status != http.StatusOK || !strings.Contains(a.body, `"setup_required":true`) {
+		t.Fatalf("the state of an empty app = %d %s", a.status, a.body)
+	}
+	if a := d.call(t, http.MethodPost, auth()+"/setup/password", signIn, http.Header{"Sec-Fetch-Site": {"cross-site"}, "Cookie": {"__Host-forge_scout_session=x"}}); a.status != http.StatusForbidden || a.code(t) != "cross_origin_refused" {
+		t.Errorf("a setup from another site's page = %d %s", a.status, a.body)
+	}
+	made := d.call(t, http.MethodPost, auth()+"/setup/password", signIn, page)
+	if made.status/100 != 2 {
+		t.Fatalf("the setup = %d %s", made.status, made.body)
+	}
+	if a := d.call(t, http.MethodGet, auth()+"/me", "", cookie(t, made, nil)); a.status != http.StatusOK || !strings.Contains(a.body, "kim@example.org") {
+		t.Errorf("me after the setup = %d %s", a.status, a.body)
+	}
+	if a := d.call(t, http.MethodGet, auth()+"/me", "", nil); a.status != http.StatusUnauthorized {
+		t.Errorf("me without a session = %d %s, want 401", a.status, a.body)
+	}
+	if a := d.call(t, http.MethodGet, "http://"+d.plain+"/api/auth/me", "", cookie(t, made, nil)); a.status != http.StatusForbidden || a.code(t) != "auth_https_required" {
+		t.Errorf("a session over plain HTTP = %d %s", a.status, a.body)
+	}
+	if a := d.call(t, http.MethodGet, "http://"+d.plain+"/", "", nil); a.status != http.StatusPermanentRedirect || a.header.Get("Location") != "https://"+d.https+"/" {
+		t.Errorf("the plain port = %d to %q, want the HTTPS port", a.status, a.header.Get("Location"))
+	}
+	if code := d.stop(t); code != 0 {
+		t.Fatalf("the end = %d, want 0:\n%s", code, d.logs)
+	}
+
+	d = start(t, local(data))
+	if a := d.call(t, http.MethodGet, auth()+"/me", "", cookie(t, made, nil)); a.status != http.StatusOK {
+		t.Errorf("me after a restart = %d %s", a.status, a.body)
+	}
+	if a := d.call(t, http.MethodPost, auth()+"/login/password", signIn, page); a.status/100 != 2 {
+		t.Errorf("the sign-in after a restart = %d %s", a.status, a.body)
+	}
+	if strings.Contains(d.logs.String(), "passphrase") {
+		t.Error("the log has the password")
+	}
+}
+
+func TestTheHealthPort(t *testing.T) {
+	t.Parallel()
+	d := start(t, local(t.TempDir()))
+	for path, want := range map[string]string{
+		"/healthz": `"ok"`, "/readyz": `"ok"`, "/metrics": `forge_scout_store_open_failed{file="accounts"} 0`,
+	} {
+		if a := d.call(t, http.MethodGet, "http://"+d.ops+path, "", nil); a.status != http.StatusOK || !strings.Contains(a.body, want) {
+			t.Errorf("%s = %d %s, want %s in it", path, a.status, a.body, want)
+		}
+	}
+	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/api/auth/state", "", nil); a.status != http.StatusNotFound {
+		t.Errorf("the API on the health port = %d, want 404", a.status)
+	}
+	p, _, stderr := newProc(map[string]string{"OPS_LISTEN_ADDR": d.ops}, "health")
+	if code := run(t.Context(), p); code != 0 {
+		t.Errorf("health = %d, want 0; stderr %q", code, stderr)
+	}
+}
+
+// TestADamagedFileIsNamed damages each file in turn: forge-scout starts, says
+// which, and serves nothing from the other.
+func TestADamagedFileIsNamed(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"accounts", "forge-scout"} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			data := t.TempDir()
+			start(t, local(data)).stop(t)
+			kept := []byte("not a database")
+			path := filepath.Join(data, "sqlite-live", file+".db")
+			if err := os.WriteFile(path, kept, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			d := start(t, local(data))
+			if line, ok := d.logs.find("store.file.open_failed"); !ok || line["file"] != file {
+				t.Errorf("the log says %v, want the file %s", line, file)
+			}
+			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, file+".db does not open") {
+				t.Errorf("/healthz = %d %s", a.status, a.body)
+			}
+			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_store_open_failed{file="`+file+`"} 1`) {
+				t.Error("/metrics does not name the file")
+			}
+			if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", nil); a.status != http.StatusServiceUnavailable || a.code(t) != "store_unavailable" {
+				t.Errorf("the API = %d %s", a.status, a.body)
+			}
+			d.stop(t)
+			if now, err := os.ReadFile(path); err != nil || string(now) != string(kept) {
+				t.Errorf("the damaged file is changed: %q, %v", now, err)
+			}
+		})
+	}
+}
+
+func TestAStartThatIsRefused(t *testing.T) {
+	t.Parallel()
+	file := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(file, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	taken, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = taken.Close() })
+	for name, tc := range map[string]struct {
+		vars map[string]string
+		want string
+	}{
+		"a relative folder":      {map[string]string{"DATA_DIR": "data"}, "DATA_DIR"},
+		"no folder":              {map[string]string{"DATA_DIR": "/nonexistent-forge-scout"}, "DATA_DIR"},
+		"a file for a folder":    {map[string]string{"DATA_DIR": file}, "DATA_DIR"},
+		"a relative key":         {map[string]string{"KEY_PATH": "key"}, "KEY_PATH"},
+		"two ports that are one": {map[string]string{"PLAIN_LISTEN_ADDR": "127.0.0.1:17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "OPS_LISTEN_ADDR"},
+		"HTTPS port taken":       {map[string]string{"LISTEN_ADDR": taken.Addr().String()}, "LISTEN_ADDR"},
+		"plain port taken":       {map[string]string{"PLAIN_LISTEN_ADDR": taken.Addr().String()}, "PLAIN_LISTEN_ADDR"},
+		"health port taken":      {map[string]string{"OPS_LISTEN_ADDR": taken.Addr().String()}, "OPS_LISTEN_ADDR"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			data := t.TempDir()
+			vars := local(data)
+			maps.Copy(vars, tc.vars)
+			p, logs, _ := newProc(vars)
+			if code := run(t.Context(), p); code != 1 {
+				t.Errorf("run = %d, want 1", code)
+			}
+			line, ok := logs.find("app.server.start_failed")
+			if text, _ := line["error"].(string); !ok || !strings.Contains(text, tc.want) {
+				t.Errorf("the log says %v, want %s named", line, tc.want)
+			}
+			// Nothing is left running: a start with good variables works.
+			start(t, local(data)).stop(t)
+		})
+	}
+}
+
+func TestOneForgeScoutForOneFolder(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	d := start(t, local(data))
+	p, logs, _ := newProc(local(data))
+	if code := run(t.Context(), p); code != 1 {
+		t.Errorf("a second one = %d, want 1:\n%s", code, logs)
+	}
+	if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", nil); a.status != http.StatusOK {
+		t.Errorf("the first one then = %d %s", a.status, a.body)
+	}
+}
+
+func TestReadEnvDefaults(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	e, err := readEnv(func(k string) (string, bool) {
+		if k == "DATA_DIR" {
+			return data, true
+		}
+		return "", false
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e.https.Addr != wantHTTPS || e.ops.Addr != wantOps || e.plain.Addr != wantPlain || e.keyPath != filepath.Join(data, "keys", "forge-scout.key") {
+		t.Errorf("readEnv = %+v, want the defaults", e)
+	}
+	if _, err := os.Stat(filepath.Dir(e.keyPath)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("reading the environment makes the folder of the key: %v", err)
+	}
+}
+
+// The ports of forge-scout's block: 29200 + 10 times its index, 4, in
+// cplieger/ci's ports.yaml.
+const (
+	wantHTTPS = ":29240"
+	wantOps   = ":29241"
+	wantPlain = ":29242"
+)

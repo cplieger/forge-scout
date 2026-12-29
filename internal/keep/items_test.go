@@ -2,9 +2,6 @@ package keep_test
 
 import (
 	"context"
-	"log/slog"
-	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"testing"
@@ -20,20 +17,15 @@ var began = time.Date(2026, 12, 28, 8, 0, 0, 0, time.UTC)
 
 func at(minute int) time.Time { return began.Add(time.Duration(minute) * time.Minute) }
 
-func open(t *testing.T, data string) *keep.Store {
+func open(t *testing.T) *keep.Store {
 	t.Helper()
-	s, err := keep.Open(t.Context(), data, "4.0.0", slog.New(slog.DiscardHandler))
-	if err != nil {
-		t.Fatalf("Open = %v", err)
-	}
-	return s
+	return keep.New(storetest.DB(t, keep.Part))
 }
 
 // store is a new store with a site and two connections to it.
 func store(t *testing.T) (s *keep.Store, site, first, second int64) {
 	t.Helper()
-	s = open(t, t.TempDir())
-	t.Cleanup(func() { _ = s.Close(t.Context()) })
+	s = open(t)
 	site, err := s.Site(t.Context(), "github", "https://github.com")
 	if err != nil {
 		t.Fatalf("Site = %v", err)
@@ -174,43 +166,6 @@ func rows(t *testing.T, s *keep.Store, table string) (n int) {
 		t.Fatal(err)
 	}
 	return n
-}
-
-func TestWhereTheAppHasNeverStarted(t *testing.T) {
-	for name, tc := range map[string]struct {
-		files []string
-		fails bool
-	}{
-		"an empty folder":     {},
-		"a lock alone":        {files: []string{"sqlite-live/lock"}},
-		"a backup":            {files: []string{"backups/forge-scout-1.db"}, fails: true},
-		"a log without files": {files: []string{"sqlite-live/forge-scout.db-wal"}, fails: true},
-	} {
-		t.Run(name, func(t *testing.T) {
-			data := t.TempDir()
-			for _, f := range tc.files {
-				if err := os.MkdirAll(filepath.Dir(filepath.Join(data, f)), 0o700); err != nil {
-					t.Fatal(err)
-				}
-				if err := os.WriteFile(filepath.Join(data, f), []byte("x"), 0o600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			s, err := keep.Open(t.Context(), data, "4.0.0", slog.New(slog.DiscardHandler))
-			if (err != nil) != tc.fails {
-				t.Fatalf("Open = %v, want an error %v", err, tc.fails)
-			}
-			if err == nil {
-				if err := s.Close(t.Context()); err != nil {
-					t.Fatal(err)
-				}
-				again := open(t, data)
-				if err := again.Close(t.Context()); err != nil {
-					t.Fatal(err)
-				}
-			}
-		})
-	}
 }
 
 func TestTheTablesAndQueries(t *testing.T) {

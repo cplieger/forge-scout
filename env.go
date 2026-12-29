@@ -4,86 +4,75 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
-	"log/slog"
 	"os"
 	"path/filepath"
 
-	"github.com/cplieger/go/envx"
+	"github.com/cplieger/forge-scout/internal/wirespec"
+	"github.com/cplieger/go/envx/v3"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/slogx"
 	"github.com/cplieger/go/textsafe"
 )
 
-// The variables the process reads, with their defaults.
-const (
-	envPlain       envx.Key = "PLAIN_LISTEN_ADDR"
-	envOps         envx.Key = "OPS_LISTEN_ADDR"
-	envDataDir     envx.Key = "DATA_DIR"
-	envAdminSocket envx.Key = "ADMIN_SOCKET"
-	envHosts       envx.Key = "ALLOWED_HOSTS"
-	envLogLevel    envx.Key = "LOG_LEVEL"
+// The variables the process reads.
+var (
+	envHTTPS   = envx.K("LISTEN_ADDR")
+	envPlain   = envx.K("PLAIN_LISTEN_ADDR")
+	envOps     = envx.K("OPS_LISTEN_ADDR")
+	envDataDir = envx.K("DATA_DIR")
+	envKeyPath = envx.K("KEY_PATH")
+	envHosts   = envx.K(wirespec.HostsSetting)
+)
 
-	// The product port is 29200 + 10*N for forge-scout's index N = 4 in
-	// cplieger/ci's ports.yaml; ops takes +1 and the plain listener +2.
-	defaultPlain   = ":29242"
+// Their defaults.
+const (
+	defaultHTTPS   = ":29240"
 	defaultOps     = ":29241"
+	defaultPlain   = ":29242"
 	defaultDataDir = "/data"
-	// defaultAdminSocket's directory is the one the image creates at 0700.
-	defaultAdminSocket = "/run/forge-scout/admin.sock"
 )
 
 // env is the environment as the process uses it.
 type env struct {
-	plain   string
-	ops     string
-	dataDir string
-	// adminSocket is the admin socket's path, which ownersock validates.
-	adminSocket string
-	// hosts are ALLOWED_HOSTS's entries, blank ones kept so the host
-	// check's refused positions count the operator's own commas.
-	hosts []string
-	level slog.Level
-	// levelUnknown is true when LOG_LEVEL names no level.
-	levelUnknown bool
+	https, plain, ops httpserver.ListenSetting
+	dataDir           string
+	keyPath           string
+	hosts             []string
 }
 
-// readEnv reads the environment through get. It fails, naming the
-// variable, only when DATA_DIR is not an existing absolute directory.
-func readEnv(get func(string) string) (env, error) {
-	src := envx.Source{Get: get}
-	e := env{
-		plain:       httpserver.ListenAddr(src.String(envPlain), defaultPlain),
-		ops:         readOpsAddr(get),
-		dataDir:     cmp.Or(src.String(envDataDir), defaultDataDir),
-		adminSocket: cmp.Or(src.String(envAdminSocket), defaultAdminSocket),
+// readEnv reads the environment through lookup. It fails, naming the variable, on a
+// folder or path nothing can be kept in and on two ports that are one.
+func readEnv(lookup func(string) (string, bool)) (*env, error) {
+	src := envx.Source{Lookup: lookup}
+	listen := func(key envx.Key, def string) httpserver.ListenSetting {
+		return httpserver.ListenSetting{Name: key.String(), Addr: httpserver.ListenAddr(src.String(key), def)}
 	}
-	if raw := src.String(envHosts); raw != "" {
-		e.hosts = httpserver.SplitHostSetting(raw)
+	e := &env{
+		https: listen(envHTTPS, defaultHTTPS), plain: listen(envPlain, defaultPlain), ops: listen(envOps, defaultOps),
+		dataDir: cmp.Or(src.String(envDataDir), defaultDataDir),
+		hosts:   httpserver.SplitHostSetting(src.String(envHosts)),
 	}
-	level, ok := slogx.ParseLevel(src.String(envLogLevel), slog.LevelInfo)
-	e.level, e.levelUnknown = level, !ok
-	shown := textsafe.SanitizeSingleLineBounded(e.dataDir, maxShown)
-	if !filepath.IsAbs(e.dataDir) {
-		return env{}, fmt.Errorf("%s %q is not an absolute path", envDataDir, shown)
+	e.keyPath = cmp.Or(src.String(envKeyPath), filepath.Join(e.dataDir, "keys", "forge-scout.key"))
+	for key, path := range map[envx.Key]string{envDataDir: e.dataDir, envKeyPath: e.keyPath} {
+		if !filepath.IsAbs(path) {
+			return nil, fmt.Errorf("%s %q is not an absolute path", key, shown(path))
+		}
 	}
 	info, err := os.Stat(e.dataDir)
+	if err == nil && !info.IsDir() {
+		err = errors.New("not a directory")
+	}
 	if err != nil {
-		// os.Stat's *PathError repeats the whole path; only its cause is kept.
-		return env{}, fmt.Errorf("%s %q: %w", envDataDir, shown, errors.Unwrap(err))
+		if cause := errors.Unwrap(err); cause != nil { // it repeats the whole path
+			err = cause
+		}
+		return nil, fmt.Errorf("%s %q: %w", envDataDir, shown(e.dataDir), err)
 	}
-	if !info.IsDir() {
-		return env{}, fmt.Errorf("%s %q: %w", envDataDir, shown, errNotDir)
-	}
-	return e, nil
+	return e, httpserver.CheckListenAddrs(e.https, e.plain, e.ops)
 }
 
-var errNotDir = errors.New("not a directory")
+func shown(path string) string { return textsafe.SanitizeSingleLineBounded(path, 256) }
 
-// maxShown caps the bytes of a refused DATA_DIR a start error echoes.
-const maxShown = 256
-
-// readOpsAddr is OPS_LISTEN_ADDR as the ops listener binds it, which the
-// health probe reads too.
-func readOpsAddr(get func(string) string) string {
-	return httpserver.ListenAddr(envx.Source{Get: get}.String(envOps), defaultOps)
+// readOpsAddr is OPS_LISTEN_ADDR as the health command reads it too.
+func readOpsAddr(lookup func(string) (string, bool)) string {
+	return httpserver.ListenAddr(envx.Source{Lookup: lookup}.String(envOps), defaultOps)
 }

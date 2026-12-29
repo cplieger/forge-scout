@@ -7,16 +7,13 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/needs"
+	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 // BenchmarkJudge judges a site of 500 repositories with 400 runs each, half of
 // them on the default branch and a tenth not ended.
 func BenchmarkJudge(b *testing.B) {
-	s, err := keep.Open(b.Context(), b.TempDir(), "4.0.0", nil)
-	if err != nil {
-		b.Fatal(err)
-	}
-	defer func() { _ = s.Close(b.Context()) }()
+	s := keep.New(storetest.DB(b, keep.Part))
 	site, err := s.Site(b.Context(), "github", "https://github.com")
 	if err != nil {
 		b.Fatal(err)

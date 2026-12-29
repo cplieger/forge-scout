@@ -27,19 +27,17 @@ const probeTimeout = 4 * time.Second
 
 // proc is what run reads from the process.
 type proc struct {
-	getenv func(string) string
+	lookup func(string) (string, bool)
 	stdout io.Writer
 	stderr io.Writer
 	logger *slog.Logger
-	// level is the logger's level, which LOG_LEVEL sets.
-	level *slog.LevelVar
-	args  []string
+	args   []string
 }
 
 func main() {
-	level := slogx.Setup(slogx.Options{Format: slogx.JSON, Output: os.Stdout})
+	slogx.Setup(slogx.Options{Format: slogx.JSON, Output: os.Stdout})
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, &proc{args: os.Args[1:], getenv: os.Getenv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level})
+	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default()})
 	stop()
 	os.Exit(code)
 }
@@ -157,5 +155,5 @@ func usageLine(c command) string {
 // probeHealth asks the ops listener's /healthz on loopback: 0 when it
 // answers 2xx, 1 otherwise, the reason on stderr.
 func probeHealth(p *proc) int {
-	return probe.CheckSetting(p.stderr, probeTimeout, string(envOps), readOpsAddr(p.getenv), "/healthz")
+	return probe.CheckSetting(p.stderr, probeTimeout, envOps.String(), readOpsAddr(p.lookup), "/healthz")
 }

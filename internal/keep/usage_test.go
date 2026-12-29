@@ -8,7 +8,7 @@ import (
 )
 
 func TestUsageIsWhatWasSavedLast(t *testing.T) {
-	s := open(t, t.TempDir())
+	s := open(t)
 	core := forge.Usage{Pool: forge.Pool{Site: "https://github.com", Kind: 1, Account: 7, Name: "core"}, Minute: 29_974_509, Calls: 12}
 	later, documents := core, core
 	later.Minute++

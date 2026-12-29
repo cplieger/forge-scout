@@ -3,10 +3,14 @@ package main
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"encoding/json"
 	"io"
 	"log/slog"
+	"maps"
 	"net/http"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -45,73 +49,68 @@ func (l *logBuf) find(msg string) (map[string]any, bool) {
 	return nil, false
 }
 
-func getenv(vars map[string]string) func(string) string {
-	return func(k string) string { return vars[k] }
-}
-
 // newProc is a proc over vars that logs to the returned buffer.
 func newProc(vars map[string]string, args ...string) (*proc, *logBuf, *bytes.Buffer) {
 	logs, stderr := &logBuf{}, &bytes.Buffer{}
-	level := &slog.LevelVar{}
-	h := slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: level})
-	return &proc{args: args, getenv: getenv(vars), stdout: &bytes.Buffer{}, stderr: stderr, logger: slog.New(h), level: level}, logs, stderr
+	lookup := func(k string) (string, bool) { v, ok := vars[k]; return v, ok }
+	return &proc{args: args, lookup: lookup, stdout: &bytes.Buffer{}, stderr: stderr, logger: slog.New(slog.NewJSONHandler(logs, nil))}, logs, stderr
 }
 
-// daemon is a serve running in the test.
+// daemon is a forge-scout running in the test.
 type daemon struct {
-	logs   *logBuf
-	level  *slog.LevelVar
-	cancel context.CancelFunc
-	code   chan int
-	// plain and ops are the bound addresses the start line names.
-	plain, ops string
+	logs              *logBuf
+	cancel            context.CancelFunc
+	code              chan int
+	client            *http.Client
+	https, plain, ops string
 }
 
-// localVars are the variables of a daemon on free loopback ports in dir,
-// with its admin socket in a temporary directory outside dir.
-func localVars(t *testing.T, dir string) map[string]string {
-	t.Helper()
-	return map[string]string{
-		"DATA_DIR": dir, "PLAIN_LISTEN_ADDR": "127.0.0.1:0", "OPS_LISTEN_ADDR": "127.0.0.1:0",
-		"ADMIN_SOCKET": filepath.Join(t.TempDir(), "run", "admin.sock"),
-	}
+// local are the variables of a daemon on free loopback ports over data.
+func local(data string) map[string]string {
+	return map[string]string{"DATA_DIR": data, "LISTEN_ADDR": "127.0.0.1:0", "PLAIN_LISTEN_ADDR": "127.0.0.1:0", "OPS_LISTEN_ADDR": "127.0.0.1:0"}
 }
 
-// start runs serve over vars and waits for its start line; it stops the
-// daemon at cleanup.
+// start runs forge-scout over vars until the test ends, and trusts its
+// certificate.
 func start(t *testing.T, vars map[string]string) *daemon {
 	t.Helper()
 	p, logs, _ := newProc(vars)
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &daemon{logs: logs, level: p.level, cancel: cancel, code: make(chan int, 1)}
+	d := &daemon{logs: logs, cancel: cancel, code: make(chan int, 1)}
 	go func() { d.code <- run(ctx, p) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-d.code:
-		case <-time.After(10 * time.Second):
-			t.Error("the daemon did not stop")
-		}
-	})
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) {
+	t.Cleanup(func() { d.stop(t) })
+	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
 		if line, ok := logs.find("forge-scout started"); ok {
+			d.https, _ = line["https"].(string)
 			d.plain, _ = line["plain"].(string)
 			d.ops, _ = line["ops"].(string)
+			d.client = trusting(t, vars["DATA_DIR"])
 			return d
 		}
-		select {
-		case c := <-d.code:
-			d.code <- c
-			t.Fatalf("serve exited %d before starting:\n%s", c, logs)
-		case <-time.After(10 * time.Millisecond):
+		if len(d.code) > 0 {
+			break
 		}
 	}
-	t.Fatalf("no start line within 10 s:\n%s", logs)
+	t.Fatalf("forge-scout did not start:\n%s", logs)
 	return nil
 }
 
-// stop cancels the daemon and returns its exit code.
+func trusting(t *testing.T, data string) *http.Client {
+	t.Helper()
+	pem, err := os.ReadFile(filepath.Join(data, "tls-public", "bundle.pem"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	roots := x509.NewCertPool()
+	if !roots.AppendCertsFromPEM(pem) {
+		t.Fatal("the trust bundle holds no certificate")
+	}
+	tr := &http.Transport{TLSClientConfig: &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS13}}
+	t.Cleanup(tr.CloseIdleConnections)
+	return &http.Client{Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+}
+
+// stop ends the daemon and returns its exit code.
 func (d *daemon) stop(t *testing.T) int {
 	t.Helper()
 	d.cancel()
@@ -119,41 +118,48 @@ func (d *daemon) stop(t *testing.T) int {
 	case c := <-d.code:
 		d.code <- c
 		return c
-	case <-time.After(10 * time.Second):
-		t.Fatal("the daemon did not stop within 10 s")
+	case <-time.After(20 * time.Second):
+		t.Fatal("forge-scout did not stop")
 		return -1
 	}
 }
 
-// get sends GET path to addr with host as the Host header ("" keeps the
-// address) and returns the status and body.
-func get(t *testing.T, addr, host, path string) (int, string) {
+// answer is what a call answered.
+type answer struct {
+	header http.Header
+	body   string
+	status int
+}
+
+// code is the code of a refusal.
+func (a *answer) code(t *testing.T) string {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+addr+path, http.NoBody)
+	var e httpserver.ErrorResponse
+	if err := json.Unmarshal([]byte(a.body), &e); err != nil {
+		t.Fatalf("%d %q is no refusal", a.status, a.body)
+	}
+	return string(e.Code)
+}
+
+// call sends method url with body, as header changes it.
+func (d *daemon) call(t *testing.T, method, url, body string, header http.Header) *answer {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), method, url, strings.NewReader(body))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if host != "" {
-		req.Host = host
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := http.DefaultTransport.RoundTrip(req)
+	maps.Copy(req.Header, header)
+	resp, err := d.client.Do(req)
 	if err != nil {
-		t.Fatalf("GET %s%s: %v", addr, path, err)
+		t.Fatal(err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(resp.Body)
+	b, err := io.ReadAll(resp.Body)
 	if err != nil {
-		t.Fatalf("read %s%s: %v", addr, path, err)
+		t.Fatal(err)
 	}
-	return resp.StatusCode, string(body)
-}
-
-// envelopeCode is the code of an error envelope body.
-func envelopeCode(t *testing.T, body string) string {
-	t.Helper()
-	var env httpserver.ErrorResponse
-	if err := json.Unmarshal([]byte(body), &env); err != nil {
-		t.Fatalf("not an error envelope: %q", body)
-	}
-	return string(env.Code)
+	return &answer{status: resp.StatusCode, body: string(b), header: resp.Header}
 }

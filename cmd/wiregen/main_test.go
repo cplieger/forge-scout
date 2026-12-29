@@ -28,7 +28,7 @@ func TestCommittedFilesAreCurrent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if len(outputs) < 4 {
-		t.Fatalf("generate wrote %v, want the document, the two reference pages and the client", outputs)
+		t.Fatalf("generate wrote %v, want the document and the reference page, each twice", outputs)
 	}
 	for _, rel := range outputs {
 		fresh, err := os.ReadFile(filepath.Join(root, rel))
@@ -38,15 +38,6 @@ func TestCommittedFilesAreCurrent(t *testing.T) {
 		kept, err := os.ReadFile(filepath.Join("..", "..", rel))
 		if err != nil || !bytes.Equal(fresh, kept) {
 			t.Errorf("%s is not current (%v); run go run ./cmd/wiregen from the module root and commit the result", rel, err)
-		}
-	}
-	entries, err := os.ReadDir(filepath.Join("..", "..", clientDir))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if _, err := os.Stat(filepath.Join(root, clientDir, e.Name())); err != nil {
-			t.Errorf("%s/%s is committed but not generated", clientDir, e.Name())
 		}
 	}
 }
