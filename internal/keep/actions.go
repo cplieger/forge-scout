@@ -132,11 +132,8 @@ var ErrNoTarget = errors.New("keep: nothing is stored under this id")
 func (s *Store) ItemAt(ctx context.Context, site int64, repository string, kind forge.Kind, number int64) (it forge.Item, err error) {
 	id, byRef := repositoryOf(repository)
 	all, err := read(ctx, s, func(r *sql.Rows) (forge.Item, error) {
-		h, _, err := scanHeld(r)
-		if err != nil {
-			return forge.Item{}, err
-		}
-		return h.Item, nil
+		h, _, failed := scanHeld(r)
+		return h.Item, failed
 	}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
 			i.checks, i.mergeable, i.changes_requested, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
 			i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), min(k.lost_at), min(k.hidden)

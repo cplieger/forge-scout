@@ -3,6 +3,7 @@ package keep_test
 import (
 	"reflect"
 	"testing"
+	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
@@ -94,6 +95,61 @@ func TestTheListsShowWhatIsStored(t *testing.T) {
 	} {
 		if n := waits[i]; n.Reason != want.reason || n.Kind != want.kind || n.Title != want.title || n.URL != want.url || n.Repo != "me/app" || n.Web != "https://github.com" {
 			t.Errorf("row %d = %+v, want %+v", i, n, want)
+		}
+	}
+}
+
+// TestAnItemThatOneConnectionStillSeesIsNotLost holds one item by two
+// connections, of which one or both no longer see it.
+func TestAnItemThatOneConnectionStillSeesIsNotLost(t *testing.T) {
+	s, site, first, second := store(t)
+	h := full(1)
+	for i, step := range []struct{ first, second, want time.Time }{
+		{second: at(3)},
+		{first: at(2), second: at(3), want: at(2)},
+	} {
+		for connection, lost := range map[int64]time.Time{first: step.first, second: step.second} {
+			h.Lost = lost
+			save(t, s, site, connection, []forge.Held{h})
+		}
+		if all, err := s.OpenItems(t.Context(), forge.KindPullRequest); err != nil || len(all) != 1 || !all[0].Lost.Equal(step.want) {
+			t.Errorf("step %d: OpenItems = %+v, %v, want it lost at %v", i, all, err, step.want)
+		}
+	}
+}
+
+// TestAWorkflowIsJudgedByItsOwnRuns stores a deleted workflow at the path of a
+// new one, and a newer run of a pull request whose branch is called like the
+// default one.
+func TestAWorkflowIsJudgedByItsOwnRuns(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	failed, request := ran(1, "main", forge.VerdictFailing, forge.TriggerOther), ran(2, "main", forge.VerdictPassing, forge.TriggerPullRequest)
+	failed.Name, failed.Started, request.Started = "", at(1), at(2)
+	if _, err := s.SaveRuns(t.Context(), site, at(3), []forge.Run{failed, request}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveWorkflows(t.Context(), site, 11, at(3), []forge.Workflow{
+		{RepoID: 11, ID: 5, Path: failed.Workflow, Name: "Before", State: forge.WorkflowDeleted},
+		{RepoID: 11, ID: 6, Path: failed.Workflow, Name: "Checks", State: forge.WorkflowOn},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Judge(t.Context(), site, at(4), func(*keep.Stand) []needs.Waiting {
+		return []needs.Waiting{{Reason: needs.WorkflowFailing, RepoID: 11, Workflow: failed.Workflow, Branch: "main", Run: 1, Mark: "1"}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := s.Needs(t.Context()); err != nil || len(all) != 1 || all[0].Title != "Checks" {
+		t.Errorf("Needs = %+v, %v, want one row, by the name of the workflow of today", all, err)
+	}
+	all, err := s.AllWorkflows(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range all {
+		if all[i].Last != forge.VerdictFailing || !all[i].LastAt.Equal(at(1)) {
+			t.Errorf("the last run of workflow %d = %s at %v, want the failed one on the default branch", all[i].ID, all[i].Last, all[i].LastAt)
 		}
 	}
 }

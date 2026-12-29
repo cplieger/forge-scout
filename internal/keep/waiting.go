@@ -193,26 +193,6 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 	return true, err
 }
 
-// Waits is what waits at a site, the most pressing first and the oldest before
-// the others.
-func (s *Store) Waits(ctx context.Context, site int64) (all []Waits, err error) {
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		all, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (v Waits, err error) {
-			var since, up, muted sql.NullInt64
-			var ref, kind sql.NullString
-			var number sql.NullInt64
-			err = r.Scan(&v.ID, &v.Reason, &v.RepoID, &v.Workflow, &v.Branch, &v.Commit, &v.Finding, &v.Run, &since, &up, &v.Mark, &ref, &kind, &number, &muted, &v.MutedBy)
-			v.Since, v.Up, v.MutedAt = timeOf(since), timeOf(up), timeOf(muted)
-			v.Item = forge.Address{Repo: ref.String, Kind: forge.Kind(kind.String), Number: int(number.Int64)}
-			return v, err
-		}, `select w.id, w.reason, w.repository, w.workflow, w.branch, w.head, w.finding, w.run, w.since_at, w.up_at, w.mark, i.repo_ref, i.kind, i.number,
-				m.muted_at, coalesce(m.muted_by, '')
-			from waiting w left join items i on i.id = w.item left join mutes m on `+sameLine+` where w.site = ? order by w.band, w.since_at, w.id limit 100000`, site)
-		return err
-	})
-	return all, err
-}
-
 // Waits is one stored reason. Up is when it came up here, zero for what was
 // there before the app looked.
 type Waits struct {

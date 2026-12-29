@@ -135,8 +135,9 @@ func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int6
 func siteOf(ctx context.Context, tx *sqlitestore.Tx, was, c *Connection) (id int64, err error) {
 	// A site without a connection gives its address up, and keeps its mutes and its
 	// part of the action log.
-	if err = exec(ctx, tx, `update sites set web = web || ' #' || id where web = ?1 and (kind <> ?2 or ?3 <> 0 and id <> ?3)
-		and not exists(select 1 from connections where site = sites.id)`, c.Web, c.Kind, was.Site); err != nil {
+	err = exec(ctx, tx, `update sites set web = web || ' #' || id where web = ?1 and (kind <> ?2 or ?3 <> 0 and id <> ?3)
+		and not exists(select 1 from connections where site = sites.id)`, c.Web, c.Kind, was.Site)
+	if err != nil {
 		return 0, err
 	}
 	var kind string

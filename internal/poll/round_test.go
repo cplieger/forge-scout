@@ -73,6 +73,19 @@ func home(t *testing.T) (*githubtest.Fake, *poll.Connection) {
 	return f, c
 }
 
+// waiting is what waits.
+func waiting(t *testing.T, s *keep.Store) (all []keep.Waits) {
+	t.Helper()
+	needs, err := s.Needs(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range needs {
+		all = append(all, needs[i].Waits)
+	}
+	return all
+}
+
 func issue(f *githubtest.Fake, repo string, n int, state, title string) {
 	f.Issues.Add(repo, &githubtest.Issue{Number: n, ID: int64(n), Title: title, Author: "her", AuthorType: "User", State: state, CreatedAt: began, UpdatedAt: began})
 }
@@ -190,10 +203,7 @@ func turn(t *testing.T, c *poll.Connection, minute int) (changed bool, all []kee
 	if err != nil {
 		t.Fatal(err)
 	}
-	if all, err = c.Store.Waits(t.Context(), c.Site); err != nil {
-		t.Fatal(err)
-	}
-	return changed, all
+	return changed, waiting(t, c.Store)
 }
 
 func TestJudgeSaysWhatWaits(t *testing.T) {
@@ -668,10 +678,7 @@ func news(t *testing.T, c *poll.Connection) (numbers []int) {
 	if _, _, err := site.Judge(t.Context(), at(0)); err != nil {
 		t.Fatal(err)
 	}
-	all, err := c.Store.Waits(t.Context(), c.Site)
-	if err != nil {
-		t.Fatal(err)
-	}
+	all := waiting(t, c.Store)
 	for i := range all {
 		if !all[i].Up.IsZero() {
 			numbers = append(numbers, all[i].Item.Number)

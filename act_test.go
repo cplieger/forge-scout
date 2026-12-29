@@ -19,6 +19,7 @@ func TestWhatAPersonPressesIsDoneAtTheSite(t *testing.T) {
 	t.Parallel()
 	p := signedIn(t, local(t.TempDir()))
 	f, web := hub(t, "me", 1)
+	f.Issues.AddLabel("me/app", &githubtest.Label{Name: "bug"})
 	f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "hers", Author: "her", AuthorType: "User", State: "open", CreatedAt: time.Now(), UpdatedAt: time.Now()})
 	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
 		t.Fatalf("connect = %d %s", a.status, a.body)
@@ -69,7 +70,7 @@ func TestWhatAPersonPressesIsDoneAtTheSite(t *testing.T) {
 	}
 	wait("the issue is back", func(all []item) bool { return len(all) == 1 })
 
-	f.Answer("PATCH /repos/{owner}/{repo}/issues/{number}", http.StatusForbidden, nil, `{"message":"no"}`)
+	f.Answer("PATCH /repos/me/app/issues/1", http.StatusForbidden, nil, `{"message":"no"}`)
 	if a := p.do(t, http.MethodPost, "/issues/"+id+"/close", nil, nil); a.status != http.StatusConflict || a.code(t) != "site_refused" {
 		t.Errorf("a close the site refuses = %d %s", a.status, a.body)
 	}

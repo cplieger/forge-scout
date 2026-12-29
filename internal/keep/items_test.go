@@ -156,6 +156,19 @@ func TestAnItemThatEndedStaysGone(t *testing.T) {
 	}
 }
 
+// waiting is what waits.
+func waiting(t *testing.T, s *keep.Store) (all []keep.Waits) {
+	t.Helper()
+	needs, err := s.Needs(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range needs {
+		all = append(all, needs[i].Waits)
+	}
+	return all
+}
+
 func rows(t *testing.T, s *keep.Store, table string) (n int) {
 	t.Helper()
 	if err := s.DB().Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {

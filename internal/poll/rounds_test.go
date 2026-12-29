@@ -96,3 +96,90 @@ func TestRoundsFollowTheConnections(t *testing.T) {
 	stop()
 	<-done
 }
+
+// rounds runs over s until the test ends.
+func rounds(t *testing.T, s *keep.Store, open func(ctx context.Context) (*forgeapi.Client, error)) *poll.Rounds {
+	t.Helper()
+	r := poll.NewRounds(&poll.Config{
+		Store: s, Gate: &half.Gate{}, Logger: slog.New(slog.DiscardHandler), Choices: func() poll.Choices { return poll.Choices{Every: time.Hour} },
+		Open:    func(ctx context.Context, _ *keep.Connection) (*forgeapi.Client, error) { return open(ctx) },
+		Modules: func(*forgeapi.Client) (poll.WorkflowSource, poll.FindingSource) { return nil, nil },
+	})
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if err := r.Run(ctx); err != nil {
+			t.Error(err)
+		}
+	}()
+	t.Cleanup(func() { stop(); <-done })
+	return r
+}
+
+// TestASavedCheckStartsAStoppedReadingAgain has a site refuse a token three
+// times, and then a person save the same connection.
+func TestASavedCheckStartsAStoppedReadingAgain(t *testing.T) {
+	f, _ := gitHub(t, "app")
+	s := keep.New(storetest.DB(t, keep.Part))
+	var opened atomic.Int32
+	r := rounds(t, s, func(context.Context) (*forgeapi.Client, error) {
+		if opened.Add(1) <= 3 {
+			return nil, &forgeapi.Error{Kind: forgeapi.KindUnauthorized}
+		}
+		return f.Client(t, "ghp_test"), nil
+	})
+	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}, Binding: 7}
+	if err := s.SaveConnection(t.Context(), &c, 0); err != nil {
+		t.Fatal(err)
+	}
+	for n := range int32(3) {
+		until(t, "a refusal", func() bool { return opened.Load() == n+1 })
+		if n < 2 {
+			r.Refresh(c.ID)
+		}
+	}
+	until(t, "the reading stops", func() bool { st, _ := r.Standing(c.ID); return st.Trouble != "" && st.Next.IsZero() })
+	if err := s.SaveConnection(t.Context(), &c, 7); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the reading goes on", func() bool { st, _ := r.Standing(c.ID); return !st.Whole.IsZero() })
+}
+
+// TestTwoReadingsOfAConnectionNeverMeet changes a connection while its first
+// reading waits for the site.
+func TestTwoReadingsOfAConnectionNeverMeet(t *testing.T) {
+	f, _ := gitHub(t, "app")
+	s := keep.New(storetest.DB(t, keep.Part))
+	var opened atomic.Int32
+	first, second := make(chan struct{}), make(chan struct{})
+	rounds(t, s, func(context.Context) (*forgeapi.Client, error) {
+		if opened.Add(1) > 1 {
+			close(second)
+			return f.Client(t, "ghp_test"), nil
+		}
+		return f.Client(t, "ghp_test", forgeapi.WithAttemptHook(forgeapi.AttemptHook{Before: func(ctx context.Context, _ forgeapi.Attempt) error {
+			close(first)
+			<-ctx.Done()
+			select {
+			case <-second:
+				t.Error("the next reading begins before the last one has ended")
+			case <-time.After(100 * time.Millisecond):
+			}
+			return ctx.Err()
+		}})), nil
+	})
+	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}}
+	if err := s.SaveConnection(t.Context(), &c, 0); err != nil {
+		t.Fatal(err)
+	}
+	<-first
+	v, err := s.ConnectionAt(t.Context(), "home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ChangeConnection(t.Context(), "home", v.Revision, "", []string{"other"}); err != nil {
+		t.Fatal(err)
+	}
+	until(t, "the next reading", func() bool { return opened.Load() == 2 })
+}

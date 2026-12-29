@@ -167,9 +167,7 @@ func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, 
 	}
 	return s.do(ctx, &job{
 		item: &address, actors: actors, send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &it) },
-		What: what, Detail: detail, Target: keep.Target{
-			Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
-		},
+		What: what, Detail: detail, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
 	})
 }
 

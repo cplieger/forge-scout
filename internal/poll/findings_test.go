@@ -48,10 +48,7 @@ func TestFindingsOverSeveralRounds(t *testing.T) {
 		if _, _, err := s.Judge(t.Context(), at(0)); err != nil {
 			t.Fatal(err)
 		}
-		all, err := c.Store.Waits(t.Context(), c.Site)
-		if err != nil {
-			t.Fatal(err)
-		}
+		all = waiting(t, c.Store)
 		return told, all
 	}
 	old := began.Add(-90 * 24 * time.Hour)
@@ -198,10 +195,7 @@ func ledger(t *testing.T) (*githubtest.Fake, *poll.Connection, *shelf, func() ma
 		if _, _, err := site.Judge(t.Context(), at(0)); err != nil {
 			t.Fatal(err)
 		}
-		all, err := c.Store.Waits(t.Context(), c.Site)
-		if err != nil {
-			t.Fatal(err)
-		}
+		all := waiting(t, c.Store)
 		out := map[string]keep.Waits{}
 		for i := range all {
 			out[all[i].Finding] = all[i]

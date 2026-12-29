@@ -43,10 +43,7 @@ func TestAMuteHoldsWhileItsReasonIsTheSame(t *testing.T) {
 				if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
 					t.Fatal(err)
 				}
-				all, err := s.Waits(t.Context(), site)
-				if err != nil {
-					t.Fatal(err)
-				}
+				all := waiting(t, s)
 				return all
 			}
 			seen := judge(0, []needs.Waiting{tc.mute})[0]
@@ -77,10 +74,7 @@ func TestUnmute(t *testing.T) {
 	if _, _, err := s.Judge(t.Context(), site, at(0), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
 		t.Fatal(err)
 	}
-	all, err := s.Waits(t.Context(), site)
-	if err != nil {
-		t.Fatal(err)
-	}
+	all := waiting(t, s)
 	if ok, err := s.Mute(t.Context(), all[0].ID, "a1", "me", at(0)); !ok || err != nil {
 		t.Fatalf("Mute = %v, %v", ok, err)
 	}
@@ -89,8 +83,8 @@ func TestUnmute(t *testing.T) {
 			t.Errorf("Unmute = %v, %v, want %v", ok, err, want)
 		}
 	}
-	if all, err = s.Waits(t.Context(), site); err != nil || !all[0].MutedAt.IsZero() {
-		t.Errorf("Waits = %+v, %v, want it not muted", all, err)
+	if all = waiting(t, s); !all[0].MutedAt.IsZero() {
+		t.Errorf("%+v waits, want it not muted", all)
 	}
 }
 
@@ -106,10 +100,7 @@ func TestAMuteOutlivesTheTablesBeingReadAgain(t *testing.T) {
 				if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
 					t.Fatal(err)
 				}
-				all, err := s.Waits(t.Context(), site)
-				if err != nil {
-					t.Fatal(err)
-				}
+				all := waiting(t, s)
 				return all
 			}
 			waits := needs.Waiting{Reason: reason, Item: h.Item.Address(), RepoID: 11, Mark: "a1"}
@@ -144,10 +135,7 @@ func TestAMuteEndsWithAnItemThatLeaves(t *testing.T) {
 		if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
 			t.Fatal(err)
 		}
-		all, err := s.Waits(t.Context(), site)
-		if err != nil {
-			t.Fatal(err)
-		}
+		all := waiting(t, s)
 		return all
 	}
 	leave := func(connection int64, minute int) {

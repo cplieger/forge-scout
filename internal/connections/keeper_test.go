@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/forgeapi/v3/creds/credstest"
+	"github.com/cplieger/go/masked"
 	"github.com/cplieger/go/sealed/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
@@ -114,6 +115,29 @@ func TestTheStoreKeepsTokens(t *testing.T) {
 			Close: func() error { return set.Close(context.WithoutCancel(t.Context())) },
 		}
 	})
+}
+
+// TestATokenOpensOnlyInItsOwnRow puts one connection's sealed token into other
+// rows.
+func TestATokenOpensOnlyInItsOwnRow(t *testing.T) {
+	s := &Service{keys: keys(t)}
+	token, err := s.seal("home", &creds.Stored{Text: masked.NewSecret("test-token"), Binding: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		row   keep.Connection
+		opens bool
+	}{
+		"its own":            {row: keep.Connection{Key: "home", Binding: 7}, opens: true},
+		"another connection": {row: keep.Connection{Key: "work", Binding: 7}},
+		"an older binding":   {row: keep.Connection{Key: "home", Binding: 6}},
+	} {
+		tc.row.Token = token
+		if text, ok := s.open(&tc.row); ok != tc.opens || ok && text.Reveal() != "test-token" {
+			t.Errorf("%s: opened %v, want %v", name, ok, tc.opens)
+		}
+	}
 }
 
 func TestPlainHTTPStaysAtHome(t *testing.T) {

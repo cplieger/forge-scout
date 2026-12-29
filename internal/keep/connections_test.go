@@ -22,18 +22,23 @@ func TestARemovedConnectionLeavesNothingBehind(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	if _, _, err := s.Judge(t.Context(), site, at(2), func(*keep.Stand) []needs.Waiting {
+		return []needs.Waiting{{Reason: needs.WorkflowFailing, RepoID: 11, Workflow: "ci.yaml", Branch: "main", Run: 7, Mark: "7"}}
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.RemoveConnection(t.Context(), "first", 7); !errors.Is(err, keep.ErrChangedConnection) {
 		t.Errorf("the removal under another credential = %v", err)
 	}
 	for _, step := range []struct {
-		key          string
-		items, repos int
-	}{{"nobody", 2, 1}, {"first", 1, 1}, {"second", 0, 0}, {"second", 0, 0}} {
+		key                   string
+		items, repos, waiting int
+	}{{"nobody", 2, 1, 1}, {"first", 1, 1, 1}, {"second", 0, 0, 0}, {"second", 0, 0, 0}} {
 		if _, err := s.RemoveConnection(t.Context(), step.key, 0); err != nil {
 			t.Fatalf("RemoveConnection(%s) = %v", step.key, err)
 		}
-		if i, r := rows(t, s, "items"), rows(t, s, "repositories"); i != step.items || r != step.repos {
-			t.Errorf("after %s: %d items and %d repositories, want %d and %d", step.key, i, r, step.items, step.repos)
+		if i, r, w := rows(t, s, "items"), rows(t, s, "repositories"), rows(t, s, "waiting"); i != step.items || r != step.repos || w != step.waiting {
+			t.Errorf("after %s: %d items, %d repositories and %d reasons, want %+v", step.key, i, r, w, step)
 		}
 	}
 	if n := rows(t, s, "sites"); n != 1 {
@@ -56,9 +61,9 @@ func TestASiteThatMovesIsReadAgain(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	waits, err := s.Waits(t.Context(), site)
-	if err != nil || len(waits) != 1 {
-		t.Fatalf("Waits = %+v, %v", waits, err)
+	waits := waiting(t, s)
+	if len(waits) != 1 {
+		t.Fatalf("%+v waits, want one", waits)
 	}
 	if done, err := s.Mute(t.Context(), waits[0].ID, "a", "me", at(3)); err != nil || !done {
 		t.Fatalf("Mute = %v, %v", done, err)
@@ -109,5 +114,43 @@ func TestWhatWouldMixTwoConnections(t *testing.T) {
 	}
 	if mine.Web != moved || hers.Web != moved || mine.Site != hers.Site {
 		t.Errorf("after the site moved: mine %+v, hers %+v, want one site at its new address", mine, hers)
+	}
+}
+
+// TestTheAddressOfARemovedConnectionIsFree moves a connection to it, and connects
+// another kind of site there.
+func TestTheAddressOfARemovedConnectionIsFree(t *testing.T) {
+	const old, next = "https://old.example", "https://new.example"
+	for name, tc := range map[string]struct {
+		before []keep.Connection
+		remove string
+		then   keep.Connection
+	}{
+		"moved there": {
+			before: []keep.Connection{{Key: "main", Kind: "gitea", Web: old}, {Key: "try", Kind: "gitea", Web: next}},
+			remove: "try", then: keep.Connection{Key: "main", Kind: "gitea", Web: next},
+		},
+		"another kind there": {
+			before: []keep.Connection{{Key: "main", Kind: "gitea", Web: old}},
+			remove: "main", then: keep.Connection{Key: "other", Kind: "gitlab", Web: old},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := open(t)
+			for i := range tc.before {
+				if err := s.SaveConnection(t.Context(), &tc.before[i], 0); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := s.RemoveConnection(t.Context(), tc.remove, 0); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.SaveConnection(t.Context(), &tc.then, 0); err != nil {
+				t.Fatalf("SaveConnection = %v", err)
+			}
+			if c, err := s.ConnectionAt(t.Context(), tc.then.Key); err != nil || c.Web != tc.then.Web || c.Kind != tc.then.Kind {
+				t.Errorf("the connection = %+v, %v, want it at %s", c, err, tc.then.Web)
+			}
+		})
 	}
 }

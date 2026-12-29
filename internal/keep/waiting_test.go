@@ -29,10 +29,7 @@ func TestWhatWaitsKeepsWhenItCameUp(t *testing.T) {
 		if err != nil || changed != changes || n != len(now) {
 			t.Fatalf("Judge at minute %d = %d, %v, %v, want a change %v", minute, n, changed, err, changes)
 		}
-		all, err := s.Waits(t.Context(), site)
-		if err != nil {
-			t.Fatal(err)
-		}
+		all := waiting(t, s)
 		for i := range all {
 			all[i].ID = 0
 		}
@@ -106,10 +103,7 @@ func TestReadyIsNoNewsWhenTheSiteAnswersLate(t *testing.T) {
 		if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
 			t.Fatal(err)
 		}
-		all, err := s.Waits(t.Context(), site)
-		if err != nil {
-			t.Fatal(err)
-		}
+		all := waiting(t, s)
 		up = map[needs.Reason]time.Time{}
 		for i := range all {
 			up[all[i].Reason] = all[i].Up
@@ -145,15 +139,15 @@ func TestTwoForksWithOneBranchName(t *testing.T) {
 	if err != nil || n != 2 {
 		t.Fatalf("Judge = %d, %v, want both requests' runs, and none that a newer run overtook", n, err)
 	}
-	all, err := s.Waits(t.Context(), site)
-	if err != nil || len(all) != 2 || all[0].Commit == all[1].Commit {
-		t.Fatalf("Waits = %+v, %v, want one for each commit", all, err)
+	all := waiting(t, s)
+	if len(all) != 2 || all[0].Commit == all[1].Commit {
+		t.Fatalf("%+v waits, want one for each commit", all)
 	}
 	if ok, err := s.Mute(t.Context(), all[0].ID, all[0].Mark, "me", at(10)); !ok || err != nil {
 		t.Fatalf("Mute = %v, %v", ok, err)
 	}
-	if all, err = s.Waits(t.Context(), site); err != nil || all[0].MutedAt.IsZero() == all[1].MutedAt.IsZero() {
-		t.Errorf("Waits = %+v, %v, want one of the two muted", all, err)
+	if all = waiting(t, s); all[0].MutedAt.IsZero() == all[1].MutedAt.IsZero() {
+		t.Errorf("%+v waits, want one of the two muted", all)
 	}
 }
 
