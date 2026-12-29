@@ -16,9 +16,9 @@ const ChangedWorkflows = "workflows"
 const workflowColumns = `w.repository, w.id, w.path, w.name, w.url, w.state, o.since_at
 	from workflows w left join workflow_off_since o on o.site = w.site and o.repository = w.repository and o.workflow = w.id`
 
-func scanWorkflow(r *sql.Rows) (v forge.Workflow, err error) {
+func scanWorkflow(r *sql.Rows, more ...any) (v forge.Workflow, err error) {
 	var off sql.NullInt64
-	err = r.Scan(&v.RepoID, &v.ID, &v.Path, &v.Name, &v.URL, &v.State, &off)
+	err = r.Scan(append([]any{&v.RepoID, &v.ID, &v.Path, &v.Name, &v.URL, &v.State, &off}, more...)...)
 	v.OffSince = timeOf(off)
 	return v, err
 }
@@ -39,7 +39,7 @@ func (s *Store) SaveWorkflows(ctx context.Context, site, repository int64, asked
 		if n, failed := res.RowsAffected(); failed != nil || n == 0 {
 			return failed
 		}
-		known, err := sqlitestore.All(ctx, tx, scanWorkflow, `select `+workflowColumns+` where w.site = ? and w.repository = ?`, site, repository)
+		known, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Workflow, error) { return scanWorkflow(r) }, `select `+workflowColumns+` where w.site = ? and w.repository = ?`, site, repository)
 		if err != nil || sameWorkflows(known, read) {
 			return err
 		}
@@ -93,7 +93,7 @@ func (s *Store) Workflows(ctx context.Context, site int64) (all []forge.Workflow
 }
 
 func workflowsOf(ctx context.Context, tx *sqlitestore.Tx, site int64) ([]forge.Workflow, map[int64]time.Time, error) {
-	all, err := sqlitestore.All(ctx, tx, scanWorkflow, `select `+workflowColumns+` join repositories r on r.site = w.site and r.number = w.repository and not r.archived where w.site = ?`, site)
+	all, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Workflow, error) { return scanWorkflow(r) }, `select `+workflowColumns+` join repositories r on r.site = w.site and r.number = w.repository and not r.archived where w.site = ?`, site)
 	if err != nil {
 		return nil, nil, err
 	}

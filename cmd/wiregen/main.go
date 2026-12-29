@@ -54,6 +54,7 @@ func generate(ctx context.Context, root string) error {
 		Enums: []wiregen.EnumRef{
 			wiregen.StringEnum[connections.Credential](), wiregen.StringEnum[connections.State](),
 			wiregen.StringEnum[view.Reason](), wiregen.StringEnum[view.Band](), wiregen.StringEnum[view.Kind](), wiregen.StringEnum[view.Severity](),
+			wiregen.StringEnum[view.Known](), wiregen.StringEnum[view.Result](), wiregen.StringEnum[view.Sort](), wiregen.StringEnum[view.Trigger](), wiregen.StringEnum[view.Switch](), wiregen.StringEnum[view.FindingKind](),
 			wiregen.StringEnum[forgewire.Support](), wiregen.StringEnum[forgewire.TokenKind](), wiregen.StringEnum[forgewire.EvidenceSource](), wiregen.StringEnum[forgewire.OwnerKind](),
 			wiregen.StringEnum[forgewire.Family](), wiregen.StringEnum[forgewire.Product](), wiregen.StringEnum[forgewire.DeviceStatus](),
 		},

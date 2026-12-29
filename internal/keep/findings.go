@@ -19,9 +19,9 @@ func FindingsOf(kind forge.FindingKind, ref string) string {
 
 const findingColumns = `f.repository, f.kind, f.id, f.tool, f.rule, f.title, f.place, f.package, f.url, f.severity, f.rated, f.leaked, f.works, f.created_at, f.updated_at`
 
-func scanFinding(r *sql.Rows) (v forge.Finding, err error) {
+func scanFinding(r *sql.Rows, more ...any) (v forge.Finding, err error) {
 	var created, updated sql.NullInt64
-	err = r.Scan(&v.RepoID, &v.Kind, &v.ID, &v.Tool, &v.Rule, &v.Title, &v.Place, &v.Package, &v.URL, &v.Severity, &v.Rated, &v.Leaked, &v.Works, &created, &updated)
+	err = r.Scan(append([]any{&v.RepoID, &v.Kind, &v.ID, &v.Tool, &v.Rule, &v.Title, &v.Place, &v.Package, &v.URL, &v.Severity, &v.Rated, &v.Leaked, &v.Works, &created, &updated}, more...)...)
 	v.Created, v.Updated = timeOf(created), timeOf(updated)
 	return v, err
 }
@@ -32,7 +32,7 @@ func scanFinding(r *sql.Rows) (v forge.Finding, err error) {
 // no news.
 func (s *Store) SaveFindings(ctx context.Context, site, repository int64, kind forge.FindingKind, read []forge.Finding, old func(*forge.Finding) bool) (changed int, missing []string, _ error) {
 	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		known, err := sqlitestore.All(ctx, tx, scanFinding, `select `+findingColumns+` from findings f where f.site = ? and f.repository = ? and f.kind = ?`, site, repository, kind)
+		known, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Finding, error) { return scanFinding(r) }, `select `+findingColumns+` from findings f where f.site = ? and f.repository = ? and f.kind = ?`, site, repository, kind)
 		if err != nil {
 			return err
 		}

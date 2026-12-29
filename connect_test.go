@@ -300,6 +300,12 @@ func TestWhatWaitsIsListed(t *testing.T) {
 	if first != want || !strings.HasSuffix(first.URL, "/me/app/issues/1") || l.Kinds != 2 {
 		t.Errorf("the row = %+v, want %+v; %d things", first, want, l.Kinds)
 	}
+	for list, total := range map[string]int{"issues": 2, "issues?sort=title&label=x": 0, "pulls": 0, "runs?result=failing": 0, "workflows": 0, "findings?severity=high": 0, "repositories?owner=me": 1} {
+		var got struct{ Total int }
+		if a := p.do(t, http.MethodGet, "/"+list, nil, &got); a.status != http.StatusOK || got.Total != total {
+			t.Errorf("%s = %d %s, want %d", list, a.status, a.body, total)
+		}
+	}
 	if one := needs("?limit=1"); len(one.Items) != 1 || one.Total != 2 {
 		t.Errorf("a page of one = %+v", one)
 	}

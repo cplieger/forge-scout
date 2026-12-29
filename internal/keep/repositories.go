@@ -39,13 +39,13 @@ func (s *Store) Repositories(ctx context.Context, connection int64) (all []forge
 }
 
 func repositories(ctx context.Context, tx *sqlitestore.Tx, connection int64) ([]forge.Repo, error) {
-	return sqlitestore.All(ctx, tx, scanRepository, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private, o.owner, o.push
+	return sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.fork, r.private, o.owner, o.push
 		from repository_owners o join repositories r on r.site = o.site and r.number = o.number
 		where o.connection = ? order by o.owner, r.path`, connection)
 }
 
-func scanRepository(r *sql.Rows) (v forge.Repo, err error) {
-	err = r.Scan(&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.URL, &v.Archived, &v.Fork, &v.Private, &v.Owner, &v.Push)
+func scanRepository(r *sql.Rows, more ...any) (v forge.Repo, err error) {
+	err = r.Scan(append([]any{&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.URL, &v.Archived, &v.Fork, &v.Private, &v.Owner, &v.Push}, more...)...)
 	return v, err
 }
 

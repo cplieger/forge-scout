@@ -27,11 +27,11 @@ type keptRun struct {
 	run    forge.Run
 }
 
-func scanRun(r *sql.Rows) (v keptRun, err error) {
+func scanRun(r *sql.Rows, more ...any) (v keptRun, err error) {
 	var created, started, judgedAt sql.NullInt64
 	var judged forge.Verdict
 	n := &v.run
-	err = r.Scan(&n.RepoID, &n.ID, &n.Workflow, &n.Name, &n.Branch, &n.Head, &n.URL, &n.Trigger, &n.Verdict, &n.Waiting, &created, &started, &judged, &judgedAt)
+	err = r.Scan(append([]any{&n.RepoID, &n.ID, &n.Workflow, &n.Name, &n.Branch, &n.Head, &n.URL, &n.Trigger, &n.Verdict, &n.Waiting, &created, &started, &judged, &judgedAt}, more...)...)
 	n.Created, n.Started = timeOf(created), timeOf(started)
 	if judged != "" {
 		was := v.run
@@ -151,7 +151,7 @@ func (s *Store) PendingRuns(ctx context.Context, connection int64) ([]forge.Run,
 
 func (s *Store) runs(ctx context.Context, query string, args ...any) (all []forge.Run, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		stored, failed := sqlitestore.All(ctx, tx, scanRun, query, args...)
+		stored, failed := sqlitestore.All(ctx, tx, func(r *sql.Rows) (keptRun, error) { return scanRun(r) }, query, args...)
 		all = attempts(stored)
 		return failed
 	})

@@ -47,16 +47,19 @@ func (s *Store) Known(ctx context.Context, connection int64) (map[forge.Address]
 	return known, err
 }
 
-func scanHeld(r *sql.Rows) (*forge.Held, int64, error) {
+// scanHeld reads an item, and more behind it.
+func scanHeld(r *sql.Rows, more ...any) (*forge.Held, int64, error) {
 	var h forge.Held
 	var id int64
 	var created, updated, wordAt, asked, lost sql.NullInt64
 	var wordRead bool
 	var wordBy string
 	it := &h.Item
-	err := r.Scan(&id, &it.RepoRef, &it.RepoID, &it.Repo, &it.Kind, &it.Number, &it.Title, &it.Author, &it.Robot, &it.URL, &it.Head, &it.Target, &it.Draft,
+	err := r.Scan(append([]any{
+		&id, &it.RepoRef, &it.RepoID, &it.Repo, &it.Kind, &it.Number, &it.Title, &it.Author, &it.Robot, &it.URL, &it.Head, &it.Target, &it.Draft,
 		&it.Checks, &it.Mergeable, &it.ChangesRequested, &it.Queued, &it.Comments, &created, &updated, &wordRead, &wordBy, &wordAt,
-		&asked, &it.Owner, &it.Why.Owner, &it.Why.Opened, &it.Why.Assigned, &it.Why.Review, &lost, &h.Hidden)
+		&asked, &it.Owner, &it.Why.Owner, &it.Why.Opened, &it.Why.Assigned, &it.Why.Review, &lost, &h.Hidden,
+	}, more...)...)
 	it.Created, it.Updated, h.Asked, h.Lost = timeOf(created), timeOf(updated), timeOf(asked), timeOf(lost)
 	if wordRead {
 		it.LastWord = &forge.Word{By: wordBy, At: timeOf(wordAt)}

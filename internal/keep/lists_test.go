@@ -1,0 +1,99 @@
+package keep_test
+
+import (
+	"reflect"
+	"testing"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/needs"
+)
+
+// TestTheListsShowWhatIsStored fills a site with one of each and reads every
+// list.
+func TestTheListsShowWhatIsStored(t *testing.T) {
+	s, site, first, second := store(t)
+	app(t, s, site, first)
+	mine, alone := full(1), full(2)
+	mine.Item.Why, mine.Item.Labels = forge.Why{Owner: true}, []string{"ui", "a, b"}
+	save(t, s, site, first, []forge.Held{mine, alone})
+	asked := full(1)
+	asked.Item.Why, asked.Item.Labels = forge.Why{Review: true}, mine.Item.Labels
+	save(t, s, site, second, []forge.Held{asked})
+	old, now, branch := ran(1, "main", forge.VerdictPassing, forge.TriggerOther), ran(2, "main", forge.VerdictFailing, forge.TriggerOther), ran(3, "side", forge.VerdictPassing, forge.TriggerOther)
+	old.Started, now.Started, branch.Started = at(1), at(2), at(3)
+	if _, err := s.SaveRuns(t.Context(), site, at(4), []forge.Run{old, now, branch}); err != nil {
+		t.Fatal(err)
+	}
+	flows := []forge.Workflow{{RepoID: 11, ID: 5, Path: now.Workflow, Name: "Checks", State: forge.WorkflowOn}, {RepoID: 11, ID: 6, Path: "never.yaml", Name: "Never", State: forge.WorkflowOn}}
+	if err := s.SaveWorkflows(t.Context(), site, 11, at(4), flows); err != nil {
+		t.Fatal(err)
+	}
+	finding := forge.Finding{RepoID: 11, Kind: forge.FindingSecret, ID: "a b", Rule: "a key", Severity: forge.SeverityHigh, Leaked: true, URL: "https://github.com/f"}
+	if _, _, err := s.SaveFindings(t.Context(), site, 11, forge.FindingSecret, []forge.Finding{finding}, func(*forge.Finding) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	line := needs.Waiting{Reason: needs.WorkflowFailing, RepoID: 11, Workflow: now.Workflow, Branch: "main", Run: 2, Since: at(2), Mark: "2"}
+	if _, _, err := s.Judge(t.Context(), site, at(5), func(*keep.Stand) []needs.Waiting {
+		return []needs.Waiting{
+			line,
+			{Reason: needs.SecretLeaked, RepoID: 11, Finding: "secret a b"},
+			{Reason: needs.Idle, Item: mine.Item.Address(), RepoID: 11},
+			{Reason: needs.ReviewRequested, Item: mine.Item.Address(), RepoID: 11},
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	pulls, err := s.OpenItems(t.Context(), forge.KindPullRequest)
+	if err != nil || len(pulls) != 2 {
+		t.Fatalf("OpenItems = %+v, %v, want both pull requests once", pulls, err)
+	}
+	p := pulls[0]
+	if p.Number != 1 {
+		p = pulls[1]
+	}
+	if p.Web != "https://github.com" || p.At.Repo != "me/app" || p.Site != site || p.Why != (forge.Why{Owner: true, Review: true}) ||
+		!reflect.DeepEqual(p.Labels, []string{"a, b", "ui"}) || !reflect.DeepEqual(p.Reasons, []string{"review_requested", "idle"}) {
+		t.Errorf("the pull request of two connections = %+v", p)
+	}
+	if issues, err := s.OpenItems(t.Context(), forge.KindIssue); err != nil || len(issues) != 0 {
+		t.Errorf("issues = %+v, %v, want none", issues, err)
+	}
+	if runs, err := s.Runs(t.Context()); err != nil || len(runs) != 3 || runs[0].Repo != "me/app" {
+		t.Errorf("Runs = %+v, %v", runs, err)
+	}
+	all, err := s.AllWorkflows(t.Context())
+	if err != nil || len(all) != 2 {
+		t.Fatalf("AllWorkflows = %+v, %v", all, err)
+	}
+	if w := all[0]; w.Name != "Checks" || w.Last != forge.VerdictFailing || !w.LastAt.Equal(at(2)) || !w.Failing.Equal(at(2)) || w.Repo != "me/app" {
+		t.Errorf("the failing workflow = %+v", w)
+	}
+	if w := all[1]; w.Last != "" || !w.LastAt.IsZero() || !w.Failing.IsZero() {
+		t.Errorf("the workflow that never ran = %+v", w)
+	}
+	if f, err := s.AllFindings(t.Context()); err != nil || len(f) != 1 || f[0].Finding != finding || f[0].Repo != "me/app" {
+		t.Errorf("AllFindings = %+v, %v", f, err)
+	}
+	if r, err := s.AllRepositories(t.Context()); err != nil || len(r) != 1 || r[0].Pulls != 2 || r[0].Issues != 0 || r[0].Findings != 1 || r[0].Path != "me/app" {
+		t.Errorf("AllRepositories = %+v, %v", r, err)
+	}
+	waits, err := s.Needs(t.Context())
+	if err != nil || len(waits) != 4 {
+		t.Fatalf("Needs = %+v, %v", waits, err)
+	}
+	for i, want := range []struct {
+		reason           needs.Reason
+		kind, title, url string
+	}{
+		{needs.SecretLeaked, "finding", "a key", "https://github.com/f"},
+		{needs.WorkflowFailing, "workflow", "Checks", now.URL},
+		{needs.ReviewRequested, "pull_request", mine.Item.Title, mine.Item.URL},
+		{needs.Idle, "pull_request", mine.Item.Title, mine.Item.URL},
+	} {
+		if n := waits[i]; n.Reason != want.reason || n.Kind != want.kind || n.Title != want.title || n.URL != want.url || n.Repo != "me/app" || n.Web != "https://github.com" {
+			t.Errorf("row %d = %+v, want %+v", i, n, want)
+		}
+	}
+}

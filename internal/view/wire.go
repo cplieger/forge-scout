@@ -141,14 +141,10 @@ func (Number) Range() (lo, hi int64) { return 0, 1 << 40 }
 // NeedQuery chooses among what waits. Each condition that is given has to hold,
 // and of a repeated one any.
 type NeedQuery struct {
-	Q      Search  `json:"q,omitempty"`
+	Of
 	Reason Reasons `json:"reason,omitempty"`
 	Band   Bands   `json:"band,omitempty"`
 	Kind   Kinds   `json:"kind,omitempty"`
-	// Owner is the beginning of a repository's path: a person, an organization or
-	// a group.
-	Owner      Text `json:"owner,omitempty"`
-	Repository Text `json:"repository,omitempty"`
 	// New chooses what came up since the caller last left the list.
 	New bool `json:"new,omitempty"`
 	// Muted chooses what is muted in place of what is not.
