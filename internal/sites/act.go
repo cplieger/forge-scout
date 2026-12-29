@@ -2,6 +2,8 @@ package sites
 
 import (
 	"context"
+	"errors"
+	"fmt"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forgeapi/v3"
@@ -38,6 +40,9 @@ func (r *Reader) Reopen(ctx context.Context, repo *forge.Repo, kind forge.Kind, 
 	return err
 }
 
+// ErrPartly says that a site did the first part of a change and not the rest.
+var ErrPartly = errors.New("sites: a part of it is done")
+
 // Label puts the labels add on it and takes remove off.
 func (r *Reader) Label(ctx context.Context, repo *forge.Repo, kind forge.Kind, number int, add, remove []string) error {
 	ref, err := r.Ref(repo)
@@ -56,7 +61,13 @@ func (r *Reader) Label(ctx context.Context, repo *forge.Repo, kind forge.Kind, n
 	if len(remove) == 0 {
 		return nil
 	}
-	return r.c.RemoveLabels(ctx, ref, target, remove)
+	if err := r.c.RemoveLabels(ctx, ref, target, remove); err != nil {
+		if len(add) > 0 || len(remove) > 1 {
+			err = fmt.Errorf("%w: %w", ErrPartly, err)
+		}
+		return err
+	}
+	return nil
 }
 
 // RerunChecks runs the failed checks of a pull request's commit head again.

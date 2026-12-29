@@ -90,8 +90,9 @@ func (s *Service) do(ctx context.Context, j *job) (keep.Action, error) {
 		}
 	}
 	s.after(ctx, j, by, reader)
+	// The person hears how it ended at the site, whatever becomes of its entry.
 	if err := s.Store.End(ctx, &j.Action); err != nil {
-		return j.Action, err
+		s.Logger.Error("act.log.unwritten", "action", j.Number, "result", j.Result, "error", err)
 	}
 	if failed != nil {
 		return j.Action, failed
@@ -124,6 +125,8 @@ func refusal(err error) *httpwire.Error {
 	fe, ok := errors.AsType[*forgeapi.Error](err)
 	away := []forgeapi.ErrorKind{forgeapi.KindTransient, forgeapi.KindUpstream, forgeapi.KindRateLimited, forgeapi.KindDeferred, forgeapi.KindUnknown}
 	switch {
+	case errors.Is(err, sites.ErrPartly):
+		e.Code, e.Reason, e.Message = httpwire.CodeOutcomeUnknown, "", "the site did a part of it"
 	case !ok:
 	case fe.Code == forgeapi.CodeOutcomeUnknown:
 		e.Code, e.Reason, e.Message = httpwire.CodeOutcomeUnknown, "", "the site may have done it"
@@ -193,6 +196,10 @@ func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id s
 		return keep.Action{}, err
 	}
 	by, err := s.Store.ConnectionAt(ctx, was.Connection)
+	if err == nil && by.Site != site {
+		// The name went to a connection of another site.
+		err = keep.ErrNoTarget
+	}
 	if err != nil {
 		return keep.Action{}, err
 	}
