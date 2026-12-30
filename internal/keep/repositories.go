@@ -193,6 +193,7 @@ func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 	for _, q := range []string{
 		`delete from repositories where site = ?1 and number = ?2 and not exists(select 1 from repository_owners where site = ?1 and number = ?2)`,
 		`delete from workflow_off_since where site = ?1 and repository = ?2 and not exists(select 1 from repositories where site = ?1 and number = ?2)`,
+		`delete from queue_places where site = ?1 and repository = ?2 and not exists(select 1 from repositories where site = ?1 and number = ?2)`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, site, r.ForgeID); err != nil {
 			return err

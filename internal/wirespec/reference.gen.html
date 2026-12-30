@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="36855e1816702001">
+<meta name="document-digest" content="90c6755a7532a527">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -1867,7 +1867,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opForgeDelete"><code>DELETE /api/forges/{key}</code> forge.delete</h3>
 <p>Remove a connection</p>
-<p>Removes the connection where it is still at the version the person confirmed, then asks the forge, once, to end its token; revoked says whether it did. A version the key no longer holds answers connection_changed with nothing removed, and a removal already done answers success.</p>
+<p>Removes the connection where it is still at the version the person confirmed, then asks the forge, once and where it can end a token at all, to end one that a sign-in brought. A token that a person made stays, since other programs may use it, unless end_token is true. revoked says whether the token is ended: the forge ended it, or said that it was no longer valid. A version the key no longer holds answers connection_changed with nothing removed, and a removal already done answers success.</p>
 <dl>
 <dt>Access</dt>
 <dd>a signed-in session with scope <code>connections</code>, after a recent step-up, a person&#39;s own session and never an API key</dd>
@@ -1888,6 +1888,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>key</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>version</code></td><td>query</td><td>yes</td><td>string</td><td><code>1</code> to <code>19</code> bytes</td><td></td></tr>
+<tr><td><code>end_token</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 <tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
 <tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
 </tbody>
@@ -2969,7 +2970,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The open pull requests.</p>
 <h3 id="opPullsArm"><code>POST /api/pulls/{id}/arm</code> pulls.arm</h3>
 <p>Merge once the checks pass</p>
-<p>Has the site merge it once everything it asks for has passed, or now where nothing is open. With path queue it joins its queue then. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.</p>
+<p>Has the site merge it once everything it asks for has passed, or now where nothing is open. With path queue it joins its queue then, and if somebody has taken the queue away by that time, GitHub merges it directly: method says how, where the repository allows several. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>merge</code></dd>
@@ -3331,7 +3332,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opPullsMerge"><code>POST /api/pulls/{id}/merge</code> pulls.merge</h3>
 <p>Merge a pull request</p>
-<p>Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. Where by_queue of the pull request is yes, a merge queue or a train merges it: then path has to be queue, or the reason is queue_required, and the result is done with the reason queued once it stands in line. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).</p>
+<p>Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. Where by_queue of the pull request is yes, a merge queue or a train merges it: then path has to be queue, or the reason is queue_required, and method stays out, since the queue says how, and the result is done with the reason queued once it stands in line. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>merge</code></dd>
@@ -4735,7 +4736,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opSettingsSections"><code>GET /api/settings/sections</code> settings.sections</h3>
 <p>List the sections of the settings</p>
-<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.</p>
+<p>Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>settings</code></dd>
@@ -4981,7 +4982,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opStatsQueues"><code>GET /api/stats/queues</code> stats.queues</h3>
 <p>Count what left the queues day by day</p>
-<p>A chart of the pull requests that left a merge queue or a train on each day: merged, or dropped because a check failed, somebody pushed or somebody took them out. forge-scout sees it at its next look, a few minutes later. A day before a site was connected is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
+<p>A chart of the pull requests that left a merge queue or a train on each day: merged, or dropped because a check failed, somebody pushed or somebody took them out. forge-scout sees it at its next look, a few minutes later. A day on which forge-scout did not look is a gap, and read says not_watched then. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -5649,7 +5650,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <h3 id="shapeBackupCondition">Shape <code>BackupCondition</code></h3>
 <p>Type: one of <code>&#34;backup_late&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_old_stay&#34;</code></p>
 <h3 id="shapeBackupOutcome">Shape <code>BackupOutcome</code></h3>
-<p>Type: one of <code>&#34;too_late&#34;</code>, <code>&#34;cut_short&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;newer&#34;</code>, <code>&#34;older&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;foreign&#34;</code>, <code>&#34;today_unreadable&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;withdrawn&#34;</code>, <code>&#34;failed&#34;</code></p>
+<p>Type: one of <code>&#34;too_late&#34;</code>, <code>&#34;cut_short&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;newer&#34;</code>, <code>&#34;older&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;foreign&#34;</code>, <code>&#34;today_unreadable&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;folder_gone&#34;</code>, <code>&#34;withdrawn&#34;</code>, <code>&#34;failed&#34;</code></p>
 <h3 id="shapeBackupRun">Shape <code>BackupRun</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -7316,6 +7317,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>in_line</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>merged</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>oldest_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>read_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>repository</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 <tr><td><code>site</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 <tr><td><code>states</code></td><td><a href="#shapeQueueStates"><code>QueueStates</code></a></td><td>yes</td><td></td></tr>
@@ -7762,6 +7764,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>missing</code></td><td>array of array of string or null or null</td><td>yes</td><td></td></tr>
 <tr><td><code>sections</code></td><td>array of <a href="#shapeSectionState"><code>SectionState</code></a> or null</td><td>yes</td><td></td></tr>
 </tbody>
 </table>

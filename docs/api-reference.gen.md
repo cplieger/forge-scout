@@ -1611,7 +1611,7 @@ Errors of forge.connect
 
 Remove a connection
 
-Removes the connection where it is still at the version the person confirmed, then asks the forge, once, to end its token; revoked says whether it did. A version the key no longer holds answers connection\_changed with nothing removed, and a removal already done answers success.
+Removes the connection where it is still at the version the person confirmed, then asks the forge, once and where it can end a token at all, to end one that a sign-in brought. A token that a person made stays, since other programs may use it, unless end\_token is true. revoked says whether the token is ended\: the forge ended it, or said that it was no longer valid. A version the key no longer holds answers connection\_changed with nothing removed, and a removal already done answers success.
 
 Access\: a signed-in session with scope `connections`, after a recent step-up, a person's own session and never an API key
 
@@ -1629,6 +1629,7 @@ Parameters of forge.delete
 | --- | --- | --- | --- | --- | --- |
 | `key` | path | yes | string | `1` to `256` bytes | |
 | `version` | query | yes | string | `1` to `19` bytes | |
+| `end_token` | query | no | boolean | | |
 | `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
 | `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
 
@@ -2529,7 +2530,7 @@ The open pull requests.
 
 Merge once the checks pass
 
-Has the site merge it once everything it asks for has passed, or now where nothing is open. With path queue it joins its queue then. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target\: there later\_commits has to be true, or the reason is later\_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already\_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.
+Has the site merge it once everything it asks for has passed, or now where nothing is open. With path queue it joins its queue then, and if somebody has taken the queue away by that time, GitHub merges it directly\: method says how, where the repository allows several. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target\: there later\_commits has to be true, or the reason is later\_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already\_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.
 
 Access\: an API key with scope `merge`
 
@@ -2828,7 +2829,7 @@ Errors of pulls.list
 
 Merge a pull request
 
-Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale\_head or merge\_target\_changed. Where a repository of GitHub allows several methods (merge\_methods), method has to name one, or the reason is strategy\_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. Where by\_queue of the pull request is yes, a merge queue or a train merges it\: then path has to be queue, or the reason is queue\_required, and the result is done with the reason queued once it stands in line. A site can finish a merge after its answer\: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action\_unresolved. The result done has a reason where the site merges it later (waits\_for\_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already\_merged).
+Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale\_head or merge\_target\_changed. Where a repository of GitHub allows several methods (merge\_methods), method has to name one, or the reason is strategy\_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. Where by\_queue of the pull request is yes, a merge queue or a train merges it\: then path has to be queue, or the reason is queue\_required, and method stays out, since the queue says how, and the result is done with the reason queued once it stands in line. A site can finish a merge after its answer\: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action\_unresolved. The result done has a reason where the site merges it later (waits\_for\_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already\_merged).
 
 Access\: an API key with scope `merge`
 
@@ -4027,7 +4028,7 @@ Errors of settings.reading.save.check
 
 List the sections of the settings
 
-Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.
+Answers each section that the caller may read, without its values\: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.
 
 Access\: an API key with scope `settings`
 
@@ -4239,7 +4240,7 @@ Errors of stats.open
 
 Count what left the queues day by day
 
-A chart of the pull requests that left a merge queue or a train on each day\: merged, or dropped because a check failed, somebody pushed or somebody took them out. forge-scout sees it at its next look, a few minutes later. A day before a site was connected is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.
+A chart of the pull requests that left a merge queue or a train on each day\: merged, or dropped because a check failed, somebody pushed or somebody took them out. forge-scout sees it at its next look, a few minutes later. A day on which forge-scout did not look is a gap, and read says not\_watched then. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.
 
 Access\: an API key with scope `view`
 
@@ -4825,7 +4826,7 @@ Type\: one of `"backup_late"`, `"backup_failed"`, `"backup_folder_gone"`, `"back
 
 ### Shape `BackupOutcome`
 
-Type\: one of `"too_late"`, `"cut_short"`, `"unknown"`, `"newer"`, `"older"`, `"damaged"`, `"foreign"`, `"today_unreadable"`, `"no_room"`, `"withdrawn"`, `"failed"`
+Type\: one of `"too_late"`, `"cut_short"`, `"unknown"`, `"newer"`, `"older"`, `"damaged"`, `"foreign"`, `"today_unreadable"`, `"no_room"`, `"folder_gone"`, `"withdrawn"`, `"failed"`
 
 ### Shape `BackupRun`
 
@@ -6448,6 +6449,7 @@ Members of Queue
 | `in_line` | integer | yes | `0` to `1099511627776` |
 | `merged` | integer | yes | `0` to `1099511627776` |
 | `oldest_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `read_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `repository` | string | yes | at most `4096` bytes |
 | `site` | string | yes | at most `4096` bytes |
 | `states` | [`QueueStates`](#shape-queuestates) | yes | |
@@ -6885,6 +6887,7 @@ Members of Sections
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `missing` | array of array of string or null or null | yes | |
 | `sections` | array of [`SectionState`](#shape-sectionstate) or null | yes | |
 
 ### Shape `SeenRequest`

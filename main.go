@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 )
@@ -43,8 +44,12 @@ type proc struct {
 	args  []string
 }
 
+// logging has each line that tells of an error say why a call failed in one word, as
+// cause.
+var logging = slogx.Options{Format: slogx.JSON, Output: os.Stdout, Cause: httpclient.CauseWord}
+
 func main() {
-	level := slogx.Setup(slogx.Options{Format: slogx.JSON, Output: os.Stdout})
+	level := slogx.Setup(logging)
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level})
 	stop()

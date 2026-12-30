@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
 )
 
@@ -221,6 +222,9 @@ func refusal(err error) *httpwire.Error {
 		return nil
 	}
 	e := &httpwire.Error{Code: codeSiteUnreachable, Reason: sites.Reason(err), Message: "the site did not answer"}
+	if httpclient.CauseOf(err) != httpclient.CauseUnknown {
+		e.Message = httpclient.Describe(err)
+	}
 	fe, ok := errors.AsType[*forgeapi.Error](err)
 	away := []forgeapi.ErrorKind{forgeapi.KindTransient, forgeapi.KindRateLimited, forgeapi.KindDeferred}
 	switch {
@@ -368,7 +372,11 @@ func (s *Service) merge(ctx context.Context, what, id string, m *sites.Merge) (k
 
 func (s *Service) cancelMerge(ctx context.Context, what, id, head, target string) (keep.Action, error) {
 	return s.onItem(ctx, what, forge.KindPullRequest, id, keep.Action{Detail: string(view.Cut(head + " into " + target))}, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
-		return sites.Merging{}, r.CancelMerge(ctx, it, head, target)
+		err := r.CancelMerge(ctx, it, head, target)
+		if fe, ok := errors.AsType[*forgeapi.Error](err); ok && fe.Code == forgeapi.CodeQueueRequired && fe.Family == forgeapi.FamilyGitHub {
+			err = mergequeue.CancelMerge(ctx, r, it, head, target)
+		}
+		return sites.Merging{}, err
 	})
 }
 

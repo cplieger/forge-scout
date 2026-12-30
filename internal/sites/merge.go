@@ -43,8 +43,8 @@ const (
 // merges whatever is the newest by then.
 const ReasonLaterCommits = "later_commits"
 
-// methodSquash is the one method that every site knows.
-const methodSquash = "squash"
+// MethodSquash is the one method that every site knows.
+const MethodSquash = "squash"
 
 // Merge merges it, or has the site merge it later.
 func (r *Reader) Merge(ctx context.Context, it *forge.Item, m *Merge) (Merging, error) {
@@ -56,7 +56,7 @@ func (r *Reader) Merge(ctx context.Context, it *forge.Item, m *Merge) (Merging, 
 		return Merging{}, &forgeapi.Error{Kind: forgeapi.KindConflict, Code: ReasonLaterCommits}
 	}
 	ask := forgeapi.MergeRequest{RepoForgeID: it.RepoID, HeadSHA: m.Head, BaseRef: m.Target, Strategy: m.Method, AutoMerge: m.WhenGreen, ArmLatestHead: m.LaterCommits}
-	if m.Method == methodSquash {
+	if m.Method == MethodSquash {
 		ask.Strategy, ask.Intent = "", forgeapi.IntentSquash
 	}
 	out, err := r.c.MergePR(ctx, ref, forgeapi.PRRef{Number: it.Number}, ask)

@@ -242,10 +242,7 @@ func TestWhatHasEndedStaysAsItIs(t *testing.T) {
 // TestAMergeThroughTheQueue has a branch that only a queue merges into.
 func TestAMergeThroughTheQueue(t *testing.T) {
 	s, f, _ := atWork(t)
-	f.Pulls.Set("me/app", &githubtest.PullRequest{
-		Number: 2, Title: "two", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: head, BaseRef: "main", Mergeable: "MERGEABLE", MergeState: "CLEAN",
-		CreatedAt: time.Now(), UpdatedAt: time.Now(), MergeQueue: true,
-	})
+	inQueue(f, func(*githubtest.PullRequest) {})
 	const pull = "1.11.2"
 	if _, err := s.merge(t.Context(), "pulls.merge", pull, &sites.Merge{Head: head, Target: "main"}); err == nil {
 		t.Error("a direct merge goes past the queue")
@@ -295,14 +292,92 @@ func TestTheEndOfALostMergeThroughTheQueue(t *testing.T) {
 	if left, err := s.follow(t.Context(), time.Now()); err != nil || left != 1 {
 		t.Errorf("while the site shows nothing %d wait, %v, want one", left, err)
 	}
-	f.Pulls.Set("me/app", &githubtest.PullRequest{
-		Number: 2, Title: "two", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: head, BaseRef: "main", CreatedAt: time.Now(), UpdatedAt: time.Now(), MergeQueue: true,
-		QueueEntry: &githubtest.QueueEntry{EnqueuedAt: time.Now(), State: "QUEUED", Position: 1},
+	inQueue(f, func(pr *githubtest.PullRequest) {
+		pr.QueueEntry = &githubtest.QueueEntry{EnqueuedAt: time.Now(), State: "QUEUED", Position: 1}
 	})
 	if left, err := s.follow(t.Context(), time.Now()); err != nil || left != 0 {
 		t.Errorf("once it stands in line %d wait, %v", left, err)
 	}
 	if a := last(t, s); a.Result != keep.Done || a.Reason != sites.NoteQueued {
 		t.Errorf("the merge = %+v, want it queued", a)
+	}
+}
+
+// inQueue has pull request 2 of f merge through a queue, as edit changes it.
+func inQueue(f *githubtest.Fake, edit func(pr *githubtest.PullRequest)) {
+	pr := githubtest.PullRequest{
+		Number: 2, Title: "two", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: head, BaseRef: "main", Mergeable: "MERGEABLE", MergeState: "CLEAN",
+		CreatedAt: time.Now(), UpdatedAt: time.Now(), MergeQueue: true,
+	}
+	edit(&pr)
+	f.Pulls.Set("me/app", &pr)
+}
+
+// TestWhatWaitsForAQueueIsTakenBack arms one whose checks still run.
+func TestWhatWaitsForAQueueIsTakenBack(t *testing.T) {
+	s, f, _ := atWork(t)
+	const pull = "1.11.2"
+	inQueue(f, func(pr *githubtest.PullRequest) { pr.MergeState = "BLOCKED" })
+	if a, err := s.merge(t.Context(), "pulls.arm", pull, &sites.Merge{Head: head, Target: "main", ByQueue: true, WhenGreen: true, LaterCommits: true}); err != nil || a.Result != keep.Done {
+		t.Fatalf("arm = %+v, %v", a, err)
+	}
+	if !f.Pulls.Get("me/app", 2).AutoMerge {
+		t.Fatal("nothing waits")
+	}
+	if a, err := s.cancelMerge(t.Context(), "pulls.cancel_auto_merge", pull, head, "main"); err != nil || a.Result != keep.Done || f.Pulls.Get("me/app", 2).AutoMerge {
+		t.Errorf("taking it back = %+v, %v, and it waits still: %v", a, err, f.Pulls.Get("me/app", 2).AutoMerge)
+	}
+}
+
+// TestOnePutOutBeforeAnybodyLooked joins a queue, and leaves it before the first look.
+func TestOnePutOutBeforeAnybodyLooked(t *testing.T) {
+	s, f, _ := atWork(t)
+	inQueue(f, func(*githubtest.PullRequest) {})
+	if a, err := s.merge(t.Context(), "pulls.merge", "1.11.2", &sites.Merge{Head: head, Target: "main", ByQueue: true}); err != nil || a.Ticket == "" {
+		t.Fatalf("the merge = %+v, %v, want a ticket", a, err)
+	}
+	pr := f.Pulls.Get("me/app", 2)
+	if pr.QueueEntry == nil {
+		t.Fatal("it does not stand in line")
+	}
+	pr.QueueEntry = nil
+	f.Pulls.Set("me/app", &pr)
+	left := 1
+	for range 3 { // the site takes a moment to say how a ticket ended
+		var err error
+		if left, err = s.follow(t.Context(), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if left != 0 {
+		t.Errorf("%d wait still", left)
+	}
+	if a := last(t, s); a.Result != keep.Done || a.Reason != sites.NoteQueued {
+		t.Errorf("the merge = %+v, want that it was in line", a)
+	}
+}
+
+// TestATrainTakesOnlyTheWayThatIsSet asks for a squash that the merge request is not set
+// to, and for a way that GitLab does not let anybody choose.
+func TestATrainTakesOnlyTheWayThatIsSet(t *testing.T) {
+	f := gitlabtest.New(t)
+	f.SetUser(&gitlabtest.User{Username: "me", ID: 1, NamespaceID: 101})
+	f.Add(gitlabtest.Namespace{Path: "team", ID: 200, Kind: forgeapi.OwnerOrg})
+	f.AddProject(&gitlabtest.Project{Path: "team/app", Name: "app", ID: 11, DefaultBranch: "main", AccessLevel: 40, Visibility: "private", MergeMethod: "merge", SquashOption: "default_off", MergeTrains: true})
+	f.MergeRequests.Add(11, &gitlabtest.MergeRequest{
+		IID: 2, Title: "two", State: "opened", Author: "her", SourceBranch: "f", TargetBranch: "main", HeadSHA: head, DetailedMergeStatus: "MERGEABLE", PipelineStatus: "SUCCESS", Mergeable: true,
+		CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	})
+	s := over(t, "gitlab", f.WebURL(), []string{"team"}, func() *forgeapi.Client { return f.Client(t, "glpat-test") })
+	for method, want := range map[string]keep.Result{"squash": keep.Refused, "rebase": keep.Refused} {
+		if _, err := s.merge(t.Context(), "pulls.merge", "1.11.2", &sites.Merge{Head: head, Target: "main", Method: method, ByQueue: true}); err == nil {
+			t.Errorf("%s is taken", method)
+		}
+		if a := last(t, s); a.Result != want || a.Reason != forgeapi.CodeStrategyNotAllowed {
+			t.Errorf("%s = %+v, want strategy_not_allowed", method, a)
+		}
+	}
+	if a, err := s.merge(t.Context(), "pulls.merge", "1.11.2", &sites.Merge{Head: head, Target: "main", ByQueue: true}); err != nil || a.Result != keep.Done || a.Reason != sites.NoteQueued {
+		t.Errorf("the way that is set = %+v, %v, want it in line", a, err)
 	}
 }

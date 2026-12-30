@@ -3,10 +3,12 @@ package act
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -19,6 +21,7 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
@@ -65,6 +68,17 @@ func TestWhyASiteDidNotDoIt(t *testing.T) {
 		if e := refusal(tc.err); e.Code != tc.code || e.Reason != tc.reason || e.RetryAfter != tc.wait {
 			t.Errorf("%s = %+v, want %s, %q, %v", name, e, tc.code, tc.reason, tc.wait)
 		}
+	}
+}
+
+// TestWhyASiteIsAway says it as every app of ours does, where the cause is known.
+func TestWhyASiteIsAway(t *testing.T) {
+	e := refusal(fmt.Errorf("get: %w", syscall.ECONNREFUSED))
+	if e.Code != codeSiteUnreachable || e.Message != httpclient.CauseRefused.Describe() {
+		t.Errorf("the refusal = %+v", e)
+	}
+	if e := refusal(errors.New("secret text")); e.Message != "the site did not answer" {
+		t.Errorf("without a cause = %+v", e)
 	}
 }
 

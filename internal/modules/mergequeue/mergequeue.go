@@ -5,6 +5,7 @@ package mergequeue
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -42,7 +43,7 @@ func (Source) Places(ctx context.Context, r *sites.Reader, asks []forge.InQueue)
 		case ref.Family == forgeapi.FamilyGitHub:
 			l.Rows, err = rows(ofGitHub)(github.ListTargets(ctx, r.Client(), ref, a.Repo.ForgeID, a.Numbers))
 		default:
-			l.Rows, err = rows(ofGitLab)(gitlab.ListTargets(ctx, r.Client(), ref, a.Repo.ForgeID, a.Numbers))
+			l.Rows, err = onTrain(ctx, r.Client(), ref, &a)
 		}
 		if fe, ok := errors.AsType[*forgeapi.Error](err); ok && (fe.Kind == forgeapi.KindNotFound || fe.Kind == forgeapi.KindMoved) {
 			return l
@@ -52,6 +53,21 @@ func (Source) Places(ctx context.Context, r *sites.Reader, asks []forge.InQueue)
 		}
 		return l
 	})
+}
+
+// onTrain reads a train of GitLab. The library lists all of it by itself, and asks for
+// each further number: only for those that stood there before, the others stand in none.
+func onTrain(ctx context.Context, c *forgeapi.Client, ref forgeapi.RepoRef, a *forge.InQueue) ([]forge.Place, error) {
+	all, err := rows(ofGitLab)(gitlab.ListTargets(ctx, c, ref, a.Repo.ForgeID, a.Stood))
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range a.Numbers {
+		if !slices.Contains(a.Stood, n) && !slices.ContainsFunc(all, func(p forge.Place) bool { return p.Number == n }) {
+			all = append(all, forge.Place{Number: n})
+		}
+	}
+	return all, nil
 }
 
 // rows makes a place of each target of an answer.
@@ -94,7 +110,15 @@ func Merge(ctx context.Context, r *sites.Reader, it *forge.Item, m *sites.Merge)
 	}
 	var o outcome
 	if ref.Family == forgeapi.FamilyGitLab {
-		out, failed := gitlab.Merge(ctx, r.Client(), ref, it.Number, gitlab.Request{HeadSHA: m.Head, BaseRef: m.Target, RepoForgeID: it.RepoID, AutoMerge: m.WhenGreen})
+		ask := gitlab.Request{HeadSHA: m.Head, BaseRef: m.Target, RepoForgeID: it.RepoID, AutoMerge: m.WhenGreen}
+		switch m.Method {
+		case "":
+		case sites.MethodSquash: // held against what the merge request is set to
+			ask.Intent = forgeapi.IntentSquash
+		default:
+			return sites.Merging{}, &forgeapi.Error{Kind: forgeapi.KindConflict, Code: forgeapi.CodeStrategyNotAllowed}
+		}
+		out, failed := gitlab.Merge(ctx, r.Client(), ref, it.Number, ask)
 		o, err = outcome{state: out.State.String(), refusal: out.Refusal, observed: out.Observed, own: out.Attributed}, failed
 	} else {
 		out, failed := github.Merge(ctx, r.Client(), ref, it.Number, github.Request{
@@ -132,10 +156,23 @@ func Merged(ctx context.Context, r *sites.Reader, repo *forge.Repo, number int, 
 	if err != nil {
 		return still, err
 	}
-	if o.state == notQueued && o.observed != forgeapi.PRStateClosed {
+	switch {
+	case o.state == notQueued && ticket != "":
+		// The site says of a ticket that it led into the queue, and it stands there no more.
+		return sites.Merging{Note: sites.NoteQueued}, nil
+	case o.state == notQueued && o.observed != forgeapi.PRStateClosed:
 		return still, nil // the site may show it later
 	}
 	return o.merging(whenGreen)
+}
+
+// CancelMerge takes back what waits for its checks to join a queue of GitHub.
+func CancelMerge(ctx context.Context, r *sites.Reader, it *forge.Item, head, target string) error {
+	ref, err := r.Ref(&forge.Repo{Ref: it.RepoRef, Path: it.Repo})
+	if err != nil {
+		return err
+	}
+	return github.CancelAutoMerge(ctx, r.Client(), ref, it.Number, github.CancelRequest{HeadSHA: head, BaseRef: target, RepoForgeID: it.RepoID})
 }
 
 // The states of an outcome that both packages spell alike.

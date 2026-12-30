@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/cplieger/go/core/slogx"
 )
 
 // canary stands for a secret pasted where a command goes: no refusal may
@@ -150,5 +152,33 @@ func TestHealthRefusesBadAddress(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "OPS_LISTEN_ADDR") {
 		t.Errorf("stderr = %q, want OPS_LISTEN_ADDR named", stderr)
+	}
+}
+
+// TestAFailedCallHasOneWordInTheLog calls a port where nobody listens.
+func TestAFailedCallHasOneWordInTheLog(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	r, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+l.Addr().String(), http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, err := http.DefaultClient.Do(r)
+	if err == nil {
+		_ = a.Body.Close()
+		t.Fatal("somebody answers there")
+	}
+	var out bytes.Buffer
+	to := logging
+	to.Output = &out
+	h, _ := slogx.NewHandler(to)
+	slog.New(h).Warn("poll.connection.failed", "error", err)
+	if text := out.String(); !strings.Contains(text, `"cause":"refused"`) {
+		t.Errorf("the line = %s", text)
 	}
 }

@@ -6,10 +6,15 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/modules/mergequeue"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/forgeapi/v3/gitlab/gitlabtest"
+	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 // TestAQueueInARound has one pull request go through a queue, one be put out of it, and
@@ -120,5 +125,117 @@ func TestAQueueThatCannotBeRead(t *testing.T) {
 	}
 	if in, left, err := c.Store.Queues(t.Context(), began); err != nil || len(in) != 1 || len(left) != 0 {
 		t.Errorf("in line are %+v, and %+v left, %v, want it as before", in, left, err)
+	}
+}
+
+// look reads everything of c but the runs.
+func look(t *testing.T, c *poll.Connection) {
+	t.Helper()
+	var told poll.Told
+	for _, err := range []error{c.Repositories(t.Context(), &told), c.Items(t.Context(), &told), c.ReadQueues(t.Context(), &told, 0)} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// lines are the numbers that stand in a queue, and how many left one.
+func lines(t *testing.T, s *keep.Store) (in []int, left int) {
+	t.Helper()
+	all, gone, err := s.Queues(t.Context(), began.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range all {
+		in = append(in, all[i].Number)
+	}
+	return in, len(gone)
+}
+
+// queued is a pull request of a branch that a queue merges into.
+func queued(n int, state string, entry *githubtest.QueueEntry) *githubtest.PullRequest {
+	return &githubtest.PullRequest{
+		Number: n, Title: "t", Author: "her", AuthorType: "User", State: state, HeadRef: "f", HeadSHA: "a1", BaseRef: "main", Mergeable: "MERGEABLE", MergeState: "CLEAN",
+		CreatedAt: began, UpdatedAt: began, MergeQueue: true, QueueEntry: entry,
+	}
+}
+
+// TestATrainOfStrangers has the person open one merge request in a project of others,
+// whose train is full.
+func TestATrainOfStrangers(t *testing.T) {
+	f := gitlabtest.New(t)
+	f.SetUser(&gitlabtest.User{Username: "me", ID: 1, NamespaceID: 101})
+	f.Add(gitlabtest.Namespace{Path: "big", ID: 300, Kind: forgeapi.OwnerOrg})
+	f.AddProject(&gitlabtest.Project{Path: "big/one", Name: "one", ID: 31, DefaultBranch: "main", Visibility: "public", MergeTrains: true})
+	for iid, author := range map[int]string{1: "me", 2: "stranger"} {
+		f.MergeRequests.Add(31, &gitlabtest.MergeRequest{IID: iid, Title: "t", Author: author, SourceBranch: "f", TargetBranch: "main", HeadSHA: "a1", State: "opened", CreatedAt: began, UpdatedAt: began})
+	}
+	f.Merge.AddCar(31, &gitlabtest.Car{IID: 2, User: "stranger", CreatedAt: began, Status: "fresh", PipelineStatus: "running", PipelineID: 1})
+	r, err := sites.NewReader(t.Context(), f.Client(t, "glpat-test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := keep.New(storetest.DB(t, keep.Part))
+	conn := &keep.Connection{Key: "home", Kind: "gitlab", Web: f.WebURL()}
+	if err := s.SaveConnection(t.Context(), conn, 0); err != nil {
+		t.Fatal(err)
+	}
+	c := &poll.Connection{Reader: r, Store: s, ID: conn.ID, Site: conn.Site, Queues: mergequeue.Source{}}
+	look(t, c)
+	if asks, err := s.InQueues(t.Context(), c.ID); err != nil || len(asks) != 1 || !slices.Equal(asks[0].Numbers, []int{1}) {
+		t.Errorf("asked for are %+v, %v, want the person's own alone", asks, err)
+	}
+	if in, _ := lines(t, s); len(in) != 0 {
+		t.Errorf("in line are %v, want none of the strangers'", in)
+	}
+	f.Merge.AddCar(31, &gitlabtest.Car{IID: 1, CreatedAt: began, Status: "fresh", PipelineStatus: "running", PipelineID: 2})
+	look(t, c)
+	if places, _, err := s.Queues(t.Context(), began); err != nil || len(places) != 1 || places[0].Number != 1 || places[0].Position != 2 {
+		t.Errorf("in line are %+v, %v, want the person's at place 2", places, err)
+	}
+}
+
+// TestAQueueOfTwoConnections has the second look last, and never again.
+func TestAQueueOfTwoConnections(t *testing.T) {
+	f, a := home(t)
+	a.Queues = mergequeue.Source{}
+	conn := &keep.Connection{Key: "work", Kind: "github", Web: "https://github.com"}
+	if err := a.Store.SaveConnection(t.Context(), conn, 0); err != nil {
+		t.Fatal(err)
+	}
+	b := *a
+	b.ID = conn.ID
+	f.Pulls.Add("me/app", queued(1, "OPEN", &githubtest.QueueEntry{EnqueuedAt: began, State: "QUEUED", Position: 1}))
+	look(t, a)
+	look(t, &b)
+	f.Pulls.Set("me/app", queued(1, "MERGED", nil))
+	look(t, a)
+	if in, left := lines(t, a.Store); len(in) != 0 || left != 1 {
+		t.Errorf("in line are %v, and %d left, want none and one", in, left)
+	}
+}
+
+// TestAStackInAQueue has one stack in line, and one whose branch has no queue.
+func TestAStackInAQueue(t *testing.T) {
+	f, c := home(t)
+	c.Queues = mergequeue.Source{}
+	for n := 1; n <= 4; n++ {
+		pr := queued(n, "OPEN", nil)
+		if pr.Stack, pr.StackPosition = 7, n; n <= 2 {
+			pr.QueueEntry = &githubtest.QueueEntry{EnqueuedAt: began, State: "QUEUED", Position: n}
+		} else {
+			pr.Stack, pr.StackPosition, pr.MergeQueue, pr.BaseRef = 8, n-2, false, "next"
+		}
+		f.Pulls.Add("me/app", pr)
+	}
+	look(t, c)
+	if in, _ := lines(t, c.Store); !slices.Equal(in, []int{1, 2}) {
+		t.Errorf("in line are %v, want the stack of 1 and 2", in)
+	}
+	_, all := turn(t, c, 1)
+	for i := range all {
+		if all[i].Reason == needs.Ready {
+			t.Errorf("%d is ready, and nothing here can merge a stack", all[i].Item.Number)
+		}
 	}
 }

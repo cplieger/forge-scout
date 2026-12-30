@@ -162,7 +162,7 @@ func (v *View) pulls(ctx context.Context, c httpwire.Call[none, PullQuery, none,
 			ChangesRequested: KnownOf(i.ChangesRequested), ByQueue: KnownOf(i.ByQueue), Queued: KnownOf(i.Queued), Queue: placeOf(i.Place), LeftQueueAt: told(i.LeftQueue), Draft: i.Draft,
 		}
 	}, func(q *PullQuery, r *Pull) bool {
-		return q.takes(&r.Item) && wished(q.Draft, r.Draft) && wished(q.Queued, r.Queue != nil) && among(q.Check, r.Checks)
+		return q.takes(&r.Item) && wished(q.Draft, r.Draft) && (q.Queued == nil || r.Queued == KnownOf(forge.KnownOf(*q.Queued))) && among(q.Check, r.Checks)
 	}, func(a, b *Pull) int { return c.Query.before(&a.Item, &b.Item) }, func(r *Pull) ID { return r.ID })
 }
 

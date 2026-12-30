@@ -3,6 +3,7 @@ package view
 import (
 	"cmp"
 	"context"
+	"math"
 	"net/http"
 	"reflect"
 	"slices"
@@ -97,6 +98,9 @@ type Queue struct {
 	// InLine is how many stand there, and States how far they are.
 	InLine Number      `json:"in_line"`
 	States QueueStates `json:"states"`
+	// ReadAt is when forge-scout looked last, left out where none stands there: a site
+	// that is away keeps its places as they were.
+	ReadAt *time.Time `json:"read_at,omitempty"`
 	// Merged and Dropped are how many left it in the last 24 hours.
 	Merged  Number `json:"merged"`
 	Dropped Number `json:"dropped"`
@@ -126,9 +130,7 @@ func (v *View) queueRows(in []keep.ListedPlace, left []keep.Departure, q *Of) []
 		r := row(&p.At, p.Branch)
 		r.InLine++
 		*r.States.of(p.State)++
-		if r.OldestAt == nil || p.Entered.Before(*r.OldestAt) {
-			r.OldestAt = &p.Entered
-		}
+		r.OldestAt, r.ReadAt = earlier(r.OldestAt, &p.Entered), earlier(r.ReadAt, &p.Asked)
 	}
 	for i := range left {
 		if r := row(&left[i].At, left[i].Branch); left[i].Merged {
@@ -145,6 +147,14 @@ func (v *View) queueRows(in []keep.ListedPlace, left []keep.Departure, q *Of) []
 		return cmp.Or(cmp.Compare(b.InLine, a.InLine), alphabetic(a.Repository, b.Repository), alphabetic(a.Branch, b.Branch), alphabetic(a.Site, b.Site))
 	})
 	return rows
+}
+
+// earlier is the first of two times, the second where there is no first.
+func earlier(a, b *time.Time) *time.Time {
+	if a == nil || b.Before(*a) {
+		return b
+	}
+	return a
 }
 
 func (v *View) queues(ctx context.Context, c httpwire.Call[none, QueueQuery, none, none]) (l httpwire.List[Queue], _ error) {
@@ -173,33 +183,38 @@ func (v *View) queueStats(ctx context.Context, c httpwire.Call[none, QueueStatsQ
 	if err != nil {
 		return f, err
 	}
-	from, err := v.Store.CountedFrom(ctx)
+	counts, err := v.Store.OpenCounts(ctx, bounds[0])
 	if err != nil {
 		return f, err
-	}
-	conns, err := v.Store.Connections(ctx)
-	if err != nil {
-		return f, err
-	}
-	since := map[string]time.Time{}
-	for i := range conns {
-		if web := conns[i].Web; c.Query.Site == "" || same(c.Query.Site, Text(web)) {
-			since[web] = slices.MaxFunc([]time.Time{conns[i].Created, from[web]}, time.Time.Compare)
-		}
 	}
 	of := Of{Owner: c.Query.Owner, Repository: c.Query.Repository}
 	left = slices.DeleteFunc(left, func(d keep.Departure) bool {
 		return c.Query.Site != "" && !same(c.Query.Site, Text(d.Web)) || !of.covers(Text(d.Repo)) || v.Unread(&forge.Repo{Path: d.Repo})
 	})
-	lines := departed(left, bounds)
-	uncounted(lines, bounds, since)
-	read := measure.Read{State: measure.ReadComplete}
-	for _, at := range since {
-		if at.After(bounds[0]) {
-			read = measure.Read{State: measure.ReadPartial, Reason: notCountedYet}
-		}
+	counts = slices.DeleteFunc(counts, func(o keep.OpenCount) bool { return c.Query.Site != "" && !same(c.Query.Site, Text(o.Web)) })
+	lines, read := departed(left, bounds), measure.Read{State: measure.ReadComplete}
+	if unwatched(lines, bounds, counts) {
+		read = measure.Read{State: measure.ReadPartial, Reason: notWatched}
 	}
 	return chartdata.NewBinsFrame(leftQueue, chartdata.AxisTime, dayBins(bounds), lines, chartdata.WithOpen(true), chartdata.WithRead(read))
+}
+
+// notWatched is why a chart lacks days: forge-scout did not run then, or read no site.
+const notWatched = "not_watched"
+
+// unwatched makes each day a gap on which nothing was counted at any site, and reports
+// whether there is one. Nobody saw what left a queue then.
+func unwatched(lines []chartdata.Series, bounds []time.Time, counts []keep.OpenCount) (gaps bool) {
+	for day := range len(bounds) - 1 {
+		if slices.ContainsFunc(counts, func(o keep.OpenCount) bool { return !o.At.Before(bounds[day]) && o.At.Before(bounds[day+1]) }) {
+			continue
+		}
+		gaps = true
+		for i := range lines {
+			lines[i].Values[day] = math.NaN()
+		}
+	}
+	return gaps
 }
 
 // departed counts left by the days between bounds.
@@ -232,7 +247,7 @@ func (v *View) queueing() ([]httpwire.Endpoint, []httpwire.Binding) {
 		}, {
 			Name: "stats.queues", Method: http.MethodGet, Path: "/stats/queues", Access: wire.Right(access.RightView), Adapter: adapterName, Codes: []errcode.Code{codeZoneUnknown},
 			Query: reflect.TypeFor[QueueStatsQuery](), Response: reflect.TypeFor[chartdata.BinsFrame](), Summary: "Count what left the queues day by day",
-			Description: "A chart of the pull requests that left a merge queue or a train on each day: merged, or dropped because a check failed, somebody pushed or somebody took them out. forge-scout sees it at its next look, a few minutes later. A day before a site was connected is a gap." + keptDays,
+			Description: "A chart of the pull requests that left a merge queue or a train on each day: merged, or dropped because a check failed, somebody pushed or somebody took them out. forge-scout sees it at its next look, a few minutes later. A day on which forge-scout did not look is a gap, and read says not_watched then." + keptDays,
 		},
 	}, []httpwire.Binding{httpwire.Bind("queues.list", v.queues), httpwire.Bind("stats.queues", v.queueStats)}
 }

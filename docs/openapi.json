@@ -346,6 +346,7 @@
           "foreign",
           "today_unreadable",
           "no_room",
+          "folder_gone",
           "withdrawn",
           "failed"
         ],
@@ -4719,6 +4720,12 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
+          "read_at": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
           "repository": {
             "maxLength": 4096,
             "type": "string",
@@ -5880,6 +5887,21 @@
       "Sections": {
         "additionalProperties": true,
         "properties": {
+          "missing": {
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
           "sections": {
             "items": {
               "$ref": "#/components/schemas/SectionState"
@@ -5891,7 +5913,8 @@
           }
         },
         "required": [
-          "sections"
+          "sections",
+          "missing"
         ],
         "type": "object"
       },
@@ -15746,7 +15769,7 @@
     },
     "/api/forges/{key}": {
       "delete": {
-        "description": "Removes the connection where it is still at the version the person confirmed, then asks the forge, once, to end its token; revoked says whether it did. A version the key no longer holds answers connection_changed with nothing removed, and a removal already done answers success.",
+        "description": "Removes the connection where it is still at the version the person confirmed, then asks the forge, once and where it can end a token at all, to end one that a sign-in brought. A token that a person made stays, since other programs may use it, unless end_token is true. revoked says whether the token is ended: the forge ended it, or said that it was no longer valid. A version the key no longer holds answers connection_changed with nothing removed, and a removal already done answers success.",
         "operationId": "forge.delete",
         "parameters": [
           {
@@ -15769,6 +15792,14 @@
               "type": "string",
               "x-max-bytes": 19,
               "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "query",
+            "name": "end_token",
+            "required": false,
+            "schema": {
+              "type": "boolean"
             }
           },
           {
@@ -21522,7 +21553,7 @@
     },
     "/api/pulls/{id}/arm": {
       "post": {
-        "description": "Has the site merge it once everything it asks for has passed, or now where nothing is open. With path queue it joins its queue then. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.",
+        "description": "Has the site merge it once everything it asks for has passed, or now where nothing is open. With path queue it joins its queue then, and if somebody has taken the queue away by that time, GitHub merges it directly: method says how, where the repository allows several. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.",
         "operationId": "pulls.arm",
         "parameters": [
           {
@@ -22983,7 +23014,7 @@
     },
     "/api/pulls/{id}/merge": {
       "post": {
-        "description": "Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. Where by_queue of the pull request is yes, a merge queue or a train merges it: then path has to be queue, or the reason is queue_required, and the result is done with the reason queued once it stands in line. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).",
+        "description": "Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. Where by_queue of the pull request is yes, a merge queue or a train merges it: then path has to be queue, or the reason is queue_required, and method stays out, since the queue says how, and the result is done with the reason queued once it stands in line. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).",
         "operationId": "pulls.merge",
         "parameters": [
           {
@@ -33170,7 +33201,7 @@
     },
     "/api/settings/sections": {
       "get": {
-        "description": "Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again.",
+        "description": "Answers each section that the caller may read, without its values: whether anybody has saved it, whether something of it is no longer valid, and whether a secret has to be typed again. It says as well what the app cannot work without and is not set now.",
         "operationId": "settings.sections",
         "responses": {
           "200": {
@@ -35021,7 +35052,7 @@
     },
     "/api/stats/queues": {
       "get": {
-        "description": "A chart of the pull requests that left a merge queue or a train on each day: merged, or dropped because a check failed, somebody pushed or somebody took them out. forge-scout sees it at its next look, a few minutes later. A day before a site was connected is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.",
+        "description": "A chart of the pull requests that left a merge queue or a train on each day: merged, or dropped because a check failed, somebody pushed or somebody took them out. forge-scout sees it at its next look, a few minutes later. A day on which forge-scout did not look is a gap, and read says not_watched then. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.",
         "operationId": "stats.queues",
         "parameters": [
           {
@@ -35300,6 +35331,7 @@
         "x-adapter": "view",
         "x-changes": [
           "connections",
+          "history",
           "queues",
           "repositories",
           "settings"

@@ -40,4 +40,6 @@ type Place struct {
 type InQueue struct {
 	Repo    Repo
 	Numbers []int
+	// Stood are those of them that stood in one at the last look.
+	Stood []int
 }

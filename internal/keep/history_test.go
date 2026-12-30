@@ -381,3 +381,45 @@ func TestAPlaceNobodyLookedAtForLong(t *testing.T) {
 		t.Errorf("in line %+v, left %+v, %v, want neither", in, left, err)
 	}
 }
+
+// TestTheNewestLookAtAPlaceDecides has two connections look, the later answer come
+// first, and one pull request come back to its queue unseen.
+func TestTheNewestLookAtAPlaceDecides(t *testing.T) {
+	s, site, first, second := store(t)
+	ask := forge.InQueue{Repo: forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app"}, Numbers: []int{1}}
+	look := func(by int64, minute int, state forge.PlaceState, entered int) (in, left int) {
+		t.Helper()
+		if err := s.SavePlaces(t.Context(), site, by, at(minute), &ask, []forge.Place{{Number: 1, State: state, Entered: at(entered), Branch: "main"}}); err != nil {
+			t.Fatal(err)
+		}
+		places, gone, err := s.Queues(t.Context(), at(-daysOf))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(places), len(gone)
+	}
+	for i, step := range []struct {
+		by              int64
+		minute, entered int
+		state           forge.PlaceState
+		in, left        int
+	}{
+		{first, 1, 0, forge.PlaceWaiting, 1, 0},
+		{second, 5, 0, "", 0, 1},
+		{first, 3, 0, forge.PlaceWaiting, 0, 1}, // asked before it left
+		{first, 6, 6, forge.PlaceWaiting, 1, 1},
+		{second, 9, 8, forge.PlaceWaiting, 1, 2}, // out and in again
+		{first, 7, 0, "", 1, 2},
+	} {
+		if in, left := look(step.by, step.minute, step.state, step.entered); in != step.in || left != step.left {
+			t.Errorf("step %d: %d in line, %d left, want %d and %d", i, in, left, step.in, step.left)
+		}
+	}
+	app(t, s, site, first)
+	if err := s.DropRepositories(t.Context(), site, first, []forge.Repo{{ForgeID: 11, Ref: "v1.a"}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if in, _, err := s.Queues(t.Context(), at(0)); err != nil || len(in) != 0 {
+		t.Errorf("without the repository %+v stand in line, %v", in, err)
+	}
+}
