@@ -3111,7 +3111,7 @@ The runs and what is open, day by day, as charts take them.
 
 Count what is open day by day
 
-A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A day on which forge-scout did not run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
+A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
 
 Access\: an API key with scope `view`
 
@@ -3149,7 +3149,7 @@ Errors of stats.open
 
 Count the runs of each repository
 
-How often the workflows of each repository ran and failed, those with the most failures on the default branch first. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
+How often the workflows of each repository ran and failed, those with the most failures on the default branch first. counted\_from says since when, where a site was connected later than the first day. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
 
 Access\: an API key with scope `view`
 
@@ -3191,7 +3191,7 @@ Errors of stats.repositories
 
 Count the runs day by day
 
-A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again counts once, as it went last. read says so while the runs of the last days are still being read for the first time. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
+A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on\: a day before the first of them is a gap, and read says connected\_later where one of the sites came later than the first day, and not\_read\_yet while the last days are still being read for the first time. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
 
 Access\: an API key with scope `view`
 
@@ -3721,7 +3721,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"connection_refused"`, `"connection_token_lost"`, `"connection_unread"`, `"connection_allowance_used"`, `"connection_partial"`, `"connection_without_encryption"`, `"store_unavailable"`, `"store_end_unknown"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`
+Type\: one of `"connection_refused"`, `"connection_token_lost"`, `"connection_unread"`, `"connection_allowance_used"`, `"connection_partial"`, `"connection_without_encryption"`, `"store_unavailable"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`
 
 ### Shape `Counts`
 
@@ -5048,6 +5048,7 @@ Members of RepositoryStats
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `counted_from` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `failed` | integer | yes | `0` to `1099511627776` |
 | `failed_on_default` | integer | yes | `0` to `1099511627776` |
 | `repository` | string | yes | at most `4096` bytes |

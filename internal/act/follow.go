@@ -59,8 +59,8 @@ func (s *Service) looking(ctx context.Context, follow func(ctx context.Context, 
 	}
 }
 
-// follow looks once at each, and answers how many have not ended. It holds the turn
-// only while it reads which those are, so that none of them is just being sent, and
+// follow writes the ends that are not yet, looks once at each merge, and answers how
+// many have not ended. It holds the turn only while it reads which those are, so that none of them is just being sent, and
 // no press waits for a slow site.
 func (s *Service) follow(ctx context.Context, now time.Time) (left int, _ error) {
 	select {
@@ -68,8 +68,10 @@ func (s *Service) follow(ctx context.Context, now time.Time) (left int, _ error)
 	case <-ctx.Done():
 		return 0, ctx.Err()
 	}
-	all, err := s.Store.Followed(ctx)
+	err := s.write(ctx)
+	all, failed := s.Store.Followed(ctx)
 	<-s.turn
+	err = errors.Join(err, failed)
 	for i := range all {
 		ended, failed := s.look(ctx, &all[i], now)
 		if !ended {

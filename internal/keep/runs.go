@@ -84,9 +84,6 @@ func (s *Store) SaveRuns(ctx context.Context, site int64, asked time.Time, runs 
 // saveRun writes a run. One started again keeps how it went before until the new
 // attempt passes or fails.
 func saveRun(ctx context.Context, tx *sqlitestore.Tx, site int64, asked time.Time, v *forge.Run) (int64, error) {
-	if err := exec(ctx, tx, `delete from past_runs where site = ? and repository = ? and id = ?`, site, v.RepoID, v.ID); err != nil {
-		return 0, err
-	}
 	res, err := tx.ExecContext(ctx, `insert into runs(site, repository, id, workflow, name, branch, head, url, started_by, verdict, waiting, version, created_at, started_at, judged, asked_at)
 		values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
 		on conflict(site, repository, id) do update set workflow = excluded.workflow, name = excluded.name, branch = excluded.branch, head = excluded.head,
@@ -101,13 +98,17 @@ func saveRun(ctx context.Context, tx *sqlitestore.Tx, site int64, asked time.Tim
 	if err != nil {
 		return 0, err
 	}
-	return res.RowsAffected()
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
+		return n, err
+	}
+	return n, countRun(ctx, tx, site, v.RepoID, v.ID)
 }
 
 // DropRun ends a run its site no longer has.
 func (s *Store) DropRun(ctx context.Context, site, repository, id int64) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if err := putAway(ctx, tx, `r.site = ? and r.repository = ? and r.id = ?`, site, repository, id); err != nil {
+		if err := exec(ctx, tx, `delete from runs where site = ? and repository = ? and id = ?`, site, repository, id); err != nil {
 			return err
 		}
 		_, err := tx.Changed(ctx, ChangedRuns)
@@ -128,10 +129,12 @@ const (
 func (s *Store) DropOldRuns(ctx context.Context, site int64, now time.Time) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return errors.Join(
-			putAway(ctx, tx, `r.site = ?1 and (`+beganAt+` < ?2 or `+beganAt+` < ?3 and r.verdict <> 'pending' and not (r.started_by = 'other' and (r.version = 1
+			exec(ctx, tx, `delete from runs as r where r.site = ?1 and (`+beganAt+` < ?2 or `+beganAt+` < ?3 and r.verdict <> 'pending' and not (r.started_by = 'other' and (r.version = 1
 				or r.branch = (select d.default_branch from repositories d where d.site = r.site and d.number = r.repository))))`,
 				site, now.Add(-judgingLife).UnixMilli(), now.Add(-runLife).UnixMilli()),
-			exec(ctx, tx, `delete from past_runs where started_at < ?`, now.Add(-HistoryLife).UnixMilli()),
+			exec(ctx, tx, `delete from counted_runs where started_at < ?`, now.Add(-historyEnds).UnixMilli()),
+			exec(ctx, tx, `delete from counted_repositories as p where not exists(select 1 from counted_runs h where h.site = p.site and h.repository = p.number)
+				and not exists(select 1 from repositories r where r.site = p.site and r.number = p.number)`),
 			changed(ctx, tx, ChangedHistory),
 		)
 	})

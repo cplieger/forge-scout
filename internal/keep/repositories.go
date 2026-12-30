@@ -136,6 +136,8 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 			where excluded.asked_at >= asked_at`,
 			[]any{site, r.ForgeID, r.Ref, r.Path, r.DefaultBranch, r.Methods, r.URL, r.Archived, r.LeftOut, r.Fork, r.Private, asked.UnixMilli()},
 		},
+		{`insert into counted_repositories(site, number, path) select site, number, path from repositories where site = ? and number = ?
+			on conflict(site, number) do update set path = excluded.path where path <> excluded.path`, []any{site, r.ForgeID}},
 		{`insert into repository_owners(connection, site, number, owner, push, quiet) values(?1, ?2, ?3, ?4, ?5,
 				not exists(select 1 from reads where connection = ?1 and list = ?6 and first_whole_at is not null))
 			on conflict(connection, number) do update set owner = excluded.owner, push = excluded.push`, []any{connection, site, r.ForgeID, owner, r.Push, RepositoriesOf(owner)}},
@@ -158,9 +160,6 @@ func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 	}
 	if err := dropReads(ctx, tx, connection, RunsOf(r.Ref), WorkflowsOf(r.Ref), RepositorysList(forge.KindPullRequest, r.Ref), RepositorysList(forge.KindIssue, r.Ref),
 		FindingsOf(forge.FindingCode, r.Ref), FindingsOf(forge.FindingDependency, r.Ref), FindingsOf(forge.FindingSecret, r.Ref)); err != nil {
-		return err
-	}
-	if err := putAway(ctx, tx, `r.site = ?1 and r.repository = ?2 and not exists(select 1 from repository_owners where site = ?1 and number = ?2)`, site, r.ForgeID); err != nil {
 		return err
 	}
 	for _, q := range []string{

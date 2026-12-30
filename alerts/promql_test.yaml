@@ -53,8 +53,6 @@ tests:
         values: 1x40
       - series: 'forge_scout_condition{code="connection_unread", id="home", job="forge-scout"}'
         values: 1x40
-      - series: 'forge_scout_condition{code="store_end_unknown", id="accounts", job="forge-scout"}'
-        values: 1x40
       - series: 'forge_scout_condition{code="store_limit_reached", id="accounts", job="forge-scout"}'
         values: 1x40
       - series: 'forge_scout_condition{code="store_saves_failing", id="accounts", job="forge-scout"}'
@@ -108,17 +106,6 @@ tests:
           - exp_labels:
               severity: warning
               job: forge-scout
-              code: store_end_unknown
-              id: accounts
-            exp_annotations:
-              summary: "forge-scout: store_end_unknown accounts"
-              description: >
-                forge-scout does not do a part of its work until somebody acts,
-                or until a site answers again. docs/monitoring.md says what the
-                code means and what to do, and GET /api/status has the details.
-          - exp_labels:
-              severity: warning
-              job: forge-scout
               code: store_limit_reached
               id: accounts
             exp_annotations:
@@ -163,6 +150,8 @@ tests:
   - name: ForgeScoutWarning for each warning
     interval: 1m
     input_series:
+      - series: 'forge_scout_condition{code="connection_partial", id="home", job="forge-scout"}'
+        values: 1x70
       - series: 'forge_scout_condition{code="store_disk_low", id="accounts", job="forge-scout"}'
         values: 1x70
       - series: 'forge_scout_condition{code="store_limit_near", id="accounts", job="forge-scout"}'
@@ -182,6 +171,17 @@ tests:
       - eval_time: 61m
         alertname: ForgeScoutWarning
         exp_alerts:
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: connection_partial
+              id: home
+            exp_annotations:
+              summary: "forge-scout: connection_partial home"
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
           - exp_labels:
               severity: info
               job: forge-scout
@@ -250,8 +250,6 @@ tests:
     interval: 1m
     input_series:
       - series: 'forge_scout_condition{code="connection_allowance_used", id="home", job="forge-scout"}'
-        values: 1x90
-      - series: 'forge_scout_condition{code="connection_partial", id="home", job="forge-scout"}'
         values: 1x90
       - series: 'forge_scout_condition{code="connection_without_encryption", id="home", job="forge-scout"}'
         values: 1x90

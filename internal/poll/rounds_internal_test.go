@@ -3,6 +3,7 @@ package poll
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/forgeapi/v3/gitlab/gitlabtest"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
@@ -31,7 +33,8 @@ func TestWhyARoundReadNothing(t *testing.T) {
 		"every list cut":         {told: Told{Cut: map[string]string{"a": "timeout", "b": "half_used"}}, want: "half_used"},
 		"the token refused once": {told: Told{Whole: 1, Cut: map[string]string{"a": refused}}, want: refused},
 		"the site is away":       {err: &forgeapi.Error{Code: forgeapi.CodeUnreachable}, want: forgeapi.CodeUnreachable},
-		"the store":              {err: errors.New("x"), want: "stopped"},
+		"the store":              {err: fmt.Errorf("%w: x", errStore), want: "store_unavailable"},
+		"anything else":          {err: errors.New("x"), want: "stopped"},
 	} {
 		if got := trouble(&tc.told, tc.err); got != tc.want {
 			t.Errorf("%s: %q, want %q", name, got, tc.want)
@@ -255,4 +258,76 @@ func TestAChangedChoiceIsJudgedFromWhatIsStored(t *testing.T) {
 			t.Errorf("idle after %d days: %+v waits, %v, want %d", step.days, all, err, step.waits)
 		}
 	}
+}
+
+// TestTheBeginningOfATrouble has a site fail in several ways, and then answer.
+func TestTheBeginningOfATrouble(t *testing.T) {
+	d := readerOf(t, "github", nil, nil)
+	var was time.Time
+	for i, step := range []struct {
+		why   string
+		stays bool
+	}{{"timeout", false}, {"unreachable", true}, {"half_used", false}, {"store_unavailable", false}, {"unauthorized", false}, {"reconnect_required", true}, {"timeout", false}, {"", false}, {"timeout", false}} {
+		time.Sleep(2 * time.Millisecond)
+		d.settle(&Told{}, true, step.why, time.Minute)
+		if d.standing.Trouble != step.why || d.standing.Since.Equal(was) != step.stays {
+			t.Errorf("step %d, %q: since %v, before that since %v", i, step.why, d.standing.Since, was)
+		}
+		was = d.standing.Since
+	}
+}
+
+// TestAFullDiskIsNoSiteThatIsAway has the store take nothing while the site answers.
+func TestAFullDiskIsNoSiteThatIsAway(t *testing.T) {
+	f := githubtest.New(t, forgeapi.ProductGitHubCom)
+	f.SetUser(&githubtest.User{Login: "me", ID: 1})
+	d := readerOf(t, "github", nil, func() *forgeapi.Client { return f.Client(t, "ghp_test") })
+	if d.turn(t.Context(), true); d.standing.Trouble != "" {
+		t.Fatalf("before = %+v", d.standing)
+	}
+	undo := storetest.RefuseSaves(t, d.r.c.Store.DB(), sqlitestore.ErrFull)
+	if d.turn(t.Context(), true); d.standing.Trouble != StoreFailed {
+		t.Errorf("the trouble = %q", d.standing.Trouble)
+	}
+	undo()
+	if d.turn(t.Context(), true); d.standing.Trouble != "" {
+		t.Errorf("after = %+v", d.standing)
+	}
+}
+
+// TestAListCutStaysCutUntilAllIsReadAgain has a look come between two whole rounds.
+func TestAListCutStaysCutUntilAllIsReadAgain(t *testing.T) {
+	d := readerOf(t, "github", nil, nil)
+	cut := &Told{Whole: 1, Cut: map[string]string{"a": "timeout", "b": "timeout"}}
+	for i, step := range []struct {
+		told *Told
+		all  bool
+		want int
+	}{{cut, true, 2}, {&Told{Whole: 1}, false, 2}, {&Told{Whole: 1}, true, 0}, {cut, false, 2}, {&Told{Whole: 1}, false, 0}} {
+		if d.settle(step.told, step.all, "", time.Minute); d.standing.Cut != step.want {
+			t.Errorf("step %d: %d lists are cut, want %d", i, d.standing.Cut, step.want)
+		}
+	}
+}
+
+// TestAFirstRoundHasADeadline looks at the readings while a round is under way, and
+// after it.
+func TestAFirstRoundHasADeadline(t *testing.T) {
+	d := readerOf(t, "github", nil, nil)
+	d.r.readers[1] = d
+	now := time.Now()
+	reading := func(what string, last, deadline time.Time) {
+		t.Helper()
+		if all := d.r.Readings(); len(all) != 1 || all[0].Connection != "home" || !all[0].Last.Equal(last) || !all[0].Deadline.Equal(deadline) {
+			t.Errorf("%s = %+v, want read at %v and by %v", what, all, last, deadline)
+		}
+	}
+	reading("before", time.Time{}, time.Time{})
+	d.mark(now)
+	reading("under way", time.Time{}, now.Add(Longest))
+	d.settle(&Told{Whole: 1}, true, "", time.Hour)
+	d.mark(time.Time{})
+	reading("after it", d.standing.Read, d.standing.Next.Add(Longest))
+	d.settle(&Told{}, true, "unauthorized", 0)
+	reading("once it has stopped", d.standing.Read, time.Time{})
 }

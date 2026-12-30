@@ -268,7 +268,7 @@ create table actions(
 ) strict;
 create index actions_by_target on actions(site, repository, kind, number, id);
 
-create table past_runs(
+create table counted_runs(
   site       integer not null references sites on delete cascade,
   repository integer not null,
   id         integer not null,
@@ -277,9 +277,9 @@ create table past_runs(
   judges     integer not null check(judges in (0, 1)),
   primary key(site, repository, id)
 ) strict, without rowid;
-create index past_runs_by_time on past_runs(started_at, site, repository, verdict, judges);
+create index counted_runs_by_time on counted_runs(started_at, site, repository, verdict, judges);
 
-create table past_repositories(
+create table counted_repositories(
   site   integer not null references sites on delete cascade,
   number integer not null,
   path   text    not null,
@@ -287,12 +287,12 @@ create table past_repositories(
 ) strict, without rowid;
 
 create table open_counts(
-  site    integer not null references sites on delete cascade,
-  hour_at integer not null,
-  pulls   integer not null,
-  issues  integer not null,
-  waiting integer not null,
-  primary key(site, hour_at)
+  site       integer not null references sites on delete cascade,
+  counted_at integer not null,
+  pulls      integer not null,
+  issues     integer not null,
+  waiting    integer not null,
+  primary key(site, counted_at)
 ) strict, without rowid;
 
 create table batches(

@@ -21,7 +21,7 @@ No label names a repository, a person or a token. The label `connection` and, fo
 | --- | --- | --- | --- |
 | `forge_scout_condition` | gauge | `code`, `id` | 1 while something is wrong, 0 otherwise. [Conditions](#conditions) lists the codes |
 | `forge_scout_reading_last_success_timestamp_seconds` | gauge | `connection` | When something was read last through this connection, 0 before the first time |
-| `forge_scout_reading_deadline_timestamp_seconds` | gauge | `connection` | By when the next reading has ended, 0 where none comes by itself |
+| `forge_scout_reading_deadline_timestamp_seconds` | gauge | `connection` | By when the reading under way, or the next one, has ended, 0 where none comes by itself |
 | `forge_scout_http_requests_total` | counter | `method`, `route`, `code`, `refusal` | Requests to the app, with why one was refused before it reached a call |
 | `forge_scout_http_request_duration_seconds` | histogram | none | How long they took |
 | `forge_scout_build_info` | gauge | `version` | 1, with the running version |
@@ -36,12 +36,11 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | --- | --- | --- |
 | `connection_refused` | A site does not take the token of a connection any more. Nothing is read or done there | Connect the site again with a new token |
 | `connection_token_lost` | The stored token does not open, because the key file is another one | Put the old key file back, or connect the site again |
-| `connection_unread` | Nothing can be read at a site, so what you see of it is old | Check that the site answers. forge-scout tries again by itself |
+| `connection_unread` | Nothing can be read at a site, so what you see of it is old | Check that the site answers. If the reason is `store_unavailable`, the site is not why: read the log. forge-scout tries again by itself |
 | `connection_allowance_used` | forge-scout used half of what the site allows your account in an hour | Nothing. Reading goes on when the hour is over, and what you press still goes through |
-| `connection_partial` | A site did not give some lists whole, so something can be missing | See `GET /api/capabilities` for what the site offers |
-| `connection_without_encryption` | The address of a site begins with `http://`, so the token is sent in the clear | Give the site a certificate and connect it by `https://` |
-| `store_unavailable` | A file of the store does not open | Read the log for the cause, then restore the newest backup |
-| `store_end_unknown` | Nobody knows how a save ended, and the file takes no more | Restart forge-scout |
+| `connection_partial` | Some lists of a site did not come whole at the last try, so something can be missing. What the site does not offer at all is not counted | Read the log for the list and the reason. forge-scout tries again by itself |
+| `connection_without_encryption` | An address of a site begins with `http://`, so the token is sent in the clear | Give the site a certificate and connect it by `https://` |
+| `store_unavailable` | A file of the store does not open or cannot be read. `/api/status` cannot answer then, so only the metric says it | Read the log for the cause. If the file is damaged, restore the newest backup |
 | `store_saves_failing` | The disk has refused every save for two minutes or longer | Check the disk and who may write to the data folder |
 | `store_limit_reached` | A file of the store is full and takes no more | Leave out repositories you do not need |
 | `store_limit_near` | A file of the store holds more than four fifths of its limit | The same, before it is full |
@@ -63,7 +62,7 @@ Load [`alerts/promql.yaml`](../alerts/promql.yaml) as [Loading metric alert rule
 | `ForgeScoutWarning` | A condition that needs you later has stood for an hour | info |
 | `ForgeScoutReadingStalled` | A reading that was due has not ended 10 minutes after its deadline | warning |
 
-Three conditions have no alert, because they end by themselves or are your choice: `connection_allowance_used`, `connection_partial` and `connection_without_encryption`. Thresholds and the `severity` labels are starting points. Keep the scrape job name that `ForgeScoutDown` names.
+Two conditions have no alert. `connection_allowance_used` ends by itself within the hour, and `connection_without_encryption` is your choice. Thresholds and the `severity` labels are starting points. Keep the scrape job name that `ForgeScoutDown` names.
 
 ## Knowing the app is alive
 
@@ -72,7 +71,7 @@ Three conditions have no alert, because they end by themselves or are your choic
 | `/healthz` | `GET`, `HEAD` | 29241 (`OPS_LISTEN_ADDR`) | none. `ALLOWED_HOSTS` applies, and loopback is always let in | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
 | `/metrics` | `GET` | the same port | none. Keep the port on your network | Prometheus text format |
 
-**What healthy means.** The listeners serve, every file of the store opened, no reading hangs, and forge-scout is not starting or stopping. A site that does not answer never makes forge-scout unhealthy: it is the condition `connection_unread`.
+**What healthy means.** The listeners serve, every file of the store opened, no reading hangs, and forge-scout is not starting or stopping. A site that does not answer never makes forge-scout unhealthy: it is the condition `connection_unread`. If nobody can know whether the disk kept a save, forge-scout ends itself with exit code 1. The next start finds the file whole, so give the container a restart policy such as `unless-stopped`.
 
 **Docker health.** The image checks itself every 30 seconds with `forge-scout health`, which reads `/healthz` on loopback. Docker marks the container unhealthy after 3 failures. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container.
 

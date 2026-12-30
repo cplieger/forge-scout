@@ -25,7 +25,6 @@ const (
 	connectionPlain     ConditionCode = "connection_without_encryption"
 	allowanceUsed       ConditionCode = "connection_allowance_used"
 	storeUnavailable    ConditionCode = "store_unavailable"
-	storeEndUnknown     ConditionCode = sqlitestore.CondUnknown
 	storeFailing        ConditionCode = sqlitestore.CondFailing
 	storeFull           ConditionCode = sqlitestore.CondFull
 	storeNearFull       ConditionCode = sqlitestore.CondNearFull
@@ -84,9 +83,8 @@ var Codes = slices.Concat(health.Codes{
 	code(connectionUnread, subjectConnection, health.LevelProblem, "Nothing can be read at a site, so what is shown of it is old. It is tried again by itself.", reason, readAt, nextAt),
 	code(allowanceUsed, subjectConnection, health.LevelWarning, "forge-scout has used half of what a site allows the account in an hour, and reads on when that hour is over. What a person presses still goes through.", nextAt),
 	code(connectionPartial, subjectConnection, health.LevelWarning, "A site did not give some lists whole, so something can be missing. capabilities.list says what it does not offer."),
-	code(connectionPlain, subjectConnection, health.LevelWarning, "The token of a connection goes over the network without encryption, since its address begins with http://."),
-	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open, so what is in it is not served. The log says why. Only the metric has this, since the API cannot answer then.")),
-	urgent(code(storeEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, and the file takes no more until forge-scout starts again.")),
+	code(connectionPlain, subjectConnection, health.LevelWarning, "The token of a connection goes over the network without encryption, since an address of it begins with http://."),
+	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open or cannot be read, so what is in it is not served. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(storeFailing, subjectFile, health.LevelProblem, "The disk has refused every save of a file of the store for two minutes or longer, so nothing new is kept.")),
 	urgent(code(storeFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.", reading(factInUse, "What the file holds."), limit)),
 	code(storeNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.", reading(factInUse, "What the file holds."), limit),

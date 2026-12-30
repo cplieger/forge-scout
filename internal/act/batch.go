@@ -110,7 +110,7 @@ func (s *Service) run(ctx context.Context, b *keep.Batch, do steps) (state keep.
 		case a.Number == 0 && ctx.Err() != nil:
 			return halted(ctx)
 		}
-		if e, ok := errors.AsType[*httpwire.Error](err); ok && e.Code == codeSiteUnreachable {
+		if e, ok := errors.AsType[*httpwire.Error](err); ok && e.Code == codeSiteUnreachable && e.Reason != busy {
 			away[site] = err
 		}
 		if failed := s.stepEnds(ctx, b, i, &a, err); failed != nil {

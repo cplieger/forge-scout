@@ -86,11 +86,16 @@ func (SplitBy) Bytes() (lo, hi int) { return 1, 40 }
 func (s SplitBy) of(t *keep.Tally) string {
 	switch s {
 	case byOwner:
-		return t.Repo[:max(0, strings.LastIndexByte(t.Repo, '/'))]
+		return at(t) + t.Repo[:max(0, strings.LastIndexByte(t.Repo, '/'))]
 	case byRepository:
-		return t.Repo
+		return at(t) + t.Repo
 	}
 	return string(ResultOf(t.Verdict))
+}
+
+// at is where t's repository is: two sites can have one of the same name.
+func at(t *keep.Tally) string {
+	return strings.TrimPrefix(strings.TrimPrefix(t.Web, "https://"), "http://") + "/"
 }
 
 // RunStatsQuery is which runs to count.
@@ -123,10 +128,13 @@ type RepositoryStatsQuery struct {
 
 // RepositoryStats is how the runs of a repository went.
 type RepositoryStats struct {
-	Site       Text   `json:"site"`
-	Repository Text   `json:"repository"`
-	Runs       Number `json:"runs"`
-	Failed     Number `json:"failed"`
+	// CountedFrom is since when its runs are counted, where that is later than the first
+	// of the days.
+	CountedFrom *time.Time `json:"counted_from,omitempty"`
+	Site        Text       `json:"site"`
+	Repository  Text       `json:"repository"`
+	Runs        Number     `json:"runs"`
+	Failed      Number     `json:"failed"`
 	// FailedOnDefault are those of them on the default branch or for a version.
 	FailedOnDefault Number `json:"failed_on_default"`
 }
@@ -166,12 +174,18 @@ func series(of map[string][]float64, n int) []chartdata.Series {
 	return out
 }
 
-// runsRead is whether the runs were read whole once at every connection.
-func (v *View) runsRead(ctx context.Context) (measure.Read, error) {
+// notCountedYet is why what is counted lacks something: a site was connected later than
+// the first of the days.
+const notCountedYet = "connected_later"
+
+// runsRead is whether the runs since first were read whole at every connection to site,
+// or at every one at all.
+func (v *View) runsRead(ctx context.Context, site Text, first time.Time, from map[string]time.Time) (measure.Read, error) {
 	all, err := v.Store.Connections(ctx)
 	if err != nil {
 		return measure.Read{}, err
 	}
+	all = slices.DeleteFunc(all, func(c keep.Connection) bool { return site != "" && !same(site, Text(c.Web)) })
 	for i := range all {
 		reads, err := v.Store.Reads(ctx, all[i].ID)
 		if err != nil {
@@ -180,6 +194,9 @@ func (v *View) runsRead(ctx context.Context) (measure.Read, error) {
 		if reads[keep.DaysOfRuns].FirstWhole.IsZero() {
 			return measure.Read{State: measure.ReadPartial, Reason: string(notReadYet)}, nil
 		}
+	}
+	if slices.ContainsFunc(all, func(c keep.Connection) bool { return from[c.Web].After(first) }) {
+		return measure.Read{State: measure.ReadPartial, Reason: notCountedYet}, nil
 	}
 	return measure.Read{State: measure.ReadComplete}, nil
 }
@@ -193,7 +210,11 @@ func (v *View) runStats(ctx context.Context, c httpwire.Call[none, RunStatsQuery
 	if err != nil {
 		return f, err
 	}
-	read, err := v.runsRead(ctx)
+	from, err := v.Store.CountedFrom(ctx)
+	if err != nil {
+		return f, err
+	}
+	read, err := v.runsRead(ctx, c.Query.Site, bounds[0], from)
 	if err != nil {
 		return f, err
 	}
@@ -207,7 +228,24 @@ func (v *View) runStats(ctx context.Context, c httpwire.Call[none, RunStatsQuery
 			of[k][t.Stretch] += float64(t.Runs)
 		}
 	}
-	return chartdata.NewBinsFrame(runsEnded, chartdata.AxisTime, dayBins(bounds), series(of, n), chartdata.WithOpen(true), chartdata.WithRead(read))
+	lines := series(of, n)
+	maps.DeleteFunc(from, func(web string, _ time.Time) bool { return c.Query.Site != "" && !same(c.Query.Site, Text(web)) })
+	uncounted(lines, bounds, from)
+	return chartdata.NewBinsFrame(runsEnded, chartdata.AxisTime, dayBins(bounds), lines, chartdata.WithOpen(true), chartdata.WithRead(read))
+}
+
+// uncounted makes each day a gap that ended before the first of from.
+func uncounted(lines []chartdata.Series, bounds []time.Time, from map[string]time.Time) {
+	for day := range len(bounds) - 1 {
+		for _, t := range from {
+			if t.Before(bounds[day+1]) {
+				return
+			}
+		}
+		for i := range lines {
+			lines[i].Values[day] = math.NaN()
+		}
+	}
 }
 
 func (v *View) repositoryStats(ctx context.Context, c httpwire.Call[none, RepositoryStatsQuery, none, none]) (l httpwire.List[RepositoryStats], _ error) {
@@ -219,9 +257,23 @@ func (v *View) repositoryStats(ctx context.Context, c httpwire.Call[none, Reposi
 	if err != nil {
 		return l, err
 	}
+	from, err := v.Store.CountedFrom(ctx)
+	if err != nil {
+		return l, err
+	}
 	q := RunStatsQuery{Counted: c.Query.Counted, Owner: c.Query.Owner}
 	rows := repositoryRows(all, q.takes)
+	late(rows, from, bounds[0])
 	return wire.Short(&c, rows, func(r *RepositoryStats) string { return string(r.Site) + " " + string(r.Repository) })
+}
+
+// late says of each row since when it is counted, where that is after first.
+func late(rows []RepositoryStats, from map[string]time.Time, first time.Time) {
+	for i := range rows {
+		if t := from[string(rows[i].Site)]; t.After(first) {
+			rows[i].CountedFrom = &t
+		}
+	}
 }
 
 // repositoryRows adds up each repository, those with the most failures on their
@@ -267,41 +319,52 @@ func (v *View) openStats(ctx context.Context, c httpwire.Call[none, OpenStatsQue
 	if c.Query.Site != "" {
 		all = slices.DeleteFunc(all, func(o keep.OpenCount) bool { return !same(c.Query.Site, Text(o.Web)) })
 	}
+	conns, err := v.Store.Connections(ctx)
+	if err != nil {
+		return f, err
+	}
+	still := map[int64]bool{}
+	for i := range conns {
+		still[conns[i].Site] = true
+	}
 	x := make([]float64, len(bounds)-1)
 	for i := range x {
 		x[i] = float64(bounds[i].UnixMilli())
 	}
-	return chartdata.NewSeriesFrame(openNow, x, openLines(all, bounds), chartdata.WithOpen(true))
+	return chartdata.NewSeriesFrame(openNow, x, openLines(all, bounds, still), chartdata.WithOpen(true))
 }
 
+func pullsOf(o *keep.OpenCount) int   { return o.Pulls }
+func issuesOf(o *keep.OpenCount) int  { return o.Issues }
+func waitingOf(o *keep.OpenCount) int { return o.Waiting }
+
 // openLines are what was open at the end of each day, added over the sites: the last
-// count of a day of each. A day on which nothing was counted is a gap.
-func openLines(all []keep.OpenCount, bounds []time.Time) []chartdata.Series {
+// count of each until then. One whose site is no longer in still ends with its last
+// count, and a day on which nothing was counted anywhere is a gap.
+func openLines(all []keep.OpenCount, bounds []time.Time, still map[int64]bool) []chartdata.Series {
 	n := len(bounds) - 1
 	lines := []chartdata.Series{{Key: "pulls"}, {Key: "issues"}, {Key: "waiting"}}
 	for i := range lines {
 		lines[i].Values = slices.Repeat([]float64{math.NaN()}, n)
 	}
-	type place struct {
-		site int64
-		day  int
+	last, ends := map[int64]*keep.OpenCount{}, map[int64]time.Time{}
+	for i := range all {
+		ends[all[i].Site] = all[i].At
 	}
-	counted := map[place]bool{}
-	for _, o := range slices.Backward(all) {
-		day, found := slices.BinarySearchFunc(bounds, o.At, time.Time.Compare)
-		if !found {
-			day--
+	for day := range n {
+		var newest time.Time
+		for ; len(all) > 0 && all[0].At.Before(bounds[day+1]); all = all[1:] {
+			last[all[0].Site], newest = &all[0], all[0].At
 		}
-		at := place{o.Site, day}
-		if day < 0 || day >= n || counted[at] {
+		if newest.Before(bounds[day]) {
 			continue
 		}
-		counted[at] = true
-		for i, v := range []int{o.Pulls, o.Issues, o.Waiting} {
-			if math.IsNaN(lines[i].Values[day]) {
-				lines[i].Values[day] = 0
+		maps.DeleteFunc(last, func(site int64, _ *keep.OpenCount) bool { return !still[site] && ends[site].Before(bounds[day]) })
+		for i, of := range []func(*keep.OpenCount) int{pullsOf, issuesOf, waitingOf} {
+			lines[i].Values[day] = 0
+			for _, o := range last {
+				lines[i].Values[day] += float64(of(o))
 			}
-			lines[i].Values[day] += float64(v)
 		}
 	}
 	return lines
@@ -343,13 +406,13 @@ func (v *View) stats() ([]httpwire.Endpoint, []httpwire.Binding) {
 		}
 	}
 	repositories := row("stats.repositories", "/stats/repositories", reflect.TypeFor[RepositoryStatsQuery](), reflect.TypeFor[httpwire.List[RepositoryStats]](), "Count the runs of each repository",
-		"How often the workflows of each repository ran and failed, those with the most failures on the default branch first.")
+		"How often the workflows of each repository ran and failed, those with the most failures on the default branch first. counted_from says since when, where a site was connected later than the first day.")
 	repositories.List = true
 	return []httpwire.Endpoint{
 		row("stats.runs", "/stats/runs", reflect.TypeFor[RunStatsQuery](), reflect.TypeFor[chartdata.BinsFrame](), "Count the runs day by day",
-			"A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again counts once, as it went last. read says so while the runs of the last days are still being read for the first time."),
+			"A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on: a day before the first of them is a gap, and read says connected_later where one of the sites came later than the first day, and not_read_yet while the last days are still being read for the first time."),
 		row("stats.open", "/stats/open", reflect.TypeFor[OpenStatsQuery](), reflect.TypeFor[chartdata.SeriesFrame](), "Count what is open day by day",
-			"A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A day on which forge-scout did not run is a gap."),
+			"A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap."),
 		repositories,
 	}, []httpwire.Binding{
 		httpwire.Bind("stats.runs", v.runStats), httpwire.Bind("stats.open", v.openStats), httpwire.Bind("stats.repositories", v.repositoryStats),

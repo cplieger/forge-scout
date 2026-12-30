@@ -147,10 +147,11 @@ type Progress struct {
 	WholeAt *time.Time `json:"whole_at"`
 	// NextAt is when the next round begins by itself.
 	NextAt *time.Time `json:"next_at"`
-	// Since is from when on Reason holds.
+	// Since is from when on it has failed like this, for one reason or another.
 	Since *time.Time `json:"since,omitempty"`
 	State State      `json:"state"`
-	// Reason is why nothing was read, a code of the site's library.
+	// Reason is why nothing was read, a code of the site's library, or
+	// store_unavailable where the store is why.
 	Reason Name `json:"reason,omitempty"`
 }
 

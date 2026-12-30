@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"maps"
 	"net"
@@ -13,6 +14,8 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/settings"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 // The person of these tests.
@@ -143,6 +146,65 @@ func TestADamagedFileIsNamed(t *testing.T) {
 				t.Errorf("the damaged file is changed: %q, %v", now, err)
 			}
 		})
+	}
+}
+
+// TestAFileThatLostTrackEndsForgeScout has a save end so that nobody knows whether it
+// is stored. The next start finds the file whole.
+func TestAFileThatLostTrackEndsForgeScout(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"accounts", "forge-scout"} {
+		data := t.TempDir()
+		p, _, _ := newProc(local(data))
+		a, err := open(t.Context(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		db := map[string]*sqlitestore.DB{"accounts": a.files.Accounts, "forge-scout": a.files.Own}[file]
+		ended := make(chan error, 1)
+		go func() { ended <- a.run(t.Context()) }()
+		storetest.LoseTrack(t, db, storetest.Lost)
+		if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, "create table trial(x integer) strict")
+			return err
+		}); !errors.Is(err, sqlitestore.ErrUnknown) {
+			t.Fatalf("the save = %v", err)
+		}
+		select {
+		case err := <-ended:
+			if !errors.Is(err, errLost) {
+				t.Errorf("%s: forge-scout ended with %v", file, err)
+			}
+		case <-time.After(20 * time.Second):
+			t.Fatalf("%s: forge-scout goes on", file)
+		}
+		start(t, local(data)).stop(t)
+	}
+}
+
+// TestAFileThatCannotBeReadIsNamed has the disk fail while forge-scout runs.
+func TestAFileThatCannotBeReadIsNamed(t *testing.T) {
+	t.Parallel()
+	p, _, _ := newProc(local(t.TempDir()))
+	ctx, stop := context.WithCancel(t.Context())
+	a, err := open(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ended := make(chan error, 1)
+	go func() { ended <- a.run(ctx) }()
+	undo := storetest.FailReads(t, a.files.Own, errors.New("the disk is gone"))
+	all, things, err := a.watch.All(t.Context())
+	if err != nil || len(all) != 1 || all[0].Code != "store_unavailable" || all[0].ID != "forge-scout" || len(things["file"]) != 2 {
+		t.Errorf("what is wrong = %+v, %v, %v", all, things, err)
+	}
+	undo()
+	if all, _, err := a.watch.All(t.Context()); err != nil || len(all) != 0 {
+		t.Errorf("afterwards %+v, %v", all, err)
+	}
+	stop()
+	if err := <-ended; err != nil {
+		t.Errorf("the end = %v", err)
 	}
 }
 

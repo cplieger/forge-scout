@@ -1,6 +1,7 @@
 package keep_test
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 const daysOf = 24 * 60
@@ -35,8 +37,8 @@ func tallies(t *testing.T, s *keep.Store, first time.Time, days int) []string {
 	return lines
 }
 
-// TestARunIsCountedOnce follows runs from the day they end until they are put away,
-// read again, and too old.
+// TestARunIsCountedOnce follows runs from the day they end until they are dropped, read
+// again, and too old.
 func TestARunIsCountedOnce(t *testing.T) {
 	s, site, first, _ := store(t)
 	app(t, s, site, first)
@@ -63,7 +65,7 @@ func TestARunIsCountedOnce(t *testing.T) {
 			t.Errorf("%s: %q, want %q", when, got, want)
 		}
 	}
-	check("before any is put away", want)
+	check("before any is dropped", want)
 	drop := func(day int) {
 		t.Helper()
 		if err := s.DropOldRuns(t.Context(), site, at(day*daysOf)); err != nil {
@@ -71,25 +73,30 @@ func TestARunIsCountedOnce(t *testing.T) {
 		}
 	}
 	drop(12)
-	check("with the pull request's put away", want)
+	check("without the pull request's", want)
 	drop(66)
 	if all, err := s.Runs(t.Context()); err != nil || len(all) != 0 {
-		t.Errorf("%d runs are left, %v, want all put away", len(all), err)
+		t.Errorf("%d runs are left, %v, want none", len(all), err)
 	}
-	check("with all put away", want)
+	check("without any", want)
 	again := runs[1]
-	again.Verdict, again.Started = pass, at(2*daysOf)
+	again.Verdict, again.Started = pending, at(2*daysOf)
 	save(at(67*daysOf), again)
+	check("while one runs once more", want)
+	again.Verdict, again.Started = pass, at(2*daysOf)
+	save(at(67*daysOf+1), again)
 	restarted := []string{"0 me/app passing 1 judges", "1 me/app failing 1", "1 me/app passing 1 judges", "2 me/app passing 1 judges"}
 	check("with one started again", restarted)
 	drop(68)
-	check("with that one put away again", restarted)
+	check("without that one", restarted)
 	if err := s.DropRepositories(t.Context(), site, first, []forge.Repo{{ForgeID: 11, Ref: "v1.a"}}, nil); err != nil {
 		t.Fatal(err)
 	}
 	check("without the repository", restarted)
 	drop(91)
-	check("91 days on", restarted[1:])
+	check("91 days on", restarted)
+	drop(92)
+	check("92 days on", restarted[1:])
 	drop(200)
 	check("200 days on", nil)
 }
@@ -113,10 +120,28 @@ func TestTheRunsOfWhatGoesAreCountedStill(t *testing.T) {
 			}
 			return err
 		},
+		"the old address": func(s *keep.Store, _, _ int64) error {
+			if _, err := s.RemoveConnection(t.Context(), "second", 0); err != nil {
+				return err
+			}
+			c, err := s.ConnectionAt(t.Context(), "first")
+			if err != nil {
+				return err
+			}
+			c.Web = "https://moved.example"
+			return s.SaveConnection(t.Context(), &c, c.Binding)
+		},
+		"the run": func(s *keep.Store, site, _ int64) error { return s.DropRun(t.Context(), site, 11, 1) },
 	} {
 		s, site, first, _ := store(t)
 		app(t, s, site, first)
-		if _, err := s.SaveRuns(t.Context(), site, at(1), []forge.Run{ran(1, "main", forge.VerdictFailing, forge.TriggerOther)}); err != nil {
+		run := ran(1, "main", forge.VerdictFailing, forge.TriggerOther)
+		if _, err := s.SaveRuns(t.Context(), site, at(1), []forge.Run{run}); err != nil {
+			t.Fatal(err)
+		}
+		// It runs once more when it goes.
+		run.Verdict = forge.VerdictPending
+		if _, err := s.SaveRuns(t.Context(), site, at(2), []forge.Run{run}); err != nil {
 			t.Fatal(err)
 		}
 		before := tallies(t, s, at(-daysOf), 3)
@@ -132,9 +157,46 @@ func TestTheRunsOfWhatGoesAreCountedStill(t *testing.T) {
 	}
 }
 
-// TestTheLastCountOfAnHourStays counts what is open twice in one hour and once in
-// the next, and again 91 days later.
-func TestTheLastCountOfAnHourStays(t *testing.T) {
+// TestWhatIsGoneIsCountedUnderItsLastName renames a repository that never runs again,
+// takes it away, and waits until nothing of it is counted.
+func TestWhatIsGoneIsCountedUnderItsLastName(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	if _, err := s.SaveRuns(t.Context(), site, at(1), []forge.Run{ran(1, "main", forge.VerdictFailing, forge.TriggerOther)}); err != nil {
+		t.Fatal(err)
+	}
+	renamed := forge.Repo{ForgeID: 11, Ref: "v1.b", Path: "me/other", Owner: "me", DefaultBranch: "main"}
+	if err := s.SaveRepositories(t.Context(), site, first, "me", at(2), []forge.Repo{renamed}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DropRepositories(t.Context(), site, first, []forge.Repo{renamed}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if got := tallies(t, s, at(-daysOf), 3); len(got) != 1 || !strings.Contains(got[0], " me/other ") {
+		t.Errorf("it is counted as %q", got)
+	}
+	names := func() (n int) {
+		t.Helper()
+		if err := s.DB().Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			return tx.QueryRowContext(ctx, `select count(*) from counted_repositories`).Scan(&n)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	for _, tc := range []struct{ day, want int }{{1, 1}, {200, 0}} {
+		if err := s.DropOldRuns(t.Context(), site, at(tc.day*daysOf)); err != nil {
+			t.Fatal(err)
+		}
+		if n := names(); n != tc.want {
+			t.Errorf("on day %d %d names are kept, want %d", tc.day, n, tc.want)
+		}
+	}
+}
+
+// TestTheLastCountOfAQuarterOfAnHourStays counts what is open twice in one and once in
+// the next, and again 92 days later.
+func TestTheLastCountOfAQuarterOfAnHourStays(t *testing.T) {
 	s, site, _, _ := store(t)
 	counts := func(all ...keep.OpenCount) (kept []keep.OpenCount) {
 		t.Helper()
@@ -151,11 +213,14 @@ func TestTheLastCountOfAnHourStays(t *testing.T) {
 		return kept
 	}
 	const web = "https://github.com"
-	want := []keep.OpenCount{{At: at(0), Web: web, Site: site, Pulls: 4, Issues: 5, Waiting: 6}, {At: at(60), Web: web, Site: site, Pulls: 7}}
-	if got := counts(keep.OpenCount{At: at(0), Pulls: 1, Issues: 2, Waiting: 3}, keep.OpenCount{At: at(20), Pulls: 4, Issues: 5, Waiting: 6}, keep.OpenCount{At: at(70), Pulls: 7}); !slices.Equal(got, want) {
+	want := []keep.OpenCount{{At: at(0), Web: web, Site: site, Pulls: 4, Issues: 5, Waiting: 6}, {At: at(15), Web: web, Site: site, Pulls: 7}}
+	if got := counts(keep.OpenCount{At: at(0), Pulls: 1, Issues: 2, Waiting: 3}, keep.OpenCount{At: at(14), Pulls: 4, Issues: 5, Waiting: 6}, keep.OpenCount{At: at(29), Pulls: 7}); !slices.Equal(got, want) {
 		t.Errorf("the counts = %+v, want %+v", got, want)
 	}
-	if got := counts(keep.OpenCount{At: at(91 * daysOf), Issues: 8}); len(got) != 1 || got[0].Issues != 8 {
-		t.Errorf("91 days on: %+v, want the last count alone", got)
+	if got, err := s.OpenCounts(t.Context(), at(20)); err != nil || !slices.Equal(got, want[1:]) {
+		t.Errorf("since a later time = %+v, %v, want the last one before it", got, err)
+	}
+	if got := counts(keep.OpenCount{At: at(92 * daysOf), Issues: 8}); len(got) != 1 || got[0].Issues != 8 {
+		t.Errorf("92 days on: %+v, want the last count alone", got)
 	}
 }

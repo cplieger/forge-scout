@@ -12,8 +12,6 @@ import (
 )
 
 const (
-	// firstDays is how far back the first reading of a repository's runs goes.
-	firstDays = 8
 	// overlap is how much of what was read is read again: a site lists some
 	// runs late.
 	overlap = time.Hour
@@ -23,7 +21,7 @@ const (
 
 // Runs reads the runs each repository started since the last whole reading, then
 // those by their number that can still change what waits. With days it reads all
-// of the last [firstDays] days: an old one that was started again is in no list
+// of the last [keep.FirstDays] days: an old one that was started again is in no list
 // of new ones.
 func (c *Connection) Runs(ctx context.Context, now time.Time, days bool, told *Told) error {
 	var since map[int64]time.Time
@@ -75,7 +73,7 @@ func runsAsks(repos []forge.Repo, since map[int64]time.Time, now time.Time) []si
 		}
 		from, ok := since[repos[i].ForgeID]
 		if !ok {
-			from = now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -firstDays)
+			from = keep.RunsFrom(now)
 		}
 		asks = append(asks, sites.RunsAsk{Repo: repos[i], Since: from})
 	}

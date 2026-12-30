@@ -8,24 +8,18 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/measure/v3"
 )
 
-// Reading is when a connection was read last, and when its next round has ended at
-// the latest, zero where none comes by itself.
-type Reading struct {
-	Last, Deadline time.Time
-	Connection     string
-}
-
 // Source is what the page reads when somebody asks for it.
 type Source struct {
 	// Conditions are what is wrong, with the ids of everything a code can be about.
 	Conditions func(ctx context.Context) ([]health.Condition, map[string][]string, error)
-	Readings   func(ctx context.Context) ([]Reading, error)
+	Readings   func() []poll.Reading
 }
 
 // Metrics holds every series.
@@ -68,19 +62,15 @@ func conditions(src *Source) *measure.Collector {
 
 func readings(src *Source) *measure.Collector {
 	last := measure.NewGaugeDesc("reading_last_success_timestamp_seconds", "When something was read last through this connection, 0 before the first time.", measure.UnitSeconds, []string{"connection"})
-	deadline := measure.NewGaugeDesc("reading_deadline_timestamp_seconds", "By when the next reading through this connection has ended, 0 where none comes by itself.", measure.UnitSeconds, []string{"connection"})
+	deadline := measure.NewGaugeDesc("reading_deadline_timestamp_seconds", "By when the reading under way through this connection, or the next one, has ended, 0 where none comes by itself.", measure.UnitSeconds, []string{"connection"})
 	seconds := func(t time.Time) float64 {
 		if t.IsZero() {
 			return 0
 		}
 		return float64(t.UnixMilli()) / 1000
 	}
-	return measure.NewCollector(func(ctx context.Context, e *measure.Emitter) error {
-		all, err := src.Readings(ctx)
-		if err != nil {
-			return err
-		}
-		for _, r := range all {
+	return measure.NewCollector(func(_ context.Context, e *measure.Emitter) error {
+		for _, r := range src.Readings() {
 			e.Emit(last, seconds(r.Last), r.Connection)
 			e.Emit(deadline, seconds(r.Deadline), r.Connection)
 		}

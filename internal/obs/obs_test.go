@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/obs"
+	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 )
@@ -19,8 +20,8 @@ func TestThePage(t *testing.T) {
 		Conditions: func(context.Context) ([]health.Condition, map[string][]string, error) {
 			return []health.Condition{{Code: "store_unavailable", ID: "forge-scout"}}, map[string][]string{"file": {"accounts", "forge-scout"}, "connection": {"home"}}, nil
 		},
-		Readings: func(context.Context) ([]obs.Reading, error) {
-			return []obs.Reading{{Connection: "home", Last: at, Deadline: at.Add(time.Hour)}, {Connection: "work"}}, nil
+		Readings: func() []poll.Reading {
+			return []poll.Reading{{Connection: "home", Last: at, Deadline: at.Add(time.Hour)}, {Connection: "work"}}
 		},
 	})
 	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "/api/version", Status: 200, Latency: time.Millisecond})

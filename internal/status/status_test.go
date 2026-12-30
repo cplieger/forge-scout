@@ -20,7 +20,7 @@ func TestTheListOfCodesIsWhole(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range sqlitestore.Conditions() {
-		if !slices.Contains(status.Codes.Names(), c) {
+		if c != sqlitestore.CondUnknown && !slices.Contains(status.Codes.Names(), c) { // forge-scout ends with that one
 			t.Errorf("a file can say %s, and the list lacks it", c)
 		}
 	}
@@ -45,6 +45,15 @@ func TestWhatIsWrong(t *testing.T) {
 		s.DiskBytes = 1 << 40
 		return &status.Facts{Files: map[string]sqlitestore.State{"accounts": s}}
 	}
+	own := func(f *status.Facts, s sqlitestore.State) *status.Facts {
+		s.DiskBytes = 1 << 40
+		f.Files = map[string]sqlitestore.State{"forge-scout": s}
+		return f
+	}
+	unread := func(f *status.Facts) *status.Facts {
+		f.Unread("forge-scout")
+		return f
+	}
 	for name, tc := range map[string]struct {
 		facts *status.Facts
 		// want are the codes, each with its id and since when, "?" where nobody knows.
@@ -62,7 +71,13 @@ func TestWhatIsWrong(t *testing.T) {
 		"a file that does not open":          {facts: &status.Facts{Closed: []string{"accounts"}}, want: "store_unavailable accounts ?"},
 		"a full file":                        {facts: file(sqlitestore.State{Bytes: 100, MaxBytes: 100}), want: "store_limit_reached accounts ?"},
 		"a file nearly full":                 {facts: file(sqlitestore.State{Bytes: 85, MaxBytes: 100}), want: "store_limit_near accounts ?"},
-		"a save nobody knows the end of":     {facts: file(sqlitestore.State{Unknown: true}), want: "store_end_unknown accounts ?"},
+		"a save nobody knows the end of":     {facts: file(sqlitestore.State{Unknown: true})},
+		"an address for programs without it": {facts: conn(func(d *connections.Doc) { d.APIURL = "http://git.lan:3000" }), want: "connection_without_encryption home 08:00"},
+		"a store that is why, nobody else":   {facts: reads(connections.StateFailing, "store_unavailable"), want: "connection_unread home 08:02"},
+		"a store that says it is why":        {facts: own(reads(connections.StateFailing, "store_unavailable"), sqlitestore.State{FailingSince: *at(6)}), want: "store_saves_failing forge-scout 08:06"},
+		"a store that only warns":            {facts: own(reads(connections.StateFailing, "store_unavailable"), sqlitestore.State{Bytes: 85, MaxBytes: 100}), want: "connection_unread home 08:02, store_limit_near forge-scout ?"},
+		"a file whose read failed":           {facts: unread(own(&status.Facts{}, sqlitestore.State{Bytes: 85, MaxBytes: 100})), want: "store_limit_near forge-scout ?, store_unavailable forge-scout ?"},
+		"a full one whose read failed":       {facts: unread(own(&status.Facts{}, sqlitestore.State{Bytes: 100, MaxBytes: 100})), want: "store_limit_reached forge-scout ?"},
 		"a disk that refuses saves":          {facts: file(sqlitestore.State{FailingSince: *at(6)}), want: "store_saves_failing accounts 08:06"},
 		"a long log":                         {facts: file(sqlitestore.State{LogBytes: 1 << 30}), want: "store_log_long accounts ?"},
 		"a root near its end":                {facts: &status.Facts{Certs: &httpserver.CertFacts{RootFinalWindowSince: *at(3), RootNotAfter: *at(9)}}, want: "tls_root_expiring  08:03"},

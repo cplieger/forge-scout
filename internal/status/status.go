@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/connections"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
@@ -26,6 +27,22 @@ type Facts struct {
 	Closed []string
 	// Connections are nil where they cannot be read.
 	Connections []connections.Doc
+}
+
+// Unread tells of file that a read of it failed. What it says of itself is left to
+// explain that, where it does.
+func (f *Facts) Unread(file string) {
+	if !f.failing(file) {
+		f.Closed = append(f.Closed, file)
+	}
+}
+
+// failing reports a file with a problem.
+func (f *Facts) failing(file string) bool {
+	return slices.Contains(f.Closed, file) || slices.ContainsFunc(f.Files[file].Conditions(), func(c string) bool {
+		i := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == c })
+		return i >= 0 && Codes[i].Level == health.LevelProblem
+	})
 }
 
 // Watch answers what is wrong now, and remembers since when.
@@ -74,7 +91,9 @@ func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[s
 func (f *Facts) things() map[string][]string {
 	files := slices.Clone(f.Closed)
 	for name := range f.Files {
-		files = append(files, name)
+		if !slices.Contains(files, name) {
+			files = append(files, name)
+		}
 	}
 	ids := make([]string, len(f.Connections))
 	for i := range f.Connections {
@@ -97,7 +116,11 @@ func (cs *conditions) add(c ConditionCode, id string, since time.Time) *health.F
 func derive(f *Facts) conditions {
 	cs := conditions{}
 	for i := range f.Connections {
-		cs.connection(&f.Connections[i])
+		d := &f.Connections[i]
+		if d.Reading.Reason == poll.StoreFailed && f.failing(store.Own) {
+			d.Reading = connections.Progress{} // the site is not why, and the file has its own
+		}
+		cs.connection(d)
 	}
 	for _, name := range f.Closed {
 		cs.add(storeUnavailable, name, time.Time{})
@@ -111,7 +134,7 @@ func derive(f *Facts) conditions {
 
 func (cs *conditions) connection(d *connections.Doc) {
 	id, r := string(d.ID), &d.Reading
-	if strings.HasPrefix(string(d.WebURL), "http://") {
+	if strings.HasPrefix(string(d.WebURL), "http://") || strings.HasPrefix(string(d.APIURL), "http://") {
 		cs.add(connectionPlain, id, d.CreatedAt)
 	}
 	if d.Token != connections.CredentialSet {
@@ -150,6 +173,9 @@ func (cs *conditions) files(files map[string]sqlitestore.State) {
 	for name := range files {
 		s := files[name]
 		for _, c := range s.Conditions() {
+			if c == sqlitestore.CondUnknown {
+				continue // forge-scout ends then, and starts again
+			}
 			since := time.Time{}
 			if ConditionCode(c) == storeFailing {
 				since = s.FailingSince

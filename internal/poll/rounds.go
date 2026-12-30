@@ -1,8 +1,10 @@
 package poll
 
 import (
+	"cmp"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"math/rand/v2"
@@ -140,19 +142,51 @@ func readAlike(a, b *keep.Connection) bool {
 	return a.Binding == b.Binding && a.Web == b.Web && a.API == b.API && a.Home == b.Home && slices.Equal(a.Owners, b.Owners)
 }
 
+// StoreFailed is the reason of a round that ended since the store took or gave nothing,
+// whatever its site does.
+const StoreFailed = "store_unavailable"
+
 // Standing is how the reading of a connection stands.
 type Standing struct {
 	// Read is when the last round ended that read something, Whole when the last
 	// one did that read everything to its end.
 	Read, Whole time.Time
-	// Since is from when on Trouble holds.
+	// Since is from when on there is trouble of this kind.
 	Since time.Time
 	// Next is when the next round begins, zero where none does by itself.
 	Next time.Time
 	// Trouble is why the last round read nothing, in one word.
 	Trouble string
-	// Cut is how many lists the last round did not read to their end.
+	// Cut is how many lists the last round that asked for all did not read to their
+	// end, or a later one.
 	Cut int
+	// cutWhole is that number of the last round that asked for all.
+	cutWhole int
+}
+
+// Reading is when a connection was read last, and by when the round under way or the
+// next one has ended, zero where none comes by itself.
+type Reading struct {
+	Last, Deadline time.Time
+	Connection     string
+}
+
+// Readings are those of all connections, by name.
+func (r *Rounds) Readings() []Reading {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	all := make([]Reading, 0, len(r.readers))
+	for _, d := range r.readers {
+		d.mu.Lock()
+		v := Reading{Connection: d.at.Key, Last: d.standing.Read}
+		if at := cmp.Or(d.began, d.standing.Next); !at.IsZero() {
+			v.Deadline = at.Add(Longest)
+		}
+		d.mu.Unlock()
+		all = append(all, v)
+	}
+	slices.SortFunc(all, func(a, b Reading) int { return cmp.Compare(a.Connection, b.Connection) })
+	return all
 }
 
 // Standing is how the reading of the connection stands, and false before its
@@ -288,7 +322,9 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 	var told Told
 	err := d.open(round)
 	if err == nil {
-		err = d.read(round, now, all, &told)
+		if err = d.read(round, now, all, &told); err != nil && round.Err() == nil {
+			err = fmt.Errorf("%w: %w", errStore, err)
+		}
 	}
 	if ctx.Err() != nil {
 		return 0
@@ -388,9 +424,25 @@ func Refused(reason string) bool { return slices.Contains(refusedReasons, reason
 // refusedReasons are those of a site that does not take the token.
 var refusedReasons = []string{forgeapi.CodeReconnectRequired, forgeapi.CodeCredentialChanged, forgeapi.KindUnauthorized.String()}
 
+var errStore = errors.New("poll: the store")
+
+// kindOf is which kind of trouble why is: each has its own condition.
+func kindOf(why string) string {
+	switch {
+	case why == "", why == sites.HalfUsed, why == StoreFailed:
+		return why
+	case Refused(why):
+		return "refused"
+	}
+	return "unread"
+}
+
 // trouble is why a round read nothing, or that the site refused the token, and
 // empty for a round that read something.
 func trouble(told *Told, err error) string {
+	if errors.Is(err, errStore) {
+		return StoreFailed
+	}
 	if err != nil {
 		return sites.Reason(err)
 	}
@@ -438,11 +490,15 @@ func (d *reader) settle(told *Told, all bool, why string, wait time.Duration) {
 	was := d.standing.Trouble
 	s := &d.standing
 	s.Cut, s.Next = told.missed(""), time.Time{}
+	if all {
+		s.cutWhole = s.Cut
+	}
+	s.Cut = max(s.Cut, s.cutWhole)
 	if wait > 0 {
 		s.Next = now.Add(wait)
 	}
-	if why != was {
-		s.Trouble, s.Since = why, now
+	if s.Trouble = why; kindOf(why) != kindOf(was) {
+		s.Since = now
 	}
 	if why == "" {
 		s.Read = now

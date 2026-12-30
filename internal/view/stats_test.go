@@ -11,7 +11,6 @@ import (
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
@@ -75,7 +74,7 @@ func TestTheSmallOnesAreTogether(t *testing.T) {
 
 func TestWhatRunsAreToldApartBy(t *testing.T) {
 	one := keep.Tally{Web: "https://a", Repo: "group/sub/app", Verdict: forge.VerdictFailing}
-	for by, want := range map[SplitBy]string{"": "failing", byResult: "failing", byOwner: "group/sub", byRepository: "group/sub/app"} {
+	for by, want := range map[SplitBy]string{"": "failing", byResult: "failing", byOwner: "a/group/sub", byRepository: "a/group/sub/app"} {
 		if got := by.of(&one); got != want {
 			t.Errorf("by %q = %q, want %q", by, got, want)
 		}
@@ -108,48 +107,113 @@ func TestTheRepositoryThatFailsMostIsFirst(t *testing.T) {
 		{Web: "s", Repo: "a/main", Verdict: pass, Runs: 5},
 		{Web: "x", Repo: "a/other", Verdict: fail, Runs: 99, Judges: true},
 	}, func(t *keep.Tally) bool { return t.Web == "s" })
-	want := []RepositoryStats{{"s", "a/main", 8, 3, 3}, {"s", "a/branches", 8, 8, 0}, {"s", "a/quiet", 9, 0, 0}}
+	want := []RepositoryStats{{nil, "s", "a/main", 8, 3, 3}, {nil, "s", "a/branches", 8, 8, 0}, {nil, "s", "a/quiet", 9, 0, 0}}
 	if !slices.Equal(got, want) {
 		t.Errorf("rows = %+v, want %+v", got, want)
 	}
 }
 
-// TestADayEndsWithItsLastCount has two sites count on three days, one of which
-// nobody counted.
+// TestADayEndsWithItsLastCount has a site that is read every day but one, one that
+// is away since the first day, and one that was taken away then.
 func TestADayEndsWithItsLastCount(t *testing.T) {
 	day := func(d, h int) time.Time { return time.Date(2026, 12, d, h, 0, 0, 0, time.UTC) }
 	got := openLines([]keep.OpenCount{
+		{At: day(20, 0), Site: 4, Pulls: 1000},
 		{At: day(27, 23), Site: 1, Pulls: 50},
 		{At: day(28, 0), Site: 1, Pulls: 9},
-		{At: day(28, 5), Site: 1, Pulls: 1, Issues: 2, Waiting: 3},
+		{At: day(28, 3), Site: 3, Pulls: 100, Issues: 200, Waiting: 300},
 		{At: day(28, 4), Site: 2, Pulls: 10, Issues: 20, Waiting: 30},
-		{At: day(30, 1), Site: 2, Pulls: 4},
+		{At: day(28, 5), Site: 1, Pulls: 1, Issues: 2, Waiting: 3},
+		{At: day(30, 1), Site: 1, Pulls: 4},
 		{At: day(31, 0), Site: 1, Pulls: 50},
-	}, []time.Time{day(28, 0), day(29, 0), day(30, 0), day(31, 0)})
+	}, []time.Time{day(28, 0), day(29, 0), day(30, 0), day(31, 0)}, map[int64]bool{1: true, 2: true})
 	for i, want := range []struct {
 		key    string
 		values [3]float64
-	}{{"pulls", [3]float64{11, math.NaN(), 4}}, {"issues", [3]float64{22, math.NaN(), 0}}, {"waiting", [3]float64{33, math.NaN(), 0}}} {
+	}{{"pulls", [3]float64{111, math.NaN(), 14}}, {"issues", [3]float64{222, math.NaN(), 20}}, {"waiting", [3]float64{333, math.NaN(), 30}}} {
 		if l := got[i]; l.Key != want.key || fmt.Sprint(l.Values) != fmt.Sprint(want.values) {
 			t.Errorf("line %d = %+v, want %+v", i, l, want)
 		}
 	}
 }
 
-// TestAFirstReadingUnderWayIsSaid has a connection whose runs were never read whole.
-func TestAFirstReadingUnderWayIsSaid(t *testing.T) {
+// TestDaysBeforeASiteWasConnectedAreNotNone asks for thirty days of two sites, the
+// second of which has not been read yet.
+func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
 	v := &View{Store: keep.New(storetest.DB(t, keep.Part))}
-	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com"}
-	if err := v.Store.SaveConnection(t.Context(), &c, 0); err != nil {
+	connect := func(key, web string) *keep.Connection {
+		t.Helper()
+		c := &keep.Connection{Key: key, Kind: "github", Web: web}
+		if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	stats := func(days StatDays, site Text) (gaps int, sum float64, read string) {
+		t.Helper()
+		f, err := v.runStats(t.Context(), httpwire.Call[none, RunStatsQuery, none, none]{Query: RunStatsQuery{Counted: Counted{Days: days, Site: site}}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, n := range f.Series[0].Values {
+			if n == nil {
+				gaps++
+			} else {
+				sum += *n
+			}
+		}
+		if f.Read != nil {
+			read = f.Read.Reason
+		}
+		return gaps, sum, read
+	}
+	now := time.Now()
+	c := connect("home", "https://github.com")
+	repo := forge.Repo{ForgeID: 1, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main"}
+	if err := v.Store.SaveRepositories(t.Context(), c.Site, c.ID, "me", now, []forge.Repo{repo}); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := v.runsRead(t.Context()); err != nil || r.State != measure.ReadPartial || r.Reason != "not_read_yet" {
-		t.Errorf("before = %+v, %v", r, err)
-	}
-	if err := v.Store.SaveRead(t.Context(), c.ID, keep.DaysOfRuns, time.Now(), true, ""); err != nil {
+	old := forge.Run{RepoID: 1, ID: 1, Workflow: "ci", Branch: "main", Trigger: forge.TriggerOther, Verdict: forge.VerdictPassing, Started: now.AddDate(0, 0, -20)}
+	young := old
+	young.ID, young.Started = 2, now
+	if _, err := v.Store.SaveRuns(t.Context(), c.Site, now, []forge.Run{old, young}); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := v.runsRead(t.Context()); err != nil || r.State != measure.ReadComplete {
-		t.Errorf("after = %+v, %v", r, err)
+	for _, tc := range []struct {
+		what string
+		days StatDays
+		site Text
+		gaps int
+		read string
+	}{
+		{"never read", 9, "", 0, "not_read_yet"},
+		{"read whole", 9, "", 0, ""},
+		{"thirty days", 30, "", 21, "connected_later"},
+		{"another site", 9, "", 0, "not_read_yet"},
+		{"the first alone", 9, "https://GitHub.com", 0, ""},
+	} {
+		switch tc.what {
+		case "read whole":
+			if err := v.Store.SaveRead(t.Context(), c.ID, keep.DaysOfRuns, now, true, ""); err != nil {
+				t.Fatal(err)
+			}
+		case "another site":
+			connect("lab", "https://gitlab.com")
+		}
+		if gaps, sum, read := stats(tc.days, tc.site); gaps != tc.gaps || sum != 1 || read != tc.read {
+			t.Errorf("%s: %d gaps, %v runs, %q, want %d, 1, %q", tc.what, gaps, sum, read, tc.gaps, tc.read)
+		}
+	}
+	from, err := v.Store.CountedFrom(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	begins := from["https://github.com"]
+	for _, first := range []time.Time{begins, begins.Add(-time.Hour)} {
+		rows := []RepositoryStats{{Site: "https://github.com"}, {Site: "https://elsewhere.example"}}
+		late(rows, from, first)
+		if at := rows[0].CountedFrom; (at != nil) != first.Before(begins) || at != nil && !at.Equal(begins) || rows[1].CountedFrom != nil {
+			t.Errorf("since %v the rows = %+v, want their beginning at %v", first, rows, begins)
+		}
 	}
 }

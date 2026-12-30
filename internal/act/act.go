@@ -25,8 +25,12 @@ import (
 	"github.com/cplieger/go/httpwire"
 )
 
-// longest is what one action may take, with the reading after it.
-const longest = 2 * time.Minute
+const (
+	// longest is what one action may take, with the reading after it.
+	longest = 2 * time.Minute
+	// busy is the reason of what was not tried, since an earlier action took so long.
+	busy = "busy"
+)
 
 // Service does the actions. Every field is required.
 type Service struct {
@@ -50,8 +54,11 @@ type Service struct {
 	// batches hands over the one that starts, and mu guards runs, the one under way.
 	batches chan func(ctx context.Context)
 	runs    underWay
-	between time.Duration
-	mu      sync.Mutex
+	// unwritten are the actions that ended while the store took nothing. Whoever holds
+	// the turn has them.
+	unwritten []keep.Action
+	between   time.Duration
+	mu        sync.Mutex
 }
 
 // New is a service with the turn free, after it has ended what was under way when
@@ -87,8 +94,7 @@ func rightTo(what string) string {
 }
 
 // do finds what to do once nothing else is under way, so that a second press finds
-// what the first one left, and does it. Until it is sent it ends with ctx, and with
-// the sign-in or the key behind that.
+// what the first one left, and does it. Until it is sent it ends with ctx.
 func (s *Service) do(ctx context.Context, what string, find func(ctx context.Context) (*job, error)) (keep.Action, error) {
 	asked := ctx
 	ctx, cancel := context.WithTimeout(ctx, longest)
@@ -100,17 +106,9 @@ func (s *Service) do(ctx context.Context, what string, find func(ctx context.Con
 		if err := asked.Err(); err != nil {
 			return keep.Action{}, err
 		}
-		return keep.Action{}, &httpwire.Error{Code: codeSiteUnreachable, Reason: "busy", Message: "an earlier action still runs"}
+		return keep.Action{}, &httpwire.Error{Code: codeSiteUnreachable, Reason: busy, Message: "an earlier action still runs"}
 	}
-	switch may, err := s.May(ctx, rightTo(what)); {
-	case ctx.Err() != nil:
-		return keep.Action{}, ctx.Err()
-	case err != nil:
-		return keep.Action{}, fmt.Errorf("%w: %w", errAccounts, err)
-	case !may:
-		return keep.Action{}, errAccessEnded
-	}
-	if err := s.Store.Interrupted(ctx); err != nil {
+	if err := errors.Join(s.write(ctx), s.Store.Interrupted(ctx)); err != nil {
 		return keep.Action{}, err
 	}
 	j, err := find(ctx)
@@ -119,6 +117,31 @@ func (s *Service) do(ctx context.Context, what string, find func(ctx context.Con
 	}
 	j.What = what
 	return s.send(ctx, j)
+}
+
+// write writes the ends the store did not take.
+func (s *Service) write(ctx context.Context) error {
+	for len(s.unwritten) > 0 {
+		if err := s.Store.End(ctx, &s.unwritten[0]); err != nil {
+			return err
+		}
+		s.unwritten = s.unwritten[1:]
+	}
+	return nil
+}
+
+// still says why who asked for what may not do it any more: the sign-in or the key
+// has ended since.
+func (s *Service) still(ctx context.Context, what string) error {
+	switch may, err := s.May(ctx, rightTo(what)); {
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case err != nil:
+		return fmt.Errorf("%w: %w", errAccounts, err)
+	case !may:
+		return errAccessEnded
+	}
+	return nil
 }
 
 // send does j, writes its entry before and after, and reads what it changed. What
@@ -134,6 +157,10 @@ func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	reader, err := sites.NewReader(ctx, client)
 	if err != nil {
 		return j.Action, refusal(err)
+	}
+	// The site has taken its time to say who the account is.
+	if ended := s.still(ctx, j.What); ended != nil {
+		return j.Action, ended
 	}
 	err = s.Store.Begin(ctx, &j.Action)
 	if err != nil {
@@ -152,7 +179,11 @@ func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	case answer.Waits:
 		j.Ended, j.Result, j.Ticket = time.Time{}, keep.Pending, answer.Ticket
 	}
-	if !s.end(ctx, &j.Action) || j.Result == keep.Pending {
+	written := s.end(ctx, &j.Action)
+	if !written {
+		s.unwritten = append(s.unwritten, j.Action)
+	}
+	if !written || j.Result == keep.Pending {
 		select {
 		case s.sent <- struct{}{}:
 		default:

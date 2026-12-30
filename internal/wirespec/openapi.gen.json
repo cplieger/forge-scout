@@ -652,7 +652,6 @@
           "connection_partial",
           "connection_without_encryption",
           "store_unavailable",
-          "store_end_unknown",
           "store_saves_failing",
           "store_limit_reached",
           "store_limit_near",
@@ -4283,6 +4282,12 @@
       "RepositoryStats": {
         "additionalProperties": true,
         "properties": {
+          "counted_from": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          },
           "failed": {
             "maximum": 1099511627776,
             "minimum": 0,
@@ -25077,7 +25082,7 @@
     },
     "/api/stats/open": {
       "get": {
-        "description": "A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A day on which forge-scout did not run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.",
+        "description": "A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.",
         "operationId": "stats.open",
         "parameters": [
           {
@@ -25338,7 +25343,7 @@
     },
     "/api/stats/repositories": {
       "get": {
-        "description": "How often the workflows of each repository ran and failed, those with the most failures on the default branch first. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.",
+        "description": "How often the workflows of each repository ran and failed, those with the most failures on the default branch first. counted_from says since when, where a site was connected later than the first day. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.",
         "operationId": "stats.repositories",
         "parameters": [
           {
@@ -25654,7 +25659,7 @@
     },
     "/api/stats/runs": {
       "get": {
-        "description": "A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again counts once, as it went last. read says so while the runs of the last days are still being read for the first time. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.",
+        "description": "A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on: a day before the first of them is a gap, and read says connected_later where one of the sites came later than the first day, and not_read_yet while the last days are still being read for the first time. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.",
         "operationId": "stats.runs",
         "parameters": [
           {

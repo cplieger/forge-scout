@@ -11,7 +11,7 @@ import (
 )
 
 // BenchmarkTallies counts 90 days of a large account: 3,000 runs a day in 100
-// repositories, ten days of them not put away yet.
+// repositories.
 func BenchmarkTallies(b *testing.B) {
 	s, now := busy(b)
 	bounds := make([]time.Time, 91)
@@ -29,12 +29,10 @@ func fill(ctx context.Context, tx *sqlitestore.Tx, now time.Time) error {
 	for _, q := range []string{
 		`with recursive n(i) as (select 1 union all select i + 1 from n where i < 100)
 			insert into repositories(site, number, ref, path, default_branch, methods, url, archived, left_out, fork, private, asked_at) select 1, i, 'r' || i, 'me/app' || i, 'main', '', '', 0, 0, 0, 0, 0 from n`,
-		`with recursive n(i) as (select 1 union all select i + 1 from n where i < 240000)
-			insert into past_runs(site, repository, id, started_at, verdict, judges)
-			select 1, 1 + i % 100, i, ?1 - 864000000 - i * 28800, iif(i % 20 = 0, 'failing', 'passing'), i % 3 = 0 from n`,
-		`with recursive n(i) as (select 1 union all select i + 1 from n where i < 30000)
-			insert into runs(site, repository, id, workflow, name, branch, head, url, started_by, verdict, waiting, version, started_at, judged, asked_at)
-			select 1, 1 + i % 100, 1000000 + i, 'ci', 'CI', 'main', 'a1', '', 'other', 'passing', 0, 0, ?1 - i * 28800, '', 0 from n`,
+		`with recursive n(i) as (select 1 union all select i + 1 from n where i < 270000)
+			insert into counted_runs(site, repository, id, started_at, verdict, judges)
+			select 1, 1 + i % 100, i, ?1 - i * 28800, iif(i % 20 = 0, 'failing', 'passing'), i % 3 = 0 from n`,
+		`insert into counted_repositories(site, number, path) select site, number, path from repositories`,
 	} {
 		if _, err := tx.ExecContext(ctx, q, now.UnixMilli()); err != nil {
 			return err

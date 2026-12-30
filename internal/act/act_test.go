@@ -158,7 +158,7 @@ func TestAHalfDoneChangeIsNotCalledRefused(t *testing.T) {
 }
 
 // TestWhatTheSiteDidIsToldWithoutItsEntry has the disk fill up while the site
-// labels the issue. The entry says later that nobody knows.
+// labels the issue. The entry says so later, before the next one is sent.
 func TestWhatTheSiteDidIsToldWithoutItsEntry(t *testing.T) {
 	s, _, id := atWork(t)
 	var undo func()
@@ -174,8 +174,8 @@ func TestWhatTheSiteDidIsToldWithoutItsEntry(t *testing.T) {
 		t.Fatal(err)
 	}
 	all, err := s.Store.Actions(t.Context())
-	if err != nil || len(all) != 2 || all[0].Result != keep.Done || all[1].Result != keep.Unknown {
-		t.Errorf("the log = %+v, %v, want the second done and the first unknown", all, err)
+	if err != nil || len(all) != 2 || all[0].Result != keep.Done || all[1].Result != keep.Done {
+		t.Errorf("the log = %+v, %v, want both done", all, err)
 	}
 }
 
@@ -313,5 +313,53 @@ func TestAnActionGoesOnWhenItsCallerGoes(t *testing.T) {
 	needs, err := s.Store.Needs(t.Context())
 	if err != nil || slices.ContainsFunc(needs, func(n keep.Need) bool { return n.Kind == "issue" }) {
 		t.Errorf("%+v, %v still waits, want the issue gone after the close", needs, err)
+	}
+}
+
+// TestAKeyThatEndsWhileTheSiteAnswers has the right end while the site says who the
+// account is.
+func TestAKeyThatEndsWhileTheSiteAnswers(t *testing.T) {
+	s, f, id := atWork(t)
+	may, open := true, s.Open
+	s.May = func(context.Context, string) (bool, error) { return may, nil }
+	s.Open = func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error) {
+		may = false
+		return open(ctx, c)
+	}
+	before := len(f.Requests())
+	if _, err := s.close(t.Context(), "issues.close", forge.KindIssue, id); !errors.Is(err, errAccessEnded) {
+		t.Errorf("the press = %v, want its right to have ended", err)
+	}
+	if sent := changes(f, before); len(sent) != 0 {
+		t.Errorf("%q was sent", sent)
+	}
+	if all, err := s.Store.Actions(t.Context()); err != nil || len(all) != 0 {
+		t.Errorf("the log = %+v, %v, want nothing", all, err)
+	}
+}
+
+// TestTheFollowerWritesWhatTheStoreDidNotTake has the disk full at the end of the last
+// action there is.
+func TestTheFollowerWritesWhatTheStoreDidNotTake(t *testing.T) {
+	s, _, id := atWork(t)
+	var undo func()
+	if _, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+		undo = storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
+		return sites.Merging{Note: "x"}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.follow(t.Context(), time.Now()); err == nil {
+		t.Error("a store that takes nothing is no error of the look")
+	}
+	if a := last(t, s); a.Result != keep.Pending {
+		t.Errorf("the log says %q before the store takes it", a.Result)
+	}
+	undo()
+	if left, err := s.follow(t.Context(), time.Now()); err != nil || left != 0 {
+		t.Errorf("the look = %d, %v", left, err)
+	}
+	if a := last(t, s); a.Result != keep.Done || a.Reason != "x" {
+		t.Errorf("the log says %q, %q", a.Result, a.Reason)
 	}
 }

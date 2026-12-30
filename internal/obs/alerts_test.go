@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/go/apptest/alertrules"
 	"github.com/cplieger/go/health/v2"
@@ -18,7 +19,6 @@ const alerts = "../../alerts"
 // notAlerted are the codes that no rule reads.
 var notAlerted = map[string]string{
 	"connection_allowance_used":     "it ends by itself within the hour, and is as the owner wants it",
-	"connection_partial":            "a site that gives a list only in part does so for good, and capabilities.list says it",
 	"connection_without_encryption": "somebody chose that when they connected the site",
 }
 
@@ -30,8 +30,8 @@ func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
 			t.Helper()
 			return New("v4.0.0-test", &Source{
 				Conditions: read,
-				Readings: func(context.Context) ([]Reading, error) {
-					return []Reading{{Connection: "home", Last: time.Now(), Deadline: time.Now()}}, nil
+				Readings: func() []poll.Reading {
+					return []poll.Reading{{Connection: "home", Last: time.Now(), Deadline: time.Now()}}
 				},
 			}).registry
 		},

@@ -196,7 +196,9 @@ func TestWhatEndsABatchEarly(t *testing.T) {
 			go func() { defer close(done); _ = s.RunBatches(ctx) }()
 			defer func() { stop(); <-done }()
 			before := len(f.Requests())
-			got, err := s.actMany(t.Context(), closes(view.ID(id), "1.11.9", "1.11.10"))
+			c := closes(view.ID(id), pull, "1.11.10")
+			c.Body.Steps[1].Kind = aPull
+			got, err := s.actMany(t.Context(), c)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -250,7 +252,9 @@ func TestAStoreThatIsFullEndsABatch(t *testing.T) {
 		return true, nil
 	}
 	before := len(f.Requests())
-	got, err := s.actMany(t.Context(), closes(view.ID(id), pull, "1.11.3"))
+	c := closes(view.ID(id), pull, "1.11.3")
+	c.Body.Steps[1].Kind = aPull
+	got, err := s.actMany(t.Context(), c)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,6 +456,23 @@ func TestASiteThatIsAwayIsAskedOnce(t *testing.T) {
 		if r != "PATCH /repos/me/app/issues/1" {
 			t.Errorf("%s was sent", r)
 		}
+	}
+}
+
+// TestASiteIsNotAwayWhileAnotherActionRuns has a step give up its turn.
+func TestASiteIsNotAwayWhileAnotherActionRuns(t *testing.T) {
+	s, _, _ := atWork(t)
+	b := &keep.Batch{Steps: []keep.Step{{Target: "1.11.1"}, {Target: "1.11.2"}}}
+	if err := s.Store.BeginBatch(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	asked := 0
+	s.run(t.Context(), b, func(context.Context, int) (keep.Action, error) {
+		asked++
+		return keep.Action{}, &httpwire.Error{Code: codeSiteUnreachable, Reason: busy}
+	})
+	if asked != 2 || b.Steps[1].Reason != busy {
+		t.Errorf("%d steps were tried, and the steps = %+v", asked, b.Steps)
 	}
 }
 

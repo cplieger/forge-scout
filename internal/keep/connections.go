@@ -161,7 +161,7 @@ func siteOf(ctx context.Context, tx *sqlitestore.Tx, was, c *Connection) (id int
 
 // move gives a site another address. What was read there goes, since nobody knows
 // that the same repositories have the same numbers here: it is read again. What
-// people made stays.
+// people made stays, and what the statistics counted.
 func move(ctx context.Context, tx *sqlitestore.Tx, site int64, web string) error {
 	for _, q := range []string{
 		`delete from waiting where site = ?1`,
@@ -268,9 +268,6 @@ func (s *Store) RemoveConnection(ctx context.Context, key string, expected int64
 
 func endConnection(ctx context.Context, tx *sqlitestore.Tx, c *Connection) error {
 	if err := exec(ctx, tx, `delete from connections where id = ?`, c.ID); err != nil {
-		return err
-	}
-	if err := putAway(ctx, tx, `r.site = ?1 and not exists(select 1 from repository_owners o where o.site = ?1 and o.number = r.repository)`, c.Site); err != nil {
 		return err
 	}
 	for _, q := range orphans {

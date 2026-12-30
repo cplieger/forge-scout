@@ -61,7 +61,7 @@ func serve(ctx context.Context, p *proc) int {
 	a.status.Set(true)
 	https, plain, ops := a.ports.Addrs()
 	p.logger.Info("forge-scout started", "version", version, "https", https, "plain", plain, "ops", ops)
-	err = errors.Join(a.ports.Run(ctx, a.status.BeginDrain), a.close(ctx))
+	err = a.run(ctx)
 	if err != nil {
 		p.logger.Error("app.server.stopped", "error", err)
 		return 1
@@ -69,8 +69,13 @@ func serve(ctx context.Context, p *proc) int {
 	return 0
 }
 
+// errLost ends forge-scout. The store takes no more after such a save, and is whole
+// when it opens again, which the next start does.
+var errLost = errors.New("nobody knows how a save ended, so forge-scout ends and has to start again")
+
 // app is everything that runs.
 type app struct {
+	files  *store.Files
 	status *health.Status
 	ports  *server.Ports
 	// rounds is nil where a file of the store does not open.
@@ -81,6 +86,29 @@ type app struct {
 	// people are the accounts, or nil where their file does not open.
 	people  *account.Service
 	closers []func(context.Context) error
+}
+
+// run serves until ctx ends or a file of the store has stopped, and closes everything.
+func (a *app) run(ctx context.Context) error {
+	ctx, end := context.WithCancelCause(ctx)
+	defer end(nil)
+	for _, db := range []*sqlitestore.DB{a.files.Accounts, a.files.Own} {
+		if db == nil {
+			continue
+		}
+		go func() {
+			select {
+			case <-db.Stopped():
+				end(errLost)
+			case <-ctx.Done():
+			}
+		}()
+	}
+	err := errors.Join(a.ports.Run(ctx, a.status.BeginDrain), a.close(ctx))
+	if errors.Is(context.Cause(ctx), errLost) {
+		return errors.Join(errLost, err)
+	}
+	return err
 }
 
 // close ends everything in the opposite order of its start.
@@ -116,6 +144,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
+	a.files = files
 	a.later(files.Close)
 	keys, err := openKeys(ctx, e.keyPath, files.New, p.logger)
 	if err != nil {
@@ -130,7 +159,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
-	a.watch = &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) { return a.facts(ctx, files, c.Certs) }}
+	a.watch = &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) { return a.facts(ctx, c.Certs) }}
 	metrics := obs.New(version, &obs.Source{Conditions: a.watch.All, Readings: a.readings})
 	c.Record = metrics.RecordHTTP
 	checks := []health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}
@@ -325,44 +354,39 @@ func (a *app) runs(ctx context.Context, what string, run func(ctx context.Contex
 	})
 }
 
-// facts are what a condition can come from.
-func (a *app) facts(ctx context.Context, files *store.Files, certs *httpserver.Certs) (_ *status.Facts, err error) {
+// facts are what a condition can come from. A file that cannot be read is one of them.
+func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts, error) {
 	f := &status.Facts{Files: map[string]sqlitestore.State{}, Certs: new(certs.Facts())}
-	for _, b := range files.Broken() {
+	for _, b := range a.files.Broken() {
 		f.Closed = append(f.Closed, b.File)
 	}
-	for name, db := range map[string]*sqlitestore.DB{store.Accounts: files.Accounts, store.Own: files.Own} {
+	for name, db := range map[string]*sqlitestore.DB{store.Accounts: a.files.Accounts, store.Own: a.files.Own} {
 		if db == nil {
 			continue
 		}
-		if f.Files[name], err = db.State(ctx); err != nil {
-			return nil, err
+		state, err := db.State(ctx)
+		if err != nil {
+			f.Unread(name)
+			continue
 		}
+		f.Files[name] = state
 	}
 	if a.sites != nil {
-		f.Connections, err = a.sites.Docs(ctx)
+		all, err := a.sites.Docs(ctx)
+		if err != nil {
+			f.Unread(store.Own)
+		}
+		f.Connections = all
 	}
-	return f, err
+	return f, ctx.Err()
 }
 
 // readings are when each connection was read, and by when it is read again.
-func (a *app) readings(ctx context.Context) ([]obs.Reading, error) {
-	if a.sites == nil {
-		return nil, nil
+func (a *app) readings() []poll.Reading {
+	if a.rounds == nil {
+		return nil
 	}
-	all, err := a.sites.Docs(ctx)
-	out := make([]obs.Reading, len(all))
-	for i := range all {
-		r := &out[i]
-		r.Connection = string(all[i].ID)
-		if at := all[i].Reading.ReadAt; at != nil {
-			r.Last = *at
-		}
-		if at := all[i].Reading.NextAt; at != nil {
-			r.Deadline = at.Add(poll.Longest)
-		}
-	}
-	return out, err
+	return a.rounds.Readings()
 }
 
 // choicesOf is what of the settings v concerns the reading.
