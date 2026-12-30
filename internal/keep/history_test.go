@@ -359,7 +359,7 @@ func TestADepartureIsKeptAsLongAsHistory(t *testing.T) {
 		if err := s.DropOldRuns(t.Context(), site, at(step.days*daysOf)); err != nil {
 			t.Fatal(err)
 		}
-		if _, left, err := s.Queues(t.Context(), at(-1)); err != nil || len(left) != step.kept {
+		if _, left, err := s.Queues(t.Context(), keep.Everyone, at(-1)); err != nil || len(left) != step.kept {
 			t.Errorf("after %d days %d are kept, %v, want %d", step.days, len(left), err, step.kept)
 		}
 	}
@@ -377,7 +377,7 @@ func TestAPlaceNobodyLookedAtForLong(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if in, left, err := s.Queues(t.Context(), at(-1)); err != nil || len(in)+len(left) != 0 {
+	if in, left, err := s.Queues(t.Context(), keep.Everyone, at(-1)); err != nil || len(in)+len(left) != 0 {
 		t.Errorf("in line %+v, left %+v, %v, want neither", in, left, err)
 	}
 }
@@ -392,7 +392,7 @@ func TestTheNewestLookAtAPlaceDecides(t *testing.T) {
 		if err := s.SavePlaces(t.Context(), site, by, at(minute), &ask, []forge.Place{{Number: 1, State: state, Entered: at(entered), Branch: "main"}}); err != nil {
 			t.Fatal(err)
 		}
-		places, gone, err := s.Queues(t.Context(), at(-daysOf))
+		places, gone, err := s.Queues(t.Context(), keep.Everyone, at(-daysOf))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -419,7 +419,7 @@ func TestTheNewestLookAtAPlaceDecides(t *testing.T) {
 	if err := s.DropRepositories(t.Context(), site, first, []forge.Repo{{ForgeID: 11, Ref: "v1.a"}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if in, _, err := s.Queues(t.Context(), at(0)); err != nil || len(in) != 0 {
+	if in, _, err := s.Queues(t.Context(), keep.Everyone, at(0)); err != nil || len(in) != 0 {
 		t.Errorf("without the repository %+v stand in line, %v", in, err)
 	}
 }

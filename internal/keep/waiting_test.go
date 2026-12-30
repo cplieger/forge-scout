@@ -182,7 +182,7 @@ func TestTwoForksWithOneBranchName(t *testing.T) {
 	if len(all) != 2 || all[0].Commit == all[1].Commit {
 		t.Fatalf("%+v waits, want one for each commit", all)
 	}
-	if ok, err := s.Mute(t.Context(), all[0].ID, all[0].Mark, "me", at(10)); !ok || err != nil {
+	if ok, err := s.Mute(t.Context(), keep.Everyone, all[0].ID, all[0].Mark, "me", at(10)); !ok || err != nil {
 		t.Fatalf("Mute = %v, %v", ok, err)
 	}
 	if all = waiting(t, s); all[0].MutedAt.IsZero() == all[1].MutedAt.IsZero() {

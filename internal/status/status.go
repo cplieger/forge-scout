@@ -162,6 +162,9 @@ func (cs *conditions) connection(d *connections.Doc) {
 	if strings.HasPrefix(string(d.WebURL), "http://") || strings.HasPrefix(string(d.APIURL), "http://") {
 		cs.add(connectionPlain, id, d.CreatedAt)
 	}
+	if d.Whose == connections.WhoseNobody {
+		cs.add(connectionUnowned, id, time.Time{})
+	}
 	if d.Token != connections.CredentialSet {
 		cs.add(connectionTokenLost, id, time.Time{})
 		return

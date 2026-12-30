@@ -168,7 +168,7 @@ func TestAMergeThatWasThereBefore(t *testing.T) {
 	if sent := changes(f, before); len(sent) != 0 {
 		t.Errorf("%q was sent", sent)
 	}
-	if _, err := s.Store.ItemAt(t.Context(), 1, "11", forge.KindPullRequest, 2); err == nil {
+	if _, _, err := s.Store.ItemAt(t.Context(), kim, 1, "11", forge.KindPullRequest, 2); err == nil {
 		t.Error("the merged one is still listed")
 	}
 }
@@ -197,7 +197,7 @@ func TestTakingBackAMergeWhoseAnswerIsLost(t *testing.T) {
 	if pr := f.Pulls.Get("me/app", 2); pr.AutoMerge {
 		t.Error("it waits for its checks still")
 	}
-	all, err := s.Store.Actions(t.Context())
+	all, err := s.Store.Actions(t.Context(), keep.Everyone)
 	if err != nil || len(all) != 3 || all[2].Result != keep.Unknown || all[2].Reason != "taken_back" {
 		t.Errorf("the log = %+v, %v, want the first ended", all, err)
 	}
@@ -266,7 +266,7 @@ func TestAMergeThroughTheQueue(t *testing.T) {
 		t.Errorf("the merge = %+v, want it in line", a)
 	}
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-		in, _, err := s.Store.Queues(t.Context(), time.Now())
+		in, _, err := s.Store.Queues(t.Context(), keep.Everyone, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}

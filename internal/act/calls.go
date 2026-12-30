@@ -29,6 +29,7 @@ const (
 	codeNothingToDo     errcode.Code = "nothing_to_do"
 
 	codeAccessEnded errcode.Code = "access_ended"
+	codeOwnAccount  errcode.Code = "own_account_needed"
 
 	// The calls that ask for the right to merge; armName has a site merge later.
 	mergeName  = "pulls.merge"
@@ -182,6 +183,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 			codeSiteRefused:     {Status: http.StatusConflict, Remediation: "Open it at its site to see why: reason has the site's answer in one word.", NoEffect: true},
 			codeNothingToDo:     {Status: http.StatusBadRequest, Remediation: "Name a label to add or to remove.", NoEffect: true},
 			codeAccessEnded:     {Status: http.StatusForbidden, Remediation: "Sign in again, or ask for the right: it ended while an earlier action was under way.", NoEffect: true},
+			codeOwnAccount:      {Status: http.StatusForbidden, Remediation: "Connect your own account at this site, so that it goes out under your name. An account that is for everybody does too.", NoEffect: true},
 			codeSiteUnreachable: {Status: http.StatusBadGateway, Remediation: "Try again later: the site did not answer, and nothing was done.", NoEffect: true},
 		},
 		Owners: []*httpwire.Owner{storewire.Owner()},
@@ -189,7 +191,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		Endpoints: []httpwire.Endpoint{{
 			Name: "actions.list", Method: http.MethodGet, Path: "/actions", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedActions},
 			Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Action]](), Summary: "List what was done here",
-			Description: "The action log, the newest first: each press with who pressed it, on what, and how it ended. unknown is one whose answer was lost. It is kept for 90 days.",
+			Description: "The action log, the newest first: each press with who pressed it, on what, and how it ended. unknown is one whose answer was lost. What somebody did where only their own account sees it stands there for them alone. It is kept for 90 days.",
 		}},
 		Bindings: []httpwire.Binding{httpwire.Bind("actions.list", s.list)},
 	}
@@ -199,7 +201,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		open := map[errcode.Code]httpwire.ReasonSet{codeSiteRefused: {Open: true}, codeSiteUnreachable: {Open: true}}
 		e.Method, e.Access, e.Adapter = http.MethodPost, wire.Right(right), name
 		e.Params, e.Response, e.Reasons = reflect.TypeFor[TargetParams](), reflect.TypeFor[Action](), open
-		e.Codes = append(e.Codes, codeAccessEnded, codeTargetUnknown, codeSiteRefused, codeSiteUnreachable, httpwire.CodeOutcomeUnknown, httpwire.CodeActionUnresolved)
+		e.Codes = append(e.Codes, codeAccessEnded, codeOwnAccount, codeTargetUnknown, codeSiteRefused, codeSiteUnreachable, httpwire.CodeOutcomeUnknown, httpwire.CodeActionUnresolved)
 		a.Endpoints, a.Bindings = append(a.Endpoints, e), append(a.Bindings, b)
 	}
 	for kind, of := range map[forge.Kind]struct{ list, word string }{forge.KindPullRequest: {"pulls", "pull request"}, forge.KindIssue: {"issues", "issue"}} {
@@ -263,7 +265,8 @@ func (s *Service) Calls() *httpwire.Adapter {
 }
 
 func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[Action], err error) {
-	all, err := s.Store.Actions(ctx)
+	person, _ := s.Caller(ctx)
+	all, err := s.Store.Actions(ctx, person)
 	if err != nil {
 		return l, err
 	}
@@ -296,6 +299,8 @@ func toldWhy(err error) error {
 		return &httpwire.Error{Code: httpwire.CodeAccountsUnavailable, Message: "the accounts cannot be read"}
 	case errors.Is(err, keep.ErrNoTarget), errors.Is(err, keep.ErrNoConnection):
 		return &httpwire.Error{Code: codeTargetUnknown, Message: "nothing is open under this id"}
+	case errors.Is(err, keep.ErrNotTheirs):
+		return &httpwire.Error{Code: codeOwnAccount, Message: "only accounts of other people can do this"}
 	case errors.Is(err, keep.ErrNoActor):
 		return &httpwire.Error{Code: codeSiteRefused, Reason: "not_seen", Message: "no connected account sees this now"}
 	}

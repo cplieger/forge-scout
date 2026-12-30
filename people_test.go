@@ -1,0 +1,315 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/github/githubtest"
+)
+
+// site is one GitHub that shows each account what that one sees: a fake for each token.
+type site struct {
+	behind map[string]*httputil.ReverseProxy
+	url    string
+	wrote  []string
+	mu     sync.Mutex
+}
+
+func newSite(t *testing.T) *site {
+	t.Helper()
+	s := &site{behind: map[string]*httputil.ReverseProxy{}}
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		of := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		s.mu.Lock()
+		to := s.behind[of]
+		if r.Method == http.MethodPatch {
+			s.wrote = append(s.wrote, of)
+			body, _ := io.ReadAll(r.Body)
+			for other, sees := range s.behind { // a change that one makes the others see
+				if again := r.Clone(r.Context()); other != of {
+					again.Body = io.NopCloser(bytes.NewReader(body))
+					sees.ServeHTTP(httptest.NewRecorder(), again)
+				}
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		s.mu.Unlock()
+		if to == nil {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		to.ServeHTTP(w, r)
+	}))
+	t.Cleanup(srv.Close)
+	s.url = srv.URL
+	return s
+}
+
+// account is what login sees with the token tok: the team's repository, and one of
+// their own.
+func (s *site) account(t *testing.T, tok, login string, id int64, issues ...githubtest.Issue) {
+	t.Helper()
+	f := githubtest.New(t, forgeapi.ProductGHES)
+	f.SetUser(&githubtest.User{Login: login, ID: id})
+	org := forgeapi.Owner{Login: "team", ForgeID: 90, Kind: forgeapi.OwnerOrg}
+	f.Owners.Add(org)
+	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: org, DefaultBranch: "main", HasIssues: true, Push: true, MergeCommit: true})
+	f.AddRepo(&githubtest.Repo{Name: "own", ID: 100 + id, Private: true, Owner: forgeapi.Owner{Login: login, ForgeID: id, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true, Push: true, MergeCommit: true})
+	for _, is := range issues {
+		in := "team/app"
+		if is.Number > 10 {
+			in = login + "/own"
+		}
+		is.ID, is.AuthorType, is.State, is.CreatedAt, is.UpdatedAt = int64(is.Number), "User", "open", time.Now().Add(-time.Hour), time.Now().Add(-time.Hour)
+		f.Issues.Add(in, &is)
+	}
+	conn, _ := f.Connection()
+	at, err := url.Parse(conn.WebBaseURL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	s.behind[tok] = httputil.NewSingleHostReverseProxy(at)
+	s.mu.Unlock()
+}
+
+// lastWrite is the token that changed something last.
+func (s *site) lastWrite() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if len(s.wrote) == 0 {
+		return ""
+	}
+	return s.wrote[len(s.wrote)-1]
+}
+
+// invite is a second person of the app, with rights.
+func (p *person) invite(t *testing.T, name string, rights ...string) *person {
+	t.Helper()
+	var made struct{ Token string }
+	if a := p.do(t, http.MethodPost, "/auth/invites", m{"username": name, "rights": rights}, &made); a.status != http.StatusCreated {
+		t.Fatalf("the invitation of %s = %d %s", name, a.status, a.body)
+	}
+	q := &person{daemon: p.daemon, header: page.Clone()}
+	a := q.do(t, http.MethodPost, "/auth/invite/password", m{"token": made.Token, "password": "another long passphrase"}, nil)
+	if a.status != http.StatusOK {
+		t.Fatalf("%s comes in = %d %s", name, a.status, a.body)
+	}
+	q.header = cookie(t, a, page)
+	q.header.Set("Account-Expect", a.header.Get("Account-Hint"))
+	return q
+}
+
+// waiting are the reasons that p has, as "assigned 1 mine".
+func (p *person) waiting(t *testing.T, query ...string) (all []string) {
+	t.Helper()
+	var l struct {
+		Items []struct {
+			Reason string
+			Number int
+			Mine   bool
+		}
+	}
+	if a := p.do(t, http.MethodGet, "/needs"+strings.Join(query, ""), nil, &l); a.status != http.StatusOK {
+		t.Fatalf("needs = %d %s", a.status, a.body)
+	}
+	for _, n := range l.Items {
+		text := n.Reason + " " + strconv.Itoa(n.Number)
+		if n.Mine {
+			text += " mine"
+		}
+		all = append(all, text)
+	}
+	slices.Sort(all)
+	return all
+}
+
+// issues are those p sees, by number with their ids.
+func (p *person) issues(t *testing.T) map[int]string {
+	t.Helper()
+	var l struct {
+		Items []struct {
+			ID     string
+			Number int
+		}
+	}
+	if a := p.do(t, http.MethodGet, "/issues", nil, &l); a.status != http.StatusOK {
+		t.Fatalf("issues = %d %s", a.status, a.body)
+	}
+	all := map[int]string{}
+	for _, i := range l.Items {
+		all[i.Number] = i.ID
+	}
+	return all
+}
+
+// TestTwoPeopleWorkBesideEachOther has two people of one team, each with an account of
+// their own at one site, and a third who has none. Each sees what is theirs and what is
+// the team's, and nobody acts as somebody else.
+func TestTwoPeopleWorkBesideEachOther(t *testing.T) {
+	t.Parallel()
+	const anns, bens = "ghp_a-token-of-ann", "ghp_a-token-of-ben"
+	s := newSite(t)
+	team := []githubtest.Issue{{Number: 1, Title: "for ann", Author: "her", Assignees: []string{"ann"}}, {Number: 2, Title: "of ben", Author: "ben"}, {Number: 4, Title: "for ben", Author: "her", Assignees: []string{"ben"}}}
+	s.account(t, anns, "ann", 1, append(team, githubtest.Issue{Number: 13, Title: "nobody's business", Author: "ann"})...)
+	s.account(t, bens, "ben", 2, append(team, githubtest.Issue{Number: 14, Title: "his own", Author: "ben"})...)
+
+	ann := signedIn(t, local(t.TempDir()))
+	if a := ann.connect(t, "team", s.url, anns, "team"); a.status != http.StatusOK {
+		t.Fatalf("ann connects = %d %s", a.status, a.body)
+	}
+	ben, eve := ann.invite(t, "ben@example.org", "view", "triage"), ann.invite(t, "eve@example.org", "view", "triage")
+	_, elsewhere := hub(t, "ben", 2)
+	for what, a := range map[string]*answer{
+		"an address nobody has connected": ben.connect(t, "ben", elsewhere, bens), "an owner that all would see": ben.connect(t, "ben", s.url, bens, "ben"), "an account of ann's": ben.connect(t, "team", s.url, bens, "team"),
+		"the end of ann's":             ben.do(t, http.MethodDelete, "/forges/team?version="+ben.connection(t, "team").Version, nil, nil),
+		"another name of ann's":        ben.do(t, http.MethodPut, "/connections/team", m{"name": "x", "owners": []string{"team"}, "whose": "somebody"}, nil, "If-Match", `"`+ben.connection(t, "team").Tag+`"`),
+		"ann's account as everybody's": ann.do(t, http.MethodPut, "/connections/team", m{"name": "x", "owners": []string{"team"}, "whose": "nobody"}, nil, "If-Match", `"`+ann.connection(t, "team").Tag+`"`),
+	} {
+		if a.status != http.StatusForbidden || a.code(t) != "auth_right_required" && a.code(t) != "connection_belongs_to_somebody" {
+			t.Errorf("%s = %d %s, want it refused", what, a.status, a.body)
+		}
+	}
+	if a := ben.connect(t, "ben", s.url, bens); a.status != http.StatusOK {
+		t.Fatalf("ben connects = %d %s", a.status, a.body)
+	}
+	var made struct{ Key string }
+	if a := ann.do(t, http.MethodPost, "/auth/apikeys", m{"label": "looks", "rights": []string{"view"}}, &made); a.status != http.StatusCreated {
+		t.Fatalf("ann's key = %d %s", a.status, a.body)
+	}
+	key := &person{daemon: ann.daemon, header: http.Header{"Authorization": {"Bearer " + made.Key}}}
+	if a := key.do(t, http.MethodPut, "/connections/team", m{"name": "x", "owners": []string{"team"}, "whose": "mine"}, nil, "If-Match", `"`+ann.connection(t, "team").Tag+`"`); a.status != http.StatusForbidden {
+		t.Errorf("ann's key, which may only look, changes her account = %d %s", a.status, a.body)
+	}
+	own := ben.connection(t, "ben")
+	if a := ben.do(t, http.MethodPut, "/connections/ben", m{"name": "x", "owners": []string{"ben"}, "whose": "mine"}, nil, "If-Match", `"`+own.Tag+`"`); a.status != http.StatusForbidden {
+		t.Errorf("ben names an owner that all would see = %d %s", a.status, a.body)
+	}
+	if a := ben.do(t, http.MethodPut, "/connections/ben", m{"name": "ben's", "owners": []string{}, "whose": "mine"}, &own, "If-Match", `"`+own.Tag+`"`); a.status != http.StatusOK || own.Name != "ben's" {
+		t.Errorf("ben's own name for his account = %d %s", a.status, a.body)
+	}
+	if c := ann.connection(t, "ben"); c.Whose != "somebody" || c.Person != "ben@example.org" {
+		t.Errorf("ben's account for ann = %+v", c)
+	}
+
+	settled := func(p *person, want ...string) {
+		t.Helper()
+		var got []string
+		for deadline := time.Now().Add(30 * time.Second); !slices.Equal(got, want); time.Sleep(20 * time.Millisecond) {
+			if got = p.waiting(t); time.Now().After(deadline) {
+				t.Fatalf("what waits = %q, want %q", got, want)
+			}
+		}
+	}
+	settled(ann, "assigned 1 mine", "from_someone_else 1", "from_someone_else 2", "from_someone_else 4")
+	settled(ben, "assigned 4 mine", "from_someone_else 1", "from_someone_else 4")
+	settled(eve, "from_someone_else 1", "from_someone_else 2", "from_someone_else 4")
+
+	if got := ann.waiting(t, "?mine=true"); !slices.Equal(got, []string{"assigned 1 mine"}) {
+		t.Errorf("what is ann's alone = %q", got)
+	}
+
+	hers, his := ann.issues(t), ben.issues(t)
+	if len(hers) != 4 || hers[13] == "" || len(his) != 4 || his[14] == "" || len(eve.issues(t)) != 3 {
+		t.Fatalf("ann sees %v, ben %v and eve %v", hers, his, eve.issues(t))
+	}
+	for _, c := range []struct {
+		method, path string
+		body         any
+	}{
+		{http.MethodGet, "/issues/" + hers[13], nil},
+		{http.MethodPost, "/issues/" + hers[13] + "/close", nil},
+		{http.MethodPost, "/issues/" + hers[13] + "/reopen", nil},
+		{http.MethodPost, "/issues/" + hers[13] + "/labels", m{"add": []string{"bug"}, "remove": []string{}}},
+	} {
+		if a := ben.do(t, c.method, c.path, c.body, nil); a.status != http.StatusNotFound || strings.Contains(a.body, "business") {
+			t.Errorf("%s %s by ben = %d %s, want it unknown", c.method, c.path, a.status, a.body)
+		}
+	}
+
+	if a := ben.do(t, http.MethodPost, "/issues/"+his[1]+"/close", nil, nil); a.status != http.StatusOK || s.lastWrite() != bens {
+		t.Errorf("ben closes = %d %s, sent with %q", a.status, a.body, s.lastWrite())
+	}
+	if left := ann.issues(t); left[1] != "" {
+		t.Errorf("after ben has closed it ann sees %v, want it gone at once, though only her account reads it", left)
+	}
+	if a := ann.do(t, http.MethodPost, "/issues/"+hers[1]+"/reopen", nil, nil); a.status != http.StatusOK || s.lastWrite() != anns {
+		t.Errorf("ann opens again what ben closed = %d %s, sent with %q", a.status, a.body, s.lastWrite())
+	}
+	if a := eve.do(t, http.MethodPost, "/issues/"+his[2]+"/close", nil, nil); a.status != http.StatusForbidden || a.code(t) != "own_account_needed" {
+		t.Errorf("eve, who has no account there, closes = %d %s", a.status, a.body)
+	}
+	if a := eve.do(t, http.MethodGet, "/issues/"+his[2], nil, nil); a.status != http.StatusOK {
+		t.Errorf("eve reads what is the team's = %d %s", a.status, a.body)
+	}
+	for _, press := range []string{"close", "reopen"} {
+		if a := ann.do(t, http.MethodPost, "/issues/"+hers[13]+"/"+press, nil, nil); a.status != http.StatusOK {
+			t.Errorf("ann, on her own: %s = %d %s", press, a.status, a.body)
+		}
+	}
+	if a := ben.do(t, http.MethodPost, "/issues/"+hers[13]+"/reopen", nil, nil); a.status != http.StatusNotFound {
+		t.Errorf("ben opens again what ann closed for herself = %d %s", a.status, a.body)
+	}
+	for who, p := range map[string]*person{"ann": ann, "ben": ben} {
+		var log struct{ Items []action }
+		if a := p.do(t, http.MethodGet, "/actions", nil, &log); a.status != http.StatusOK || strings.Contains(a.body, "business") != (who == "ann") || !strings.Contains(a.body, "for ann") {
+			t.Errorf("the log for %s = %d %s", who, a.status, a.body)
+		}
+	}
+
+	t.Run("ben leaves", func(t *testing.T) { leaves(t, ann, eve, s, bens) })
+}
+
+// leaves takes ben's account in the app away: what his account at the site brought alone
+// is nobody's then, and nobody acts with it before ann takes it.
+func leaves(t *testing.T, ann, eve *person, s *site, bens string) {
+	var users []struct {
+		Username string
+		ID       int64
+	}
+	if a := ann.do(t, http.MethodGet, "/auth/users", nil, &users); a.status != http.StatusOK {
+		t.Fatalf("the people = %d %s", a.status, a.body)
+	}
+	for _, u := range users {
+		if u.Username == "ben@example.org" {
+			if a := ann.do(t, http.MethodDelete, fmt.Sprintf("/auth/users/%d", u.ID), nil, nil); a.status != http.StatusNoContent {
+				t.Fatalf("ben goes = %d %s", a.status, a.body)
+			}
+		}
+	}
+	if a := ann.do(t, http.MethodGet, "/status", nil, nil); !strings.Contains(a.body, `"connection_without_person"`) {
+		t.Errorf("the status = %s, want it to tell of the account", a.body)
+	}
+	c := ann.connection(t, "ben")
+	if c.Whose != "nobody" {
+		t.Errorf("ben's account = %+v, want it nobody's", c)
+	}
+	if a := eve.do(t, http.MethodPut, "/connections/ben", m{"name": "", "owners": []string{}, "whose": "mine"}, nil, "If-Match", `"`+c.Tag+`"`); a.status != http.StatusForbidden {
+		t.Errorf("eve takes ben's account = %d %s", a.status, a.body)
+	}
+	if a := ann.do(t, http.MethodPut, "/connections/ben", m{"name": "", "owners": []string{}, "whose": "everybody"}, nil, "If-Match", `"`+c.Tag+`"`); a.status != http.StatusOK {
+		t.Fatalf("ben's account for everybody = %d %s", a.status, a.body)
+	}
+	if got := eve.waiting(t); !slices.Contains(got, "assigned 4") {
+		t.Errorf("for eve waits %q, want what everybody's account is assigned to", got)
+	}
+	at := eve.issues(t)
+	if at[14] == "" {
+		t.Fatalf("eve sees %v, want what an account for everybody brings", at)
+	}
+	if a := eve.do(t, http.MethodPost, "/issues/"+at[2]+"/close", nil, nil); a.status != http.StatusOK || s.lastWrite() != bens {
+		t.Errorf("eve closes with everybody's account = %d %s", a.status, a.body)
+	}
+}

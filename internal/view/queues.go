@@ -158,7 +158,8 @@ func earlier(a, b *time.Time) *time.Time {
 }
 
 func (v *View) queues(ctx context.Context, c httpwire.Call[none, QueueQuery, none, none]) (l httpwire.List[Queue], _ error) {
-	in, left, err := v.Store.Queues(ctx, time.Now().Add(-24*time.Hour))
+	person, _ := v.Caller(ctx)
+	in, left, err := v.Store.Queues(ctx, person, time.Now().Add(-24*time.Hour))
 	if err != nil {
 		return l, err
 	}
@@ -179,7 +180,8 @@ func (v *View) queueStats(ctx context.Context, c httpwire.Call[none, QueueStatsQ
 	if err != nil {
 		return f, err
 	}
-	_, left, err := v.Store.Queues(ctx, bounds[0])
+	person, _ := v.Caller(ctx)
+	_, left, err := v.Store.Queues(ctx, person, bounds[0])
 	if err != nil {
 		return f, err
 	}

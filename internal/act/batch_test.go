@@ -276,7 +276,7 @@ func TestARestartEndsWhatRan(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s = New(t.Context(), &Service{Store: s.Store, Open: s.Open, OpenReading: s.OpenReading, Rounds: s.Rounds, Who: s.Who, May: s.May, Logger: s.Logger})
+	s = New(t.Context(), &Service{Store: s.Store, Open: s.Open, OpenReading: s.OpenReading, Rounds: s.Rounds, Caller: s.Caller, May: s.May, Logger: s.Logger})
 	if d := ends(t, s, got.ID); d.State != "interrupted" || d.Counts != (Counts{NotSent: 1}) {
 		t.Errorf("after a restart the job = %+v", d.Job)
 	}
@@ -396,7 +396,7 @@ func TestAStepIsKnownWhileItIsSent(t *testing.T) {
 	var sending keep.Batch
 	if err := s.start(t.Context(), b, func(ctx context.Context, _ int) (keep.Action, error) {
 		return s.onItem(ctx, "issues.close", forge.KindIssue, id, keep.Action{}, func(ctx context.Context, _ *sites.Reader, _ *forge.Item) (_ sites.Merging, err error) {
-			sending, err = s.Store.BatchAt(ctx, b.Number)
+			sending, err = s.Store.BatchAt(ctx, keep.Everyone, b.Number)
 			return sites.Merging{}, errors.Join(err, s.Store.Interrupted(ctx), s.Store.InterruptBatches(ctx, time.Now()))
 		})
 	}); err != nil {

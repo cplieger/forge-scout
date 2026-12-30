@@ -43,8 +43,8 @@ type Service struct {
 	OpenReading func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error)
 	// Rounds judge anew what waits, and read again what an action changed.
 	Rounds *poll.Rounds
-	// Who names the person behind a request.
-	Who func(ctx context.Context) string
+	// Caller is the person behind a request, or whose key it carries, and their name.
+	Caller func(ctx context.Context) (id int64, name string)
 	// May reports whether who is behind a request, or was when it came, has a right
 	// now.
 	May    func(ctx context.Context, right string) (bool, error)
@@ -153,7 +153,8 @@ func (s *Service) still(ctx context.Context, what string) error {
 // was sent is seen to its end, also when nobody waits for it any more.
 func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	by := &j.by
-	j.Connection, j.Web, j.Who, j.Began, j.Result, j.Step = by.Key, by.Web, s.Who(ctx), time.Now(), keep.Pending, stepOf(ctx)
+	_, name := s.Caller(ctx)
+	j.Connection, j.Web, j.Who, j.Began, j.Result, j.Step = by.Key, by.Web, name, time.Now(), keep.Pending, stepOf(ctx)
 	client, err := s.Open(ctx, by)
 	if err != nil {
 		return j.Action, refusal(err)
@@ -195,13 +196,38 @@ func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 		}
 	}
 	// It has been done, so a reading that fails is no failure of it.
-	if err := s.Rounds.Reread(ctx, by, reader, &j.Target); err != nil {
+	if err := s.reread(ctx, by, reader, &j.Target); err != nil {
 		s.Logger.Warn("act.unread", "action", j.Number, "error", err)
 	}
 	if failed != nil {
 		return j.Action, failed
 	}
 	return j.Action, nil
+}
+
+// reread reads back what an action of by changed. Where that account has never seen it,
+// one that does reads it.
+func (s *Service) reread(ctx context.Context, by *keep.Connection, reader *sites.Reader, t *keep.Target) error {
+	var item *forge.Address
+	if kind := forge.Kind(t.Kind); kind == forge.KindPullRequest || kind == forge.KindIssue {
+		item = &forge.Address{Repo: t.Repo.Ref, Kind: kind, Number: int(t.ID)}
+	}
+	seer, err := s.Store.Seer(ctx, by, t.Repo.ForgeID, item)
+	switch {
+	case errors.Is(err, keep.ErrNoActor), err == nil && seer.ID == by.ID:
+		return s.Rounds.Reread(ctx, by, reader, t)
+	case err != nil:
+		return err
+	}
+	client, err := s.OpenReading(ctx, &seer)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	if reader, err = sites.NewReader(ctx, client); err != nil {
+		return err
+	}
+	return s.Rounds.Reread(ctx, &seer, reader, t)
 }
 
 // end writes how a ended, whatever time its site took, and reports whether it did.
@@ -265,18 +291,22 @@ func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id s
 		if err != nil {
 			return nil, err
 		}
-		it, err := s.Store.ItemAt(ctx, site, repository, kind, number)
+		person, _ := s.Caller(ctx)
+		it, alone, err := s.Store.ItemAt(ctx, person, site, repository, kind, number)
 		if err != nil {
 			return nil, err
 		}
+		if alone {
+			says.Person = person
+		}
 		address := it.Address()
-		by, err := s.Store.Actor(ctx, site, it.RepoID, &address)
+		by, err := s.Store.Actor(ctx, person, site, it.RepoID, &address)
 		if err != nil {
 			return nil, err
 		}
 		return &job{
 			by: by, send: func(ctx context.Context, r *sites.Reader) (sites.Merging, error) { return send(ctx, r, &it) },
-			Detail: says.Detail, ByQueue: says.ByQueue, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
+			Detail: says.Detail, ByQueue: says.ByQueue, Person: says.Person, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
 		}, nil
 	})
 }
@@ -299,7 +329,8 @@ func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id s
 		if err != nil {
 			return nil, err
 		}
-		was, err := s.Store.ClosedAt(ctx, site, repository, kind, number)
+		person, _ := s.Caller(ctx)
+		was, err := s.Store.ClosedAt(ctx, person, site, repository, kind, number)
 		if err != nil {
 			return nil, err
 		}
@@ -312,8 +343,13 @@ func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id s
 			// number is something else.
 			return nil, keep.ErrNoTarget
 		}
+		if !by.Shared && by.Person != person { // a colleague closed it
+			if by, err = s.Store.Actor(ctx, person, site, was.Repo.ForgeID, nil); err != nil {
+				return nil, err
+			}
+		}
 		return &job{
-			by: by, Target: was.Target,
+			by: by, Target: was.Target, Person: was.Person,
 			send: func(ctx context.Context, r *sites.Reader) (sites.Merging, error) {
 				return sites.Merging{}, r.Reopen(ctx, &was.Repo, kind, int(number))
 			},
@@ -409,7 +445,8 @@ func (s *Service) onRepository(ctx context.Context, what, id string, find func(c
 		if err != nil {
 			return nil, err
 		}
-		by, err := s.Store.Actor(ctx, site, of, nil)
+		person, _ := s.Caller(ctx)
+		by, err := s.Store.Actor(ctx, person, site, of, nil)
 		if err != nil {
 			return nil, err
 		}

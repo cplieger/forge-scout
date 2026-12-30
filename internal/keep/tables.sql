@@ -18,8 +18,11 @@ create table connections(
   account_id integer not null,
   binding    integer not null,
   token      text,
+  person     integer,
+  shared     integer not null check(shared in (0, 1)),
   revision   integer not null,
-  created_at integer not null
+  created_at integer not null,
+  check(shared = 0 or person is null)
 ) strict;
 create index connections_by_site on connections(site);
 
@@ -226,9 +229,10 @@ create table waiting(
   run        integer not null,
   since_at   integer,
   up_at      integer,
-  mark       text    not null
+  mark       text    not null,
+  person     integer
 ) strict;
-create unique index waiting_items on waiting(item, reason) where item is not null;
+create unique index waiting_items on waiting(item, reason, ifnull(person, 0)) where item is not null;
 create unique index waiting_lines on waiting(site, repository, workflow, branch, head, finding, reason) where item is null;
 create index waiting_by_band on waiting(site, band, since_at, id);
 
@@ -247,8 +251,9 @@ create table mutes(
   muted_by   text    not null,
   muted_at   integer not null,
   gone_at    integer,
-  unique(site, repository, kind, number, workflow, branch, head, finding, reason)
+  person     integer
 ) strict;
+create unique index mutes_by_line on mutes(site, repository, kind, number, workflow, branch, head, finding, reason, ifnull(person, 0));
 
 create table actions(
   id          integer primary key autoincrement,
@@ -270,7 +275,8 @@ create table actions(
   result      text    not null check(result in ('pending', 'done', 'refused', 'unknown')),
   reason      text    not null,
   ticket      text    not null,
-  by_queue    integer not null check(by_queue in (0, 1))
+  by_queue    integer not null check(by_queue in (0, 1)),
+  person      integer
 ) strict;
 create index actions_by_target on actions(site, repository, kind, number, id);
 
@@ -383,6 +389,7 @@ create table queue_departures(
   merged     integer not null check(merged in (0, 1)),
   entered_at integer not null,
   left_at    integer not null,
+  person     integer,
   unique(site, repository, number, entered_at)
 ) strict;
 create index queue_departures_by_time on queue_departures(left_at);

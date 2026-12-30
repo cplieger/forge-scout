@@ -36,7 +36,7 @@ func TestAStepHasWhatItsActionCameTo(t *testing.T) {
 	if err := s.RefuseStep(t.Context(), b, 0); err != nil {
 		t.Fatal(err)
 	}
-	got, err := s.BatchAt(t.Context(), b.Number)
+	got, err := s.BatchAt(t.Context(), keep.Everyone, b.Number)
 	if err != nil || got.State != keep.BatchRunning || got.Who != "kim" || got.Owner != "session:1" || got.Verb != "close" || len(got.Steps) != 3 {
 		t.Fatalf("the batch = %+v, %v", got, err)
 	}
@@ -53,10 +53,10 @@ func TestAStepHasWhatItsActionCameTo(t *testing.T) {
 	if err := s.End(t.Context(), &a); err != nil {
 		t.Fatal(err)
 	}
-	if got, err = s.BatchAt(t.Context(), b.Number); err != nil || got.Steps[1].Result != keep.Refused || got.Steps[1].Reason != "not_mergeable" {
+	if got, err = s.BatchAt(t.Context(), keep.Everyone, b.Number); err != nil || got.Steps[1].Result != keep.Refused || got.Steps[1].Reason != "not_mergeable" {
 		t.Errorf("after its end the step = %+v, %v", got.Steps[1], err)
 	}
-	if _, err := s.BatchAt(t.Context(), b.Number+1); !errors.Is(err, keep.ErrNoTarget) {
+	if _, err := s.BatchAt(t.Context(), keep.Everyone, b.Number+1); !errors.Is(err, keep.ErrNoTarget) {
 		t.Errorf("a number nobody has = %v", err)
 	}
 }
@@ -86,7 +86,7 @@ func TestWhatRanWhenTheAppStoppedIsInterrupted(t *testing.T) {
 	if err := s.BeginBatch(t.Context(), batchOf(at(5), "1.11.4")); err != nil {
 		t.Fatal(err)
 	}
-	all, err := s.Batches(t.Context())
+	all, err := s.Batches(t.Context(), keep.Everyone)
 	if err != nil || len(all) != 4 {
 		t.Fatalf("the batches = %+v, %v", all, err)
 	}
@@ -109,13 +109,13 @@ func TestTheNewestBatchesAreKept(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if all, err := s.Batches(t.Context()); err != nil || len(all) != 100 || all[0].Number != 103 || all[99].Number != 4 {
+	if all, err := s.Batches(t.Context(), keep.Everyone); err != nil || len(all) != 100 || all[0].Number != 103 || all[99].Number != 4 {
 		t.Errorf("%d are kept, %v, want the last 100", len(all), err)
 	}
 	if err := s.BeginBatch(t.Context(), batchOf(at(0).Add(91*24*time.Hour), "1.11.1")); err != nil {
 		t.Fatal(err)
 	}
-	if all, err := s.Batches(t.Context()); err != nil || len(all) != 1 {
+	if all, err := s.Batches(t.Context(), keep.Everyone); err != nil || len(all) != 1 {
 		t.Errorf("91 days later %d are kept, %v, want the new one", len(all), err)
 	}
 }
@@ -150,11 +150,11 @@ func TestTheLogKeepsWhatAStepPointsAt(t *testing.T) {
 		t.Fatal(err)
 	}
 	act(4, at(0).Add(91*24*time.Hour), nil)
-	all, err := s.Actions(t.Context())
+	all, err := s.Actions(t.Context(), keep.Everyone)
 	if err != nil || len(all) != 3 || all[0].Number != 20001 || all[1].Number != waits.Number || all[2].Number != of.Number {
 		t.Errorf("the log = %+v, %v, want the new one, the one that waits and the step's", all, err)
 	}
-	if got, err := s.BatchAt(t.Context(), b.Number); err != nil || got.Steps[0].Result != keep.Done {
+	if got, err := s.BatchAt(t.Context(), keep.Everyone, b.Number); err != nil || got.Steps[0].Result != keep.Done {
 		t.Errorf("the step = %+v, %v", got.Steps, err)
 	}
 }

@@ -62,10 +62,13 @@ func (r Reason) Band() Band {
 type Rules struct {
 	Now      time.Time
 	CanMerge map[int64]forge.Known
-	// Persons are the person's accounts at the site in lower case, empty
-	// where only a robot's token is connected.
+	// Persons are the accounts at the site, in lower case, of who it can wait for: what
+	// one of them wrote is not from somebody else.
 	Persons   map[string]bool
 	IdleAfter time.Duration
+	// People says that an account of anybody is connected there. A group's token is
+	// nobody's, so nothing is from somebody else.
+	People bool
 }
 
 func (r *Rules) person(login string) bool { return r.Persons[strings.ToLower(login)] }
@@ -89,7 +92,7 @@ func Item(it *forge.Item, r *Rules) []Reason {
 	add(it.Why.Opened && it.ChangesRequested == forge.Yes, ChangesRequested)
 	add(it.Why.Assigned, Assigned)
 	add((it.Why.Opened || it.Why.Assigned) && answered(it, r), Answered)
-	add(it.Why.Owner && len(r.Persons) > 0 && !it.Why.Opened && !r.person(it.Author) && !robot, FromSomeoneElse)
+	add(it.Why.Owner && r.People && !it.Why.Opened && !r.person(it.Author) && !robot, FromSomeoneElse)
 	// What the person only opened in somebody else's project waits for others.
 	add(!robot && it.Why != (forge.Why{Opened: true}) && !it.Updated.IsZero() && r.Now.Sub(it.Updated) >= r.IdleAfter, Idle)
 	return out

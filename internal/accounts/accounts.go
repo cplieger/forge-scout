@@ -62,6 +62,7 @@ type Config struct {
 // Service is the account service and what it stands on.
 type Service struct {
 	account *account.Service
+	store   account.Store
 	limiter *ratelimit.Limiter
 	logger  *slog.Logger
 }
@@ -84,6 +85,7 @@ func New(ctx context.Context, c *Config) (*Service, error) {
 		return nil, wrong(err)
 	}
 	store := accessdb.New(c.DB)
+	s.store = store
 	authn, err := access.New(account.AuthStore(store), access.Config{
 		Cookie: cookies, IdleTimeout: idle, TrustedIdleTimeout: trustedIdle, ActivityThrottle: time.Minute, Logger: c.Logger,
 	})
@@ -145,6 +147,18 @@ func wrong(err error) error { return fmt.Errorf("accounts: %w", err) }
 
 // Account is access's service, for its guard and its commands.
 func (s *Service) Account() *account.Service { return s.account }
+
+// People are the names of all who have an account.
+func (s *Service) People(ctx context.Context) (map[int64]string, error) {
+	names := map[int64]string{}
+	return names, s.store.View(ctx, func(tx account.Tx) error {
+		all, err := tx.ListUsers(ctx)
+		for i := range all {
+			names[all[i].ID] = all[i].Username
+		}
+		return err
+	})
+}
 
 // Audit writes one event of the sign-in into the log.
 func (s *Service) Audit(_ *http.Request, e access.AuditEvent) {

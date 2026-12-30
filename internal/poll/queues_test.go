@@ -45,7 +45,7 @@ func TestAQueueInARound(t *testing.T) {
 		if len(told.Cut) > 0 {
 			t.Errorf("minute %d: %v is cut", minute, told.Cut)
 		}
-		site := poll.Site{Store: c.Store, ID: c.Site, Persons: []string{"me"}}
+		site := poll.Site{Store: c.Store, ID: c.Site, Accounts: []poll.Account{{Login: "me", Shared: true}}}
 		if _, _, err := site.Judge(t.Context(), at(minute)); err != nil {
 			t.Fatal(err)
 		}
@@ -59,7 +59,7 @@ func TestAQueueInARound(t *testing.T) {
 	}
 	queues := func() (in []int, left []string) {
 		t.Helper()
-		places, gone, err := c.Store.Queues(t.Context(), time.Now().Add(-time.Hour))
+		places, gone, err := c.Store.Queues(t.Context(), keep.Everyone, time.Now().Add(-time.Hour))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -95,7 +95,7 @@ func TestAQueueInARound(t *testing.T) {
 	if _, again := queues(); len(again) != 2 {
 		t.Errorf("after another look %v left, want each once", again)
 	}
-	all, err := c.Store.OpenItems(t.Context(), forge.KindPullRequest)
+	all, err := c.Store.OpenItems(t.Context(), keep.Everyone, forge.KindPullRequest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestAQueueThatCannotBeRead(t *testing.T) {
 	if err := c.ReadQueues(t.Context(), &told, 0); err != nil || len(told.Cut) != 1 {
 		t.Errorf("ReadQueues = %v, cut %v, want it said", err, told.Cut)
 	}
-	if in, left, err := c.Store.Queues(t.Context(), began); err != nil || len(in) != 1 || len(left) != 0 {
+	if in, left, err := c.Store.Queues(t.Context(), keep.Everyone, began); err != nil || len(in) != 1 || len(left) != 0 {
 		t.Errorf("in line are %+v, and %+v left, %v, want it as before", in, left, err)
 	}
 }
@@ -142,7 +142,7 @@ func look(t *testing.T, c *poll.Connection) {
 // lines are the numbers that stand in a queue, and how many left one.
 func lines(t *testing.T, s *keep.Store) (in []int, left int) {
 	t.Helper()
-	all, gone, err := s.Queues(t.Context(), began.Add(-time.Hour))
+	all, gone, err := s.Queues(t.Context(), keep.Everyone, began.Add(-time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -176,7 +176,7 @@ func TestATrainOfStrangers(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := keep.New(storetest.DB(t, keep.Part))
-	conn := &keep.Connection{Key: "home", Kind: "gitlab", Web: f.WebURL()}
+	conn := &keep.Connection{Key: "home", Kind: "gitlab", Web: f.WebURL(), Shared: true}
 	if err := s.SaveConnection(t.Context(), conn, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -190,7 +190,7 @@ func TestATrainOfStrangers(t *testing.T) {
 	}
 	f.Merge.AddCar(31, &gitlabtest.Car{IID: 1, CreatedAt: began, Status: "fresh", PipelineStatus: "running", PipelineID: 2})
 	look(t, c)
-	if places, _, err := s.Queues(t.Context(), began); err != nil || len(places) != 1 || places[0].Number != 1 || places[0].Position != 2 {
+	if places, _, err := s.Queues(t.Context(), keep.Everyone, began); err != nil || len(places) != 1 || places[0].Number != 1 || places[0].Position != 2 {
 		t.Errorf("in line are %+v, %v, want the person's at place 2", places, err)
 	}
 }
@@ -199,7 +199,7 @@ func TestATrainOfStrangers(t *testing.T) {
 func TestAQueueOfTwoConnections(t *testing.T) {
 	f, a := home(t)
 	a.Queues = mergequeue.Source{}
-	conn := &keep.Connection{Key: "work", Kind: "github", Web: "https://github.com"}
+	conn := &keep.Connection{Key: "work", Kind: "github", Web: "https://github.com", Shared: true}
 	if err := a.Store.SaveConnection(t.Context(), conn, 0); err != nil {
 		t.Fatal(err)
 	}

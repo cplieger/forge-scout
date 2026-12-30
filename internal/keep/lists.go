@@ -38,8 +38,8 @@ func parts(s string) []string {
 	return strings.Split(s, comma)
 }
 
-// OpenItems are the open items of one kind at every site.
-func (s *Store) OpenItems(ctx context.Context, kind forge.Kind) ([]ListedItem, error) {
+// OpenItems are the open items of one kind at every site that person sees.
+func (s *Store) OpenItems(ctx context.Context, person int64, kind forge.Kind) ([]ListedItem, error) {
 	return read(ctx, s, func(r *sql.Rows) (v ListedItem, err error) {
 		var labels, reasons string
 		var entered, mergesIn, left sql.NullInt64
@@ -58,15 +58,15 @@ func (s *Store) OpenItems(ctx context.Context, kind forge.Kind) ([]ListedItem, e
 		return v, nil
 	}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
 			i.checks, i.mergeable, i.changes_requested, i.by_queue, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
-			i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), iif(count(k.lost_at) = count(*), min(k.lost_at), null), min(k.hidden),
+			i.asked_at, max(k.owner), max(k.listed), max(k.opened and `+theirs+`), max(k.assigned and `+theirs+`), max(k.review and `+theirs+`), iif(count(k.lost_at) = count(*), min(k.lost_at), null), min(k.hidden),
 			i.site, s.web,
 			coalesce((select group_concat(name, char(31)) from (select name from item_labels where item = i.id order by name)), ''),
-			coalesce((select group_concat(reason, char(31)) from (select reason from waiting where item = i.id order by band, id)), ''),
+			coalesce((select group_concat(reason, char(31)) from (select w.reason from waiting w where w.item = i.id and `+concerns+` group by w.reason order by w.band, min(w.id))), ''),
 			coalesce(q.state, ''), coalesce(q.branch, ''), coalesce(q.entered_by, ''), coalesce(q.position, 0), q.entered_at, q.merges_in,
 			(select max(left_at) from queue_departures where site = i.site and repository = i.repo_number and number = i.number and merged = 0 and head = i.head and q.site is null)
-		from items i join sites s on s.id = i.site join kept k on k.item = i.id
+		from items i join sites s on s.id = i.site join kept k on k.item = i.id join connections c on c.id = k.connection
 			left join queue_places q on q.site = i.site and q.repository = i.repo_number and q.number = i.number and i.kind = 'pull_request'
-		where i.kind = ? group by i.id`, kind)
+		where i.kind = @kind and `+shown+` group by i.id`, sql.Named("kind", kind), sql.Named("person", person))
 }
 
 // ListedRun is a run.

@@ -67,7 +67,7 @@ func TestASiteThatMovesIsReadAgain(t *testing.T) {
 	if len(waits) != 1 {
 		t.Fatalf("%+v waits, want one", waits)
 	}
-	if done, err := s.Mute(t.Context(), waits[0].ID, "a", "me", at(3)); err != nil || !done {
+	if done, err := s.Mute(t.Context(), keep.Everyone, waits[0].ID, "a", "me", at(3)); err != nil || !done {
 		t.Fatalf("Mute = %v, %v", done, err)
 	}
 	if err := s.SaveConnection(t.Context(), &keep.Connection{Key: "first", Kind: "github", Web: "https://moved.example"}, 0); err != nil {

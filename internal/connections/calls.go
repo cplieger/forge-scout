@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -22,26 +23,31 @@ import (
 type none = httpwire.None
 
 // Calls are the calls that read and change the connections, and forgewire's,
-// which make and remove them. standing says how the reading of one stands.
-func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool)) ([]*httpwire.Adapter, error) {
-	s.standing = standing
-	fresh := wire.Fresh(access.RightConnections)
+// which make and remove them. standing says how the reading of one stands, and judge says
+// anew what waits at a site.
+func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), judge func(ctx context.Context, site int64) error) ([]*httpwire.Adapter, error) {
+	s.standing, s.judge = standing, judge
+	fresh := wire.Fresh(access.RightView)
 	forge, err := forgewire.Adapter(s.connector, forgewire.Rows[Request]{
-		Access: fresh, Change: fresh, Caller: caller, Draft: draft, Save: s.save, Remove: s.remove,
+		Access: fresh, Change: fresh, Caller: caller, Draft: s.draft, Save: s.save, Remove: s.remove,
 	})
 	if err != nil {
 		return nil, err
 	}
+	for i := range forge.Endpoints { // each of them can find that it takes more than the right to look
+		forge.Endpoints[i].Codes = append(slices.Clone(forge.Endpoints[i].Codes), access.CodeRightRequired)
+	}
 	const name = "connections"
 	own := &httpwire.Adapter{
 		Name:   name,
+		Specs:  whoseSpecs,
 		Owners: []*httpwire.Owner{storewire.Owner()},
 		Areas:  []httpwire.Area{{Name: name, Description: "The accounts forge-scout reads and acts as, each at one site."}},
 		Endpoints: []httpwire.Endpoint{
 			{
 				Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedConnections},
 				Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Doc]](),
-				Summary: "List the connections", Description: "Every connected account by name, with its site and whose repositories it reads whole. Of a token it says only whether it is there: with `missing`, a person has to connect the site again. forge.connect makes and changes one, forge.delete removes it.",
+				Summary: "List the connections", Description: "Every connected account by name, with its site, whose repositories it reads whole and whose account it is. What it brings from a repository of an owner that no connection names is for that person alone, and it acts for them alone. Of a token it says only whether it is there: with `missing`, a person has to connect the site again. forge.connect makes and changes one, forge.delete removes it.",
 			},
 			{
 				Name: "connections.get", Method: http.MethodGet, Path: "/connections/{id}", Access: wire.Right(access.RightView), Adapter: name, Changes: []string{keep.ChangedConnections},
@@ -49,9 +55,9 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool)) (
 				Summary: "Read a connection", Description: "One connection as connections.list has it. Send tag as If-Match to connections.save, and version to forge.delete.",
 			},
 			{
-				Name: "connections.save", Method: http.MethodPut, Path: "/connections/{id}", Access: wire.Right(access.RightConnections), IfMatch: true, Adapter: name,
-				Params: reflect.TypeFor[Params](), Request: reflect.TypeFor[Edit](), Response: reflect.TypeFor[Doc](), Codes: []errcode.Code{wire.CodeConnectionUnknown},
-				Summary: "Change a connection", Description: "Gives a connection another name and other owners, both whole. Its address and its token are changed with forge.check and forge.connect.",
+				Name: "connections.save", Method: http.MethodPut, Path: "/connections/{id}", Access: wire.Right(access.RightView), IfMatch: true, Adapter: name,
+				Params: reflect.TypeFor[Params](), Request: reflect.TypeFor[Edit](), Response: reflect.TypeFor[Doc](), Codes: []errcode.Code{wire.CodeConnectionUnknown, codeNotYours, access.CodeRightRequired},
+				Summary: "Change a connection", Description: "Gives a connection another name and other owners, both whole, and says whose account it is. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.",
 			},
 		},
 		Bindings: []httpwire.Binding{
@@ -67,9 +73,13 @@ func (s *Service) Docs(ctx context.Context) ([]Doc, error) {
 	if err != nil {
 		return nil, err
 	}
+	names, err := s.people(ctx)
+	if err != nil {
+		return nil, err
+	}
 	docs := make([]Doc, len(all))
 	for i := range all {
-		docs[i] = s.doc(&all[i])
+		docs[i] = s.doc(ctx, &all[i], names)
 	}
 	return docs, nil
 }
@@ -87,7 +97,16 @@ func (s *Service) get(ctx context.Context, c httpwire.Call[Params, none, none, n
 	if err != nil {
 		return Doc{}, answer(err)
 	}
-	return s.doc(&v), nil
+	return s.told(ctx, &v)
+}
+
+// told is c for the caller.
+func (s *Service) told(ctx context.Context, c *keep.Connection) (Doc, error) {
+	names, err := s.people(ctx)
+	if err != nil {
+		return Doc{}, err
+	}
+	return s.doc(ctx, c, names), nil
 }
 
 func (s *Service) change(ctx context.Context, c httpwire.Call[Params, none, Edit, none]) (Doc, error) {
@@ -95,11 +114,25 @@ func (s *Service) change(ctx context.Context, c httpwire.Call[Params, none, Edit
 	if err != nil {
 		revision = 0
 	}
-	v, err := s.store.ChangeConnection(ctx, string(c.Params.ID), revision, string(c.Body.Name), c.Body.Owners.each())
+	was, err := s.store.ConnectionAt(ctx, string(c.Params.ID))
 	if err != nil {
 		return Doc{}, answer(err)
 	}
-	return s.doc(&v), nil
+	to := was
+	to.Revision, to.Name, to.Owners = revision, string(c.Body.Name), c.Body.Owners.each()
+	if refused := give(ctx, &was, &to, c.Body.Whose); refused != nil {
+		return Doc{}, refused
+	}
+	v, err := s.store.ChangeConnection(ctx, &to)
+	if err != nil {
+		return Doc{}, answer(err)
+	}
+	if v.Person != was.Person || v.Shared != was.Shared {
+		if failed := s.judge(ctx, v.Site); failed != nil {
+			return Doc{}, failed
+		}
+	}
+	return s.told(ctx, &v)
 }
 
 func answer(err error) error {
@@ -112,13 +145,16 @@ func answer(err error) error {
 	return err
 }
 
-func (s *Service) doc(c *keep.Connection) Doc {
+func (s *Service) doc(ctx context.Context, c *keep.Connection, names map[int64]string) Doc {
 	d := Doc{
 		CreatedAt: c.Created, APIURL: Address(c.API), ID: wire.ConnectionID(c.Key), Name: Name(c.Name), Kind: forgewire.Family(c.Kind), WebURL: Address(c.Web), Account: Name(c.Account),
 		Token: CredentialMissing, Tag: strconv.FormatInt(c.Revision, 10), Owners: make(Owners, len(c.Owners)), Version: forgewire.VersionOf(c.Binding), HomeNetwork: c.Home,
 	}
 	for i, o := range c.Owners {
 		d.Owners[i] = Owner(o)
+	}
+	if d.Whose = whose(ctx, c); d.Whose == WhoseSomebody {
+		d.Person = Name(names[c.Person])
 	}
 	if at, ok := s.standing(c.ID); ok {
 		d.Reading = reading(&at)

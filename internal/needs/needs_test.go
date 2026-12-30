@@ -16,7 +16,7 @@ func ago(d time.Duration) time.Time { return now.Add(-d) }
 const day = 24 * time.Hour
 
 func TestItem(t *testing.T) {
-	rules := needs.Rules{Now: now, IdleAfter: 30 * day, Persons: map[string]bool{"me": true, "work-me": true}, CanMerge: map[int64]forge.Known{1: forge.Yes, 2: forge.No}}
+	rules := needs.Rules{Now: now, IdleAfter: 30 * day, People: true, Persons: map[string]bool{"me": true, "work-me": true}, CanMerge: map[int64]forge.Known{1: forge.Yes, 2: forge.No}}
 	mine := forge.Item{
 		Kind: forge.KindPullRequest, RepoID: 1, Updated: ago(time.Hour), Checks: forge.VerdictPassing, Mergeable: forge.Yes,
 		Queued: forge.No, Robot: forge.No, Why: forge.Why{Owner: true, Opened: true},

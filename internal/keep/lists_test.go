@@ -46,7 +46,7 @@ func TestTheListsShowWhatIsStored(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	pulls, err := s.OpenItems(t.Context(), forge.KindPullRequest)
+	pulls, err := s.OpenItems(t.Context(), keep.Everyone, forge.KindPullRequest)
 	if err != nil || len(pulls) != 2 {
 		t.Fatalf("OpenItems = %+v, %v, want both pull requests once", pulls, err)
 	}
@@ -58,7 +58,7 @@ func TestTheListsShowWhatIsStored(t *testing.T) {
 		!reflect.DeepEqual(p.Labels, []string{"a, b", "ui"}) || !reflect.DeepEqual(p.Reasons, []string{"review_requested", "idle"}) {
 		t.Errorf("the pull request of two connections = %+v", p)
 	}
-	if issues, err := s.OpenItems(t.Context(), forge.KindIssue); err != nil || len(issues) != 0 {
+	if issues, err := s.OpenItems(t.Context(), keep.Everyone, forge.KindIssue); err != nil || len(issues) != 0 {
 		t.Errorf("issues = %+v, %v, want none", issues, err)
 	}
 	if runs, err := s.Runs(t.Context()); err != nil || len(runs) != 3 || runs[0].Repo != "me/app" {
@@ -80,7 +80,7 @@ func TestTheListsShowWhatIsStored(t *testing.T) {
 	if r, err := s.AllRepositories(t.Context()); err != nil || len(r) != 1 || r[0].Pulls != 2 || r[0].Issues != 0 || r[0].Findings != 1 || r[0].Path != "me/app" {
 		t.Errorf("AllRepositories = %+v, %v", r, err)
 	}
-	waits, err := s.Needs(t.Context())
+	waits, err := s.Needs(t.Context(), keep.Everyone)
 	if err != nil || len(waits) != 4 {
 		t.Fatalf("Needs = %+v, %v", waits, err)
 	}
@@ -112,7 +112,7 @@ func TestAnItemThatOneConnectionStillSeesIsNotLost(t *testing.T) {
 			h.Lost = lost
 			save(t, s, site, connection, []forge.Held{h})
 		}
-		if all, err := s.OpenItems(t.Context(), forge.KindPullRequest); err != nil || len(all) != 1 || !all[0].Lost.Equal(step.want) {
+		if all, err := s.OpenItems(t.Context(), keep.Everyone, forge.KindPullRequest); err != nil || len(all) != 1 || !all[0].Lost.Equal(step.want) {
 			t.Errorf("step %d: OpenItems = %+v, %v, want it lost at %v", i, all, err, step.want)
 		}
 	}
@@ -140,7 +140,7 @@ func TestAWorkflowIsJudgedByItsOwnRuns(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if all, err := s.Needs(t.Context()); err != nil || len(all) != 1 || all[0].Title != "Checks" {
+	if all, err := s.Needs(t.Context(), keep.Everyone); err != nil || len(all) != 1 || all[0].Title != "Checks" {
 		t.Errorf("Needs = %+v, %v, want one row, by the name of the workflow of today", all, err)
 	}
 	all, err := s.AllWorkflows(t.Context())

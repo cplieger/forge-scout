@@ -25,7 +25,7 @@ func TestWhoMayPushActsFirst(t *testing.T) {
 			key  string
 			push forge.Known
 		}{{"first", tc.first}, {"second", tc.second}} {
-			at1 := &keep.Connection{Key: c.key, Kind: "github", Web: "https://github.com"}
+			at1 := &keep.Connection{Key: c.key, Kind: "github", Web: "https://github.com", Shared: true}
 			if err := s.SaveConnection(t.Context(), at1, 0); err != nil {
 				t.Fatal(err)
 			}
@@ -39,7 +39,7 @@ func TestWhoMayPushActsFirst(t *testing.T) {
 		}
 		address := h.Item.Address()
 		for of, item := range map[string]*forge.Address{"the item": &address, "the repository": nil} {
-			if c, err := s.Actor(t.Context(), site, 11, item); err != nil || c.Key != tc.acts {
+			if c, err := s.Actor(t.Context(), keep.Everyone, site, 11, item); err != nil || c.Key != tc.acts {
 				t.Errorf("push %v and %v: on %s acts %q, %v, want %s", tc.first, tc.second, of, c.Key, err, tc.acts)
 			}
 		}
@@ -52,7 +52,7 @@ func TestNobodyActsOnWhatNobodySees(t *testing.T) {
 	h := full(1)
 	save(t, s, site, first, []forge.Held{h})
 	address := h.Item.Address()
-	if c, err := s.Actor(t.Context(), site, 11, &address); !errors.Is(err, keep.ErrNoActor) {
+	if c, err := s.Actor(t.Context(), keep.Everyone, site, 11, &address); !errors.Is(err, keep.ErrNoActor) {
 		t.Errorf("Actor = %+v, %v, want none", c, err)
 	}
 }
@@ -70,7 +70,7 @@ func TestTheLogForgetsWhatIsOld(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if all, err := s.Actions(t.Context()); err != nil || len(all) != 2 || !all[1].Began.Equal(at(89*24*60)) {
+	if all, err := s.Actions(t.Context(), keep.Everyone); err != nil || len(all) != 2 || !all[1].Began.Equal(at(89*24*60)) {
 		t.Errorf("Actions = %+v, %v, want the last two", all, err)
 	}
 }
@@ -87,10 +87,10 @@ func TestAClosedItemIsFoundWhereItsRepositoryIsToday(t *testing.T) {
 	if err := s.SaveRepositories(t.Context(), site, first, "me", at(2), []forge.Repo{{ForgeID: 11, Ref: "v1.new", Path: "me/tool", Owner: "me", DefaultBranch: "main"}}); err != nil {
 		t.Fatal(err)
 	}
-	if was, err := s.ClosedAt(t.Context(), site, "11", forge.KindIssue, 3); err != nil || was.Repo.Ref != "v1.new" || was.Repo.Path != "me/tool" {
+	if was, err := s.ClosedAt(t.Context(), keep.Everyone, site, "11", forge.KindIssue, 3); err != nil || was.Repo.Ref != "v1.new" || was.Repo.Path != "me/tool" {
 		t.Errorf("ClosedAt = %+v, %v, want the repository as it is called today", was, err)
 	}
-	if all, err := s.Actions(t.Context()); err != nil || all[0].Repo.Path != "me/app" {
+	if all, err := s.Actions(t.Context(), keep.Everyone); err != nil || all[0].Repo.Path != "me/app" {
 		t.Errorf("the log says %+v, %v, want the name it had then", all, err)
 	}
 }

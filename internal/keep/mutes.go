@@ -2,6 +2,7 @@ package keep
 
 import (
 	"context"
+	"database/sql"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -15,22 +16,22 @@ const muteLife = 30 * 24 * time.Hour
 
 // sameLine holds where the mute m is of the reason w, i being w's item.
 const sameLine = `m.site = w.site and m.reason = w.reason and m.repository = w.repository and m.kind = coalesce(i.kind, '')
-	and m.number = coalesce(i.number, 0) and m.workflow = w.workflow and m.branch = w.branch and m.head = w.head and m.finding = w.finding`
+	and m.number = coalesce(i.number, 0) and m.workflow = w.workflow and m.branch = w.branch and m.head = w.head and m.finding = w.finding and m.person is w.person`
 
 // Mute mutes the reason with this id for as long as its mark is the same, and
-// reports whether it did: not where the reason is gone, or was raised anew
-// since the person saw it.
-func (s *Store) Mute(ctx context.Context, id int64, mark, by string, at time.Time) (muted bool, _ error) {
-	return s.changeMute(ctx, `insert into mutes(site, reason, repository, kind, number, workflow, branch, head, finding, mark, muted_by, muted_at)
-		select w.site, w.reason, w.repository, coalesce(i.kind, ''), coalesce(i.number, 0), w.workflow, w.branch, w.head, w.finding, w.mark, ?3, ?4
-			from waiting w left join items i on i.id = w.item where w.id = ?1 and w.mark = ?2
-		on conflict do update set mark = excluded.mark, muted_by = excluded.muted_by, muted_at = excluded.muted_at, gone_at = null`, id, mark, by, at.UnixMilli())
+// reports whether it did: not where the reason is gone, was raised anew since person saw
+// it, or waits for somebody else. What waits for person alone is muted for them alone.
+func (s *Store) Mute(ctx context.Context, person, id int64, mark, by string, at time.Time) (muted bool, _ error) {
+	return s.changeMute(ctx, `insert into mutes(site, reason, repository, kind, number, workflow, branch, head, finding, mark, muted_by, muted_at, person)
+		select w.site, w.reason, w.repository, coalesce(i.kind, ''), coalesce(i.number, 0), w.workflow, w.branch, w.head, w.finding, w.mark, ?3, ?4, w.person
+			from waiting w left join items i on i.id = w.item where w.id = ?1 and w.mark = ?2 and `+forThem+`
+		on conflict do update set mark = excluded.mark, muted_by = excluded.muted_by, muted_at = excluded.muted_at, gone_at = null`, id, mark, by, at.UnixMilli(), sql.Named("person", person))
 }
 
-// Unmute ends the mute of the reason with this id.
-func (s *Store) Unmute(ctx context.Context, id int64) (unmuted bool, _ error) {
+// Unmute ends the mute of the reason with this id, where it waits for person.
+func (s *Store) Unmute(ctx context.Context, person, id int64) (unmuted bool, _ error) {
 	return s.changeMute(ctx, `delete from mutes where id in
-		(select m.id from waiting w left join items i on i.id = w.item join mutes m on `+sameLine+` where w.id = ?)`, id)
+		(select m.id from waiting w left join items i on i.id = w.item join mutes m on `+sameLine+` where w.id = ?1 and `+forThem+`)`, id, sql.Named("person", person))
 }
 
 func (s *Store) changeMute(ctx context.Context, query string, args ...any) (changed bool, _ error) {

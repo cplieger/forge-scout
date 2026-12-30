@@ -391,7 +391,8 @@ func (s *Service) begin(ctx context.Context, b *keep.Batch, do steps) (JobStarte
 }
 
 func (s *Service) jobList(ctx context.Context, c httpwire.Call[none, JobQuery, none, none]) (l httpwire.List[Job], _ error) {
-	all, err := s.Store.Batches(ctx)
+	person, _ := s.Caller(ctx)
+	all, err := s.Store.Batches(ctx, person)
 	if err != nil {
 		return l, err
 	}
@@ -412,7 +413,8 @@ func (s *Service) jobList(ctx context.Context, c httpwire.Call[none, JobQuery, n
 func (s *Service) jobAt(ctx context.Context, id view.ID) (b keep.Batch, manages bool, _ error) {
 	number, err := strconv.ParseInt(string(id), 10, 64)
 	if err == nil {
-		b, err = s.Store.BatchAt(ctx, number)
+		person, _ := s.Caller(ctx)
+		b, err = s.Store.BatchAt(ctx, person, number)
 	} else {
 		err = keep.ErrNoTarget
 	}

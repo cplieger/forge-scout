@@ -27,7 +27,7 @@ func store(t *testing.T) (s *keep.Store, site, first, second int64) {
 	t.Helper()
 	s = open(t)
 	for key, id := range map[string]*int64{"first": &first, "second": &second} {
-		c := &keep.Connection{Key: key, Kind: "github", Web: "https://github.com"}
+		c := &keep.Connection{Key: key, Kind: "github", Web: "https://github.com", Shared: true}
 		if err := s.SaveConnection(t.Context(), c, 0); err != nil {
 			t.Fatalf("SaveConnection = %v", err)
 		}
@@ -197,7 +197,7 @@ func TestALateCloseTakesNothingAway(t *testing.T) {
 // waiting is what waits.
 func waiting(t *testing.T, s *keep.Store) (all []keep.Waits) {
 	t.Helper()
-	needs, err := s.Needs(t.Context())
+	needs, err := s.Needs(t.Context(), keep.Everyone)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -36,7 +36,7 @@ func table(t *testing.T) *httpwire.Table {
 		t.Fatal(err)
 	}
 	rounds := poll.NewRounds(&poll.Config{})
-	calls, err := conns.Calls(rounds.Standing)
+	calls, err := conns.Calls(rounds.Standing, rounds.Judge)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,7 +83,8 @@ func TestWhoMayCallWhat(t *testing.T) {
 }
 
 // TestTheRightEachCallAsksFor holds the calls that change something to the list a
-// person agreed to.
+// person agreed to. Those of the connections ask further: without the right to change them
+// a person has their own accounts alone (internal/connections).
 func TestTheRightEachCallAsksFor(t *testing.T) {
 	derived, err := httpwire.Derive(table(t), accesswiretest.Guard(t, accounts.Rights()).Codes)
 	if err != nil {
@@ -92,12 +93,12 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 	want := map[string]string{
 		"pulls.close": "triage", "pulls.reopen": "triage", "pulls.labels": "triage", "pulls.rerun_failed": "triage", "issues.close": "triage", "issues.reopen": "triage", "issues.labels": "triage",
 		"runs.rerun_failed": "triage", "workflows.enable": "triage", "batches.act": "triage", "batches.merge": "merge", "jobs.cancel": "view", "pulls.merge": "merge", "pulls.arm": "merge", "pulls.cancel_auto_merge": "merge",
-		"connections.save": "connections", "connections.refresh": "triage", "needs.mute": "triage", "needs.unmute": "triage", "needs.seen": "view, a person",
-		"forge.detect": "connections, confirmed", "forge.check": "connections, confirmed", "forge.connect": "connections, confirmed", "forge.delete": "connections, confirmed",
+		"connections.save": "view", "connections.refresh": "triage", "needs.mute": "triage", "needs.unmute": "triage", "needs.seen": "view, a person",
+		"forge.detect": "view, confirmed", "forge.check": "view, confirmed", "forge.connect": "view, confirmed", "forge.delete": "view, confirmed",
 		"backups.make": "settings", "backups.attempts.get": "settings", "backups.runs.delete": "users, a person, signed in anew", "backups.restore": "users, a person, signed in anew",
 		"backups.back": "users, a person, signed in anew", "backups.withdraw": "users, a person, signed in anew", "backups.folders": "users, a person, signed in anew", "backups.move": "users, a person, signed in anew",
 		"settings.backups.get": "users", "settings.backups.save": "users, a person, signed in anew", "settings.backups.save.check": "users, a person",
-		"forge.device.begin": "connections, confirmed", "forge.device.read": "connections, confirmed", "forge.device.cancel": "connections, confirmed",
+		"forge.device.begin": "view, confirmed", "forge.device.read": "view, confirmed", "forge.device.cancel": "view, confirmed",
 	}
 	for i := range derived.Endpoints {
 		e := &derived.Endpoints[i]

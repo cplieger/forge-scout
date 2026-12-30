@@ -91,12 +91,12 @@ func (v *View) Calls() *httpwire.Adapter {
 			{
 				Name: "needs.list", Method: http.MethodGet, Path: "/needs", Access: wire.Right(access.RightView), List: true, Adapter: adapterName,
 				Query: reflect.TypeFor[NeedQuery](), Response: reflect.TypeFor[Needs](),
-				Summary: "List what waits for you", Description: "One row for each reason, so a pull request that fails its checks and waits for your review is there twice: what is broken first, then what somebody has to decide, then what has stood still for long, and in each the oldest first." + others, Searches: []string{fieldTitle, fieldRepository},
+				Summary: "List what waits for you", Description: "One row for each reason, so a pull request that fails its checks and waits for your review is there twice: what is broken first, then what somebody has to decide, then what has stood still for long, and in each the oldest first. What waits for an account of somebody else alone is not there." + others, Searches: []string{fieldTitle, fieldRepository},
 			},
 			{
 				Name: "needs.mute", Method: http.MethodPost, Path: "/needs/mute", Access: wire.Right(accounts.RightTriage), Adapter: adapterName,
 				Request: reflect.TypeFor[MuteRequest](), Codes: []errcode.Code{codeNeedUnknown},
-				Summary: "Mute a reason", Description: "Takes one reason out of the list for as long as it is the same: a new commit, a new failure or a new word brings it back. Send mark as the row had it: where the reason holds for something newer by now, nothing is muted.",
+				Summary: "Mute a reason", Description: "Takes one reason out of the list for as long as it is the same: a new commit, a new failure or a new word brings it back. What waits for you alone (mine) is muted for you alone, everything else for everybody. Send mark as the row had it: where the reason holds for something newer by now, nothing is muted.",
 			},
 			{
 				Name: "needs.unmute", Method: http.MethodPost, Path: "/needs/unmute", Access: wire.Right(accounts.RightTriage), Adapter: adapterName,
@@ -172,11 +172,11 @@ func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none,
 // rows are the reasons that q asks for, for the person behind ctx, and of how many
 // things they are.
 func (v *View) rows(ctx context.Context, q *NeedQuery) (rows []Need, things int, _ error) {
-	all, err := v.Store.Needs(ctx)
+	id, _ := v.Caller(ctx)
+	all, err := v.Store.Needs(ctx, id)
 	if err != nil {
 		return nil, 0, err
 	}
-	id, _ := v.Caller(ctx)
 	seen, err := v.Store.Seen(ctx, id)
 	if err != nil {
 		return nil, 0, err
@@ -211,7 +211,7 @@ func need(n *keep.Need, seen time.Time) Need {
 		Since: told(n.Since), UpdatedAt: told(n.Updated), MutedAt: told(n.MutedAt), MutedBy: Text(n.MutedBy), ID: NeedID(strconv.FormatInt(n.ID, 10)), Mark: Text(n.Mark),
 		Reason: Reason(n.Reason), Band: bands[n.Reason.Band()], Kind: Kind(n.Kind), Site: Text(n.Web), Repository: Text(n.Repo), Title: Cut(n.Title), URL: Cut(n.URL),
 		Author: Text(n.Author), Branch: Cut(n.Branch), Place: Cut(n.Place), Severity: Severity(n.Severity), Number: Number(n.Item.Number), Draft: n.Draft,
-		New: n.Up.After(seen),
+		New: n.Up.After(seen), Mine: n.Person != 0,
 	}
 }
 
@@ -232,7 +232,7 @@ func Cut(s string) Text {
 }
 
 func (q *NeedQuery) takes(n *Need) bool {
-	return (n.MutedAt != nil) == q.Muted && (n.New || !q.New) &&
+	return (n.MutedAt != nil) == q.Muted && (n.New || !q.New) && (n.Mine || !q.Mine) &&
 		among(q.Reason, n.Reason) && among(q.Band, n.Band) && among(q.Kind, n.Kind) &&
 		q.covers(n.Repository, n.Title)
 }
@@ -246,12 +246,13 @@ func below(repository, owner Text) bool {
 }
 
 func (v *View) mute(ctx context.Context, c httpwire.Call[none, none, MuteRequest, none]) (none, error) {
-	_, name := v.Caller(ctx)
-	return known(v.Store.Mute(ctx, c.Body.ID.number(), string(c.Body.Mark), name, time.Now()))
+	id, name := v.Caller(ctx)
+	return known(v.Store.Mute(ctx, id, c.Body.ID.number(), string(c.Body.Mark), name, time.Now()))
 }
 
 func (v *View) unmute(ctx context.Context, c httpwire.Call[none, none, UnmuteRequest, none]) (none, error) {
-	return known(v.Store.Unmute(ctx, c.Body.ID.number()))
+	id, _ := v.Caller(ctx)
+	return known(v.Store.Unmute(ctx, id, c.Body.ID.number()))
 }
 
 func known(did bool, err error) (none, error) {

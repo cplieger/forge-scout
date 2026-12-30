@@ -111,8 +111,9 @@ type Request struct {
 	Kind   forgewire.Family `json:"kind,omitempty"`
 	WebURL Address          `json:"web_url"`
 	Name   Name             `json:"name"`
-	// Owners are those of whom everything counts. What the account opened, is
-	// assigned to or is asked to review counts everywhere.
+	// Owners are those of whom everything counts, for everybody who can sign in here.
+	// What the account opened, is assigned to or is asked to review counts everywhere,
+	// for the person whose account it is.
 	Owners Owners `json:"owners"`
 	// HomeNetwork allows an address of the home network, and plain HTTP there.
 	HomeNetwork bool `json:"home_network,omitempty"`
@@ -130,6 +131,9 @@ type Doc struct {
 	WebURL    Address           `json:"web_url"`
 	Account   Name              `json:"account"`
 	Token     Credential        `json:"token"`
+	Whose     Whose             `json:"whose"`
+	// Person is the name of who it belongs to, where that is somebody else.
+	Person Name `json:"person,omitempty"`
 	// Tag is what connections.save takes as If-Match.
 	Tag    string `json:"tag"`
 	Owners Owners `json:"owners"`
@@ -182,6 +186,25 @@ type Params struct {
 type Edit struct {
 	Name   Name   `json:"name"`
 	Owners Owners `json:"owners"`
+	// Whose is as connections.list has it, or mine or everybody to change it.
+	Whose Whose `json:"whose"`
+}
+
+// Whose is whose account a connection is, as the caller sees it.
+type Whose string
+
+// Whose account it can be. One of nobody belonged to a person who is not here any more:
+// it reads for all, and acts for no one.
+const (
+	WhoseMine      Whose = "mine"
+	WhoseEverybody Whose = "everybody"
+	WhoseSomebody  Whose = "somebody"
+	WhoseNobody    Whose = "nobody"
+)
+
+// Values lists them.
+func (Whose) Values() []string {
+	return []string{string(WhoseMine), string(WhoseEverybody), string(WhoseSomebody), string(WhoseNobody)}
 }
 
 func oneLine(s string) bool {

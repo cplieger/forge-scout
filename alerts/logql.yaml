@@ -39,7 +39,7 @@ groups:
       - alert: ForgeScoutWarning
         expr: |
           last_over_time({service_name="forge-scout"} |= `"msg":"status.condition"` | json
-            | code=~`backup_old_stay|connection_partial|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring`
+            | code=~`backup_old_stay|connection_partial|connection_without_person|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring`
             | unwrap active [25m]) by (code, id) > 0
         for: 1h
         labels:

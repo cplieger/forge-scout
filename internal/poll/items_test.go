@@ -166,7 +166,7 @@ func TestAMuteOfTwoAccountsAfterARestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn := &keep.Connection{Key: "work", Token: "x", Kind: "github", Web: "https://github.com"}
+	conn := &keep.Connection{Key: "work", Token: "x", Kind: "github", Web: "https://github.com", Shared: true}
 	if err := c.Store.SaveConnection(t.Context(), conn, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -182,7 +182,7 @@ func TestAMuteOfTwoAccountsAfterARestore(t *testing.T) {
 	turn(t, c, 1)
 	_, all := turn(t, other, 1)
 	for i := range all {
-		if ok, err := c.Store.Mute(t.Context(), all[i].ID, all[i].Mark, "me", at(1)); err != nil || !ok {
+		if ok, err := c.Store.Mute(t.Context(), keep.Everyone, all[i].ID, all[i].Mark, "me", at(1)); err != nil || !ok {
 			t.Fatal(ok, err)
 		}
 	}

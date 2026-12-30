@@ -171,12 +171,13 @@ func (s *Service) one(ctx context.Context, kind forge.Kind, id string) (one *sit
 	if err != nil {
 		return nil, repo, err
 	}
-	it, err := s.Store.ItemAt(ctx, site, repository, kind, number)
+	person, _ := s.Caller(ctx)
+	it, _, err := s.Store.ItemAt(ctx, person, site, repository, kind, number)
 	if err != nil {
 		return nil, repo, err
 	}
 	address := it.Address()
-	by, err := s.Store.Actor(ctx, site, it.RepoID, &address)
+	by, err := s.Store.Reader(ctx, person, site, it.RepoID, &address)
 	if err != nil {
 		return nil, repo, err
 	}
@@ -203,7 +204,8 @@ func (s *Service) labels(ctx context.Context, id string) (l LabelsAnswer, _ erro
 	if err != nil {
 		return l, err
 	}
-	by, err := s.Store.Actor(ctx, site, number, nil)
+	person, _ := s.Caller(ctx)
+	by, err := s.Store.Reader(ctx, person, site, number, nil)
 	if err != nil {
 		return l, err
 	}

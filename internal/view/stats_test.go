@@ -114,7 +114,7 @@ func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
 	v := &View{Store: keep.New(storetest.DB(t, keep.Part))}
 	connect := func(key, web string) *keep.Connection {
 		t.Helper()
-		c := &keep.Connection{Key: key, Kind: "github", Web: web}
+		c := &keep.Connection{Key: key, Kind: "github", Web: web, Shared: true}
 		if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +215,7 @@ func TestASiteThatIsAwayStillCounts(t *testing.T) {
 	v := &View{Store: keep.New(storetest.DB(t, keep.Part))}
 	now := time.Now().UTC()
 	for i, key := range []string{"home", "away", "gone"} {
-		c := &keep.Connection{Key: key, Kind: "github", Web: "https://" + key + ".example"}
+		c := &keep.Connection{Key: key, Kind: "github", Web: "https://" + key + ".example", Shared: true}
 		if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -272,7 +272,7 @@ func TestHowLongWorkflowsRun(t *testing.T) {
 // long, and asks for a month.
 func TestDaysThatAreNoLongerKeptAreNotNone(t *testing.T) {
 	v := &View{Store: keep.New(storetest.DB(t, keep.Part))}
-	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com"}
+	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Shared: true}
 	now := time.Now()
 	if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
 		t.Fatal(err)

@@ -31,15 +31,15 @@ type Need struct {
 	Draft    bool
 }
 
-// Needs is what waits at every site, the most pressing first and the oldest
+// Needs is what waits for person at every site, the most pressing first and the oldest
 // before the others.
-func (s *Store) Needs(ctx context.Context) (all []Need, err error) {
+func (s *Store) Needs(ctx context.Context, person int64) (all []Need, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		all, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (v Need, err error) {
 			var since, up, muted, updated sql.NullInt64
 			var labels string
 			err = r.Scan(&v.ID, &v.Reason, &v.RepoID, &v.Workflow, &v.Branch, &v.Commit, &v.Finding, &v.Run, &since, &up, &v.Mark, &muted, &v.MutedBy,
-				&v.Site, &v.SiteKind, &v.Web, &v.Repo, &v.Kind, &v.Item.Repo, &v.Item.Number, &v.Author, &v.Draft, &updated, &v.Title, &v.URL, &v.Severity, &v.Place, &labels)
+				&v.Site, &v.SiteKind, &v.Web, &v.Repo, &v.Kind, &v.Item.Repo, &v.Item.Number, &v.Author, &v.Draft, &updated, &v.Title, &v.URL, &v.Severity, &v.Place, &labels, &v.Person)
 			v.Since, v.Up, v.MutedAt, v.Updated = timeOf(since), timeOf(up), timeOf(muted), timeOf(updated)
 			v.Labels = parts(labels)
 			if v.Item.Number != 0 {
@@ -51,7 +51,7 @@ func (s *Store) Needs(ctx context.Context) (all []Need, err error) {
 				coalesce(i.kind, iif(w.finding <> '', 'finding', 'workflow')), coalesce(i.repo_ref, ''), coalesce(i.number, 0), coalesce(i.author, ''), coalesce(i.draft, 0), i.updated_at,
 				coalesce(i.title, nullif(f.title, ''), f.rule, nullif(l.name, ''), nullif(r.name, ''), w.workflow), coalesce(i.url, f.url, r.url, l.url, p.url, s.web),
 				coalesce(f.severity, ''), coalesce(nullif(f.package, ''), f.place, ''),
-				coalesce((select group_concat(name, char(31)) from item_labels where item = i.id), '')
+				coalesce((select group_concat(name, char(31)) from item_labels where item = i.id), ''), ifnull(w.person, 0)
 			from waiting w join sites s on s.id = w.site
 				left join items i on i.id = w.item
 				left join mutes m on `+sameLine+`
@@ -61,7 +61,7 @@ func (s *Store) Needs(ctx context.Context) (all []Need, err error) {
 				left join runs r on r.site = w.site and r.repository = w.repository and r.id = w.run
 				left join workflows l on l.site = w.site and l.repository = w.repository
 					and l.id = (select max(id) from workflows where site = w.site and repository = w.repository and path = w.workflow and w.workflow <> '')
-			order by w.band, w.since_at, w.id`)
+			where `+concerns+` order by w.band, w.since_at, w.id`, sql.Named("person", person))
 		return err
 	})
 	return all, err

@@ -67,7 +67,7 @@ func (r *Rounds) Judge(ctx context.Context, site int64) error {
 	s := Site{Store: r.c.Store, ID: site, Choices: r.c.Choices()}
 	for i := range all {
 		if all[i].Site == site {
-			s.Persons = append(s.Persons, all[i].Account)
+			s.Accounts = append(s.Accounts, Account{Login: all[i].Account, Person: all[i].Person, Shared: all[i].Shared})
 		}
 	}
 	_, _, err = s.Judge(ctx, time.Now())

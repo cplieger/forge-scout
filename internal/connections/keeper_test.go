@@ -146,13 +146,13 @@ func TestPlainHTTPStaysAtHome(t *testing.T) {
 		"example.com": false, "8.8.8.8": false, "[2001:4860::8888]": false, "lan.example.com": false, "local.": true, "": false,
 	} {
 		for _, allowed := range []bool{true, false} {
-			d, err := draft(t.Context(), "", &Request{WebURL: Address("http://" + host + "/git"), HomeNetwork: allowed})
+			d, err := draftOf(&Request{WebURL: Address("http://" + host + "/git"), HomeNetwork: allowed})
 			if ok := err == nil && d.Reach.PlaintextHTTP; ok != (home && allowed) {
 				t.Errorf("http://%s, home network allowed %v: sent there %v, want %v", host, allowed, ok, home && allowed)
 			}
 		}
 	}
-	if _, err := draft(t.Context(), "", &Request{WebURL: "https://git.example.com", APIURL: "http://git.example.com/api", HomeNetwork: true}); err == nil {
+	if _, err := draftOf(&Request{WebURL: "https://git.example.com", APIURL: "http://git.example.com/api", HomeNetwork: true}); err == nil {
 		t.Error("a second address over plain HTTP outside is taken")
 	}
 }

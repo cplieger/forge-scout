@@ -128,8 +128,8 @@ func (p *places) save(ctx context.Context, v *forge.Place) error {
 		v.Number, forge.KnownOf(v.State != ""), p.asked)
 	// One that joined at another time than it did had left in between.
 	entered := sql.NullInt64{Int64: v.Entered.UnixMilli(), Valid: v.State != ""}
-	p.do(ctx, &p.moved, `insert into queue_departures(site, repository, path, number, branch, head, merged, entered_at, left_at)
-		select site, repository, path, number, branch, head, ?4, entered_at, ?5 from queue_places where site = ?1 and repository = ?2 and number = ?3 and asked_at >= ?5 - ?6 and entered_at is not ?7
+	p.do(ctx, &p.moved, `insert into queue_departures(site, repository, path, number, branch, head, merged, entered_at, left_at, person)
+		select site, repository, path, number, branch, head, ?4, entered_at, ?5, `+whose+` from queue_places q where site = ?1 and repository = ?2 and number = ?3 and asked_at >= ?5 - ?6 and entered_at is not ?7
 		on conflict do nothing`, v.Number, v.Merged, p.asked, lookedAt.Milliseconds(), entered)
 	if v.State == "" {
 		return p.err
@@ -166,9 +166,14 @@ type Departure struct {
 	Merged        bool
 }
 
-// Queues are the pull requests in a queue, the next to merge first, and those that left
-// one since since, the first of them first.
-func (s *Store) Queues(ctx context.Context, since time.Time) (in []ListedPlace, left []Departure, err error) {
+// whose is who alone sees the place q: nobody where the account that read it is nobody's,
+// and everybody, null, in a repository of an owner whom a connection names.
+const whose = `iif(exists(select 1 from repository_owners o where o.site = q.site and o.number = q.repository), null,
+	(select iif(c.shared, null, ifnull(c.person, 0)) from connections c where c.id = q.connection))`
+
+// Queues are the pull requests in a queue that person sees, the next to merge first, and
+// those that left one since since, the first of them first.
+func (s *Store) Queues(ctx context.Context, person int64, since time.Time) (in []ListedPlace, left []Departure, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return errors.Join(
 			sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
@@ -180,7 +185,9 @@ func (s *Store) Queues(ctx context.Context, since time.Time) (in []ListedPlace, 
 				return failed
 			}, `select q.site, s.web, coalesce(p.path, q.path), q.number, q.branch, q.state, q.position, q.entered_at, q.entered_by, q.merges_in, q.asked_at
 				from queue_places q join sites s on s.id = q.site left join repositories p on p.site = q.site and p.number = q.repository
-				where coalesce(p.archived + p.left_out, 0) = 0 order by q.site, q.repository, q.branch, q.position = 0, q.position, q.entered_at, q.number`),
+				where coalesce(p.archived + p.left_out, 0) = 0 and (@person = `+everyone+` or exists(select 1 from repository_owners o where o.site = q.site and o.number = q.repository)
+					or exists(select 1 from items i join kept k on k.item = i.id join connections c on c.id = k.connection
+						where i.site = q.site and i.repo_number = q.repository and i.kind = 'pull_request' and i.number = q.number and `+shown+`)) order by q.site, q.repository, q.branch, q.position = 0, q.position, q.entered_at, q.number`, sql.Named("person", person)),
 			sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
 				var v Departure
 				var entered, gone sql.NullInt64
@@ -190,7 +197,7 @@ func (s *Store) Queues(ctx context.Context, since time.Time) (in []ListedPlace, 
 				return failed
 			}, `select d.site, s.web, coalesce(p.path, d.path), d.number, d.branch, d.merged, d.entered_at, d.left_at
 				from queue_departures d join sites s on s.id = d.site left join counted_repositories p on p.site = d.site and p.number = d.repository
-				where d.left_at >= ? order by d.left_at, d.id`, since.UnixMilli()),
+				where d.left_at >= ?1 and (d.person is null or d.person = @person or @person = `+everyone+`) order by d.left_at, d.id`, since.UnixMilli(), sql.Named("person", person)),
 		)
 	})
 	return in, left, err

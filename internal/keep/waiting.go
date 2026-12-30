@@ -23,15 +23,25 @@ type Stand struct {
 	// Repositories are each owner's, a repository of two connections once: the
 	// token can push to it where one of theirs can.
 	Repositories []forge.Repo
-	// Items are the open ones, each kept for whatever any connection keeps it
-	// for. Labels are left out.
+	// Items are the open ones, each kept for whatever is everybody's business: its owner
+	// is named, or an account that is everybody's opened it, is assigned or is asked.
+	// Labels are left out.
 	Items []forge.Item
+	// Theirs is what the accounts of one person each have to do with an item.
+	Theirs []Theirs
 	// Runs are those that can judge a branch or a version, those that have not
 	// ended, and whatever ran on the same workflow and branch as one of these: a
 	// newer run overtakes it.
 	Runs []forge.Run
 	// Findings are the open ones.
 	Findings []forge.Finding
+}
+
+// Theirs is why an item is the business of a person.
+type Theirs struct {
+	forge.Address
+	Person int64
+	Why    forge.Why
 }
 
 func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err error) {
@@ -46,8 +56,16 @@ func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err er
 		return h.Item, failed
 	}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
 			i.checks, i.mergeable, i.changes_requested, i.by_queue, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
-			i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), min(k.lost_at), min(k.hidden)
-		from items i join kept k on k.item = i.id where i.site = ? group by i.id`, site)
+			i.asked_at, max(k.owner), max(k.listed), max(k.opened * c.shared), max(k.assigned * c.shared), max(k.review * c.shared), min(k.lost_at), min(k.hidden)
+		from items i join kept k on k.item = i.id join connections c on c.id = k.connection where i.site = ? group by i.id`, site)
+	if err != nil {
+		return v, err
+	}
+	v.Theirs, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (t Theirs, err error) {
+		err = r.Scan(&t.Repo, &t.Kind, &t.Number, &t.Person, &t.Why.Opened, &t.Why.Assigned, &t.Why.Review)
+		return t, err
+	}, `select i.repo_ref, i.kind, i.number, c.person, max(k.opened), max(k.assigned), max(k.review) from items i join kept k on k.item = i.id join connections c on c.id = k.connection
+		where i.site = ? and c.person is not null and k.opened + k.assigned + k.review > 0 group by i.id, c.person order by c.person, i.id`, site)
 	if err != nil {
 		return v, err
 	}
@@ -72,7 +90,7 @@ type reasonKey struct {
 	reason                   needs.Reason
 	workflow, branch, commit string
 	finding                  string
-	item, repository         int64
+	item, repository, person int64
 }
 
 // raised is what of a stored reason can change.
@@ -152,18 +170,18 @@ func reasons(ctx context.Context, tx *sqlitestore.Tx, site int64) (map[reasonKey
 	err := sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
 		var k reasonKey
 		var v raised
-		err := r.Scan(&v.id, &k.reason, &k.item, &k.repository, &k.workflow, &k.branch, &k.commit, &k.finding, &v.run, &v.since, &v.mark)
+		err := r.Scan(&v.id, &k.reason, &k.item, &k.repository, &k.workflow, &k.branch, &k.commit, &k.finding, &v.run, &v.since, &v.mark, &k.person)
 		if err == nil {
 			was[k] = v
 		}
 		return err
-	}, `select id, reason, coalesce(item, 0), iif(item is null, repository, 0), workflow, branch, head, finding, run, since_at, mark from waiting where site = ?`, site)
+	}, `select id, reason, coalesce(item, 0), iif(item is null, repository, 0), workflow, branch, head, finding, run, since_at, mark, ifnull(person, 0) from waiting where site = ?`, site)
 	return was, err
 }
 
 // saveWaiting writes w where it is new or changed, and takes it out of was.
 func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time, was map[reasonKey]raised, w *needs.Waiting) (bool, error) {
-	k := reasonKey{reason: w.Reason, repository: w.RepoID, workflow: w.Workflow, branch: w.Branch, commit: w.Commit, finding: w.Finding}
+	k := reasonKey{reason: w.Reason, repository: w.RepoID, workflow: w.Workflow, branch: w.Branch, commit: w.Commit, finding: w.Finding, person: w.Person}
 	if w.Item != (forge.Address{}) {
 		k.repository = 0
 		if err := tx.QueryRowContext(ctx, `select id from items where site = ? and repo_ref = ? and kind = ? and number = ?`,
@@ -175,15 +193,15 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 	delete(was, k)
 	since := millis(w.Since)
 	if !found {
-		_, err := tx.ExecContext(ctx, `insert into waiting(site, reason, band, item, repository, workflow, branch, run, since_at, up_at, mark, head, finding)
+		_, err := tx.ExecContext(ctx, `insert into waiting(site, reason, band, item, repository, workflow, branch, run, since_at, up_at, mark, head, finding, person)
 			values(?1, ?2, ?3, nullif(?4, 0), ?5, ?6, ?7, ?8, ?9,
 				iif(exists(select 1 from kept where item = ?4 and (quiet = 1 or quiet = 2 and ?2 = 'pr_ready'))
 					or ?13 <> '' and exists(select 1 from findings where site = ?1 and repository = ?5 and kind || ' ' || id = ?13 and quiet = 1)
 					or ?4 = 0 and ?13 = '' and iif(?9 is null, ?2 = 'workflow_disabled_inactivity' or exists(select 1 from repository_owners where site = ?1 and number = ?5 and quiet = 1),
 						?9 <= max(coalesce((select min(r.first_whole_at) from repository_owners o join reads r on r.connection = o.connection and r.list = 'repositories ' || o.owner
 							where o.site = ?1 and o.number = ?5), ?9), coalesce((select branches_at from repositories where site = ?1 and number = ?5), 0))),
-					null, ?10), ?11, ?12, ?13)`,
-			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, at.UnixMilli(), w.Mark, w.Commit, w.Finding)
+					null, ?10), ?11, ?12, ?13, nullif(?14, 0))`,
+			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, at.UnixMilli(), w.Mark, w.Commit, w.Finding, w.Person)
 		return true, err
 	}
 	if held == (raised{mark: w.Mark, since: since, id: held.id, run: w.Run}) {

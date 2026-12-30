@@ -120,7 +120,7 @@ func TestABackupComesBack(t *testing.T) {
 	rename := func(p *person, name string) connection {
 		t.Helper()
 		at := p.connection(t, "home")
-		if a := p.do(t, http.MethodPut, "/connections/home", m{"name": name, "owners": []string{"me"}}, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusOK {
+		if a := p.do(t, http.MethodPut, "/connections/home", m{"name": name, "owners": []string{"me"}, "whose": "mine"}, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusOK {
 			t.Fatalf("the new name = %d %s", a.status, a.body)
 		}
 		return p.connection(t, "home")

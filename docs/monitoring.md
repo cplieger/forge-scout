@@ -41,6 +41,7 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | `connection_stalled` | A reading of a connection does not end, so what you see of it is old. forge-scout hangs | Restart forge-scout. The log shows what came last |
 | `connection_partial` | Some lists of a site did not come whole at the last try, so something can be missing. What the site does not offer at all is not counted | Read the log for the list and the reason. forge-scout tries again by itself |
 | `connection_without_encryption` | An address of a site begins with `http://`, so the token is sent in the clear | Give the site a certificate and connect it by `https://` |
+| `connection_without_person` | An account at a site belonged to a person who is not in forge-scout any more. It goes on reading for everybody and acts for nobody | Take it as yours, give it to everybody or remove it, in the connections |
 | `store_unavailable` | A file of the store does not open or cannot be read. `/api/status` cannot answer then, so only the metric says it | Read the log for the cause. If the file is damaged, restore the newest backup |
 | `store_saves_failing` | The disk has refused every save for two minutes or longer | Check the disk and who may write to the data folder |
 | `store_limit_reached` | A file of the store has reached its limit. New runs are no longer kept, everything else goes on | Give the store more room in the settings, or leave out repositories you do not need |

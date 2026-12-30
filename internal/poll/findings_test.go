@@ -66,7 +66,7 @@ func TestFindingsOverSeveralRounds(t *testing.T) {
 			t.Errorf("%s waits for %q, want %q", all[i].Reason, all[i].Finding, want)
 		}
 	}
-	if ok, err := c.Store.Mute(t.Context(), all[0].ID, all[0].Mark, "me", at(0)); !ok || err != nil {
+	if ok, err := c.Store.Mute(t.Context(), keep.Everyone, all[0].ID, all[0].Mark, "me", at(0)); !ok || err != nil {
 		t.Fatalf("Mute = %v, %v", ok, err)
 	}
 	if told, _ = read(); told.Findings != 0 || told.Resolved != 0 {
@@ -248,7 +248,7 @@ func TestAMuteIsOfOneFindingAndItsOpening(t *testing.T) {
 	both := rows(severe(11, "1", began), severe(11, "2", began))
 	s.lists[11] = both
 	w := round()["code 1"]
-	if ok, err := c.Store.Mute(t.Context(), w.ID, w.Mark, "me", at(0)); !ok || err != nil {
+	if ok, err := c.Store.Mute(t.Context(), keep.Everyone, w.ID, w.Mark, "me", at(0)); !ok || err != nil {
 		t.Fatalf("Mute = %v, %v", ok, err)
 	}
 	if all := round(); all["code 1"].MutedBy != "me" || all["code 2"].MutedBy != "" {
@@ -258,7 +258,7 @@ func TestAMuteIsOfOneFindingAndItsOpening(t *testing.T) {
 	if err := c.ReadFindings(t.Context(), &poll.Told{}); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := c.Store.Mute(t.Context(), w.ID, w.Mark, "me", at(0)); ok || err != nil {
+	if ok, err := c.Store.Mute(t.Context(), keep.Everyone, w.ID, w.Mark, "me", at(0)); ok || err != nil {
 		t.Errorf("Mute of a finding that has ended = %v, %v, want nothing muted", ok, err)
 	}
 	s.lists[11] = both

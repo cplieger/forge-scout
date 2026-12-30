@@ -104,10 +104,10 @@ func (p *person) connect(t *testing.T, key, web, tok string, owners ...string) *
 }
 
 type connection struct {
-	ID, Name, Kind, Account, Token, Tag, Version string
-	WebURL                                       string `json:"web_url"`
-	Reading                                      struct{ State, Reason string }
-	Owners                                       []string
+	ID, Name, Kind, Account, Token, Tag, Version, Whose, Person string
+	WebURL                                                      string `json:"web_url"`
+	Reading                                                     struct{ State, Reason string }
+	Owners                                                      []string
 }
 
 func (p *person) connection(t *testing.T, key string) (c connection) {
@@ -152,14 +152,14 @@ func TestAPersonConnectsASite(t *testing.T) {
 		}
 	}
 
-	change := m{"name": "At home", "owners": []string{"me", "group/sub", "ME"}}
+	change := m{"name": "At home", "owners": []string{"me", "group/sub", "ME"}, "whose": "mine"}
 	if a := p.do(t, http.MethodPut, "/connections/home", change, nil, "If-Match", `"7"`); a.status != http.StatusPreconditionFailed {
 		t.Errorf("a change of another version = %d %s", a.status, a.body)
 	}
 	if a := p.do(t, http.MethodPut, "/connections/home", change, &c, "If-Match", `"`+c.Tag+`"`); a.status != http.StatusOK || c.Name != "At home" || len(c.Owners) != 2 {
 		t.Errorf("the change = %d %s", a.status, a.body)
 	}
-	if a := p.do(t, http.MethodPut, "/connections/home", m{"name": "x", "owners": []string{"../me"}}, nil, "If-Match", `"`+c.Tag+`"`); a.status != http.StatusBadRequest {
+	if a := p.do(t, http.MethodPut, "/connections/home", m{"name": "x", "owners": []string{"../me"}, "whose": "mine"}, nil, "If-Match", `"`+c.Tag+`"`); a.status != http.StatusBadRequest {
 		t.Errorf("an owner that is no path = %d %s", a.status, a.body)
 	}
 	if a := p.do(t, http.MethodGet, "/connections/other", nil, nil); a.status != http.StatusNotFound || a.code(t) != "connection_unknown" {

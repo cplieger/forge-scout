@@ -105,7 +105,9 @@ type app struct {
 	sites *connections.Service
 	watch *status.Watch
 	// people are the accounts, or nil where their file does not open.
-	people  *account.Service
+	people *account.Service
+	// names are those who have an account.
+	names   func(ctx context.Context) (map[int64]string, error)
 	closers []func(context.Context) error
 }
 
@@ -318,7 +320,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 		return nil, err
 	}
 	a.later(accts.Close)
-	a.people = accts.Account()
+	a.people, a.names = accts.Account(), accts.People
 	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: c.Logger})
 	if err != nil {
 		return nil, err
@@ -361,9 +363,12 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 
 // reading connects the sites and begins to read them. It answers its calls.
 func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar, guard *accesswire.Guard) ([]*httpwire.Adapter, error) {
+	if err := a.settle(ctx); err != nil {
+		return nil, err
+	}
 	gate := &half.Gate{}
 	conns, err := connections.New(&connections.Config{
-		Store: own, Keys: keys, Logger: c.Logger,
+		Store: own, Keys: keys, Logger: c.Logger, People: a.names,
 		Options: []forgeapi.Option{forgeapi.WithMutations(false), forgeapi.WithAttemptHook(gate.Hook())},
 	})
 	if err != nil {
@@ -400,7 +405,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	}
 	a.later(chosen.Close)
 	a.runs(ctx, "a reading", a.rounds.Run)
-	calls, err := conns.Calls(a.rounds.Standing)
+	calls, err := conns.Calls(a.rounds.Standing, a.rounds.Judge)
 	if err != nil {
 		return nil, err
 	}
@@ -413,7 +418,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		return nil, err
 	}
 	acts := act.New(ctx, &act.Service{
-		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: c.Logger, Who: name,
+		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: c.Logger, Caller: caller,
 		May: may,
 	})
 	a.runs(ctx, "a merge", acts.Run)
@@ -457,6 +462,10 @@ func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts
 		}
 	}
 	if a.sites != nil {
+		err := a.settle(ctx)
+		if err != nil {
+			unread[store.Own] = errors.Join(unread[store.Own], err)
+		}
 		all, err := a.sites.Docs(ctx)
 		f.Connections, unread[store.Own] = all, errors.Join(unread[store.Own], err)
 	}
@@ -469,6 +478,20 @@ func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts
 		}
 	}
 	return f, nil
+}
+
+// settle takes the accounts at the sites from those who are not here any more. Where the
+// accounts cannot be read nobody is gone.
+func (a *app) settle(ctx context.Context) error {
+	names, err := a.names(ctx)
+	if err != nil {
+		return err
+	}
+	took, err := a.own.Settle(ctx, slices.Collect(maps.Keys(names)))
+	if took {
+		a.logger.Warn("connection.person.gone", "hint", "an account at a site belonged to somebody who is not here any more: it acts for nobody until somebody takes it, which connections.save does")
+	}
+	return err
 }
 
 // stores are the open files by their names.

@@ -27,6 +27,9 @@ import (
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
+// kim is who presses.
+const kim int64 = 7
+
 func TestThePartsOfAnID(t *testing.T) {
 	for id, want := range map[string]struct {
 		site, number int64
@@ -112,7 +115,7 @@ func atWorkAt(t *testing.T, product forgeapi.Product) (s *Service, f *githubtest
 func over(t *testing.T, kind, web string, owners []string, client func() *forgeapi.Client) *Service {
 	t.Helper()
 	store := keep.New(storetest.DB(t, keep.Part))
-	c := keep.Connection{Key: "home", Kind: kind, Web: web, Account: "me", AccountID: 1, Owners: owners}
+	c := keep.Connection{Key: "home", Kind: kind, Web: web, Account: "me", AccountID: 1, Owners: owners, Person: kim}
 	if err := store.SaveConnection(t.Context(), &c, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -126,9 +129,9 @@ func over(t *testing.T, kind, web string, owners []string, client func() *forgea
 	done := make(chan struct{})
 	go func() { defer close(done); _ = rounds.Run(ctx) }()
 	t.Cleanup(func() { stop(); <-done })
-	s := New(t.Context(), &Service{Store: store, Open: open, OpenReading: open, Rounds: rounds, Who: func(context.Context) string { return "kim" }, May: func(context.Context, string) (bool, error) { return true, nil }, Logger: quiet})
+	s := New(t.Context(), &Service{Store: store, Open: open, OpenReading: open, Rounds: rounds, Caller: func(context.Context) (int64, string) { return kim, "kim" }, May: func(context.Context, string) (bool, error) { return true, nil }, Logger: quiet})
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		_, err := store.ItemAt(t.Context(), c.Site, "11", forge.KindPullRequest, 2)
+		_, _, err := store.ItemAt(t.Context(), kim, c.Site, "11", forge.KindPullRequest, 2)
 		if st, _ := rounds.Standing(c.ID); err == nil && !st.Read.IsZero() {
 			return s
 		}
@@ -151,7 +154,7 @@ func changes(f *githubtest.Fake, before int) (sent []string) {
 
 func last(t *testing.T, s *Service) keep.Action {
 	t.Helper()
-	all, err := s.Store.Actions(t.Context())
+	all, err := s.Store.Actions(t.Context(), keep.Everyone)
 	if err != nil || len(all) == 0 {
 		t.Fatalf("Actions = %+v, %v", all, err)
 	}
@@ -188,7 +191,7 @@ func TestWhatTheSiteDidIsToldWithoutItsEntry(t *testing.T) {
 	if _, err := s.close(t.Context(), "issues.close", forge.KindIssue, id); err != nil {
 		t.Fatal(err)
 	}
-	all, err := s.Store.Actions(t.Context())
+	all, err := s.Store.Actions(t.Context(), keep.Everyone)
 	if err != nil || len(all) != 2 || all[0].Result != keep.Done || all[1].Result != keep.Done {
 		t.Errorf("the log = %+v, %v, want both done", all, err)
 	}
@@ -289,7 +292,7 @@ func closed(t *testing.T, s *Service, id string) {
 // elsewhere gives the connection "home" another address.
 func elsewhere(t *testing.T, s *Service) {
 	t.Helper()
-	if err := s.Store.SaveConnection(t.Context(), &keep.Connection{Key: "home", Kind: "github", Web: "https://github.example", Account: "me", AccountID: 1}, 0); err != nil {
+	if err := s.Store.SaveConnection(t.Context(), &keep.Connection{Key: "home", Kind: "github", Web: "https://github.example", Account: "me", AccountID: 1, Person: kim}, 0); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -325,7 +328,7 @@ func TestAnActionGoesOnWhenItsCallerGoes(t *testing.T) {
 	if err != nil || a.Result != keep.Done {
 		t.Errorf("the close = %q, %v, want it done", a.Result, err)
 	}
-	needs, err := s.Store.Needs(t.Context())
+	needs, err := s.Store.Needs(t.Context(), keep.Everyone)
 	if err != nil || slices.ContainsFunc(needs, func(n keep.Need) bool { return n.Kind == "issue" }) {
 		t.Errorf("%+v, %v still waits, want the issue gone after the close", needs, err)
 	}
@@ -348,7 +351,7 @@ func TestAKeyThatEndsWhileTheSiteAnswers(t *testing.T) {
 	if sent := changes(f, before); len(sent) != 0 {
 		t.Errorf("%q was sent", sent)
 	}
-	if all, err := s.Store.Actions(t.Context()); err != nil || len(all) != 0 {
+	if all, err := s.Store.Actions(t.Context(), keep.Everyone); err != nil || len(all) != 0 {
 		t.Errorf("the log = %+v, %v, want nothing", all, err)
 	}
 }
@@ -405,7 +408,7 @@ func TestAnEndThatIsTwiceRefusedIsStillKnown(t *testing.T) {
 	if _, err := s.close(t.Context(), "issues.close", forge.KindIssue, id); err != nil {
 		t.Fatal(err)
 	}
-	all, err := s.Store.Actions(t.Context())
+	all, err := s.Store.Actions(t.Context(), keep.Everyone)
 	if err != nil || len(all) != 2 || all[1].Result != keep.Done {
 		t.Errorf("the log = %+v, %v, want the first told as done", all, err)
 	}

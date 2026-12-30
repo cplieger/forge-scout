@@ -106,7 +106,7 @@ func (s *Service) look(ctx context.Context, a *keep.Action, now time.Time) (ende
 	if err != nil {
 		how, why = keep.Refused, sites.Reason(err)
 	}
-	return true, errors.Join(s.ends(ctx, a, now, how, why), s.Rounds.Reread(ctx, &by, reader, &a.Target))
+	return true, errors.Join(s.ends(ctx, a, now, how, why), s.reread(ctx, &by, reader, &a.Target))
 }
 
 // waits keeps what is known of a that has not ended, or gives it up: ten minutes

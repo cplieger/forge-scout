@@ -14,7 +14,7 @@ import (
 // them on the default branch and a tenth not ended.
 func BenchmarkJudge(b *testing.B) {
 	s := keep.New(storetest.DB(b, keep.Part))
-	home := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com"}
+	home := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Shared: true}
 	if err := s.SaveConnection(b.Context(), home, 0); err != nil {
 		b.Fatal(err)
 	}

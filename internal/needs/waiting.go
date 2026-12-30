@@ -27,6 +27,8 @@ type Waiting struct {
 	// Item is where the item is, empty for a line of runs.
 	Item   forge.Address
 	RepoID int64
+	// Person is for whom alone it waits, 0 for everybody.
+	Person int64
 	// Run is the run that shows it, 0 for an item.
 	Run int64
 }

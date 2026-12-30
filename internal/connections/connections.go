@@ -30,6 +30,8 @@ type Config struct {
 	Logger *slog.Logger
 	// Options are those of the clients that read by themselves.
 	Options []forgeapi.Option
+	// People are the names of all who have an account here.
+	People func(ctx context.Context) (map[int64]string, error)
 }
 
 // Service is all connections.
@@ -39,12 +41,14 @@ type Service struct {
 	custody   *creds.Custody
 	connector *forgewire.Connector
 	options   []forgeapi.Option
+	people    func(ctx context.Context) (map[int64]string, error)
 	standing  func(connection int64) (poll.Standing, bool)
+	judge     func(ctx context.Context, site int64) error
 }
 
 // New builds the service over the stored connections. It asks no site.
 func New(c *Config) (*Service, error) {
-	s := &Service{store: c.Store, keys: c.Keys, options: append([]forgeapi.Option{forgeapi.WithLogger(c.Logger)}, c.Options...)}
+	s := &Service{store: c.Store, keys: c.Keys, people: c.People, options: append([]forgeapi.Option{forgeapi.WithLogger(c.Logger)}, c.Options...)}
 	s.custody = creds.NewCustody(keeper{s}, creds.WithLogger(c.Logger))
 	var err error
 	s.connector, err = forgewire.New(forgewire.Config{Custody: s.custody, ClientOptions: []forgeapi.Option{forgeapi.WithLogger(c.Logger)}, Logger: c.Logger})
@@ -143,12 +147,19 @@ var families = map[string]forgeapi.Family{
 	forgeapi.FamilyGitHub.String(): forgeapi.FamilyGitHub, forgeapi.FamilyGitLab.String(): forgeapi.FamilyGitLab, forgeapi.FamilyGitea.String(): forgeapi.FamilyGitea,
 }
 
-func draft(_ context.Context, key string, r *Request) (*forgewire.Draft, error) {
+func (s *Service) draft(ctx context.Context, key string, r *Request) (*forgewire.Draft, error) {
 	if key != "" {
 		if err := new(wire.ConnectionID).UnmarshalText([]byte(key)); err != nil {
 			return nil, fmt.Errorf("%w: %w", forgewire.ErrDraftInvalid, err)
 		}
 	}
+	if err := s.mayDraft(ctx, key, r); err != nil {
+		return nil, err
+	}
+	return draftOf(r)
+}
+
+func draftOf(r *Request) (*forgewire.Draft, error) {
 	d := &forgewire.Draft{
 		Connection: forgeapi.Connection{WebBaseURL: string(r.WebURL), APIBaseURL: string(r.APIURL), Family: families[string(r.Kind)]},
 		Reach:      forgewire.Reach{PrivateAddresses: r.HomeNetwork},
@@ -171,6 +182,7 @@ func (s *Service) save(ctx context.Context, v *forgewire.Saving, r *Request) err
 		Key: v.Key, Name: string(r.Name), Kind: v.Record.Family.String(), Web: v.Record.WebBaseURL, API: v.Connection.APIBaseURL,
 		Home: v.Reach.PrivateAddresses, Account: v.Record.Account, AccountID: v.Record.AccountID, Binding: v.Record.Binding, Owners: r.Owners.each(),
 	}
+	c.Person, _ = person(ctx)
 	if v.Stored != nil {
 		token, err := s.seal(v.Key, v.Stored)
 		if err != nil {
@@ -182,6 +194,9 @@ func (s *Service) save(ctx context.Context, v *forgewire.Saving, r *Request) err
 }
 
 func (s *Service) remove(ctx context.Context, v *forgewire.Removing) error {
+	if err := s.mayChange(ctx, v.Key); err != nil {
+		return err
+	}
 	was, err := s.store.RemoveConnection(ctx, v.Key, v.Expected)
 	if err != nil {
 		return refusal(err)

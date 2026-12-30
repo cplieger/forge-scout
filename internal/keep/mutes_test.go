@@ -47,10 +47,10 @@ func TestAMuteHoldsWhileItsReasonIsTheSame(t *testing.T) {
 				return all
 			}
 			seen := judge(0, []needs.Waiting{tc.mute})[0]
-			if ok, err := s.Mute(t.Context(), seen.ID, "another", "me", at(0)); ok || err != nil {
+			if ok, err := s.Mute(t.Context(), keep.Everyone, seen.ID, "another", "me", at(0)); ok || err != nil {
 				t.Fatalf("Mute of what changed since it was seen = %v, %v, want nothing muted", ok, err)
 			}
-			if ok, err := s.Mute(t.Context(), seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
+			if ok, err := s.Mute(t.Context(), keep.Everyone, seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
 				t.Fatalf("Mute = %v, %v", ok, err)
 			}
 			for _, st := range tc.then {
@@ -75,11 +75,11 @@ func TestUnmute(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := waiting(t, s)
-	if ok, err := s.Mute(t.Context(), all[0].ID, "a1", "me", at(0)); !ok || err != nil {
+	if ok, err := s.Mute(t.Context(), keep.Everyone, all[0].ID, "a1", "me", at(0)); !ok || err != nil {
 		t.Fatalf("Mute = %v, %v", ok, err)
 	}
 	for _, want := range []bool{true, false} {
-		if ok, err := s.Unmute(t.Context(), all[0].ID); ok != want || err != nil {
+		if ok, err := s.Unmute(t.Context(), keep.Everyone, all[0].ID); ok != want || err != nil {
 			t.Errorf("Unmute = %v, %v, want %v", ok, err, want)
 		}
 	}
@@ -106,7 +106,7 @@ func TestAMuteOutlivesTheTablesBeingReadAgain(t *testing.T) {
 			waits := needs.Waiting{Reason: reason, Item: h.Item.Address(), RepoID: 11, Mark: "a1"}
 			save(t, s, site, first, []forge.Held{h})
 			seen := judge(0, waits)[0]
-			if ok, err := s.Mute(t.Context(), seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
+			if ok, err := s.Mute(t.Context(), keep.Everyone, seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
 				t.Fatalf("Mute = %v, %v", ok, err)
 			}
 			if err := s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
@@ -147,7 +147,7 @@ func TestAMuteEndsWithAnItemThatLeaves(t *testing.T) {
 	save(t, s, site, first, []forge.Held{h})
 	save(t, s, site, second, []forge.Held{h})
 	seen := judge(0, waits)[0]
-	if ok, err := s.Mute(t.Context(), seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
+	if ok, err := s.Mute(t.Context(), keep.Everyone, seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
 		t.Fatalf("Mute = %v, %v", ok, err)
 	}
 	leave(first, 1)
@@ -180,7 +180,7 @@ func TestAMuteOfWhatIsLeftOutDoesNotAge(t *testing.T) {
 		}
 		save(t, s, site, first, []forge.Held{h})
 		judge(1, reason)
-		if ok, err := s.Mute(t.Context(), waiting(t, s)[0].ID, "", "me", at(1)); !ok || err != nil {
+		if ok, err := s.Mute(t.Context(), keep.Everyone, waiting(t, s)[0].ID, "", "me", at(1)); !ok || err != nil {
 			t.Fatalf("Mute = %v, %v", ok, err)
 		}
 		repo := forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main", LeftOut: leftOut}

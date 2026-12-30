@@ -144,7 +144,8 @@ func (q *ItemQuery) before(a, b *Item) int {
 }
 
 func (v *View) issues(ctx context.Context, c httpwire.Call[none, ItemQuery, none, none]) (l httpwire.List[Item], err error) {
-	all, err := v.Store.OpenItems(ctx, forge.KindIssue)
+	person, _ := v.Caller(ctx)
+	all, err := v.Store.OpenItems(ctx, person, forge.KindIssue)
 	if err != nil {
 		return l, err
 	}
@@ -152,7 +153,8 @@ func (v *View) issues(ctx context.Context, c httpwire.Call[none, ItemQuery, none
 }
 
 func (v *View) pulls(ctx context.Context, c httpwire.Call[none, PullQuery, none, none]) (l httpwire.List[Pull], err error) {
-	all, err := v.Store.OpenItems(ctx, forge.KindPullRequest)
+	person, _ := v.Caller(ctx)
+	all, err := v.Store.OpenItems(ctx, person, forge.KindPullRequest)
 	if err != nil {
 		return l, err
 	}

@@ -517,11 +517,12 @@ func openLines(all []keep.OpenCount, bounds []time.Time, still map[int64]bool) [
 	return lines
 }
 
-// Count keeps how much is open at a site now, as the lists have it.
+// Count keeps how much is open at a site now, as the lists have it for all people
+// together. What waits for two of them counts once.
 func (v *View) Count(ctx context.Context, site int64) error {
 	c := keep.OpenCount{At: time.Now(), Site: site}
 	for kind, n := range map[forge.Kind]*int{forge.KindPullRequest: &c.Pulls, forge.KindIssue: &c.Issues} {
-		all, err := v.Store.OpenItems(ctx, kind)
+		all, err := v.Store.OpenItems(ctx, keep.Everyone, kind)
 		if err != nil {
 			return err
 		}
@@ -531,15 +532,17 @@ func (v *View) Count(ctx context.Context, site int64) error {
 			}
 		}
 	}
-	all, err := v.Store.Needs(ctx)
+	all, err := v.Store.Needs(ctx, keep.Everyone)
 	if err != nil {
 		return err
 	}
+	counted := map[string]bool{}
 	for i := range all {
 		if all[i].Site == site && all[i].MutedAt.IsZero() && !v.leavesOut(&all[i]) {
-			c.Waiting++
+			counted[thing(&all[i])+string(all[i].Reason)] = true
 		}
 	}
+	c.Waiting = len(counted)
 	return v.Store.SaveOpen(ctx, &c)
 }
 

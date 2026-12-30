@@ -18,7 +18,8 @@ CREATE TABLE actions(
   result      text    not null check(result in ('pending', 'done', 'refused', 'unknown')),
   reason      text    not null,
   ticket      text    not null,
-  by_queue    integer not null check(by_queue in (0, 1))
+  by_queue    integer not null check(by_queue in (0, 1)),
+  person      integer
 ) strict;
 CREATE TABLE batches(
   id        integer primary key autoincrement,
@@ -47,8 +48,11 @@ CREATE TABLE connections(
   account_id integer not null,
   binding    integer not null,
   token      text,
+  person     integer,
+  shared     integer not null check(shared in (0, 1)),
   revision   integer not null,
-  created_at integer not null
+  created_at integer not null,
+  check(shared = 0 or person is null)
 ) strict;
 CREATE TABLE counted_repositories(
   site   integer not null references sites on delete cascade,
@@ -172,7 +176,7 @@ CREATE TABLE mutes(
   muted_by   text    not null,
   muted_at   integer not null,
   gone_at    integer,
-  unique(site, repository, kind, number, workflow, branch, head, finding, reason)
+  person     integer
 ) strict;
 CREATE TABLE open_counts(
   site       integer not null references sites on delete cascade,
@@ -193,6 +197,7 @@ CREATE TABLE queue_departures(
   merged     integer not null check(merged in (0, 1)),
   entered_at integer not null,
   left_at    integer not null,
+  person     integer,
   unique(site, repository, number, entered_at)
 ) strict;
 CREATE TABLE queue_places(
@@ -320,7 +325,8 @@ CREATE TABLE waiting(
   run        integer not null,
   since_at   integer,
   up_at      integer,
-  mark       text    not null
+  mark       text    not null,
+  person     integer
 ) strict;
 CREATE TABLE workflow_off_since(
   site       integer not null references sites on delete cascade,
@@ -348,6 +354,7 @@ CREATE INDEX counted_runs_timed on counted_runs(started_at, workflow, took_ms, r
 CREATE INDEX items_by_repository on items(site, repo_number);
 CREATE INDEX kept_by_item on kept(item);
 CREATE INDEX kept_quiet on kept(connection) where quiet > 0;
+CREATE UNIQUE INDEX mutes_by_line on mutes(site, repository, kind, number, workflow, branch, head, finding, reason, ifnull(person, 0));
 CREATE INDEX queue_departures_by_time on queue_departures(left_at);
 CREATE INDEX queue_places_by_connection on queue_places(connection);
 CREATE INDEX repositories_by_ref on repositories(site, ref);
@@ -357,5 +364,5 @@ CREATE INDEX run_walks_by_repository on run_walks(site, repository);
 CREATE INDEX runs_by_line on runs(site, repository, workflow, branch, started_at);
 CREATE INDEX runs_pending on runs(site, repository, workflow, branch) where verdict = 'pending';
 CREATE INDEX waiting_by_band on waiting(site, band, since_at, id);
-CREATE UNIQUE INDEX waiting_items on waiting(item, reason) where item is not null;
+CREATE UNIQUE INDEX waiting_items on waiting(item, reason, ifnull(person, 0)) where item is not null;
 CREATE UNIQUE INDEX waiting_lines on waiting(site, repository, workflow, branch, head, finding, reason) where item is null;

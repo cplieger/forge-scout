@@ -65,7 +65,7 @@ func home(t *testing.T) (*githubtest.Fake, *poll.Connection) {
 	f, r := gitHub(t, "app")
 	s := keep.New(storetest.DB(t, keep.Part))
 	c := &poll.Connection{Reader: r, Store: s, Owners: []string{"me"}}
-	at := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com"}
+	at := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Shared: true}
 	if err := s.SaveConnection(t.Context(), at, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -76,7 +76,7 @@ func home(t *testing.T) (*githubtest.Fake, *poll.Connection) {
 // waiting is what waits.
 func waiting(t *testing.T, s *keep.Store) (all []keep.Waits) {
 	t.Helper()
-	needs, err := s.Needs(t.Context())
+	needs, err := s.Needs(t.Context(), keep.Everyone)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -198,7 +198,7 @@ func turn(t *testing.T, c *poll.Connection, minute int) (changed bool, all []kee
 			t.Fatal(err)
 		}
 	}
-	site := poll.Site{Store: c.Store, ID: c.Site, Persons: []string{"Me", "work"}}
+	site := poll.Site{Store: c.Store, ID: c.Site, Accounts: []poll.Account{{Login: "Me", Shared: true}, {Login: "work", Shared: true}}}
 	_, changed, err := site.Judge(t.Context(), at(minute))
 	if err != nil {
 		t.Fatal(err)
@@ -239,7 +239,7 @@ func TestTwoAccountsAtOneSiteAreJudgedTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := &keep.Connection{Key: "work", Kind: "github", Web: "https://github.com"}
+	at := &keep.Connection{Key: "work", Kind: "github", Web: "https://github.com", Shared: true}
 	if err := c.Store.SaveConnection(t.Context(), at, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -674,7 +674,7 @@ func TestAReviewThatWasGivenIsNotAskedForAtGitLab(t *testing.T) {
 // the app looked.
 func news(t *testing.T, c *poll.Connection) (numbers []int) {
 	t.Helper()
-	site := poll.Site{Store: c.Store, ID: c.Site, Persons: []string{"me"}}
+	site := poll.Site{Store: c.Store, ID: c.Site, Accounts: []poll.Account{{Login: "me", Shared: true}}}
 	if _, _, err := site.Judge(t.Context(), at(0)); err != nil {
 		t.Fatal(err)
 	}

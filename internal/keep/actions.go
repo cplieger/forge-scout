@@ -70,23 +70,62 @@ type Action struct {
 	Target
 	// Number is the action's own.
 	Number int64
+	// Person is who alone sees it, 0 for everybody.
+	Person int64
 }
 
-// Actor is the connection that acts on an item, a run or a workflow of a repository:
-// one that may push there, before one of which nobody knows, before the others; the
-// oldest of those. It is [ErrNoActor] where none sees the item now.
-func (s *Store) Actor(ctx context.Context, site, repository int64, item *forge.Address) (Connection, error) {
-	where := `join repository_owners o on o.connection = c.id and o.number = ? where c.site = ? order by o.push = 1 desc, o.push = 0 desc, c.id limit 1`
-	args := []any{repository, site}
+// Actor is the connection that acts for person on an item, a run or a workflow of a
+// repository: an account of theirs at the site, also one that has never seen it where
+// none of theirs has, since the site knows best what it may do there. Everybody's account
+// acts where theirs may not push, or they have none. It is [ErrNotTheirs] where only
+// others have an account, and [ErrNoActor] where nobody sees the item now.
+func (s *Store) Actor(ctx context.Context, person, site, repository int64, item *forge.Address) (Connection, error) {
+	if _, err := s.Reader(ctx, person, site, repository, item); err != nil {
+		return Connection{}, err
+	}
+	const own, sees = "c.person is @person", "coalesce(k.item, o.number) is not null"
+	c, err := s.through(ctx, theirs+` order by case when `+sees+` and coalesce(o.push, 0) <> 2 then iif(`+own+`, 0, 2) when `+sees+` then iif(`+own+`, 3, 4)
+		when `+own+` then iif(max(`+own+` and `+sees+`) over (), 5, 1) else 6 end, coalesce(o.push, 0) = 1 desc, c.id limit 1`, person, 0, site, repository, item)
+	if errors.Is(err, ErrNoActor) {
+		err = ErrNotTheirs
+	}
+	return c, err
+}
+
+// Reader is the connection that reads for person what they see, their own before the
+// others.
+func (s *Store) Reader(ctx context.Context, person, site, repository int64, item *forge.Address) (Connection, error) {
+	which := knows // what an owner has whom a connection names, all see
 	if item != nil {
-		where = `join kept k on k.connection = c.id join items i on i.id = k.item left join repository_owners o on o.connection = c.id and o.number = i.repo_number
-			where i.site = ? and i.repo_ref = ? and i.kind = ? and i.number = ? and k.lost_at is null
-			order by coalesce(o.push, 0) = 1 desc, coalesce(o.push, 0) = 0 desc, c.id limit 1`
-		args = []any{site, item.Repo, item.Kind, item.Number}
+		which = "k.item is not null and " + shown
+	}
+	return s.through(ctx, which+` order by c.person is @person desc, c.shared desc, coalesce(o.push, 0) = 1 desc, c.id limit 1`, person, 0, site, repository, item)
+}
+
+// Seer is a connection that sees what by acted on: by itself where it does.
+func (s *Store) Seer(ctx context.Context, by *Connection, repository int64, item *forge.Address) (Connection, error) {
+	which := knows
+	if item != nil {
+		which = "k.item is not null"
+	}
+	return s.through(ctx, which+` order by c.id = @first desc, c.id limit 1`, Everyone, by.ID, by.Site, repository, item)
+}
+
+// knows holds where the connection knows the repository, since it names the owner.
+const knows = "o.number is not null"
+
+// through is the first of the connections at site that which leaves, or [ErrNoActor]. k
+// is what keeps the item for each, and o what each knows of the repository.
+func (s *Store) through(ctx context.Context, which string, person, first, site, repository int64, item *forge.Address) (Connection, error) {
+	if item == nil {
+		item = &forge.Address{}
 	}
 	var all []Connection
 	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		all, err = connections(ctx, tx, where, args...)
+		all, err = connections(ctx, tx, `left join items i on i.site = c.site and i.repo_ref = ?1 and i.kind = ?2 and i.number = ?3
+				left join kept k on k.connection = c.id and k.item = i.id and k.lost_at is null
+				left join repository_owners o on o.connection = c.id and o.number = ?4
+			where c.site = ?5 and `+which, item.Repo, item.Kind, item.Number, repository, site, sql.Named("person", person), sql.Named("first", first))
 		return err
 	})
 	if err == nil && len(all) == 0 {
@@ -133,9 +172,9 @@ func (s *Store) Begin(ctx context.Context, a *Action) error {
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `insert into actions(site, web, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, by_queue, result, reason, ticket)
-			values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', '') returning id`,
-			a.Site, a.Web, a.Connection, a.What, a.Repo.ForgeID, a.Repo.Ref, a.Repo.Path, a.Kind, a.ID, a.Title, a.URL, a.Detail, a.Who, a.Began.UnixMilli(), a.ByQueue).Scan(&number); err != nil {
+		if err := tx.QueryRowContext(ctx, `insert into actions(site, web, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, by_queue, person, result, reason, ticket)
+			values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), 'pending', '', '') returning id`,
+			a.Site, a.Web, a.Connection, a.What, a.Repo.ForgeID, a.Repo.Ref, a.Repo.Path, a.Kind, a.ID, a.Title, a.URL, a.Detail, a.Who, a.Began.UnixMilli(), a.ByQueue, a.Person).Scan(&number); err != nil {
 			return err
 		}
 		if a.Step != nil {
@@ -192,17 +231,20 @@ func (s *Store) Interrupted(ctx context.Context) error {
 	})
 }
 
-// Actions is the action log, the newest first.
-func (s *Store) Actions(ctx context.Context) ([]Action, error) {
-	return read(ctx, s, func(r *sql.Rows) (Action, error) { return scanAction(r) }, `select `+actionColumns+` from actions a order by a.id desc`)
+// Actions is the action log as person sees it, the newest first.
+func (s *Store) Actions(ctx context.Context, person int64) ([]Action, error) {
+	return read(ctx, s, func(r *sql.Rows) (Action, error) { return scanAction(r) }, `select `+actionColumns+` from actions a where `+open+` order by a.id desc`, sql.Named("person", person))
 }
 
-const actionColumns = `a.id, a.site, a.web, a.connection, a.what, a.repository, a.ref, a.path, a.kind, a.number, a.title, a.url, a.detail, a.who, a.began_at, a.ended_at, a.result, a.reason, a.ticket, a.by_queue`
+// open holds where the action a is one that the person sees.
+const open = `(a.person is null or a.person = @person or @person = ` + everyone + `)`
+
+const actionColumns = `a.id, a.site, a.web, a.connection, a.what, a.repository, a.ref, a.path, a.kind, a.number, a.title, a.url, a.detail, a.who, a.began_at, a.ended_at, a.result, a.reason, a.ticket, a.by_queue, ifnull(a.person, 0)`
 
 func scanAction(r *sql.Rows, more ...any) (a Action, err error) {
 	var began int64
 	var ended sql.NullInt64
-	err = r.Scan(append([]any{&a.Number, &a.Site, &a.Web, &a.Connection, &a.What, &a.Repo.ForgeID, &a.Repo.Ref, &a.Repo.Path, &a.Kind, &a.ID, &a.Title, &a.URL, &a.Detail, &a.Who, &began, &ended, &a.Result, &a.Reason, &a.Ticket, &a.ByQueue}, more...)...)
+	err = r.Scan(append([]any{&a.Number, &a.Site, &a.Web, &a.Connection, &a.What, &a.Repo.ForgeID, &a.Repo.Ref, &a.Repo.Path, &a.Kind, &a.ID, &a.Title, &a.URL, &a.Detail, &a.Who, &began, &ended, &a.Result, &a.Reason, &a.Ticket, &a.ByQueue, &a.Person}, more...)...)
 	a.Began, a.Ended = time.UnixMilli(began).UTC(), timeOf(ended)
 	return a, err
 }
@@ -212,26 +254,31 @@ func scanAction(r *sql.Rows, more ...any) (a Action, err error) {
 var (
 	ErrNoTarget = errors.New("keep: nothing is stored under this id")
 	ErrNoActor  = errors.New("keep: no connection sees this now")
+	// ErrNotTheirs says that only accounts of others see it.
+	ErrNotTheirs = errors.New("keep: no account of the person sees this")
 )
 
-// ItemAt is an open item by its repository, which is the site's number for it or,
-// where that is not known, how the library addresses it.
-func (s *Store) ItemAt(ctx context.Context, site int64, repository string, kind forge.Kind, number int64) (it forge.Item, err error) {
+// ItemAt is an open item that person sees, by its repository, which is the site's number
+// for it or, where that is not known, how the library addresses it. alone says that
+// nobody else sees it.
+func (s *Store) ItemAt(ctx context.Context, person, site int64, repository string, kind forge.Kind, number int64) (it forge.Item, alone bool, err error) {
 	id, byRef := repositoryOf(repository)
-	all, err := read(ctx, s, func(r *sql.Rows) (forge.Item, error) {
-		h, _, failed := scanHeld(r)
+	it, err = first(read(ctx, s, func(r *sql.Rows) (forge.Item, error) {
+		h, _, failed := scanHeld(r, &alone)
 		return h.Item, failed
 	}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
 			i.checks, i.mergeable, i.changes_requested, i.by_queue, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
-			i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), min(k.lost_at), min(k.hidden)
-		from items i join kept k on k.item = i.id where i.site = ? and iif(?, i.repo_ref = ?, i.repo_number = ?) and i.kind = ? and i.number = ? group by i.id`,
-		site, byRef, repository, id, kind, number)
-	return first(all, err)
+			i.asked_at, max(k.owner), max(k.listed), max(k.opened and `+theirs+`), max(k.assigned and `+theirs+`), max(k.review and `+theirs+`), min(k.lost_at), min(k.hidden),
+			max(k.listed or c.shared) = 0
+		from items i join kept k on k.item = i.id join connections c on c.id = k.connection
+		where i.site = @site and iif(@by_ref, i.repo_ref = @ref, i.repo_number = @repository) and i.kind = @kind and i.number = @number and `+shown+` group by i.id`,
+		sql.Named("site", site), sql.Named("by_ref", byRef), sql.Named("ref", repository), sql.Named("repository", id), sql.Named("kind", kind), sql.Named("number", number), sql.Named("person", person)))
+	return it, alone, err
 }
 
-// ClosedAt is the last close of an item from here, its repository as it is called
-// today.
-func (s *Store) ClosedAt(ctx context.Context, site int64, repository string, kind forge.Kind, number int64) (Action, error) {
+// ClosedAt is the last close of an item from here that person sees, its repository as it
+// is called today.
+func (s *Store) ClosedAt(ctx context.Context, person, site int64, repository string, kind forge.Kind, number int64) (Action, error) {
 	id, byRef := repositoryOf(repository)
 	return first(read(ctx, s, func(r *sql.Rows) (Action, error) {
 		var ref, path string
@@ -240,8 +287,8 @@ func (s *Store) ClosedAt(ctx context.Context, site int64, repository string, kin
 		return a, err
 	}, `select `+actionColumns+`, coalesce(p.ref, a.ref), coalesce(p.path, a.path) from actions a
 			left join repositories p on p.site = a.site and p.number = a.repository
-		where a.what like '%.close' and a.result <> 'refused' and a.site = ? and iif(?, a.ref = ?, a.repository = ?) and a.kind = ? and a.number = ? order by a.id desc limit 1`,
-		site, byRef, repository, id, kind, number))
+		where a.what like '%.close' and a.result <> 'refused' and a.site = ?1 and iif(?2, a.ref = ?3, a.repository = ?4) and a.kind = ?5 and a.number = ?6 and `+open+` order by a.id desc limit 1`,
+		site, byRef, repository, id, kind, number, sql.Named("person", person)))
 }
 
 func repositoryOf(s string) (id int64, byRef bool) {

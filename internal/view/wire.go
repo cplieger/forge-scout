@@ -126,6 +126,9 @@ type Need struct {
 	Draft  bool   `json:"draft,omitempty"`
 	// New says that it came up since the caller last left the list.
 	New bool `json:"new"`
+	// Mine says that it waits for an account of the caller alone, and nobody else sees
+	// this row.
+	Mine bool `json:"mine"`
 }
 
 // Number is the number of an item in its repository.
@@ -145,6 +148,8 @@ type NeedQuery struct {
 	New bool `json:"new,omitempty"`
 	// Muted chooses what is muted in place of what is not.
 	Muted bool `json:"muted,omitempty"`
+	// Mine chooses what waits for an account of the caller alone.
+	Mine bool `json:"mine,omitempty"`
 	httpwire.Page
 }
 

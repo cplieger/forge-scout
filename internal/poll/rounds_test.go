@@ -49,7 +49,7 @@ func TestRoundsFollowTheConnections(t *testing.T) {
 		closed.Add(1)
 	}()
 
-	at := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}}
+	at := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}, Shared: true}
 	if err := s.SaveConnection(t.Context(), at, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -82,10 +82,10 @@ func TestRoundsFollowTheConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v, err = s.ChangeConnection(t.Context(), "home", v.Revision, "another name", []string{"me"}); err != nil {
+	if v, err = s.ChangeConnection(t.Context(), &keep.Connection{Key: "home", Revision: v.Revision, Name: "another name", Owners: []string{"me"}, Shared: true}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ChangeConnection(t.Context(), "home", v.Revision, "another name", []string{"somebody"}); err != nil {
+	if _, err := s.ChangeConnection(t.Context(), &keep.Connection{Key: "home", Revision: v.Revision, Name: "another name", Owners: []string{"somebody"}, Shared: true}); err != nil {
 		t.Fatal(err)
 	}
 	until(t, "a new reading for the new owner", func() bool { return opened.Load() == before+1 })
@@ -129,7 +129,7 @@ func TestASavedCheckStartsAStoppedReadingAgain(t *testing.T) {
 		}
 		return f.Client(t, "ghp_test"), nil
 	})
-	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}, Binding: 7}
+	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}, Binding: 7, Shared: true}
 	if err := s.SaveConnection(t.Context(), &c, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +169,7 @@ func TestTwoReadingsOfAConnectionNeverMeet(t *testing.T) {
 			return ctx.Err()
 		}})), nil
 	})
-	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}}
+	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}, Shared: true}
 	if err := s.SaveConnection(t.Context(), &c, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -178,7 +178,7 @@ func TestTwoReadingsOfAConnectionNeverMeet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ChangeConnection(t.Context(), "home", v.Revision, "", []string{"other"}); err != nil {
+	if _, err := s.ChangeConnection(t.Context(), &keep.Connection{Key: "home", Revision: v.Revision, Name: "", Owners: []string{"other"}, Shared: true}); err != nil {
 		t.Fatal(err)
 	}
 	until(t, "the next reading", func() bool { return opened.Load() == 2 })

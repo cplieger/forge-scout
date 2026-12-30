@@ -37,7 +37,7 @@ func TestAMergeIsFollowedToItsEnd(t *testing.T) {
 	if got := last(t, s); err != nil || left != 0 || got.Result != keep.Done || got.Ended.IsZero() || got.Ticket != "" {
 		t.Errorf("after a look %d wait, %v, and the log has %+v, want it done", left, err, got)
 	}
-	if _, err := s.Store.ItemAt(t.Context(), 1, "11", forge.KindPullRequest, 2); err == nil {
+	if _, _, err := s.Store.ItemAt(t.Context(), kim, 1, "11", forge.KindPullRequest, 2); err == nil {
 		t.Error("the merged pull request is still listed")
 	}
 	if pr := f.Pulls.Get("me/app", 2); pr.State != "MERGED" {
@@ -127,7 +127,7 @@ func TestNothingElseIsPressedWhileAMergeWaits(t *testing.T) {
 		if sent := changes(f, before); len(sent) != 0 {
 			t.Errorf("%s a restart: %q was sent", when, sent)
 		}
-		s = New(t.Context(), &Service{Store: s.Store, Open: s.Open, OpenReading: s.OpenReading, Rounds: s.Rounds, Who: s.Who, May: s.May, Logger: s.Logger})
+		s = New(t.Context(), &Service{Store: s.Store, Open: s.Open, OpenReading: s.OpenReading, Rounds: s.Rounds, Caller: s.Caller, May: s.May, Logger: s.Logger})
 	}
 	if got := last(t, s); got.Result != keep.Pending || got.Ticket != "t" {
 		t.Errorf("after a restart the log has %+v, want the merge waiting still", got)

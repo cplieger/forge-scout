@@ -57,7 +57,8 @@ func (s *Service) start(ctx context.Context, b *keep.Batch, do steps) error {
 	if s.runs.stop != nil {
 		return errBusy
 	}
-	b.Began, b.Who, b.Owner = time.Now(), s.Who(ctx), httpwire.PrincipalOf(ctx).Credential()
+	_, name := s.Caller(ctx)
+	b.Began, b.Who, b.Owner = time.Now(), name, httpwire.PrincipalOf(ctx).Credential()
 	if err := s.Store.BeginBatch(ctx, b); err != nil {
 		return err
 	}

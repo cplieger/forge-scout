@@ -37,8 +37,12 @@ type Connection struct {
 	Binding int64
 	// Revision grows with every change a person makes.
 	Revision int64
+	// Person is whose account it is, 0 for nobody's.
+	Person int64
 	// Home says that a person allowed an address of the home network.
 	Home bool
+	// Shared says that the account is everybody's, and Person is 0.
+	Shared bool
 }
 
 // Why a connection is not saved.
@@ -82,10 +86,10 @@ func connections(ctx context.Context, tx *sqlitestore.Tx, which string, args ...
 	all, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (c Connection, err error) {
 		var token sql.NullString
 		var created int64
-		err = r.Scan(&c.ID, &c.Key, &c.Site, &c.Kind, &c.Web, &c.Name, &c.API, &c.Home, &c.Account, &c.AccountID, &c.Binding, &token, &c.Revision, &created)
+		err = r.Scan(&c.ID, &c.Key, &c.Site, &c.Kind, &c.Web, &c.Name, &c.API, &c.Home, &c.Account, &c.AccountID, &c.Binding, &token, &c.Person, &c.Shared, &c.Revision, &created)
 		c.Token, c.Created = token.String, time.UnixMilli(created).UTC()
 		return c, err
-	}, `select c.id, c.key, c.site, s.kind, s.web, c.name, c.api, c.home, c.account, c.account_id, c.binding, c.token, c.revision, c.created_at
+	}, `select c.id, c.key, c.site, s.kind, s.web, c.name, c.api, c.home, c.account, c.account_id, c.binding, c.token, ifnull(c.person, 0), c.shared, c.revision, c.created_at
 		from connections c join sites s on s.id = c.site `+which, args...)
 	if err != nil {
 		return nil, err
@@ -106,7 +110,8 @@ func connections(ctx context.Context, tx *sqlitestore.Tx, which string, args ...
 // SaveConnection writes c, new or in the place of the one with its key, whose
 // binding is expected, 0 for none. An empty Token leaves the stored credential.
 // Its site is the one at c.Web: a connection that moves takes its site along, so
-// everything that hangs on the site stays.
+// everything that hangs on the site stays. Whose the account is stays too, but one that
+// is nobody's becomes the account of who connects it again.
 func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int64) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		was, err := connectionAt(ctx, tx, c.Key)
@@ -122,12 +127,12 @@ func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int6
 		if c.Site, err = siteOf(ctx, tx, &was, c); err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `insert into connections(key, site, name, api, home, account, account_id, binding, token, revision, created_at)
-				values(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, nullif(?9, ''), `+anew+`, ?10)
+		if err := tx.QueryRowContext(ctx, `insert into connections(key, site, name, api, home, account, account_id, binding, token, person, shared, revision, created_at)
+				values(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, nullif(?9, ''), nullif(?11, 0), ?12, `+anew+`, ?10)
 			on conflict(key) do update set site = ?2, name = ?3, api = ?4, home = ?5, account = ?6, account_id = ?7,
-				binding = ?8, token = coalesce(nullif(?9, ''), token), revision = `+anew+`
+				binding = ?8, token = coalesce(nullif(?9, ''), token), person = iif(shared, null, ifnull(person, excluded.person)), revision = `+anew+`
 			returning id`,
-			c.Key, c.Site, c.Name, c.API, c.Home, c.Account, c.AccountID, c.Binding, c.Token, time.Now().UnixMilli()).Scan(&c.ID); err != nil {
+			c.Key, c.Site, c.Name, c.API, c.Home, c.Account, c.AccountID, c.Binding, c.Token, time.Now().UnixMilli(), c.Person, c.Shared).Scan(&c.ID); err != nil {
 			return err
 		}
 		return saveOwners(ctx, tx, c.ID, c.Owners)
@@ -200,25 +205,29 @@ func saveOwners(ctx context.Context, tx *sqlitestore.Tx, connection int64, owner
 	return err
 }
 
-// ChangeConnection gives the connection with key another name and other owners,
-// where it is still at revision.
-func (s *Store) ChangeConnection(ctx context.Context, key string, revision int64, name string, owners []string) (c Connection, _ error) {
+// ChangeConnection gives the connection with the key of to its name, its owners and
+// whose it is, where it is still at the revision of to. What waits only because the
+// account is somebody else's by now is no news.
+func (s *Store) ChangeConnection(ctx context.Context, to *Connection) (c Connection, _ error) {
 	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		was, err := connectionAt(ctx, tx, key)
+		was, err := connectionAt(ctx, tx, to.Key)
 		if err != nil {
 			return err
 		}
-		if was.Revision != revision {
+		if was.Revision != to.Revision {
 			return ErrChangedConnection
 		}
 		err = errors.Join(
-			exec(ctx, tx, `update connections set name = ?, revision = `+anew+` where id = ?`, name, was.ID),
-			saveOwners(ctx, tx, was.ID, owners),
+			exec(ctx, tx, `update connections set name = ?, person = nullif(?, 0), shared = ?, revision = `+anew+` where id = ?`, to.Name, to.Person, to.Shared, was.ID),
+			saveOwners(ctx, tx, was.ID, to.Owners),
 		)
+		if was.Person != to.Person || was.Shared != to.Shared {
+			err = errors.Join(err, exec(ctx, tx, `update kept set quiet = 1 where connection = ? and quiet = 0`, was.ID))
+		}
 		if err != nil {
 			return err
 		}
-		c, err = connectionAt(ctx, tx, key)
+		c, err = connectionAt(ctx, tx, to.Key)
 		return err
 	})
 	return c, err

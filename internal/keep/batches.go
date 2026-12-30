@@ -117,17 +117,18 @@ func interrupt(ctx context.Context, tx *sqlitestore.Tx, now time.Time) error {
 }
 
 const batchQuery = `select b.id, b.kind, b.verb, b.who, b.owner, b.began_at, b.ended_at, b.state, b.reason, s.kind, s.target, s.action,
-		coalesce(a.result, s.result), coalesce(a.reason, s.reason), coalesce(a.path, ''), coalesce(a.title, ''), coalesce(a.url, '')
+		coalesce(a.result, s.result), coalesce(a.reason, s.reason), iif(` + open + `, coalesce(a.path, ''), ''), iif(` + open + `, coalesce(a.title, ''), ''), iif(` + open + `, coalesce(a.url, ''), '')
 	from batches b join steps s on s.batch = b.id left join actions a on a.id = s.action `
 
-// Batches are all that are kept, the newest first.
-func (s *Store) Batches(ctx context.Context) ([]Batch, error) {
-	return s.batches(ctx, batchQuery+`order by b.id desc, s.place`)
+// Batches are all that are kept, the newest first. A step on what person does not see says
+// only how it went.
+func (s *Store) Batches(ctx context.Context, person int64) ([]Batch, error) {
+	return s.batches(ctx, batchQuery+`order by b.id desc, s.place`, sql.Named("person", person))
 }
 
-// BatchAt is the batch with a number.
-func (s *Store) BatchAt(ctx context.Context, number int64) (Batch, error) {
-	return first(s.batches(ctx, batchQuery+`where b.id = ? order by s.place`, number))
+// BatchAt is the batch with a number, as person sees it.
+func (s *Store) BatchAt(ctx context.Context, person, number int64) (Batch, error) {
+	return first(s.batches(ctx, batchQuery+`where b.id = @number order by s.place`, sql.Named("person", person), sql.Named("number", number)))
 }
 
 func (s *Store) batches(ctx context.Context, query string, args ...any) (all []Batch, _ error) {

@@ -88,7 +88,7 @@ func TestHowLongARoundWaits(t *testing.T) {
 func readerOf(t *testing.T, kind string, owners []string, open func() *forgeapi.Client) *reader {
 	t.Helper()
 	s := keep.New(storetest.DB(t, keep.Part))
-	at := &keep.Connection{Key: "home", Kind: kind, Web: "https://git.example", Account: "me", AccountID: 1, Owners: owners}
+	at := &keep.Connection{Key: "home", Kind: kind, Web: "https://git.example", Account: "me", AccountID: 1, Owners: owners, Shared: true}
 	if err := s.SaveConnection(t.Context(), at, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -259,7 +259,7 @@ func TestAChangedChoiceIsJudgedFromWhatIsStored(t *testing.T) {
 	for _, step := range []struct{ days, waits int }{{30, 0}, {3, 1}} {
 		d.r.c.Choices = func() Choices { return Choices{IdleAfter: time.Duration(step.days) * day} }
 		d.r.Rejudge(t.Context())
-		if all, err := s.Needs(t.Context()); err != nil || len(all) != step.waits {
+		if all, err := s.Needs(t.Context(), keep.Everyone); err != nil || len(all) != step.waits {
 			t.Errorf("idle after %d days: %+v waits, %v, want %d", step.days, all, err, step.waits)
 		}
 	}
@@ -434,7 +434,7 @@ func TestAFullStoreEndsNoRound(t *testing.T) {
 		}
 		d.turn(t.Context(), true)
 		runs, err1 := s.Runs(t.Context())
-		waits, err2 := s.Needs(t.Context())
+		waits, err2 := s.Needs(t.Context(), keep.Everyone)
 		if err := errors.Join(err1, err2); err != nil || d.standing.Trouble != "" || (d.standing.Cut > 0) != (tc.cut > 0) || len(runs) != tc.runs || len(waits) != 1+tc.runs {
 			t.Errorf("with %d bytes: %+v, %d runs, %d wait, %v", tc.limit, d.standing, len(runs), len(waits), err)
 		}
@@ -456,7 +456,7 @@ func TestANamedBranchCountsAtOnce(t *testing.T) {
 	for _, named := range [][]string{nil, {"next"}, nil} {
 		d.r.c.Choices = func() Choices { return Choices{Branches: func(string) []string { return named }} }
 		d.r.Rejudge(t.Context())
-		if all, err := s.Needs(t.Context()); err != nil || len(all) != len(named) {
+		if all, err := s.Needs(t.Context(), keep.Everyone); err != nil || len(all) != len(named) {
 			t.Errorf("with %q named %+v waits, %v", named, all, err)
 		}
 	}
@@ -476,7 +476,7 @@ func TestEachRoundReadsTheQueues(t *testing.T) {
 	d.r.c.Modules = func(*forgeapi.Client) Modules { return Modules{Queues: mergequeue.Source{}} }
 	in := func() int {
 		t.Helper()
-		all, _, err := d.r.c.Store.Queues(t.Context(), time.Now())
+		all, _, err := d.r.c.Store.Queues(t.Context(), keep.Everyone, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
