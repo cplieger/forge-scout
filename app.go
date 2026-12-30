@@ -225,7 +225,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	a.later(func(context.Context) error { return keys.Close() })
-	a.backups, err = backups.Calls(&backups.Config{Files: files, Section: chosen.Backups(), Who: name, Restart: a.restart, Note: a.cuts, Logger: p.logger})
+	a.backups, err = backups.Calls(&backups.Config{Files: files, Section: chosen.Backups(), Who: name, Restart: a.restart, Note: a.cuts, Zone: chosen.Place, Logger: p.logger})
 	if err != nil {
 		return nil, err
 	}
@@ -419,7 +419,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		has, failed := guard.MayRead(ctx, httpwire.PrincipalOf(ctx), []httpwire.Access{wire.Right(right)})
 		return failed == nil && has[0], failed
 	}
-	choices, err := chosen.Calls(name, func(ctx context.Context, right string) bool { has, _ := may(ctx, right); return has }, a.backups)
+	choices, err := chosen.Calls(name, func(ctx context.Context, right string) bool { has, _ := may(ctx, right); return has }, a.backups, conns.Table())
 	if err != nil {
 		return nil, err
 	}
@@ -549,7 +549,7 @@ func (a *app) keepBackups(ctx context.Context) {
 
 // nights makes the nightly backups until ctx ends.
 func (a *app) nights(ctx context.Context) error {
-	a.files.Backups.Nights(ctx, a.backups.Hour)
+	a.files.Backups.Nights(ctx, a.backups.Night)
 	return nil
 }
 

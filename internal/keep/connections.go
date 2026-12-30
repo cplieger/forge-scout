@@ -150,6 +150,42 @@ func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int6
 	})
 }
 
+// ConnectionsIn are the connections of the file that tx reads, which can be a backup.
+func ConnectionsIn(ctx context.Context, tx *sqlitestore.Tx) ([]Connection, error) {
+	return connections(ctx, tx, `order by c.key`)
+}
+
+// TakeConnection puts c, which comes out of a file of settings and has no token, beside those
+// there are. Of one with its key it changes the name and the owners, but for one that belongs
+// to somebody else than who, and answers false where that one is another account or at another
+// site.
+func TakeConnection(ctx context.Context, tx *sqlitestore.Tx, c *Connection, who int64) (same bool, _ error) {
+	was, err := connectionAt(ctx, tx, c.Key)
+	switch {
+	case errors.Is(err, ErrNoConnection):
+	case err != nil:
+		return false, err
+	case was.Web != c.Web || was.API != c.API || was.Kind != c.Kind || was.AccountID != c.AccountID:
+		return false, nil
+	case was.Person != 0 && was.Person != who:
+		return true, nil
+	default:
+		c.Site = was.Site
+		return true, errors.Join(
+			exec(ctx, tx, `update connections set name = ?, revision = `+anew+` where id = ?`, c.Name, was.ID),
+			nameApp(ctx, tx, c), saveOwners(ctx, tx, was.Site, was.ID, c.Owners),
+		)
+	}
+	if c.Site, err = siteOf(ctx, tx, &was, c); err != nil {
+		return false, err
+	}
+	if err := tx.QueryRowContext(ctx, `insert into connections(key, site, name, api, home, account, account_id, binding, shared, revision, created_at) values(?, ?, ?, ?, ?, ?, ?, ?, ?, `+anew+`, ?) returning id`,
+		c.Key, c.Site, c.Name, c.API, c.Home, c.Account, c.AccountID, c.Binding, c.Shared, time.Now().UnixMilli()).Scan(&c.ID); err != nil {
+		return false, err
+	}
+	return true, errors.Join(nameApp(ctx, tx, c), saveOwners(ctx, tx, c.Site, c.ID, c.Owners))
+}
+
 // nameApp keeps the App that c names for its site.
 func nameApp(ctx context.Context, tx *sqlitestore.Tx, c *Connection) error {
 	if c.Client == "" {

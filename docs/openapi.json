@@ -570,6 +570,9 @@
             "maxLength": 35,
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
+          },
+          "time_zone": {
+            "type": "string"
           }
         },
         "required": [
@@ -8376,6 +8379,29 @@
               "account_mismatch"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -8476,7 +8502,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
             ]
           }
         ],
@@ -8485,16 +8516,10 @@
           "backups"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
-          "recent_auth": "full_sign_in",
-          "scope": "users"
+          "class": "scoped",
+          "scope": "settings"
         },
-        "x-adapter": "backupapi",
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        }
+        "x-adapter": "backupapi"
       }
     },
     "/api/backups/make": {
@@ -9086,6 +9111,29 @@
               "unsupported_media_type"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -9186,7 +9234,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
             ]
           }
         ],
@@ -9195,17 +9248,11 @@
           "backups"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
-          "recent_auth": "full_sign_in",
-          "scope": "users"
+          "class": "scoped",
+          "scope": "settings"
         },
         "x-adapter": "backupapi",
         "x-max-body-bytes": 65536,
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        },
         "x-resend": {
           "by": "never"
         }
@@ -10924,7 +10971,7 @@
     },
     "/api/backups/state": {
       "get": {
-        "description": "Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, and how the last way back went.",
+        "description": "Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, in which time zone the hour of the nightly one is, and how the last way back went.",
         "operationId": "backups.state",
         "responses": {
           "200": {
@@ -26995,12 +27042,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
             ]
           },
           {
             "key": [
-              "users"
+              "settings"
             ]
           }
         ],
@@ -27010,7 +27057,7 @@
         ],
         "x-access": {
           "class": "scoped",
-          "scope": "users"
+          "scope": "settings"
         },
         "x-adapter": "settingsapi"
       },
@@ -27124,6 +27171,8 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "right_missing",
+                        "person_required",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -27139,6 +27188,8 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "right_missing",
+              "person_required",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -27333,6 +27384,29 @@
               "if_match_required"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -27433,7 +27507,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
             ]
           }
         ],
@@ -27442,10 +27521,8 @@
           "settings"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
-          "recent_auth": "full_sign_in",
-          "scope": "users"
+          "class": "scoped",
+          "scope": "settings"
         },
         "x-adapter": "settingsapi",
         "x-check": {
@@ -27453,7 +27530,9 @@
         },
         "x-max-body-bytes": 65536,
         "x-person-only": {
-          "actions": [],
+          "actions": [
+            "keep_fewer_backups"
+          ],
           "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
         },
         "x-resend": {
@@ -27562,6 +27641,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "right_missing",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -27577,6 +27657,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "right_missing",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -27748,6 +27829,29 @@
               "settings_file_foreign"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -27848,7 +27952,12 @@
         "security": [
           {
             "session": [
-              "users"
+              "settings"
+            ]
+          },
+          {
+            "key": [
+              "settings"
             ]
           }
         ],
@@ -27857,16 +27966,11 @@
           "settings"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
-          "scope": "users"
+          "class": "scoped",
+          "scope": "settings"
         },
         "x-adapter": "settingsapi",
         "x-max-body-bytes": 65536,
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        },
         "x-resend": {
           "by": "never"
         }
@@ -31082,7 +31186,7 @@
     },
     "/api/settings/import": {
       "post": {
-        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.",
+        "description": "Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.",
         "operationId": "settings.import",
         "parameters": [
           {

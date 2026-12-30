@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"time"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/forge-scout/internal/store"
@@ -23,7 +24,9 @@ type Config struct {
 	Who     func(ctx context.Context) string
 	Restart func()
 	// Note says what a restart cuts now, or nothing.
-	Note   func(ctx context.Context) (string, error)
+	Note func(ctx context.Context) (string, error)
+	// Zone is where the hour of the nightly one is.
+	Zone   func() *time.Location
 	Logger *slog.Logger
 }
 
@@ -36,7 +39,7 @@ func Calls(c *Config) (*backupapi.Calls, error) {
 			c.Logger.Info("backups.asked", "what", a.Does, "by", c.Who(ctx), "backup", a.Run, "state", a.State, "folder", a.Folder)
 			return nil
 		},
-		Read: wire.Right(access.RightView), Make: wire.Right(access.RightSettings), Restore: wire.Replacing(access.RightUsers),
+		Read: wire.Right(access.RightView), Make: wire.Right(access.RightSettings), Settings: wire.Right(access.RightSettings), Restore: wire.Replacing(access.RightUsers), Zone: c.Zone,
 		Counts: map[string]backupapi.Table{
 			"connections": {File: store.Own, Table: "connections"},
 			"mutes":       {File: store.Own, Table: "mutes"},

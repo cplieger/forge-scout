@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -539,6 +540,70 @@ func TestASettingHoldsAtOnce(t *testing.T) {
 		if time.Now().After(deadline) {
 			t.Fatal("the log goes on at its old level")
 		}
+	}
+}
+
+// TestConnectionsInAFileOfSettings takes the settings of one forge-scout to another, and
+// brings them back with other owners, and then with another site.
+func TestConnectionsInAFileOfSettings(t *testing.T) {
+	t.Parallel()
+	p, q := signedIn(t, local(t.TempDir())), signedIn(t, local(t.TempDir()))
+	_, web := hub(t, "me", 1)
+	lacks := func(p *person, want string) {
+		t.Helper()
+		var l struct{ Missing [][]string }
+		if a := p.do(t, http.MethodGet, "/settings/sections", nil, &l); a.status != http.StatusOK || fmt.Sprint(l.Missing) != want {
+			t.Errorf("the sections = %d, missing %v, want %s", a.status, l.Missing, want)
+		}
+	}
+	lacks(p, "[[connections]]")
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	lacks(p, "[]")
+	file := p.do(t, http.MethodGet, "/settings/export", nil, nil)
+	if file.status != http.StatusOK || !strings.Contains(file.body, `"web_url":`) || strings.Contains(file.body, token) {
+		t.Fatalf("the file = %d %s", file.status, file.body)
+	}
+	type conn struct {
+		ID, Name, Token, Whose string
+		WebURL                 string `json:"web_url"`
+		Owners                 []string
+	}
+	home := func(p *person) (c conn) {
+		t.Helper()
+		p.do(t, http.MethodGet, "/connections/home", nil, &c)
+		return c
+	}
+	bring := func(p *person, body string) *answer {
+		t.Helper()
+		return p.do(t, http.MethodPost, "/settings/import", json.RawMessage(body), nil)
+	}
+	if a := bring(q, file.body); a.status != http.StatusOK {
+		t.Fatalf("the file elsewhere = %d %s", a.status, a.body)
+	}
+	if c := home(q); c.WebURL != web || c.Token != "missing" || c.Whose != "nobody" || !slices.Equal(c.Owners, []string{"me"}) {
+		t.Errorf("elsewhere it is %+v, want the site with its owner, for somebody to sign in", c)
+	}
+	lacks(q, "[[connections]]")
+	if a := q.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Errorf("signing in there = %d %s", a.status, a.body)
+	}
+	var one bytes.Buffer // without blanks, so that a text can be found in it
+	if err := json.Compact(&one, []byte(file.body)); err != nil {
+		t.Fatal(err)
+	}
+	if a := bring(p, strings.Replace(one.String(), `"owners":["me"]`, `"owners":["me","team"]`, 1)); a.status != http.StatusOK {
+		t.Fatalf("the file with one owner more = %d %s", a.status, a.body)
+	}
+	if c := home(p); c.Token != "set" || !slices.Equal(c.Owners, []string{"me", "team"}) {
+		t.Errorf("with one owner more it is %+v, want its token kept", c)
+	}
+	if a := bring(p, strings.ReplaceAll(file.body, web, "https://elsewhere.example")); a.status != http.StatusBadRequest || !strings.Contains(a.body, "connections[0].id") {
+		t.Errorf("the file with another site = %d %s", a.status, a.body)
+	}
+	if c := home(p); c.WebURL != web || c.Token != "set" {
+		t.Errorf("after that it is %+v, want it as before", c)
 	}
 }
 

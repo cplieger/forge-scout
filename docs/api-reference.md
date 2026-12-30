@@ -669,11 +669,9 @@ Read the folders to choose from
 
 Answers the folders that can hold the backups, by name, whether each lies on the disk of the data, and which one is chosen.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -692,6 +690,7 @@ Errors of backups.folders
 | 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -745,11 +744,9 @@ Choose the folder for the backups
 
 Sends the backups to another folder from now on. Those that are there already stay where they are.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `backupapi`
 
@@ -781,6 +778,7 @@ Errors of backups.move
 | 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_folder_closed`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -994,7 +992,7 @@ Errors of backups.settings
 
 Read how the backups stand
 
-Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, and how the last way back went.
+Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, in which time zone the hour of the nightly one is, and how the last way back went.
 
 Access\: an API key with scope `view`
 
@@ -3283,9 +3281,9 @@ Read the settings Backups
 
 Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
 
-Access\: an API key with scope `users`
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `users` or `key` (HTTP bearer) with scope `users`
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3318,11 +3316,11 @@ Save the settings Backups
 
 Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
 
-Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `users`
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `keep_fewer_backups`.
 
 Adapter\: `settingsapi`
 
@@ -3351,7 +3349,7 @@ Errors of settings.backups.save
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
@@ -3360,6 +3358,7 @@ Errors of settings.backups.save
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -3371,11 +3370,9 @@ Check settings.backups.save
 
 Takes what settings.backups.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
 
-Access\: a signed-in session with scope `users`, a person's own session and never an API key
+Access\: an API key with scope `settings`
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `users`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
 Adapter\: `settingsapi`
 
@@ -3401,7 +3398,7 @@ Errors of settings.backups.save.check
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
@@ -3409,6 +3406,7 @@ Errors of settings.backups.save.check
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -3766,7 +3764,7 @@ Errors of settings.history.save.check
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
 
 Access\: an API key with scope `settings`
 
@@ -5087,6 +5085,7 @@ Members of BackupState
 | `last_good` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `restart_note` | string | no | |
 | `running` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `time_zone` | string | no | |
 
 ### Shape `Band`
 

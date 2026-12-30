@@ -54,7 +54,7 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	choices, err := chosen.Calls(nobody, func(context.Context, string) bool { return false }, kept)
+	choices, err := chosen.Calls(nobody, func(context.Context, string) bool { return false }, kept, conns.Table())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,8 +97,7 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 		"connections.save": "view", "connections.refresh": "triage", "needs.mute": "triage", "needs.unmute": "triage", "needs.seen": "view, a person",
 		"forge.detect": "view, confirmed", "forge.test": "view, confirmed", "forge.connect": "view, confirmed", "forge.delete": "view, confirmed",
 		"backups.make": "settings", "backups.attempts.get": "settings", "backups.runs.delete": "users, a person, signed in anew", "backups.restore": "users, a person, signed in anew",
-		"backups.back": "users, a person, signed in anew", "backups.settings": "users, a person, signed in anew", "backups.withdraw": "users, a person, signed in anew", "backups.folders": "users, a person, signed in anew", "backups.move": "users, a person, signed in anew",
-		"settings.backups.get": "users", "settings.backups.save": "users, a person, signed in anew", "settings.backups.save.check": "users, a person",
+		"backups.back": "users, a person, signed in anew", "backups.settings": "users, a person, signed in anew", "backups.withdraw": "users, a person, signed in anew", "backups.folders": "settings", "backups.move": "settings",
 		"forge.device.begin": "view, confirmed", "forge.device.read": "view, confirmed", "forge.device.cancel": "view, confirmed",
 	}
 	for i := range derived.Endpoints {

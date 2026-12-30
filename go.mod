@@ -11,14 +11,14 @@ require (
 	github.com/cplieger/go/apptest v1.0.0-dev.31
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.19
 	github.com/cplieger/go/core v1.0.0-dev.12
-	github.com/cplieger/go/health/v2 v2.1.0-dev.20
+	github.com/cplieger/go/health/v2 v2.1.0-dev.21
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.51
 	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.93
 	github.com/cplieger/go/httpwire v1.0.0-dev.132
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.8
 	github.com/cplieger/go/ownersock v1.1.0-dev.24
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.27
-	github.com/cplieger/go/storewire v1.0.0-dev.17
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.30
+	github.com/cplieger/go/storewire v1.0.0-dev.19
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.107
 	golang.org/x/mod v0.44.0

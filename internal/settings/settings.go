@@ -39,7 +39,8 @@ func (TimeZone) Bytes() (lo, hi int) { return 1, 64 }
 
 // General is what every part of forge-scout goes by.
 type General struct {
-	// TimeZone is where a day of the statistics begins at midnight. The log is in UTC.
+	// TimeZone is where a day begins at midnight: for the statistics, and for the hour of
+	// the nightly backup. The log is in UTC.
 	TimeZone TimeZone `json:"time_zone"`
 }
 
@@ -411,15 +412,24 @@ func (s *Settings) read(ctx context.Context) error {
 	return nil
 }
 
+// Place is the time zone of now, UTC while the settings are not open.
+func (s *Settings) Place() *time.Location {
+	if v := s.now.Load(); v != nil {
+		return v.Zone
+	}
+	return time.UTC
+}
+
 // Now are the settings in force.
 func (s *Settings) Now() *Values { return s.now.Load() }
 
 // Calls are the calls that read and change the settings, those of the backups among
 // them. who names the person behind a request, and may says whether they have a right.
-func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx context.Context, right string) bool, backups *backupapi.Calls) (*httpwire.Adapter, error) {
+func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx context.Context, right string) bool, backups *backupapi.Calls, tables ...settingsapi.Table) (*httpwire.Adapter, error) {
 	right := wire.Right(access.RightSettings)
 	a, err := settingsapi.Adapter(settingsapi.Set{
 		Name: "settings", Settings: s.all, File: func() (*sqlitestore.DB, error) { return s.db, nil }, Read: right, Save: right, Who: who, May: may, Landed: backups.Apply,
+		Tables: tables, Needs: needed(tables),
 		Rows: []settingsapi.Row{
 			&settingsapi.Section[General, settingsapi.NoSecrets]{Section: s.general, Title: "General"},
 			&settingsapi.Section[Reading, settingsapi.NoSecrets]{Section: s.reading, Title: "Reading"},
@@ -438,6 +448,14 @@ func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx cont
 		return func() { s.moved.Store(nil) }
 	}
 	return a, nil
+}
+
+// needed are the tables without which forge-scout can do nothing, each by itself.
+func needed(tables []settingsapi.Table) (groups [][]string) {
+	for i := range tables {
+		groups = append(groups, []string{tables[i].Name})
+	}
+	return groups
 }
 
 // MaxBytes is how large the app's own file may grow.

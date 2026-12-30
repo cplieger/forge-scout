@@ -230,10 +230,25 @@ func TestWhoMayBringABackupBack(t *testing.T) {
 		method, path string
 		body         any
 	}{
-		{http.MethodPost, "/backups/restore", m{"run": made.Run}}, {http.MethodDelete, "/backups/runs/" + made.Run, nil}, {http.MethodGet, "/backups/folders", nil},
+		{http.MethodPost, "/backups/restore", m{"run": made.Run}}, {http.MethodDelete, "/backups/runs/" + made.Run, nil},
 	} {
 		if a := k.do(t, c.method, c.path, c.body, nil); a.status != http.StatusUnauthorized && a.status != http.StatusForbidden {
 			t.Errorf("%s %s by a key = %d %s, want it refused", c.method, c.path, a.status, a.body)
+		}
+	}
+	// A key sets the backups up, but has none of the good ones pushed out.
+	if a := k.do(t, http.MethodGet, "/backups/folders", nil, nil); a.status != http.StatusOK {
+		t.Errorf("the folders by a key = %d %s", a.status, a.body)
+	}
+	for change, want := range map[string]int{"hour": http.StatusOK, "nightly": http.StatusForbidden} {
+		var at struct {
+			Tag   string
+			Value m
+		}
+		k.do(t, http.MethodGet, "/settings/backups", nil, &at)
+		at.Value[change] = 3
+		if a := k.do(t, http.MethodPut, "/settings/backups", m{"value": at.Value}, nil, "If-Match", `"`+at.Tag+`"`); a.status != want {
+			t.Errorf("another %s by a key = %d %s, want %d", change, a.status, a.body, want)
 		}
 	}
 }
