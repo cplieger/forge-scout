@@ -2,6 +2,7 @@ package connections
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -51,15 +52,14 @@ func refused() error {
 	return &httpwire.Error{Code: e.Code, Message: e.Detail}
 }
 
-// mayDraft refuses a draft that only somebody with the right to change the connections
-// may send. Without it a person connects accounts of their own where a site is connected
-// already, and names no owner: else whoever may only look could have forge-scout ask any
-// machine of the home network, and show everybody what one account reads.
+// mayDraft refuses a draft of an account that belongs to somebody else who is here: whoever
+// leads its token to another address has it. It also refuses what only somebody with the
+// right to change the connections may send. Without that a person connects accounts of
+// their own where a site is connected already, and names no owner: else whoever may only
+// look could have forge-scout ask any machine of the home network, and show everybody what
+// one account reads.
 func (s *Service) mayDraft(ctx context.Context, key string, r *Request) error {
 	id, all := person(ctx)
-	if all {
-		return nil
-	}
 	conns, err := s.store.Connections(ctx)
 	if err != nil {
 		return err
@@ -71,6 +71,12 @@ func (s *Service) mayDraft(ctx context.Context, key string, r *Request) error {
 			it = c
 		}
 		known = known || c.Web == strings.TrimSuffix(string(r.WebURL), "/") && c.API == string(r.APIURL) && c.Home == r.HomeNetwork
+	}
+	if it.Person != 0 && it.Person != id {
+		return notYours()
+	}
+	if all {
+		return nil
 	}
 	if !known || !may(ctx, it) || !alike(it.Owners, r.Owners.each()) {
 		return refused()
@@ -84,6 +90,9 @@ func (s *Service) mayChange(ctx context.Context, key string) error {
 		return nil
 	}
 	c, err := s.store.ConnectionAt(ctx, key)
+	if errors.Is(err, keep.ErrNoConnection) {
+		return nil // it is gone already
+	}
 	if err != nil {
 		return refusal(err)
 	}
@@ -91,6 +100,18 @@ func (s *Service) mayChange(ctx context.Context, key string) error {
 		return refused()
 	}
 	return nil
+}
+
+// shows reports an owner that is not named yet on an account of somebody else: naming
+// one shows everybody what only that person sees, so it is theirs to do.
+func shows(id int64, c *keep.Connection, owners []string) bool {
+	return c.Person != 0 && c.Person != id && slices.ContainsFunc(owners, func(o string) bool {
+		return !slices.ContainsFunc(c.Owners, func(v string) bool { return strings.EqualFold(o, v) })
+	})
+}
+
+func notYours() error {
+	return &httpwire.Error{Code: codeNotYours, Message: "the account belongs to somebody else, or to everybody"}
 }
 
 func alike(a, b []string) bool {
@@ -122,13 +143,15 @@ func give(ctx context.Context, was, to *keep.Connection, by Whose) error {
 		return refused()
 	}
 	switch {
+	case shows(id, was, to.Owners):
+		return notYours()
 	case by == is:
 	case by == WhoseEverybody && is != WhoseSomebody:
 		to.Person, to.Shared = 0, true
 	case by == WhoseMine && is == WhoseNobody:
 		to.Person = id
 	default:
-		return &httpwire.Error{Code: codeNotYours, Message: "the account belongs to somebody else, or to everybody"}
+		return notYours()
 	}
 	return nil
 }

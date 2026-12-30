@@ -12742,7 +12742,7 @@
         ]
       },
       "put": {
-        "description": "Gives a connection another name and other owners, both whole, and says whose account it is: one that is mine or nobody's can become everybody's, for a robot, and that is final until it is removed. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.",
+        "description": "Gives a connection another name and other owners, both whole, and says whose account it is: one that is mine or nobody's can become everybody's, for a robot, and that is final until it is removed. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs, and only they name another owner on it. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.",
         "operationId": "connections.save",
         "parameters": [
           {
@@ -13593,6 +13593,7 @@
                       "enum": [
                         "connection_forbidden",
                         "auth_right_required",
+                        "connection_belongs_to_somebody",
                         "person_required",
                         "host_not_allowed",
                         "loopback_only",
@@ -13611,6 +13612,7 @@
             "x-error-codes": [
               "connection_forbidden",
               "auth_right_required",
+              "connection_belongs_to_somebody",
               "person_required",
               "host_not_allowed",
               "loopback_only",
@@ -14106,6 +14108,7 @@
                       "enum": [
                         "connection_forbidden",
                         "auth_right_required",
+                        "connection_belongs_to_somebody",
                         "person_required",
                         "host_not_allowed",
                         "loopback_only",
@@ -14124,6 +14127,7 @@
             "x-error-codes": [
               "connection_forbidden",
               "auth_right_required",
+              "connection_belongs_to_somebody",
               "person_required",
               "host_not_allowed",
               "loopback_only",
@@ -14627,6 +14631,7 @@
                     "code": {
                       "enum": [
                         "auth_right_required",
+                        "connection_belongs_to_somebody",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -14643,6 +14648,7 @@
             "description": "Forbidden",
             "x-error-codes": [
               "auth_right_required",
+              "connection_belongs_to_somebody",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -15028,6 +15034,7 @@
                       "enum": [
                         "connection_forbidden",
                         "auth_right_required",
+                        "connection_belongs_to_somebody",
                         "person_required",
                         "host_not_allowed",
                         "loopback_only",
@@ -15046,6 +15053,7 @@
             "x-error-codes": [
               "connection_forbidden",
               "auth_right_required",
+              "connection_belongs_to_somebody",
               "person_required",
               "host_not_allowed",
               "loopback_only",
@@ -15462,6 +15470,7 @@
                     "code": {
                       "enum": [
                         "auth_right_required",
+                        "connection_belongs_to_somebody",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -15478,6 +15487,7 @@
             "description": "Forbidden",
             "x-error-codes": [
               "auth_right_required",
+              "connection_belongs_to_somebody",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -15710,6 +15720,7 @@
                     "code": {
                       "enum": [
                         "auth_right_required",
+                        "connection_belongs_to_somebody",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -15726,6 +15737,7 @@
             "description": "Forbidden",
             "x-error-codes": [
               "auth_right_required",
+              "connection_belongs_to_somebody",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -15997,6 +16009,7 @@
                       "enum": [
                         "connection_forbidden",
                         "auth_right_required",
+                        "connection_belongs_to_somebody",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -16014,6 +16027,7 @@
             "x-error-codes": [
               "connection_forbidden",
               "auth_right_required",
+              "connection_belongs_to_somebody",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",

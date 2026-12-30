@@ -398,3 +398,176 @@ func TestAQueueOfHersAlone(t *testing.T) {
 		}
 	}
 }
+
+// TestAReasonThatMovesIsNoNews has a reason of ann alone become everybody's, as when she
+// names the owner, and one of everybody's hers: the first is as old as it was, and her mute
+// holds for her alone.
+func TestAReasonThatMovesIsNoNews(t *testing.T) {
+	s, site, _ := team(t)
+	idle := needs.Waiting{Reason: needs.Idle, Mark: "m", RepoID: 11, Item: forge.Address{Repo: "v1.a", Kind: forge.KindPullRequest, Number: 1}}
+	judge := func(minute int, persons ...int64) {
+		t.Helper()
+		now := make([]needs.Waiting, len(persons))
+		for i, person := range persons {
+			now[i] = idle
+			now[i].Person = person
+		}
+		if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	only := func(who int64) keep.Need {
+		t.Helper()
+		all, err := s.Needs(t.Context(), who)
+		if err != nil || len(all) != 1 {
+			t.Fatalf("for %d waits %+v, %v, want one", who, all, err)
+		}
+		return all[0]
+	}
+	judge(1, ann)
+	first := only(ann)
+	if did, err := s.Mute(t.Context(), ann, first.ID, "m", "ann", at(2)); !did || err != nil {
+		t.Fatal(did, err)
+	}
+	judge(7, 0)
+	if hers := only(ann); !hers.Up.Equal(first.Up) || hers.MutedAt.IsZero() {
+		t.Errorf("what is everybody's by now = %+v for ann, want it as old as it was, and muted", hers)
+	}
+	if his := only(ben); !his.MutedAt.IsZero() {
+		t.Errorf("ann's mute holds for ben: %+v", his)
+	}
+	if did, err := s.Mute(t.Context(), ben, only(ben).ID, "m", "ben", at(8)); !did || err != nil {
+		t.Fatal(did, err)
+	}
+	if hers, all := only(ann), only(eve); hers.MutedAt.IsZero() || all.MutedAt.IsZero() {
+		t.Errorf("everybody's mute = %+v for ann and %+v for eve", hers, all)
+	}
+	if did, err := s.Unmute(t.Context(), ann, only(ann).ID); !did || err != nil || !only(ann).MutedAt.IsZero() {
+		t.Errorf("after the end of the mutes ann has %+v, %v, %v", only(ann), did, err)
+	}
+	judge(9, ann, ben)
+	if hers, his := only(ann), only(ben); !hers.Up.Equal(first.Up) || !his.Up.Equal(first.Up) {
+		t.Errorf("what is each one's again came up at %v and %v, want %v", hers.Up, his.Up, first.Up)
+	}
+	judge(10)
+	judge(11, ann)
+	judge(12, ann, ben)
+	if hers, his := only(ann), only(ben); !hers.Up.Equal(at(11)) || !his.Up.Equal(at(12)) {
+		t.Errorf("what ben is asked later came up at %v, and ann's at %v", his.Up, hers.Up)
+	}
+}
+
+// TestAnOwnerNobodyNamesIsNotEverybodys takes the owner off ann's account, whose site may
+// not answer any more.
+func TestAnOwnerNobodyNamesIsNotEverybodys(t *testing.T) {
+	s, site, _ := team(t)
+	c, err := s.ConnectionAt(t.Context(), "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Owners = []string{"Me"}
+	if c, err = s.ChangeConnection(t.Context(), &c); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveRepositories(t.Context(), site, c.ID, "me", at(1), []forge.Repo{{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main", Push: forge.Yes}}); err != nil {
+		t.Fatal(err)
+	}
+	sees := func(who int64) (numbers []int) {
+		t.Helper()
+		all, err := s.OpenItems(t.Context(), who, forge.KindPullRequest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := range all {
+			numbers = append(numbers, all[i].Number)
+		}
+		slices.Sort(numbers)
+		return numbers
+	}
+	if got := sees(eve); !slices.Equal(got, []int{1, 4}) {
+		t.Fatalf("eve sees %v", got)
+	}
+	c.Owners = nil
+	if _, err := s.ChangeConnection(t.Context(), &c); err != nil {
+		t.Fatal(err)
+	}
+	if got := [][]int{sees(eve), sees(ann), sees(ben)}; !slices.EqualFunc(got, [][]int{{4}, {2, 4}, {1, 3, 4}}, slices.Equal) {
+		t.Errorf("eve, ann and ben see %v, want nothing of the owner but what ben is asked about", got)
+	}
+	if all, err := s.AllRepositories(t.Context()); err != nil || len(all) != 0 {
+		t.Errorf("the repositories = %+v, %v", all, err)
+	}
+}
+
+// TestWhatIOpenedUnderAnotherName is not from somebody else.
+func TestWhatIOpenedUnderAnotherName(t *testing.T) {
+	s, site, of := team(t)
+	it := full(2)
+	it.Asked, it.Lost, it.Item.RepoID, it.Item.RepoRef, it.Item.Repo, it.Item.Author, it.Item.Why = at(2), time.Time{}, 20, "oann", "ann/own", "ann-before", forge.Why{Opened: true}
+	if err := s.SaveItems(t.Context(), site, of["ann"].ID, []forge.Held{it}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Judge(t.Context(), site, at(3), func(*keep.Stand) []needs.Waiting {
+		return []needs.Waiting{{Reason: needs.FromSomeoneElse, Item: it.Item.Address(), RepoID: 20}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for who, want := range map[int64]int{ann: 0, eve: 1} {
+		if all, err := s.Needs(t.Context(), who); err != nil || len(all) != want {
+			t.Errorf("for %d waits %+v, %v, want %d", who, all, err, want)
+		}
+	}
+}
+
+// TestNobodysAccountIsNoNewsForWhoTakesIt connects it again.
+func TestNobodysAccountIsNoNewsForWhoTakesIt(t *testing.T) {
+	s, site, of := team(t)
+	judge := func(minute int, all ...needs.Waiting) {
+		t.Helper()
+		if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return all }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	judge(1)
+	c := *of["gone"]
+	was := c.Binding
+	c.Person, c.Binding = eve, 9
+	if err := s.SaveConnection(t.Context(), &c, was); err != nil {
+		t.Fatal(err)
+	}
+	judge(5, needs.Waiting{Reason: needs.Assigned, Person: eve, RepoID: 23, Item: forge.Address{Repo: "ogone", Kind: forge.KindPullRequest, Number: 5}})
+	if all, err := s.Needs(t.Context(), eve); err != nil || len(all) != 1 || !all[0].Up.IsZero() {
+		t.Errorf("for eve waits %+v, %v, want one that is not new", all, err)
+	}
+}
+
+// TestWhoStandsInForMe asks for everybody's account where mine has never seen the
+// repository.
+func TestWhoStandsInForMe(t *testing.T) {
+	s, site, of := team(t)
+	repo := forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main", Push: forge.Yes}
+	for step, want := range []string{"", "all", "", ""} {
+		switch step {
+		case 1:
+			if err := s.SaveRepositories(t.Context(), site, of["all"].ID, "me", at(1), []forge.Repo{repo}); err != nil {
+				t.Fatal(err)
+			}
+		case 2:
+			repo.Push = forge.No
+			if err := s.SaveRepositories(t.Context(), site, of["all"].ID, "me", at(2), []forge.Repo{repo}); err != nil {
+				t.Fatal(err)
+			}
+		case 3:
+			repo.Push = forge.Yes
+			for _, key := range []string{"all", "ben"} {
+				if err := s.SaveRepositories(t.Context(), site, of[key].ID, "me", at(3), []forge.Repo{repo}); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		c, err := s.StandIn(t.Context(), of["ben"], 11, nil)
+		if c.Key != want || (want == "") != errors.Is(err, keep.ErrNoActor) {
+			t.Errorf("step %d: for ben stands in %q, %v, want %q", step, c.Key, err, want)
+		}
+	}
+}

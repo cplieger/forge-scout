@@ -153,7 +153,7 @@ func TestReadyIsNoNewsWhenTheSiteAnswersLate(t *testing.T) {
 		return up
 	}
 	judge(1)
-	h.Item.Mergeable, h.Asked = forge.Yes, at(2)
+	h.Item.Mergeable, h.Asked, h.Quiet = forge.Yes, at(2), false
 	save(t, s, site, first, []forge.Held{h})
 	if up := judge(3, needs.Ready, needs.Answered); !up[needs.Ready].IsZero() || !up[needs.Answered].Equal(at(3)) {
 		t.Errorf("once the site has worked out the merge state: %v, want ready as no news and the answer as news", up)

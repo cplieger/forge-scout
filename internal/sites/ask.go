@@ -51,6 +51,23 @@ type Answer struct {
 	Item forge.Item
 }
 
+// Pushes reports whether the account may push to repo, which it may never have seen.
+func (r *Reader) Pushes(ctx context.Context, repo *forge.Repo) (bool, error) {
+	ref, err := r.Ref(repo)
+	if err != nil {
+		return false, err
+	}
+	v, err := r.c.ReadRepo(ctx, forgeapi.ByRef(ref))
+	if fe, ok := errors.AsType[*forgeapi.Error](err); ok && (fe.Kind == forgeapi.KindNotFound || fe.Kind == forgeapi.KindForbidden) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	push, _ := v.Affordances.Support(forgeapi.CapCanPush)
+	return push == forgeapi.SupportYes, nil
+}
+
 // PathOf is where the repository with this number of the site's stands now,
 // empty where the account sees none.
 func (r *Reader) PathOf(ctx context.Context, id int64) (string, error) {

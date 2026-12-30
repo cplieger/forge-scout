@@ -25,21 +25,28 @@ func name(l *sites.ItemList) string {
 }
 
 // quiet marks those of write that are new and stand only in lists that were
-// never read whole before. A list of one owner stands for its repositories.
+// never read whole before, and those that were there and are found with the first reading
+// of an owner who is named by now. A list of one owner stands for its repositories.
 func quiet(write []forge.Held, known map[forge.Address]*forge.Held, lists []sites.ItemList, reads map[string]keep.Read) {
-	news := map[forge.Address]bool{}
+	news, named := map[forge.Address]bool{}, map[forge.Address]bool{}
 	for i := range lists {
 		before := !reads[name(&lists[i])].FirstWhole.IsZero()
 		for j := range lists[i].Rows {
 			it := &lists[i].Rows[j]
 			if before || lists[i].For.Owner && !reads[keep.RepositorysList(it.Kind, it.RepoRef)].FirstWhole.IsZero() {
 				news[it.Address()] = true
+			} else if lists[i].For.Owner {
+				named[it.Address()] = true
 			}
 		}
 	}
 	for i := range write {
 		k := write[i].Item.Address()
-		write[i].Quiet = known[k] == nil && !news[k]
+		if h := known[k]; h == nil {
+			write[i].Quiet = !news[k]
+		} else {
+			write[i].Quiet = named[k] && !h.Item.Why.Owner
+		}
 	}
 }
 

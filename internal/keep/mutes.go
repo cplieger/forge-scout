@@ -16,7 +16,12 @@ const muteLife = 30 * 24 * time.Hour
 
 // sameLine holds where the mute m is of the reason w, i being w's item.
 const sameLine = `m.site = w.site and m.reason = w.reason and m.repository = w.repository and m.kind = coalesce(i.kind, '')
-	and m.number = coalesce(i.number, 0) and m.workflow = w.workflow and m.branch = w.branch and m.head = w.head and m.finding = w.finding and m.person is w.person`
+	and m.number = coalesce(i.number, 0) and m.workflow = w.workflow and m.branch = w.branch and m.head = w.head and m.finding = w.finding
+	and (m.person is null or w.person is null or m.person = w.person)`
+
+// holds holds where the mute m is everybody's or theirs. A reason can move from one of
+// them to everybody, and keeps the mute for who made it.
+const holds = `(m.person is null or m.person = @person or @person = ` + everyone + `)`
 
 // Mute mutes the reason with this id for as long as its mark is the same, and
 // reports whether it did: not where the reason is gone, was raised anew since person saw
@@ -31,7 +36,7 @@ func (s *Store) Mute(ctx context.Context, person, id int64, mark, by string, at 
 // Unmute ends the mute of the reason with this id, where it waits for person.
 func (s *Store) Unmute(ctx context.Context, person, id int64) (unmuted bool, _ error) {
 	return s.changeMute(ctx, `delete from mutes where id in
-		(select m.id from waiting w left join items i on i.id = w.item join mutes m on `+sameLine+` where w.id = ?1 and `+forThem+`)`, id, sql.Named("person", person))
+		(select m.id from waiting w left join items i on i.id = w.item join mutes m on `+sameLine+` where w.id = ?1 and `+forThem+` and `+holds+`)`, id, sql.Named("person", person))
 }
 
 func (s *Store) changeMute(ctx context.Context, query string, args ...any) (changed bool, _ error) {

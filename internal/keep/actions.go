@@ -92,6 +92,15 @@ func (s *Store) Actor(ctx context.Context, person, site, repository int64, item 
 	return c, err
 }
 
+// StandIn is everybody's account that knows the repository and may push there, for where
+// by, which acts, has never seen it. It is [ErrNoActor] where by has, or there is none.
+func (s *Store) StandIn(ctx context.Context, by *Connection, repository int64, item *forge.Address) (Connection, error) {
+	const sees = "coalesce(k.item, o.number) is not null"
+	return s.through(ctx, `c.shared = 1 and `+sees+` and coalesce(o.push, 0) <> 2 and not exists(select 1 from kept k where k.connection = @first and k.item = i.id)
+		and not exists(select 1 from repository_owners o where o.connection = @first and o.number = ?4) order by coalesce(o.push, 0) = 1 desc, c.id limit 1`,
+		Everyone, by.ID, by.Site, repository, item)
+}
+
 // Reader is the connection that reads for person what they see, their own before the
 // others.
 func (s *Store) Reader(ctx context.Context, person, site, repository int64, item *forge.Address) (Connection, error) {

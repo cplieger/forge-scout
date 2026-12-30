@@ -179,6 +179,10 @@ func draftOf(r *Request) (*forgewire.Draft, error) {
 }
 
 func (s *Service) save(ctx context.Context, v *forgewire.Saving, r *Request) error {
+	// The site has taken its time, and another save may have changed whose it is.
+	if err := s.mayDraft(ctx, v.Key, r); err != nil {
+		return err
+	}
 	c := &keep.Connection{
 		Key: v.Key, Name: string(r.Name), Kind: v.Record.Family.String(), Web: v.Record.WebBaseURL, API: v.Connection.APIBaseURL,
 		Home: v.Reach.PrivateAddresses, Account: v.Record.Account, AccountID: v.Record.AccountID, Binding: v.Record.Binding, Owners: r.Owners.each(),

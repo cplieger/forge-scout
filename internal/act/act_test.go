@@ -413,3 +413,33 @@ func TestAnEndThatIsTwiceRefusedIsStillKnown(t *testing.T) {
 		t.Errorf("the log = %+v, %v, want the first told as done", all, err)
 	}
 }
+
+// TestEverybodysAccountStandsIn has lee press, whose own account has never seen the
+// repository: it acts where the site lets it push there, and everybody's does elsewhere.
+func TestEverybodysAccountStandsIn(t *testing.T) {
+	s, f, id := atWork(t)
+	home, err := s.Store.ConnectionAt(t.Context(), "home")
+	if err != nil {
+		t.Fatal(err)
+	}
+	home.Person, home.Shared = 0, true
+	if _, err = s.Store.ChangeConnection(t.Context(), &home); err != nil {
+		t.Fatal(err)
+	}
+	const lee int64 = 8
+	if err = s.Store.SaveConnection(t.Context(), &keep.Connection{Key: "lee", Kind: home.Kind, Web: home.Web, Account: "lee", AccountID: 2, Person: lee}, 0); err != nil {
+		t.Fatal(err)
+	}
+	s.Caller = func(context.Context) (int64, string) { return lee, "lee" }
+	press := func(want string) {
+		t.Helper()
+		if a, failed := s.label(t.Context(), "issues.labels", forge.KindIssue, id, []string{"new"}, nil); failed != nil || a.Connection != want {
+			t.Errorf("acts %q, %v, want %q", a.Connection, failed, want)
+		}
+	}
+	press("lee")
+	for _, route := range []string{"GET /repos/me/app", "GET /repositories/11"} {
+		f.Answer(route, http.StatusNotFound, nil, `{"message":"Not Found"}`)
+	}
+	press("home")
+}

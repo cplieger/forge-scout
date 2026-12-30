@@ -95,10 +95,10 @@ type reasonKey struct {
 
 // raised is what of a stored reason can change.
 type raised struct {
-	mark  string
-	since sql.NullInt64
-	id    int64
-	run   int64
+	mark      string
+	since, up sql.NullInt64
+	id        int64
+	run       int64
 }
 
 // Judge stores what judge says waits at site: a reason that is still there
@@ -133,8 +133,15 @@ func replace(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time, 
 	if err != nil {
 		return false, err
 	}
+	one := map[reasonKey]raised{} // the reasons of one person each, as everybody's
+	for k, v := range was {
+		if k.person != 0 {
+			k.person = 0
+			one[k] = v
+		}
+	}
 	for i := range now {
-		wrote, failed := saveWaiting(ctx, tx, site, at, was, &now[i])
+		wrote, failed := saveWaiting(ctx, tx, site, at, was, one, &now[i])
 		if failed != nil {
 			return false, failed
 		}
@@ -170,17 +177,19 @@ func reasons(ctx context.Context, tx *sqlitestore.Tx, site int64) (map[reasonKey
 	err := sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
 		var k reasonKey
 		var v raised
-		err := r.Scan(&v.id, &k.reason, &k.item, &k.repository, &k.workflow, &k.branch, &k.commit, &k.finding, &v.run, &v.since, &v.mark, &k.person)
+		err := r.Scan(&v.id, &k.reason, &k.item, &k.repository, &k.workflow, &k.branch, &k.commit, &k.finding, &v.run, &v.since, &v.mark, &k.person, &v.up)
 		if err == nil {
 			was[k] = v
 		}
 		return err
-	}, `select id, reason, coalesce(item, 0), iif(item is null, repository, 0), workflow, branch, head, finding, run, since_at, mark, ifnull(person, 0) from waiting where site = ?`, site)
+	}, `select id, reason, coalesce(item, 0), iif(item is null, repository, 0), workflow, branch, head, finding, run, since_at, mark, ifnull(person, 0), up_at from waiting where site = ?`, site)
 	return was, err
 }
 
-// saveWaiting writes w where it is new or changed, and takes it out of was.
-func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time, was map[reasonKey]raised, w *needs.Waiting) (bool, error) {
+// saveWaiting writes w where it is new or changed, and takes it out of was. One that
+// moves from a person to everybody, or back, since an owner is named by now or an account
+// is another's, is no newer than it was.
+func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time, was, one map[reasonKey]raised, w *needs.Waiting) (bool, error) {
 	k := reasonKey{reason: w.Reason, repository: w.RepoID, workflow: w.Workflow, branch: w.Branch, commit: w.Commit, finding: w.Finding, person: w.Person}
 	if w.Item != (forge.Address{}) {
 		k.repository = 0
@@ -191,7 +200,14 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 	}
 	held, found := was[k]
 	delete(was, k)
-	since := millis(w.Since)
+	since, up := millis(w.Since), millis(at)
+	moved, from := one[k], k
+	if from.person = 0; w.Person != 0 {
+		moved = was[from]
+	}
+	if moved.id != 0 {
+		up = moved.up
+	}
 	if !found {
 		_, err := tx.ExecContext(ctx, `insert into waiting(site, reason, band, item, repository, workflow, branch, run, since_at, up_at, mark, head, finding, person)
 			values(?1, ?2, ?3, nullif(?4, 0), ?5, ?6, ?7, ?8, ?9,
@@ -201,10 +217,10 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 						?9 <= max(coalesce((select min(r.first_whole_at) from repository_owners o join reads r on r.connection = o.connection and r.list = 'repositories ' || o.owner
 							where o.site = ?1 and o.number = ?5), ?9), coalesce((select branches_at from repositories where site = ?1 and number = ?5), 0))),
 					null, ?10), ?11, ?12, ?13, nullif(?14, 0))`,
-			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, at.UnixMilli(), w.Mark, w.Commit, w.Finding, w.Person)
+			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, up, w.Mark, w.Commit, w.Finding, w.Person)
 		return true, err
 	}
-	if held == (raised{mark: w.Mark, since: since, id: held.id, run: w.Run}) {
+	if held == (raised{mark: w.Mark, since: since, up: held.up, id: held.id, run: w.Run}) {
 		return false, nil
 	}
 	_, err := tx.ExecContext(ctx, `update waiting set since_at = ?, mark = ?, run = ? where id = ?`, since, w.Mark, w.Run, held.id)

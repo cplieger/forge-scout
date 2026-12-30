@@ -54,7 +54,7 @@ func (s *Store) Needs(ctx context.Context, person int64) (all []Need, err error)
 				coalesce((select group_concat(name, char(31)) from item_labels where item = i.id), ''), ifnull(w.person, 0)
 			from waiting w join sites s on s.id = w.site
 				left join items i on i.id = w.item
-				left join mutes m on `+sameLine+`
+				left join mutes m on m.id = (select max(m.id) from mutes m where `+sameLine+` and `+holds+`)
 				left join repositories p on p.site = w.site and p.number = coalesce(i.repo_number, w.repository)
 				left join findings f on f.site = w.site and f.repository = w.repository
 					and f.kind = substr(w.finding, 1, instr(w.finding, ' ') - 1) and f.id = substr(w.finding, instr(w.finding, ' ') + 1)

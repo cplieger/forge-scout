@@ -25,10 +25,12 @@ const (
 	// forThem holds where the row w is theirs or everybody's.
 	forThem = `(w.person is null or w.person = @person or @person = ` + everyone + `)`
 	// concerns holds where the reason w of the item i waits for them: what they opened
-	// themselves is not from somebody else, and their own word is no answer to everybody.
+	// themselves is not from somebody else, also under an earlier name, and their own word
+	// is no answer to everybody.
 	concerns = `(` + forThem + ` and not (w.person is null and exists(select 1 from connections c
 		where c.site = w.site and (c.person = @person or @person = ` + everyone + `)
-			and lower(c.account) = lower(case w.reason when 'from_someone_else' then i.author when 'answered' then i.word_by end))))`
+			and (lower(c.account) = lower(case w.reason when 'from_someone_else' then i.author when 'answered' then i.word_by end)
+				or w.reason = 'from_someone_else' and exists(select 1 from kept k where k.connection = c.id and k.item = i.id and k.opened)))))`
 
 	everyone = `-1`
 )

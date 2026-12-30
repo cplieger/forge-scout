@@ -299,8 +299,8 @@ func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id s
 		if alone {
 			says.Person = person
 		}
-		address := it.Address()
-		by, err := s.Store.Actor(ctx, person, site, it.RepoID, &address)
+		repo := repoOf(&it)
+		by, err := s.actor(ctx, site, &repo, new(it.Address()))
 		if err != nil {
 			return nil, err
 		}
@@ -309,6 +309,31 @@ func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id s
 			Detail: says.Detail, ByQueue: says.ByQueue, Person: says.Person, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
 		}, nil
 	})
+}
+
+// actor is the account that acts for who asks. One of theirs that has never seen the
+// repository is asked first whether it may push there: where it may not, everybody's does.
+func (s *Service) actor(ctx context.Context, site int64, repo *forge.Repo, item *forge.Address) (keep.Connection, error) {
+	person, _ := s.Caller(ctx)
+	by, err := s.Store.Actor(ctx, person, site, repo.ForgeID, item)
+	if err != nil {
+		return by, err
+	}
+	other, err := s.Store.StandIn(ctx, &by, repo.ForgeID, item)
+	if errors.Is(err, keep.ErrNoActor) {
+		return by, nil
+	}
+	if err != nil {
+		return by, err
+	}
+	pushes := false
+	if err = s.ask(ctx, &by, func(ctx context.Context, r *sites.Reader) (err error) {
+		pushes, err = r.Pushes(ctx, repo)
+		return err
+	}); err != nil || pushes {
+		return by, nil //nolint:nilerr // a site that does not answer says so to the action
+	}
+	return other, nil
 }
 
 func repoOf(it *forge.Item) forge.Repo {
@@ -345,7 +370,7 @@ func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id s
 		}
 		if by.Person != person {
 			// Who opens it does so by themselves, where they have an account for it.
-			switch own, failed := s.Store.Actor(ctx, person, site, was.Repo.ForgeID, nil); {
+			switch own, failed := s.actor(ctx, site, &was.Repo, nil); {
 			case failed == nil:
 				by = own
 			case !by.Shared:
@@ -449,8 +474,7 @@ func (s *Service) onRepository(ctx context.Context, what, id string, find func(c
 		if err != nil {
 			return nil, err
 		}
-		person, _ := s.Caller(ctx)
-		by, err := s.Store.Actor(ctx, person, site, of, nil)
+		by, err := s.actor(ctx, site, &t.Repo, nil)
 		if err != nil {
 			return nil, err
 		}

@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
+	"strings"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -127,16 +130,26 @@ func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int6
 		if c.Site, err = siteOf(ctx, tx, &was, c); err != nil {
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `insert into connections(key, site, name, api, home, account, account_id, binding, token, person, shared, revision, created_at)
+		err = tx.QueryRowContext(ctx, `insert into connections(key, site, name, api, home, account, account_id, binding, token, person, shared, revision, created_at)
 				values(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, nullif(?9, ''), nullif(?11, 0), ?12, `+anew+`, ?10)
 			on conflict(key) do update set site = ?2, name = ?3, api = ?4, home = ?5, account = ?6, account_id = ?7,
 				binding = ?8, token = coalesce(nullif(?9, ''), token), person = iif(shared, null, ifnull(person, excluded.person)), revision = `+anew+`
 			returning id`,
-			c.Key, c.Site, c.Name, c.API, c.Home, c.Account, c.AccountID, c.Binding, c.Token, time.Now().UnixMilli(), c.Person, c.Shared).Scan(&c.ID); err != nil {
+			c.Key, c.Site, c.Name, c.API, c.Home, c.Account, c.AccountID, c.Binding, c.Token, time.Now().UnixMilli(), c.Person, c.Shared).Scan(&c.ID)
+		if err != nil {
 			return err
 		}
-		return saveOwners(ctx, tx, c.ID, c.Owners)
+		if was.ID != 0 && was.Person == 0 && !was.Shared {
+			err = hush(ctx, tx, was.ID)
+		}
+		return errors.Join(err, saveOwners(ctx, tx, c.Site, c.ID, c.Owners))
 	})
+}
+
+// hush has what waits through the connection be no news, since only whose account it is
+// has changed.
+func hush(ctx context.Context, tx *sqlitestore.Tx, connection int64) error {
+	return exec(ctx, tx, `update kept set quiet = 1 where connection = ?`, connection)
 }
 
 // siteOf is the site at c.Web, made where it is new. Where was has a site
@@ -192,7 +205,14 @@ func move(ctx context.Context, tx *sqlitestore.Tx, site int64, web string) error
 // readKinds are the kinds of what a reading brings.
 var readKinds = []string{ChangedRepositories, ChangedPulls, ChangedIssues, ChangedRuns, ChangedWorkflows, ChangedFindings, ChangedWaiting, ChangedQueues}
 
-func saveOwners(ctx context.Context, tx *sqlitestore.Tx, connection int64, owners []string) error {
+func saveOwners(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, owners []string) error {
+	former, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (o string, err error) {
+		err = r.Scan(&o)
+		return o, err
+	}, `select owner from connection_owners where connection = ?`, connection)
+	if err != nil {
+		return err
+	}
 	if err := exec(ctx, tx, `delete from connection_owners where connection = ?`, connection); err != nil {
 		return err
 	}
@@ -201,8 +221,41 @@ func saveOwners(ctx context.Context, tx *sqlitestore.Tx, connection int64, owner
 			return err
 		}
 	}
-	_, err := tx.Changed(ctx, ChangedConnections)
-	return err
+	former = slices.DeleteFunc(former, func(was string) bool {
+		return slices.ContainsFunc(owners, func(o string) bool { return strings.EqualFold(o, was) })
+	})
+	return errors.Join(unname(ctx, tx, site, connection, former), changed(ctx, tx, ChangedConnections))
+}
+
+// unname takes away at once what the owners that a connection names no more had brought:
+// from now on it is not for everybody, whether the site can be read or not.
+func unname(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, former []string) error {
+	if len(former) == 0 {
+		return nil
+	}
+	for _, o := range former {
+		err := dropReads(ctx, tx, connection, RepositoriesOf(o), OwnersList(forge.KindPullRequest, o), OwnersList(forge.KindIssue, o))
+		for _, q := range []string{
+			`delete from kept where connection = ? and lower(owner) = lower(?) and opened + assigned + review = 0`,
+			`update kept set listed = 0 where connection = ? and lower(owner) = lower(?) and listed = 1`,
+			`delete from repository_owners where connection = ? and lower(owner) = lower(?)`,
+		} {
+			err = errors.Join(err, exec(ctx, tx, q, connection, o))
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return errors.Join(dropOrphans(ctx, tx, site), changed(ctx, tx, readKinds...))
+}
+
+func dropOrphans(ctx context.Context, tx *sqlitestore.Tx, site int64) error {
+	for _, q := range orphans {
+		if err := exec(ctx, tx, q, site); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ChangeConnection gives the connection with the key of to its name, its owners and
@@ -219,10 +272,10 @@ func (s *Store) ChangeConnection(ctx context.Context, to *Connection) (c Connect
 		}
 		err = errors.Join(
 			exec(ctx, tx, `update connections set name = ?, person = nullif(?, 0), shared = ?, revision = `+anew+` where id = ?`, to.Name, to.Person, to.Shared, was.ID),
-			saveOwners(ctx, tx, was.ID, to.Owners),
+			saveOwners(ctx, tx, was.Site, was.ID, to.Owners),
 		)
 		if was.Person != to.Person || was.Shared != to.Shared {
-			err = errors.Join(err, exec(ctx, tx, `update kept set quiet = 1 where connection = ? and quiet = 0`, was.ID))
+			err = errors.Join(err, hush(ctx, tx, was.ID))
 		}
 		if err != nil {
 			return err
@@ -253,7 +306,7 @@ func (s *Store) SaveToken(ctx context.Context, key string, binding int64, token 
 	return saved && err == nil, err
 }
 
-// What only a connection that is gone had read at the site ?1.
+// What nobody has read any more at the site ?1.
 var orphans = []string{
 	`delete from items where site = ?1 and not exists(select 1 from kept where item = items.id)`,
 	`delete from repositories where site = ?1 and not exists(select 1 from repository_owners o where o.site = ?1 and o.number = repositories.number)`,
@@ -285,10 +338,5 @@ func endConnection(ctx context.Context, tx *sqlitestore.Tx, c *Connection) error
 	if err := exec(ctx, tx, `delete from connections where id = ?`, c.ID); err != nil {
 		return err
 	}
-	for _, q := range orphans {
-		if err := exec(ctx, tx, q, c.Site); err != nil {
-			return err
-		}
-	}
-	return errors.Join(changed(ctx, tx, ChangedConnections), changed(ctx, tx, readKinds...))
+	return errors.Join(dropOrphans(ctx, tx, c.Site), changed(ctx, tx, ChangedConnections), changed(ctx, tx, readKinds...))
 }

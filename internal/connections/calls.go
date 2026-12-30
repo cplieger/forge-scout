@@ -35,7 +35,7 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), j
 		return nil, err
 	}
 	for i := range forge.Endpoints { // each of them can find that it takes more than the right to look
-		forge.Endpoints[i].Codes = append(slices.Clone(forge.Endpoints[i].Codes), access.CodeRightRequired)
+		forge.Endpoints[i].Codes = append(slices.Clone(forge.Endpoints[i].Codes), access.CodeRightRequired, codeNotYours)
 	}
 	const name = "connections"
 	own := &httpwire.Adapter{
@@ -57,7 +57,7 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), j
 			{
 				Name: "connections.save", Method: http.MethodPut, Path: "/connections/{id}", Access: wire.Right(access.RightView), IfMatch: true, Adapter: name,
 				Params: reflect.TypeFor[Params](), Request: reflect.TypeFor[Edit](), Response: reflect.TypeFor[Doc](), Codes: []errcode.Code{wire.CodeConnectionUnknown, codeNotYours, access.CodeRightRequired},
-				Summary: "Change a connection", Description: "Gives a connection another name and other owners, both whole, and says whose account it is: one that is mine or nobody's can become everybody's, for a robot, and that is final until it is removed. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.",
+				Summary: "Change a connection", Description: "Gives a connection another name and other owners, both whole, and says whose account it is: one that is mine or nobody's can become everybody's, for a robot, and that is final until it is removed. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs, and only they name another owner on it. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.",
 			},
 		},
 		Bindings: []httpwire.Binding{

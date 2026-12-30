@@ -63,7 +63,8 @@ func (s *Site) logins(person int64) map[string]bool {
 }
 
 // forEach are the reasons that the items have for everybody, and those they have for one
-// person alone, since an account of theirs opened it, is assigned or is asked.
+// person alone, since an account of theirs opened it, is assigned or is asked: the most
+// pressing first.
 func (s *Site) forEach(all *keep.Stand, rules *needs.Rules) []needs.Waiting {
 	type key struct {
 		forge.Address
@@ -93,6 +94,9 @@ func (s *Site) forEach(all *keep.Stand, rules *needs.Rules) []needs.Waiting {
 			}
 		}
 	}
+	slices.SortStableFunc(waits, func(a, b needs.Waiting) int {
+		return cmp.Compare(slices.Index(needs.Reasons, a.Reason), slices.Index(needs.Reasons, b.Reason))
+	})
 	return waits
 }
 

@@ -1,12 +1,15 @@
 package keep
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -16,7 +19,7 @@ type At struct {
 	Site      int64
 }
 
-// ListedItem is an open item with every reason it waits for.
+// ListedItem is an open item with every reason it waits for, the most pressing first.
 type ListedItem struct {
 	At
 	Lost    time.Time
@@ -38,6 +41,14 @@ func parts(s string) []string {
 	return strings.Split(s, comma)
 }
 
+// codes parts what a query joined with commas, which no code has.
+func codes(s string) []string {
+	if s == "" {
+		return nil
+	}
+	return strings.Split(s, ",")
+}
+
 // OpenItems are the open items of one kind at every site that person sees.
 func (s *Store) OpenItems(ctx context.Context, person int64, kind forge.Kind) ([]ListedItem, error) {
 	return read(ctx, s, func(r *sql.Rows) (v ListedItem, err error) {
@@ -53,7 +64,10 @@ func (s *Store) OpenItems(ctx context.Context, person int64, kind forge.Kind) ([
 			v.Place = &p
 		}
 		v.LeftQueue = timeOf(left)
-		v.Item, v.Lost, v.At.Repo, v.Reasons = h.Item, h.Lost, h.Item.Repo, parts(reasons)
+		v.Item, v.Lost, v.At.Repo, v.Reasons = h.Item, h.Lost, h.Item.Repo, codes(reasons)
+		slices.SortFunc(v.Reasons, func(a, b string) int {
+			return cmp.Compare(slices.Index(needs.Reasons, needs.Reason(a)), slices.Index(needs.Reasons, needs.Reason(b)))
+		})
 		v.Labels = parts(labels)
 		return v, nil
 	}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
@@ -61,7 +75,7 @@ func (s *Store) OpenItems(ctx context.Context, person int64, kind forge.Kind) ([
 			i.asked_at, max(k.owner), max(k.listed), max(k.opened and `+theirs+`), max(k.assigned and `+theirs+`), max(k.review and `+theirs+`), iif(count(k.lost_at) = count(*), min(k.lost_at), null), min(k.hidden),
 			i.site, s.web,
 			coalesce((select group_concat(name, char(31)) from (select name from item_labels where item = i.id order by name)), ''),
-			coalesce((select group_concat(reason, char(31)) from (select w.reason from waiting w where w.item = i.id and `+concerns+` group by w.reason order by w.band, min(w.id))), ''),
+			coalesce((select group_concat(distinct w.reason) from waiting w where w.item = i.id and `+concerns+`), ''),
 			coalesce(q.state, ''), coalesce(q.branch, ''), coalesce(q.entered_by, ''), coalesce(q.position, 0), q.entered_at, q.merges_in,
 			(select max(left_at) from queue_departures where site = i.site and repository = i.repo_number and number = i.number and merged = 0 and head = i.head and q.site is null)
 		from items i join sites s on s.id = i.site join kept k on k.item = i.id join connections c on c.id = k.connection

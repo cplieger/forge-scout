@@ -86,8 +86,8 @@ const endedLife = time.Hour
 // SaveItems writes what a reading of connection, at site, found: the items
 // that are new or changed, and those that leave. An item another connection
 // still keeps stays. An answer to an older request than the stored one changes
-// only what keeps the item, and brings back none that ended since. Quiet counts
-// for an item new to connection.
+// only what keeps the item, and brings back none that ended since. Quiet is
+// kept until what waits was judged once.
 func (s *Store) SaveItems(ctx context.Context, site, connection int64, write []forge.Held, leave []Ended) error {
 	if len(write)+len(leave) == 0 {
 		return nil
@@ -179,7 +179,8 @@ func saveItem(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h
 	}
 	if _, err := tx.ExecContext(ctx, `insert into kept(connection, item, owner, listed, opened, assigned, review, lost_at, hidden, quiet) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		on conflict(connection, item) do update set owner = excluded.owner, listed = excluded.listed, opened = excluded.opened,
-			assigned = excluded.assigned, review = excluded.review, lost_at = excluded.lost_at, hidden = excluded.hidden`,
+			assigned = excluded.assigned, review = excluded.review, lost_at = excluded.lost_at, hidden = excluded.hidden,
+			quiet = iif(excluded.quiet = 1, 1, quiet)`,
 		connection, id, it.Owner, it.Why.Owner, it.Why.Opened, it.Why.Assigned, it.Why.Review, millis(h.Lost), h.Hidden, h.Quiet); err != nil {
 		return err
 	}

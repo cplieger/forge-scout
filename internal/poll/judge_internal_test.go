@@ -36,7 +36,7 @@ func TestWhatWaitsForWhom(t *testing.T) {
 		"what all see is there once": {
 			it:     pull(func(it *forge.Item) { it.Checks, it.Updated = forge.VerdictFailing, now.AddDate(0, 0, -40) }),
 			theirs: []keep.Theirs{{Person: ann, Why: forge.Why{Assigned: true}}},
-			want:   []string{"pr_checks_failing 0", "from_someone_else 0", "idle 0", "assigned 501"},
+			want:   []string{"pr_checks_failing 0", "assigned 501", "from_someone_else 0", "idle 0"},
 		},
 		"what only ann sees": {
 			it:     pull(func(it *forge.Item) { it.Checks, it.Why, it.Author = forge.VerdictFailing, forge.Why{}, "ann" }),

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/http/httputil"
@@ -155,22 +156,29 @@ func (p *person) issues(t *testing.T) map[int]string {
 	return all
 }
 
-// TestTwoPeopleWorkBesideEachOther has two people of one team, each with an account of
-// their own at one site, and a third who has none. Each sees what is theirs and what is
-// the team's, and nobody acts as somebody else.
-func TestTwoPeopleWorkBesideEachOther(t *testing.T) {
-	t.Parallel()
-	const anns, bens = "ghp_a-token-of-ann", "ghp_a-token-of-ben"
-	s := newSite(t)
+const anns, bens = "ghp_a-token-of-ann", "ghp_a-token-of-ben"
+
+// teamAt is one site with two people of one team, ann, who has every right, and ben, and
+// eve, who has no account there. Ann has connected hers and named the team.
+func teamAt(t *testing.T) (s *site, ann, ben, eve *person) {
+	t.Helper()
+	s = newSite(t)
 	team := []githubtest.Issue{{Number: 1, Title: "for ann", Author: "her", Assignees: []string{"ann"}}, {Number: 2, Title: "of ben", Author: "ben"}, {Number: 4, Title: "for ben", Author: "her", Assignees: []string{"ben"}}}
 	s.account(t, anns, "ann", 1, append(team, githubtest.Issue{Number: 13, Title: "nobody's business", Author: "ann"})...)
 	s.account(t, bens, "ben", 2, append(team, githubtest.Issue{Number: 14, Title: "his own", Author: "ben"})...)
 
-	ann := signedIn(t, local(t.TempDir()))
+	ann = signedIn(t, local(t.TempDir()))
 	if a := ann.connect(t, "team", s.url, anns, "team"); a.status != http.StatusOK {
 		t.Fatalf("ann connects = %d %s", a.status, a.body)
 	}
-	ben, eve := ann.invite(t, "ben@example.org", "view", "triage"), ann.invite(t, "eve@example.org", "view", "triage")
+	return s, ann, ann.invite(t, "ben@example.org", "view", "triage"), ann.invite(t, "eve@example.org", "view", "triage")
+}
+
+// TestTwoPeopleWorkBesideEachOther has ben connect an account of his own beside ann's.
+// Each sees what is theirs and what is the team's, and nobody acts as somebody else.
+func TestTwoPeopleWorkBesideEachOther(t *testing.T) {
+	t.Parallel()
+	s, ann, ben, eve := teamAt(t)
 	unasked, elsewhere := hub(t, "ben", 2)
 	for what, a := range map[string]*answer{
 		"an address nobody has connected": ben.connect(t, "ben", elsewhere, bens), "an owner that all would see": ben.connect(t, "ben", s.url, bens, "ben"), "an account of ann's": ben.connect(t, "team", s.url, bens, "team"),
@@ -202,6 +210,15 @@ func TestTwoPeopleWorkBesideEachOther(t *testing.T) {
 	}
 	if a := ben.do(t, http.MethodPut, "/connections/ben", m{"name": "ben's", "owners": []string{}, "whose": "mine"}, &own, "If-Match", `"`+own.Tag+`"`); a.status != http.StatusOK || own.Name != "ben's" {
 		t.Errorf("ben's own name for his account = %d %s", a.status, a.body)
+	}
+	for what, a := range map[string]*answer{
+		"names his private repositories for all": ann.do(t, http.MethodPut, "/connections/ben", m{"name": "x", "owners": []string{"ben"}, "whose": "somebody"}, nil, "If-Match", `"`+own.Tag+`"`),
+		"leads his token elsewhere":              ann.connect(t, "ben", elsewhere, ""),
+		"sends his draft":                        ann.connect(t, "ben", s.url, "", "ben"),
+	} {
+		if a.status != http.StatusForbidden || a.code(t) != "connection_belongs_to_somebody" {
+			t.Errorf("ann, who may change every connection, %s = %d %s", what, a.status, a.body)
+		}
 	}
 	if c := ann.connection(t, "ben"); c.Whose != "somebody" || c.Person != "ben@example.org" {
 		t.Errorf("ben's account for ann = %+v", c)
@@ -317,5 +334,127 @@ func leaves(t *testing.T, ann, eve *person, s *site, bens string) {
 	}
 	if a := eve.do(t, http.MethodPost, "/issues/"+at[2]+"/close", nil, nil); a.status != http.StatusOK || s.lastWrite() != bens {
 		t.Errorf("eve closes with everybody's account = %d %s", a.status, a.body)
+	}
+}
+
+// TestWhatOnlyTheRightAllows sends each call that takes a draft as ben, who may not change
+// the connections: with an address, an address for programs and a reach that nobody has
+// connected, and with ann's key and her token. Nothing is asked for him.
+func TestWhatOnlyTheRightAllows(t *testing.T) {
+	t.Parallel()
+	s, _, ben, _ := teamAt(t)
+	unasked, elsewhere := hub(t, "ben", 2)
+	draft := func(change m) m {
+		c := m{"web_url": s.url, "kind": "github", "name": "", "owners": []string{}, "home_network": true}
+		maps.Copy(c, change)
+		return c
+	}
+	for what, tc := range map[string]struct {
+		change m
+		key    string
+		code   string
+	}{
+		"another address":              {m{"web_url": elsewhere}, "ben", "auth_right_required"},
+		"another address for programs": {m{"api_url": elsewhere + "/api/v3"}, "ben", "auth_right_required"},
+		"another reach":                {m{"home_network": false}, "ben", "auth_right_required"},
+		"ann's key and her token":      {m{"keep_token": true}, "team", "connection_belongs_to_somebody"},
+	} {
+		for _, call := range []string{"detect", "check", "connect"} {
+			body := m{"connection": draft(tc.change)}
+			if call == "detect" && tc.key == "team" {
+				continue
+			}
+			if call != "detect" {
+				body["key"] = tc.key
+				if tc.change["keep_token"] == nil {
+					body["token"] = bens
+				}
+			}
+			if call == "connect" {
+				body["check_ticket"] = "x"
+			}
+			if a := ben.do(t, http.MethodPost, "/forges/"+call, body, nil); a.status != http.StatusForbidden || a.code(t) != tc.code {
+				t.Errorf("%s with %s = %d %s, want %s", call, what, a.status, a.body, tc.code)
+			}
+		}
+	}
+	if n := len(unasked.Requests()); n != 0 {
+		t.Errorf("the address that nobody has connected was asked %d times", n)
+	}
+	if a := ben.connect(t, "ben", s.url, bens); a.status != http.StatusOK {
+		t.Fatalf("ben connects = %d %s", a.status, a.body)
+	}
+	end := "/forges/ben?version=" + ben.connection(t, "ben").Version
+	for i := range 2 { // the answer of the first can be lost
+		if a := ben.do(t, http.MethodDelete, end, nil, nil); a.status != http.StatusOK {
+			t.Errorf("ben removes his account, time %d = %d %s", i+1, a.status, a.body)
+		}
+	}
+}
+
+// TestOnePersonAloneNoticesNothing mutes what waits, names an owner later and gives the
+// account to everybody: what is muted stays that, nothing old is new, and the reasons keep
+// their order.
+func TestOnePersonAloneNoticesNothing(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	f, web := hub(t, "me", 1)
+	old := time.Now().Add(-40 * 24 * time.Hour)
+	f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "old", Author: "her", AuthorType: "User", State: "open", Assignees: []string{"me"}, CreatedAt: old, UpdatedAt: old})
+	if a := p.connect(t, "home", web, token); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	waits := func(want string) (ids map[string]m) {
+		t.Helper()
+		var got string
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			got, ids = "", map[string]m{}
+			for _, muted := range []string{"false", "true"} {
+				var l struct {
+					Items []struct {
+						ID, Mark, Reason string
+						New              bool
+					}
+				}
+				if a := p.do(t, http.MethodGet, "/needs?muted="+muted, nil, &l); a.status != http.StatusOK {
+					t.Fatalf("needs = %d %s", a.status, a.body)
+				}
+				for _, n := range l.Items {
+					ids[n.Reason] = m{"id": n.ID, "mark": n.Mark}
+					got += n.Reason
+					if n.New {
+						got += " new"
+					}
+					got += "; "
+				}
+				got += "| "
+			}
+			if got == want {
+				return ids
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("waits %q, want %q", got, want)
+			}
+		}
+	}
+	for reason, id := range waits("assigned; idle; | | ") {
+		if a := p.do(t, http.MethodPost, "/needs/mute", id, nil); a.status/100 != 2 {
+			t.Fatalf("the mute of %s = %d %s", reason, a.status, a.body)
+		}
+	}
+	waits("| assigned; idle; | ")
+	save := func(whose string) {
+		t.Helper()
+		if a := p.do(t, http.MethodPut, "/connections/home", m{"name": "x", "owners": []string{"me"}, "whose": whose}, nil, "If-Match", `"`+p.connection(t, "home").Tag+`"`); a.status != http.StatusOK {
+			t.Fatalf("%s = %d %s", whose, a.status, a.body)
+		}
+	}
+	save("mine")
+	waits("from_someone_else; | assigned; idle; | ")
+	save("everybody")
+	waits("from_someone_else; | assigned; idle; | ")
+	var l struct{ Items []struct{ Reasons []string } }
+	if a := p.do(t, http.MethodGet, "/issues", nil, &l); a.status != http.StatusOK || len(l.Items) != 1 || !slices.Equal(l.Items[0].Reasons, []string{"assigned", "from_someone_else", "idle"}) {
+		t.Errorf("the issue = %d %s", a.status, a.body)
 	}
 }
