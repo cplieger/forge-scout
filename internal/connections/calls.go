@@ -129,10 +129,8 @@ func (s *Service) change(ctx context.Context, c httpwire.Call[Params, none, Edit
 	}
 	if v.Person != was.Person || v.Shared != was.Shared {
 		s.logger.Info("connection.person.changed", "connection", v.Key, "from", whose(ctx, &was), "to", whose(ctx, &v), "by", nameOf(ctx))
-		if failed := s.judge(ctx, v.Site); failed != nil {
-			return Doc{}, failed
-		}
 	}
+	s.judged(ctx, v.Site)
 	return s.told(ctx, &v)
 }
 

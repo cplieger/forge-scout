@@ -426,6 +426,14 @@ func TestAReasonThatMovesIsNoNews(t *testing.T) {
 	}
 	judge(1, ann)
 	first := only(ann)
+	c, err := s.ConnectionAt(t.Context(), "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Person, c.Shared = 0, true // which makes no reason of hers new, and none old
+	if _, err := s.ChangeConnection(t.Context(), &c); err != nil {
+		t.Fatal(err)
+	}
 	if did, err := s.Mute(t.Context(), ann, first.ID, "m", "ann", at(2)); !did || err != nil {
 		t.Fatal(did, err)
 	}

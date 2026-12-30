@@ -211,13 +211,13 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 	if !found {
 		_, err := tx.ExecContext(ctx, `insert into waiting(site, reason, band, item, repository, workflow, branch, run, since_at, up_at, mark, head, finding, person)
 			values(?1, ?2, ?3, nullif(?4, 0), ?5, ?6, ?7, ?8, ?9,
-				iif(exists(select 1 from kept where item = ?4 and (quiet = 1 or quiet = 2 and ?2 = 'pr_ready'))
+				iif(?15, ?10, iif(exists(select 1 from kept where item = ?4 and (quiet = 1 or quiet = 2 and ?2 = 'pr_ready'))
 					or ?13 <> '' and exists(select 1 from findings where site = ?1 and repository = ?5 and kind || ' ' || id = ?13 and quiet = 1)
 					or ?4 = 0 and ?13 = '' and iif(?9 is null, ?2 = 'workflow_disabled_inactivity' or exists(select 1 from repository_owners where site = ?1 and number = ?5 and quiet = 1),
 						?9 <= max(coalesce((select min(r.first_whole_at) from repository_owners o join reads r on r.connection = o.connection and r.list = 'repositories ' || o.owner
 							where o.site = ?1 and o.number = ?5), ?9), coalesce((select branches_at from repositories where site = ?1 and number = ?5), 0))),
-					null, ?10), ?11, ?12, ?13, nullif(?14, 0))`,
-			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, up, w.Mark, w.Commit, w.Finding, w.Person)
+					null, ?10)), ?11, ?12, ?13, nullif(?14, 0))`,
+			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, up, w.Mark, w.Commit, w.Finding, w.Person, moved.id != 0)
 		return true, err
 	}
 	if held == (raised{mark: w.Mark, since: since, up: held.up, id: held.id, run: w.Run}) {

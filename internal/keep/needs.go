@@ -1,12 +1,15 @@
 package keep
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -32,7 +35,7 @@ type Need struct {
 }
 
 // Needs is what waits for person at every site, the most pressing first and the oldest
-// before the others.
+// before the others, and of two of one age the more pressing reason.
 func (s *Store) Needs(ctx context.Context, person int64) (all []Need, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		all, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (v Need, err error) {
@@ -61,8 +64,11 @@ func (s *Store) Needs(ctx context.Context, person int64) (all []Need, err error)
 				left join runs r on r.site = w.site and r.repository = w.repository and r.id = w.run
 				left join workflows l on l.site = w.site and l.repository = w.repository
 					and l.id = (select max(id) from workflows where site = w.site and repository = w.repository and path = w.workflow and w.workflow <> '')
-			where `+concerns+` order by w.band, w.since_at, w.id`, sql.Named("person", person))
+			where `+concerns+` order by w.id`, sql.Named("person", person))
 		return err
+	})
+	slices.SortStableFunc(all, func(a, b Need) int {
+		return cmp.Or(cmp.Compare(a.Reason.Band(), b.Reason.Band()), a.Since.Compare(b.Since), cmp.Compare(slices.Index(needs.Reasons, a.Reason), slices.Index(needs.Reasons, b.Reason)))
 	})
 	return all, err
 }

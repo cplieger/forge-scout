@@ -195,7 +195,20 @@ func (s *Service) save(ctx context.Context, v *forgewire.Saving, r *Request) err
 		}
 		c.Token = token
 	}
-	return refusal(s.store.SaveConnection(ctx, c, v.Expected))
+	err := s.store.SaveConnection(ctx, c, v.Expected)
+	if err == nil {
+		s.judged(ctx, c.Site)
+	}
+	return refusal(err)
+}
+
+// judged has what waits said anew after a change of whose an account or an owner is, so
+// that nobody reads what is not for them any more. The next reading does it where this
+// one fails.
+func (s *Service) judged(ctx context.Context, site int64) {
+	if err := s.judge(context.WithoutCancel(ctx), site); err != nil {
+		s.logger.Warn("connection.judge.failed", "site", site, "error", err)
+	}
 }
 
 func (s *Service) remove(ctx context.Context, v *forgewire.Removing) error {
