@@ -352,11 +352,26 @@ func TestWhatWaitsIsListed(t *testing.T) {
 	if first != want || !strings.HasSuffix(first.URL, "/me/app/issues/1") || l.Kinds != 2 {
 		t.Errorf("the row = %+v, want %+v; %d things", first, want, l.Kinds)
 	}
-	for list, total := range map[string]int{"issues": 2, "issues?sort=title&label=x": 0, "pulls": 0, "runs?result=failing": 0, "workflows": 0, "findings?severity=high": 0, "repositories?owner=me": 1} {
+	for list, total := range map[string]int{"issues": 2, "issues?sort=title&label=x": 0, "pulls": 0, "runs?result=failing": 0, "workflows": 0, "findings?severity=high": 0, "repositories?owner=me": 1, "owners": 1} {
 		var got struct{ Total int }
 		if a := p.do(t, http.MethodGet, "/"+list, nil, &got); a.status != http.StatusOK || got.Total != total {
 			t.Errorf("%s = %d %s, want %d", list, a.status, a.body, total)
 		}
+	}
+	type status struct {
+		Version               string
+		Waiting               struct{ Broken, Decide, Stale, New int }
+		Connections, Troubled int
+	}
+	stands := func() (s status) {
+		t.Helper()
+		if a := p.do(t, http.MethodGet, "/status", nil, &s); a.status != http.StatusOK {
+			t.Fatalf("the status = %d %s", a.status, a.body)
+		}
+		return s
+	}
+	if s := stands(); s.Version != version || s.Waiting.Decide != 2 || s.Waiting.Broken+s.Waiting.Stale != 0 || s.Connections != 1 || s.Troubled != 0 {
+		t.Errorf("the status = %+v", s)
 	}
 	if one := needs("?limit=1"); len(one.Items) != 1 || one.Total != 2 {
 		t.Errorf("a page of one = %+v", one)
@@ -376,6 +391,9 @@ func TestWhatWaitsIsListed(t *testing.T) {
 	}
 	if left, muted := needs(""), needs("?muted=true"); left.Total != 1 || muted.Total != 1 || muted.Items[0].ID != first.ID || muted.Items[0].MutedBy != "kim@example.org" {
 		t.Errorf("after the mute: %+v, muted %+v", left, muted)
+	}
+	if s := stands(); s.Waiting.Decide != 1 {
+		t.Errorf("the status after the mute = %+v, want one waiting", s)
 	}
 	if a := p.do(t, http.MethodPost, "/needs/unmute", m{"id": first.ID}, nil); a.status != http.StatusNoContent || needs("").Total != 2 {
 		t.Errorf("the end of the mute = %d %s", a.status, a.body)

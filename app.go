@@ -275,7 +275,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	if err != nil {
 		return nil, err
 	}
-	lists := &view.View{Store: own, Caller: caller, Offers: a.rounds.Offers, LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) }}
+	lists := &view.View{Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) }}
 	acts := act.New(ctx, &act.Service{
 		Store: own, Open: conns.OpenActing, Rounds: a.rounds, Logger: c.Logger, Who: func(ctx context.Context) string { _, name := caller(ctx); return name },
 	})

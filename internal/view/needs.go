@@ -40,6 +40,10 @@ type View struct {
 	Unread func(r *forge.Repo) bool
 	// Offers are what the site of a connection has, and false until it has said so.
 	Offers func(connection int64) (map[forge.Feature]forge.Offer, bool)
+	// Trouble is why the last round of a connection read nothing, or empty.
+	Trouble func(connection int64) string
+	// Version is forge-scout's own.
+	Version string
 }
 
 // Calls are the calls that read what is stored, and those by which a person says
@@ -48,6 +52,8 @@ func (v *View) Calls() *httpwire.Adapter {
 	rows, calls := v.lists()
 	row, call := v.capabilities()
 	rows, calls = append(rows, row), append(calls, call)
+	counting, counts := v.overview()
+	rows, calls = append(rows, counting...), append(calls, counts...)
 	seen := wire.Right(access.RightView)
 	seen.Class, seen.Schemes = httpwire.Session, seen.Schemes[:1]
 	return &httpwire.Adapter{
@@ -64,6 +70,8 @@ func (v *View) Calls() *httpwire.Adapter {
 			{Name: "workflows", Description: "The workflows, and whether they run and pass."},
 			{Name: "findings", Description: "The open security findings."},
 			{Name: "repositories", Description: "The repositories that are read."},
+			{Name: "owners", Description: "Whose repositories are read."},
+			{Name: "status", Description: "How it stands, in a few numbers."},
 			{Name: "capabilities", Description: "What each connected site offers, and why something is missing."},
 		},
 		Endpoints: append(rows, []httpwire.Endpoint{
@@ -94,27 +102,37 @@ func (v *View) Calls() *httpwire.Adapter {
 	}
 }
 
-func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none, none]) (l Needs, err error) {
-	all, err := v.Store.Needs(ctx)
+func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none, none]) (l Needs, _ error) {
+	rows, items, err := v.rows(ctx, &c.Query)
 	if err != nil {
 		return l, err
+	}
+	l.Items = Number(items)
+	l.List, err = wire.Short(&c, rows, func(n *Need) string { return string(n.ID) })
+	return l, err
+}
+
+// rows are the reasons that q asks for, for the person behind ctx, and of how many
+// things they are.
+func (v *View) rows(ctx context.Context, q *NeedQuery) (rows []Need, things int, _ error) {
+	all, err := v.Store.Needs(ctx)
+	if err != nil {
+		return nil, 0, err
 	}
 	id, _ := v.Caller(ctx)
 	seen, err := v.Store.Seen(ctx, id)
 	if err != nil {
-		return l, err
+		return nil, 0, err
 	}
-	chosen, items := []Need{}, map[string]bool{}
+	rows, items := []Need{}, map[string]bool{}
 	for i := range all {
 		n := need(&all[i], seen)
-		if c.Query.takes(&n) && !v.leavesOut(&all[i]) {
-			chosen = append(chosen, n)
+		if q.takes(&n) && !v.leavesOut(&all[i]) {
+			rows = append(rows, n)
 			items[thing(&all[i])] = true
 		}
 	}
-	l.Items = Number(len(items))
-	l.List, err = wire.Short(&c, chosen, func(n *Need) string { return string(n.ID) })
-	return l, err
+	return rows, len(items), nil
 }
 
 // leavesOut reports a reason of what the settings leave out. It is stored all the
