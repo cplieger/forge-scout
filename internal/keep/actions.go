@@ -107,8 +107,8 @@ func (e *UnderWayError) Error() string { return "keep: an earlier action on this
 func (s *Store) Begin(ctx context.Context, a *Action) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		var earlier, began int64
-		switch err := tx.QueryRowContext(ctx, `select id, began_at from actions where result = 'pending' and site = ? and ref = ? and kind = ? and number = ? limit 1`,
-			a.Site, a.Repo.Ref, a.Kind, a.ID).Scan(&earlier, &began); {
+		switch err := tx.QueryRowContext(ctx, `select id, began_at from actions where result = 'pending' and site = ? and (ref = ? or repository = ? and repository <> 0) and kind = ? and number = ? limit 1`,
+			a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID).Scan(&earlier, &began); {
 		case err == nil:
 			return &UnderWayError{Number: earlier, Began: time.UnixMilli(began).UTC()}
 		case !errors.Is(err, sql.ErrNoRows):

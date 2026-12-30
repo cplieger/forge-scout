@@ -23,8 +23,13 @@ type Merge struct {
 // was lost, and [Reader.Merged] asks how. Ticket is the site's own for it, or empty.
 type Merging struct {
 	Ticket string
-	Waits  bool
+	// Note is what else is known of a merge that ended, or empty.
+	Note  string
+	Waits bool
 }
+
+// NoteByAnother says that the pull request was merged, by another account.
+const NoteByAnother = "merged_by_another"
 
 // ReasonLaterCommits refuses to wait for the checks of one commit at a site that
 // merges whatever is the newest by then.
@@ -77,13 +82,8 @@ func (r *Reader) Merged(ctx context.Context, repo *forge.Repo, number int, ticke
 	pr := forgeapi.PRRef{Number: number}
 	if ticket != "" {
 		out, failed := r.c.MergeResult(ctx, ref, pr, forgeapi.MergeTicket(ticket))
-		expired := false
-		for _, err := range []error{failed, out.Refusal} {
-			fe, ok := errors.AsType[*forgeapi.Error](err)
-			expired = expired || ok && fe != nil && fe.Code == forgeapi.CodeTicketExpired
-		}
 		switch {
-		case expired:
+		case expired(failed) || expired(out.Refusal):
 			still.Ticket = ""
 		case failed != nil:
 			return still, failed
@@ -95,12 +95,20 @@ func (r *Reader) Merged(ctx context.Context, repo *forge.Repo, number int, ticke
 	switch {
 	case err != nil:
 		return still, err
+	case st.State == forgeapi.PRStateMerged && st.MergedBy != "" && !r.mine(st.MergedBy):
+		return Merging{Note: NoteByAnother}, nil
 	case st.State == forgeapi.PRStateMerged || whenGreen && st.AutoMergeArmed == forgeapi.SupportYes:
 		return Merging{}, nil
 	case st.State == forgeapi.PRStateClosed:
 		return Merging{}, &forgeapi.Error{Kind: forgeapi.KindNotMergeable, Code: forgeapi.CodeNotMergeable}
 	}
 	return still, nil
+}
+
+// expired reports that the site no longer knows a ticket.
+func expired(err error) bool {
+	fe, ok := errors.AsType[*forgeapi.Error](err)
+	return ok && fe != nil && fe.Code == forgeapi.CodeTicketExpired
 }
 
 // CancelMerge takes a merge back that waits for its checks. Where none waits, that

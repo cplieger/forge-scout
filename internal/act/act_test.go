@@ -74,7 +74,13 @@ const head = "a1b2c3d4"
 // issue 1 of repository 11, with the label old on it, and pull request 2.
 func atWork(t *testing.T) (s *Service, f *githubtest.Fake, id string) {
 	t.Helper()
-	f = githubtest.New(t, forgeapi.ProductGitHubCom)
+	return atWorkAt(t, forgeapi.ProductGitHubCom)
+}
+
+// atWorkAt is the same at github.com or at a server of one's own.
+func atWorkAt(t *testing.T, product forgeapi.Product) (s *Service, f *githubtest.Fake, id string) {
+	t.Helper()
+	f = githubtest.New(t, product)
 	f.SetUser(&githubtest.User{Login: "me", ID: 1})
 	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true, Push: true, SquashMerge: true})
 	for _, l := range []string{"old", "new"} {

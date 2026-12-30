@@ -45,15 +45,17 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 }
 
-// follow looks once at each, and answers how many have not ended.
+// follow looks once at each, and answers how many have not ended. It holds the turn
+// only while it reads which those are, so that none of them is just being sent, and
+// no press waits for a slow site.
 func (s *Service) follow(ctx context.Context, now time.Time) (left int, _ error) {
 	select {
 	case s.turn <- struct{}{}:
-		defer func() { <-s.turn }()
 	case <-ctx.Done():
 		return 0, ctx.Err()
 	}
 	all, err := s.Store.Followed(ctx)
+	<-s.turn
 	for i := range all {
 		ended, failed := s.look(ctx, &all[i], now)
 		if !ended {
@@ -95,7 +97,7 @@ func (s *Service) look(ctx context.Context, a *keep.Action, now time.Time) (ende
 	case err != nil:
 		err = s.ends(ctx, a, now, keep.Refused, sites.Reason(err))
 	default:
-		err = s.ends(ctx, a, now, keep.Done, "")
+		err = s.ends(ctx, a, now, keep.Done, answer.Note)
 	}
 	return true, errors.Join(err, s.Rounds.Reread(ctx, &by, reader, &a.Target))
 }

@@ -1,9 +1,11 @@
 package sites
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forgeapi/v3"
@@ -88,15 +90,23 @@ func (r *Reader) RerunChecks(ctx context.Context, repo *forge.Repo, number int, 
 	if len(failed) == 0 {
 		return r.c.RerunFailedChecks(ctx, ref, forgeapi.PRRef{Number: number}, head)
 	}
-	for i, id := range failed {
-		if err := r.c.RerunFailedRun(ctx, ref, forgeapi.RunRef{ID: id}); err != nil {
-			if i > 0 {
-				err = fmt.Errorf("%w: %w", ErrPartly, err)
-			}
-			return err
+	started := 0
+	for _, id := range failed {
+		again := r.c.RerunFailedRun(ctx, ref, forgeapi.RunRef{ID: id})
+		if again == nil {
+			started++
+			continue
+		}
+		err = cmp.Or(err, again)
+		// Whatever is not about this one run is about the others too.
+		if fe, ok := errors.AsType[*forgeapi.Error](again); !ok || fe.Status != http.StatusNotFound && fe.Status != http.StatusForbidden && fe.Kind != forgeapi.KindConflict {
+			break
 		}
 	}
-	return nil
+	if err != nil && started > 0 {
+		return fmt.Errorf("%w: %w", ErrPartly, err)
+	}
+	return err
 }
 
 // RerunRun runs what failed in a run again.

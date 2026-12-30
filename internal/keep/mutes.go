@@ -54,7 +54,8 @@ func (s *Store) changeMute(ctx context.Context, query string, args ...any) (chan
 const oneTime = `('pr_checks_failing', 'review_requested', 'changes_requested', 'assigned')`
 
 // settleMutes ends the mutes at site whose reason was raised anew or has been
-// gone for long. One whose reason is only away for a while stays.
+// gone for long. One whose reason is only away for a while stays, and so does one in
+// a repository that a person leaves out, however long.
 func settleMutes(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time) error {
 	const waits = ` from waiting w left join items i on i.id = w.item where ` + sameLine
 	res, err := tx.ExecContext(ctx, `delete from mutes as m where m.site = ?1 and (m.gone_at < ?2 or exists(select 1`+waits+` and w.mark <> m.mark)
@@ -68,7 +69,8 @@ func settleMutes(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `update mutes as m set gone_at = iif(m.gone_at is null, ?2, null)
-		where m.site = ?1 and (m.gone_at is null) = not exists(select 1`+waits+`)`, site, at.UnixMilli()); err != nil || ended == 0 {
+		where m.site = ?1 and (m.gone_at is null) = not exists(select 1`+waits+`)
+			and not (m.gone_at is null and exists(select 1 from repositories r where r.site = m.site and r.number = m.repository and r.left_out))`, site, at.UnixMilli()); err != nil || ended == 0 {
 		return err
 	}
 	_, err = tx.Changed(ctx, ChangedMutes)

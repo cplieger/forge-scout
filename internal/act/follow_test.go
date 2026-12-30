@@ -3,12 +3,15 @@ package act
 import (
 	"context"
 	"errors"
+	"net/http"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 )
 
@@ -44,7 +47,8 @@ func TestAMergeWhoseAnswerIsLost(t *testing.T) {
 		ends   keep.Result
 		reason string
 	}{
-		"merged":                       {what: "pulls.merge", site: func(pr *githubtest.PullRequest) { pr.State = "MERGED" }, ends: keep.Done},
+		"merged":                       {what: "pulls.merge", site: func(pr *githubtest.PullRequest) { pr.State, pr.MergedBy = "MERGED", "me" }, ends: keep.Done},
+		"merged by somebody else":      {what: "pulls.merge", site: func(pr *githubtest.PullRequest) { pr.State, pr.MergedBy = "MERGED", "her" }, ends: keep.Done, reason: "merged_by_another"},
 		"closed":                       {what: "pulls.merge", site: func(pr *githubtest.PullRequest) { pr.State = "CLOSED" }, ends: keep.Refused, reason: "not_mergeable"},
 		"open":                         {what: "pulls.merge", after: 9 * time.Minute, ends: keep.Pending},
 		"open for long":                {what: "pulls.merge", after: 11 * time.Minute, ends: keep.Unknown, reason: "not_shown"},
@@ -147,6 +151,9 @@ func TestAMergeOfWhatThePersonSaw(t *testing.T) {
 			if sent := changes(f, before); len(sent) != 0 {
 				t.Errorf("%q was sent", sent)
 			}
+			if pr := f.Pulls.Get("me/app", 2); pr.State != "OPEN" || pr.AutoMerge {
+				t.Errorf("the pull request is %s, waiting for its checks %v, want it untouched", pr.State, pr.AutoMerge)
+			}
 		})
 	}
 }
@@ -169,5 +176,72 @@ func TestTheFollowerEndsAMergeByItself(t *testing.T) {
 	stop()
 	if err := <-done; err != nil {
 		t.Errorf("Run = %v", err)
+	}
+}
+
+// TestAMergeThatLandedWithoutAnAnswer breaks the line right after GitHub has merged.
+func TestAMergeThatLandedWithoutAnAnswer(t *testing.T) {
+	s, f, _ := atWorkAt(t, forgeapi.ProductGHES)
+	s.Open = func(context.Context, *keep.Connection) (*forgeapi.Client, error) {
+		return f.Client(t, "ghp_test", forgeapi.WithWireTransport(breaking{http.DefaultTransport})), nil
+	}
+	a, err := s.merge(t.Context(), "pulls.merge", pull, &sites.Merge{Head: head, Target: "main"})
+	if err != nil || a.Result != keep.Pending {
+		t.Fatalf("the merge = %+v, %v, want nobody to know yet", a, err)
+	}
+	if pr := f.Pulls.Get("me/app", 2); pr.State != "MERGED" {
+		t.Fatalf("Setup: the pull request is %s, want GitHub to have merged it", pr.State)
+	}
+	if _, err := s.follow(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if a := last(t, s); a.Result != keep.Done {
+		t.Errorf("after a look the log says %s, %q, want it done", a.Result, a.Reason)
+	}
+}
+
+// breaking loses the answer to each merge.
+type breaking struct{ http.RoundTripper }
+
+func (b breaking) RoundTrip(r *http.Request) (*http.Response, error) {
+	answer, err := b.RoundTripper.RoundTrip(r)
+	if err == nil && r.Method == http.MethodPut {
+		_ = answer.Body.Close()
+		return nil, errors.New("the line broke")
+	}
+	return answer, err
+}
+
+// TestAPressDoesNotWaitForASlowSite has the site not answer how a merge went, while
+// somebody closes an issue.
+func TestAPressDoesNotWaitForASlowSite(t *testing.T) {
+	s, _, id := atWork(t)
+	if _, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+		return sites.Merging{Waits: true}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	open, asked, answer := s.Open, make(chan struct{}), make(chan struct{})
+	var first sync.Once
+	s.Open = func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error) {
+		wait := false
+		first.Do(func() { wait = true })
+		if wait {
+			close(asked)
+			<-answer
+		}
+		return open(ctx, c)
+	}
+	done := make(chan error, 1)
+	go func() { _, err := s.follow(t.Context(), time.Now()); done <- err }()
+	<-asked
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if _, err := s.close(ctx, "issues.close", forge.KindIssue, id); err != nil {
+		t.Errorf("the close = %v, want it done meanwhile", err)
+	}
+	close(answer)
+	if err := <-done; err != nil {
+		t.Error(err)
 	}
 }

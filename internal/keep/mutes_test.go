@@ -162,3 +162,42 @@ func TestAMuteEndsWithAnItemThatLeaves(t *testing.T) {
 		t.Errorf("asked for again: %+v, want it not muted", all)
 	}
 }
+
+// TestAMuteOfWhatIsLeftOutDoesNotAge leaves a repository out for a year, or has its
+// reason gone for as long.
+func TestAMuteOfWhatIsLeftOutDoesNotAge(t *testing.T) {
+	const day = 24 * 60
+	for _, leftOut := range []bool{true, false} {
+		s, site, first, _ := store(t)
+		app(t, s, site, first)
+		h := full(1)
+		reason := needs.Waiting{Reason: needs.Assigned, Item: h.Item.Address(), RepoID: 11}
+		judge := func(minute int, now ...needs.Waiting) {
+			t.Helper()
+			if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
+				t.Fatal(err)
+			}
+		}
+		save(t, s, site, first, []forge.Held{h})
+		judge(1, reason)
+		if ok, err := s.Mute(t.Context(), waiting(t, s)[0].ID, "", "me", at(1)); !ok || err != nil {
+			t.Fatalf("Mute = %v, %v", ok, err)
+		}
+		repo := forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main", LeftOut: leftOut}
+		if err := s.SaveRepositories(t.Context(), site, first, "me", at(2), []forge.Repo{repo}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.SaveItems(t.Context(), site, first, nil, []keep.Ended{{Address: h.Item.Address(), Asked: h.Asked, LeftOut: true}}); err != nil {
+			t.Fatal(err)
+		}
+		for _, minute := range []int{2, 40 * day, 365 * day} {
+			judge(minute)
+		}
+		h.Asked = at(366 * day)
+		save(t, s, site, first, []forge.Held{h})
+		judge(366*day, reason)
+		if all := waiting(t, s); len(all) != 1 || (all[0].MutedBy == "me") != leftOut {
+			t.Errorf("left out %v: a year later %+v waits, want it muted: %v", leftOut, all, leftOut)
+		}
+	}
+}

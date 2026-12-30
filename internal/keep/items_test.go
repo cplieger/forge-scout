@@ -176,6 +176,24 @@ func TestAClosedItemIsGoneForEverybody(t *testing.T) {
 	}
 }
 
+// TestALateCloseTakesNothingAway has one connection hear late that an item was
+// closed, which another one has seen open again since.
+func TestALateCloseTakesNothingAway(t *testing.T) {
+	s, site, first, second := store(t)
+	h := full(1)
+	save(t, s, site, first, []forge.Held{h})
+	h.Asked = at(5)
+	save(t, s, site, second, []forge.Held{h})
+	for _, step := range []struct{ minute, left int }{{4, 1}, {6, 0}} {
+		if err := s.SaveItems(t.Context(), site, first, nil, []keep.Ended{{Address: h.Item.Address(), Asked: at(step.minute), Closed: true}}); err != nil {
+			t.Fatal(err)
+		}
+		if n := rows(t, s, "items"); n != step.left {
+			t.Errorf("a close of minute %d leaves %d items, want %d", step.minute, n, step.left)
+		}
+	}
+}
+
 // waiting is what waits.
 func waiting(t *testing.T, s *keep.Store) (all []keep.Waits) {
 	t.Helper()

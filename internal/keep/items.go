@@ -199,6 +199,14 @@ func saveItem(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h
 // drop ends what keeps the item for connection, and the item with it where no
 // other connection keeps it.
 func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *Ended) error {
+	if k.Closed {
+		// Another connection has seen it open since that answer was asked for.
+		var newer bool
+		if err := tx.QueryRowContext(ctx, `select exists(select 1 from items where site = ? and repo_ref = ? and kind = ? and number = ? and asked_at > ?)`,
+			site, k.Repo, k.Kind, k.Number, k.Asked.UnixMilli()).Scan(&newer); err != nil || newer {
+			return err
+		}
+	}
 	for _, q := range []struct {
 		sql  string
 		args []any

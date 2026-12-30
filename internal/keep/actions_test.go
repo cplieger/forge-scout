@@ -111,3 +111,32 @@ func TestWhatFailedOnACommit(t *testing.T) {
 		t.Errorf("FailedRuns = %v, %v, want the newest of each that failed", got, err)
 	}
 }
+
+// TestAnActionWaitsForTheOneBefore begins one while another has not ended, on the
+// same pull request under a new name of its repository, and on others.
+func TestAnActionWaitsForTheOneBefore(t *testing.T) {
+	s, site, _, _ := store(t)
+	action := func(repository int64, ref string, number int64) *keep.Action {
+		return &keep.Action{Began: at(1), What: "pulls.merge", Site: site, Kind: "pull_request", ID: number, Repo: forge.Repo{ForgeID: repository, Ref: ref}}
+	}
+	first := action(11, "v1.a", 2)
+	if err := s.Begin(t.Context(), first); err != nil {
+		t.Fatal(err)
+	}
+	for name, tc := range map[string]struct {
+		next  *keep.Action
+		waits bool
+	}{
+		"the same":                     {action(11, "v1.a", 2), true},
+		"under a new name":             {action(11, "v1.b", 2), true},
+		"another one":                  {action(11, "v1.a", 3), false},
+		"another repository":           {action(12, "v1.c", 2), false},
+		"two repositories unnumbered":  {action(0, "v1.d", 2), false},
+		"another one without a number": {action(0, "v1.e", 2), false},
+	} {
+		err := s.Begin(t.Context(), tc.next)
+		if e, ok := errors.AsType[*keep.UnderWayError](err); ok != tc.waits || !ok && err != nil || ok && (e.Number != first.Number || !e.Began.Equal(at(1))) {
+			t.Errorf("%s: Begin = %v, want it to wait: %v", name, err, tc.waits)
+		}
+	}
+}

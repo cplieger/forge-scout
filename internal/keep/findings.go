@@ -3,6 +3,7 @@ package keep
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -101,7 +102,10 @@ func (s *Store) DropForksFindings(ctx context.Context, site int64) error {
 		if n, failed := res.RowsAffected(); failed != nil || n == 0 {
 			return failed
 		}
-		return changed(ctx, tx, ChangedFindings)
+		return errors.Join(
+			exec(ctx, tx, `delete from waiting where site = ?1 and finding <> '' and repository in (select number from repositories where site = ?1 and fork)`, site),
+			changed(ctx, tx, ChangedFindings, ChangedWaiting),
+		)
 	})
 }
 
