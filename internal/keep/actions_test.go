@@ -2,6 +2,7 @@ package keep_test
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -87,5 +88,26 @@ func TestAClosedItemIsFoundWhereItsRepositoryIsToday(t *testing.T) {
 	}
 	if all, err := s.Actions(t.Context()); err != nil || all[0].Repo.Path != "me/app" {
 		t.Errorf("the log says %+v, %v, want the name it had then", all, err)
+	}
+}
+
+// TestWhatFailedOnACommit stores runs of two workflows on one commit and of one on
+// another.
+func TestWhatFailedOnACommit(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	run := func(id int64, workflow, head string, v forge.Verdict, by forge.Trigger) forge.Run {
+		r := ran(id, "f", v, by)
+		r.Workflow, r.Head = workflow, head
+		return r
+	}
+	const fails, passes, pull, push = forge.VerdictFailing, forge.VerdictPassing, forge.TriggerPullRequest, forge.TriggerOther
+	if _, err := s.SaveRuns(t.Context(), site, at(3), []forge.Run{
+		run(1, "ci", "a1", fails, pull), run(2, "ci", "a1", fails, pull), run(3, "ci", "a1", fails, push), run(4, "lint", "a1", fails, pull), run(5, "lint", "a1", passes, pull), run(6, "ci", "b2", fails, pull),
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := s.FailedRuns(t.Context(), site, 11, "a1"); err != nil || !slices.Equal(got, []int64{2, 3}) {
+		t.Errorf("FailedRuns = %v, %v, want the newest of each that failed", got, err)
 	}
 }

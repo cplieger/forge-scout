@@ -1678,7 +1678,7 @@ Errors of pulls.reopen
 
 Run the failed checks again
 
-Runs the failed checks of the commit head again. Where the pull request has a newer commit by now, nothing runs.
+Runs what failed on the commit head again, each workflow once. Where the pull request has another commit by now, nothing runs and the reason is stale\_head.
 
 Access\: an API key with scope `triage`
 

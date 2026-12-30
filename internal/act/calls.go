@@ -161,7 +161,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 	}
 	add(httpwire.Endpoint{
 		Name: "pulls.rerun_failed", Path: "/pulls/{id}/rerun-failed", Request: reflect.TypeFor[RerunRequest](), Summary: "Run the failed checks again",
-		Description: "Runs the failed checks of the commit head again. Where the pull request has a newer commit by now, nothing runs.",
+		Description: "Runs what failed on the commit head again, each workflow once. Where the pull request has another commit by now, nothing runs and the reason is stale_head.",
 	}, httpwire.Bind("pulls.rerun_failed", func(ctx context.Context, c httpwire.Call[TargetParams, none, RerunRequest, none]) (Action, error) {
 		return answer(s.rerunChecks(ctx, "pulls.rerun_failed", string(c.Params.ID), string(c.Body.Head)))
 	}))

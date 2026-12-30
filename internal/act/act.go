@@ -234,8 +234,16 @@ func (s *Service) label(ctx context.Context, what string, kind forge.Kind, id st
 // rerunChecks runs the failed checks of the commit head again, and nothing where
 // the pull request has another one by now.
 func (s *Service) rerunChecks(ctx context.Context, what, id, head string) (keep.Action, error) {
+	site, _, _, err := at(id)
+	if err != nil {
+		return keep.Action{}, err
+	}
 	return s.onItem(ctx, what, forge.KindPullRequest, id, head, func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
-		return r.RerunChecks(ctx, new(repoOf(it)), it.Number, head)
+		failed, err := s.Store.FailedRuns(ctx, site, it.RepoID, head)
+		if err != nil {
+			return err
+		}
+		return r.RerunChecks(ctx, new(repoOf(it)), it.Number, head, failed)
 	})
 }
 

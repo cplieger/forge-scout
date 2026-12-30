@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="0c95cdedf908253c">
+<meta name="document-digest" content="b5f2c1213583ee7b">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -1975,7 +1975,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opPullsRerunFailed"><code>POST /api/pulls/{id}/rerun-failed</code> pulls.rerun_failed</h3>
 <p>Run the failed checks again</p>
-<p>Runs the failed checks of the commit head again. Where the pull request has a newer commit by now, nothing runs.</p>
+<p>Runs what failed on the commit head again, each workflow once. Where the pull request has another commit by now, nothing runs and the reason is stale_head.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>triage</code></dd>

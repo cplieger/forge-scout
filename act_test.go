@@ -109,9 +109,10 @@ func TestEachPressSendsItsOwnChange(t *testing.T) {
 	f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "an issue", Author: "her", AuthorType: "User", State: "open", CreatedAt: now, UpdatedAt: now})
 	f.Pulls.Add("me/app", &githubtest.PullRequest{Number: 2, Title: "a request", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: "a1b2c3d", BaseRef: "main", CreatedAt: now, UpdatedAt: now})
 	f.Actions.AddWorkflow("me/app", &githubtest.Workflow{ID: 5, Name: "ci", Path: ci, State: "disabled_inactivity", CreatedAt: now, UpdatedAt: now})
-	for id, head := range map[int64]string{7: "a1b2c3d", 8: "0000008"} {
+	const lint = ".github/workflows/lint.yaml"
+	for id, on := range map[int64][2]string{6: {ci, "a1b2c3d"}, 7: {ci, "a1b2c3d"}, 9: {lint, "a1b2c3d"}, 8: {ci, "0000008"}} {
 		f.Actions.AddRun(&githubtest.WorkflowRun{
-			Repo: "me/app", RepoID: 11, ID: id, RunNumber: id, WorkflowID: 5, Path: ci, Name: "ci", HeadBranch: "f", HeadSHA: head, Event: "push",
+			Repo: "me/app", RepoID: 11, ID: id, RunNumber: id, WorkflowID: 5, Path: on[0], Name: "ci", HeadBranch: "f", HeadSHA: on[1], Event: "push",
 			Status: "completed", Conclusion: "failure", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
 		})
 	}
@@ -125,42 +126,48 @@ func TestEachPressSendsItsOwnChange(t *testing.T) {
 			p.do(t, http.MethodGet, list, nil, &l)
 			n += l.Total
 		}
-		if n == 5 {
+		if n == 7 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("%d of 5 rows are read", n)
+			t.Fatalf("%d of 7 rows are read", n)
 		}
 	}
 	label := m{"add": []string{"bug"}, "remove": []string{}}
-	for _, tc := range []struct {
-		path  string
-		body  any
-		route string
-	}{
-		{"/issues/1.11.1/labels", label, "POST /repos/me/app/issues/1/labels"},
-		{"/issues/1.11.1/close", nil, "PATCH /repos/me/app/issues/1"},
-		{"/issues/1.11.1/reopen", nil, "PATCH /repos/me/app/issues/1"},
-		{"/pulls/1.11.2/labels", label, "POST /repos/me/app/issues/2/labels"},
-		{"/pulls/1.11.2/rerun-failed", m{"head": "a1b2c3d"}, "POST /repos/me/app/actions/runs/7/rerun-failed-jobs"},
-		{"/pulls/1.11.2/close", nil, "PATCH /repos/me/app/pulls/2"},
-		{"/pulls/1.11.2/reopen", nil, "PATCH /repos/me/app/pulls/2"},
-		{"/runs/1.11.8/rerun-failed", nil, "POST /repos/me/app/actions/runs/8/rerun-failed-jobs"},
-		{"/workflows/1.11.5/enable", nil, "PUT /repos/me/app/actions/workflows/5/enable"},
-	} {
-		before := len(f.Requests())
-		var did action
-		if a := p.do(t, http.MethodPost, tc.path, tc.body, &did); a.status != http.StatusOK || did.Result != "done" {
-			t.Errorf("%s = %d %s", tc.path, a.status, a.body)
-		}
-		var sent []string
-		for _, r := range f.Requests()[before:] {
+	before := len(f.Requests())
+	// writes are the changes sent since the last call.
+	writes := func() (sent []string) {
+		all := f.Requests()
+		for _, r := range all[before:] {
 			if method, _, _ := strings.Cut(r.Route, " "); method != http.MethodGet && r.Route != "POST /graphql" {
 				sent = append(sent, r.Route)
 			}
 		}
-		if !slices.Equal(sent, []string{tc.route}) {
-			t.Errorf("%s sent %q, want %s", tc.path, sent, tc.route)
+		before = len(all)
+		return sent
+	}
+	const runs = "POST /repos/me/app/actions/runs/"
+	for _, tc := range []struct {
+		path string
+		body any
+		sent []string
+	}{
+		{"/issues/1.11.1/labels", label, []string{"POST /repos/me/app/issues/1/labels"}},
+		{"/issues/1.11.1/close", nil, []string{"PATCH /repos/me/app/issues/1"}},
+		{"/issues/1.11.1/reopen", nil, []string{"PATCH /repos/me/app/issues/1"}},
+		{"/pulls/1.11.2/labels", label, []string{"POST /repos/me/app/issues/2/labels"}},
+		{"/pulls/1.11.2/rerun-failed", m{"head": "a1b2c3d"}, []string{runs + "7/rerun-failed-jobs", runs + "9/rerun-failed-jobs"}},
+		{"/pulls/1.11.2/close", nil, []string{"PATCH /repos/me/app/pulls/2"}},
+		{"/pulls/1.11.2/reopen", nil, []string{"PATCH /repos/me/app/pulls/2"}},
+		{"/runs/1.11.8/rerun-failed", nil, []string{runs + "8/rerun-failed-jobs"}},
+		{"/workflows/1.11.5/enable", nil, []string{"PUT /repos/me/app/actions/workflows/5/enable"}},
+	} {
+		var did action
+		if a := p.do(t, http.MethodPost, tc.path, tc.body, &did); a.status != http.StatusOK || did.Result != "done" {
+			t.Errorf("%s = %d %s", tc.path, a.status, a.body)
+		}
+		if sent := writes(); !slices.Equal(sent, tc.sent) {
+			t.Errorf("%s sent %q, want %q", tc.path, sent, tc.sent)
 		}
 	}
 	if pr := f.Pulls.Get("me/app", 2); pr.State != "OPEN" {
@@ -179,8 +186,15 @@ func TestEachPressSendsItsOwnChange(t *testing.T) {
 			t.Errorf("%s with %v = %d %s, want it refused", path, body, a.status, a.body)
 		}
 	}
-	if a := p.do(t, http.MethodPost, "/pulls/1.11.2/rerun-failed", m{"head": "9999999"}, nil); a.status != http.StatusConflict || !strings.Contains(a.body, "stale_head") {
-		t.Errorf("the checks of another commit = %d %s", a.status, a.body)
+	// Somebody pushed: the person saw the checks of the commit before.
+	pr := f.Pulls.Get("me/app", 2)
+	pr.HeadSHA = "b2c3d4e"
+	f.Pulls.Set("me/app", &pr)
+	if a := p.do(t, http.MethodPost, "/pulls/1.11.2/rerun-failed", m{"head": "a1b2c3d"}, nil); a.status != http.StatusConflict || !strings.Contains(a.body, "stale_head") {
+		t.Errorf("the checks of the commit before = %d %s", a.status, a.body)
+	}
+	if sent := writes(); len(sent) != 0 {
+		t.Errorf("for the commit before %q was sent, want nothing", sent)
 	}
 	if a := p.do(t, http.MethodPost, "/issues/1.0.1/close", nil, nil); a.status != http.StatusNotFound {
 		t.Errorf("repository 0 = %d %s", a.status, a.body)

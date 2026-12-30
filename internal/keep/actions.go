@@ -192,6 +192,17 @@ func first[T any](all []T, err error) (v T, _ error) {
 	return all[0], nil
 }
 
+// FailedRuns are the runs that failed on a commit, of each workflow and what
+// started it only where the newest one did.
+func (s *Store) FailedRuns(ctx context.Context, site, repository int64, head string) ([]int64, error) {
+	return read(ctx, s, func(r *sql.Rows) (id int64, err error) {
+		err = r.Scan(&id)
+		return id, err
+	}, `select r.id from runs r where r.site = ? and r.repository = ? and r.head = ? and r.verdict = 'failing'
+		and not exists(select 1 from runs n where n.site = r.site and n.repository = r.repository and n.head = r.head and n.workflow = r.workflow and n.started_by = r.started_by and n.id > r.id)
+		order by r.id`, site, repository, head)
+}
+
 // RunAt is a stored run with its repository, and WorkflowAt a workflow.
 func (s *Store) RunAt(ctx context.Context, site, repository, id int64) (Target, error) {
 	return s.target(ctx, `select r.number, r.ref, r.path, n.name, n.url from runs n join repositories r on r.site = n.site and r.number = n.repository

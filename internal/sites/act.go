@@ -70,13 +70,33 @@ func (r *Reader) Label(ctx context.Context, repo *forge.Repo, kind forge.Kind, n
 	return nil
 }
 
-// RerunChecks runs the failed checks of a pull request's commit head again.
-func (r *Reader) RerunChecks(ctx context.Context, repo *forge.Repo, number int, head string) error {
+// RerunChecks runs the failed checks of a pull request's commit head again: failed,
+// the runs that are known to have failed there, or where none is the one that the
+// site names. A pull request that has another commit by now is refused.
+func (r *Reader) RerunChecks(ctx context.Context, repo *forge.Repo, number int, head string, failed []int64) error {
 	ref, err := r.Ref(repo)
 	if err != nil {
 		return err
 	}
-	return r.c.RerunFailedChecks(ctx, ref, forgeapi.PRRef{Number: number}, head)
+	now, err := r.c.ReadPR(ctx, ref, forgeapi.PRRef{Number: number})
+	if err != nil {
+		return err
+	}
+	if now.HeadSHA != head {
+		return &forgeapi.Error{Kind: forgeapi.KindConflict, Code: forgeapi.CodeStaleHead}
+	}
+	if len(failed) == 0 {
+		return r.c.RerunFailedChecks(ctx, ref, forgeapi.PRRef{Number: number}, head)
+	}
+	for i, id := range failed {
+		if err := r.c.RerunFailedRun(ctx, ref, forgeapi.RunRef{ID: id}); err != nil {
+			if i > 0 {
+				err = fmt.Errorf("%w: %w", ErrPartly, err)
+			}
+			return err
+		}
+	}
+	return nil
 }
 
 // RerunRun runs what failed in a run again.
