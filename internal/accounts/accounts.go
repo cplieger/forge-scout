@@ -148,7 +148,7 @@ func (s *Service) Account() *account.Service { return s.account }
 
 // Audit writes one event of the sign-in into the log.
 func (s *Service) Audit(_ *http.Request, e access.AuditEvent) {
-	s.logger.Info("auth.event", "kind", e.Kind, "success", e.Success, "username", e.Username, "user", e.UserID,
+	s.logger.Info("auth.event", "kind", e.Kind, "success", e.Success, "username", e.Username, "unknown_name", e.UnknownName, "user", e.UserID,
 		"ip", e.IP, "method", string(e.Method), "reason", e.Reason, "session", e.SessionID, "key", e.KeyID)
 }
 

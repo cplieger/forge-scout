@@ -21,6 +21,9 @@ import (
 // version is set at build time with -ldflags "-X main.version=...".
 var version = "dev"
 
+// program is the program's name in what its commands say.
+const program = "forge-scout"
+
 // probeTimeout is the health probe's budget, below the image's 5 s
 // HEALTHCHECK --timeout so a hung endpoint fails with its reason written.
 const probeTimeout = 4 * time.Second
@@ -45,7 +48,7 @@ func main() {
 }
 
 // command is a verb of the command line: maxArgs is how many arguments it
-// takes, and detail is the text help <verb> prints.
+// takes, less than 0 for any number, and detail is the text help <verb> prints.
 type command struct {
 	name, args, summary, detail string
 	maxArgs                     int
@@ -60,6 +63,7 @@ when it fails or takes over %s. The image's HEALTHCHECK runs it.
 
 Exit codes: 0 when /healthz answers 2xx, 1 otherwise, 2 on a usage error.`, defaultOps, probeTimeout),
 	},
+	{name: "admin", args: "<command>", summary: "help somebody who cannot sign in", maxArgs: -1, detail: adminDetail()},
 	{
 		name: "version", summary: "print the build's version",
 		detail: `Prints the build's version to standard output, the version label of
@@ -90,12 +94,14 @@ func run(ctx context.Context, p *proc) int {
 	if !ok {
 		return usageError(p, 1, "is no command; forge-scout help lists the commands")
 	}
-	if len(rest) > c.maxArgs {
+	if c.maxArgs >= 0 && len(rest) > c.maxArgs {
 		return usageError(p, 2+c.maxArgs, fmt.Sprintf("is one too many for %s; forge-scout help %s explains its arguments", name, name))
 	}
 	switch name {
 	case "health":
 		return probeHealth(p)
+	case "admin":
+		return adminCommand(ctx, p, rest)
 	case "version":
 		fmt.Fprintln(p.stdout, version)
 		return 0

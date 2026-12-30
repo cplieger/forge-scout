@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/act"
 	"github.com/cplieger/forge-scout/internal/connections"
@@ -71,7 +72,9 @@ type app struct {
 	status *health.Status
 	ports  *server.Ports
 	// rounds is nil where a file of the store does not open.
-	rounds  *poll.Rounds
+	rounds *poll.Rounds
+	// people are the accounts, or nil where their file does not open.
+	people  *account.Service
 	closers []func(context.Context) error
 }
 
@@ -138,6 +141,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	} else if c.API, err = a.api(ctx, c, files, keys.Sealer(), chosen, p.level, e); err != nil {
 		return nil, err
 	}
+	a.admin(ctx, e.dataDir, p.logger)
 	if a.rounds != nil {
 		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
 	}
@@ -206,6 +210,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 		return nil, err
 	}
 	a.later(accts.Close)
+	a.people = accts.Account()
 	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: c.Logger})
 	if err != nil {
 		return nil, err

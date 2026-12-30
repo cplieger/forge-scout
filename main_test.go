@@ -32,6 +32,7 @@ func TestRunCLI(t *testing.T) {
 		"version":       {args: []string{"version"}, out: []string{"dev\n"}},
 		"help":          {args: []string{"help"}, out: []string{"Usage: forge-scout [command]", "\n  health ", "\n  version ", "\n  help [command] ", "exits 0 after a clean stop, and 1", "forge-scout help <command>"}},
 		"help health":   {args: []string{"help", "health"}, out: []string{"Usage: forge-scout health\n", "OPS_LISTEN_ADDR", wantOps, "Exit codes: 0 when /healthz answers 2xx, 1 otherwise, 2"}},
+		"help admin":    {args: []string{"help", "admin"}, out: []string{"Usage: forge-scout admin <command>\n", "  temporary-password <user>", "DATA_DIR", "Exit codes: 0, 1 when"}},
 		"help version":  {args: []string{"help", "version"}, out: []string{"Usage: forge-scout version\n", "Exit codes: 0, or 2"}},
 		"help help":     {args: []string{"help", "help"}, out: []string{"Usage: forge-scout help [command]\n", "Exit codes: 0, or 2"}},
 		"help canary":   {args: []string{"help", canary}, code: 2, refused: 2, errOut: []string{"argument 2 is no help topic", "forge-scout help lists"}},
