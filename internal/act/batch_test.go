@@ -3,11 +3,15 @@ package act
 import (
 	"context"
 	"errors"
+	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
@@ -104,7 +108,9 @@ func TestSeveralMergesAreFollowed(t *testing.T) {
 	s, f, _ := atWork(t)
 	asked := map[string]int{}
 	s.May = func(_ context.Context, right string) (bool, error) {
-		asked[right]++
+		if right != "settings" {
+			asked[right]++
+		}
 		return true, nil
 	}
 	runsBatches(t, s)
@@ -163,7 +169,7 @@ func TestWhatEndsABatchEarly(t *testing.T) {
 		"the app": {ends: func(ctx context.Context, _ *testing.T, _ *Service, _ view.ID, stop context.CancelFunc) (bool, error) {
 			stop()
 			<-ctx.Done()
-			return true, nil
+			return false, ctx.Err()
 		}, state: "interrupted"},
 		"a sign-in that ended": {ends: func(context.Context, *testing.T, *Service, view.ID, context.CancelFunc) (bool, error) {
 			return false, nil
@@ -234,41 +240,40 @@ func TestAStoreThatIsFullEndsABatch(t *testing.T) {
 	s, f, id := atWork(t)
 	runsBatches(t, s)
 	asked := 0
-	var undo func()
-	full := make(chan struct{})
-	s.May = func(context.Context, string) (bool, error) {
-		if asked++; asked == 2 {
-			undo = storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
-			close(full)
+	full := make(chan func(), 1)
+	s.May = func(_ context.Context, right string) (bool, error) {
+		if right == "triage" {
+			if asked++; asked == 2 {
+				full <- storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
+			}
 		}
 		return true, nil
 	}
 	before := len(f.Requests())
-	got, err := s.actMany(t.Context(), closes(view.ID(id), "1.11.2", "1.11.3"))
+	got, err := s.actMany(t.Context(), closes(view.ID(id), pull, "1.11.3"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	<-full
-	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(time.Millisecond) {
-		s.mu.Lock()
-		over := s.runs.stop == nil
-		s.mu.Unlock()
-		if over {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("the batch still runs")
-		}
-	}
+	undo := <-full
+	time.Sleep(20 * time.Millisecond)
 	undo()
-	if sent := changes(f, before); len(sent) != 1 {
-		t.Errorf("%q was sent, want the first alone", sent)
+	if d := ends(t, s, got.ID); d.State != "cancelled" || d.Reason != "store_unavailable" || d.Counts != (Counts{Done: 1, NotSent: 2}) {
+		t.Errorf("the job = %+v", d.Job)
 	}
-	if asked != 2 {
-		t.Errorf("it went on to thing %d without a store", asked)
+	if sent := changes(f, before); len(sent) != 1 || asked != 2 {
+		t.Errorf("%q was sent and %d times the right was asked for, want the first thing alone", sent, asked)
 	}
-	s = New(t.Context(), &Service{Store: s.Store, Open: s.Open, Rounds: s.Rounds, Who: s.Who, May: s.May, Logger: s.Logger})
-	if d := ends(t, s, got.ID); d.State != "interrupted" || d.Counts != (Counts{Done: 1, NotSent: 2}) {
+}
+
+// TestARestartEndsWhatRan has the app stop right after a start.
+func TestARestartEndsWhatRan(t *testing.T) {
+	s, _, id := atWork(t)
+	got, err := s.actMany(t.Context(), closes(view.ID(id)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s = New(t.Context(), &Service{Store: s.Store, Open: s.Open, OpenReading: s.OpenReading, Rounds: s.Rounds, Who: s.Who, May: s.May, Logger: s.Logger})
+	if d := ends(t, s, got.ID); d.State != "interrupted" || d.Counts != (Counts{NotSent: 1}) {
 		t.Errorf("after a restart the job = %+v", d.Job)
 	}
 }
@@ -337,5 +342,140 @@ func TestEachStepSendsItsOwnChange(t *testing.T) {
 		if sent := changes(f, before); !slices.Equal(sent, step.sent) {
 			t.Errorf("%s sent %q, want %q", step.r.Verb, sent, step.sent)
 		}
+	}
+}
+
+// TestWhileAStepWaitsForItsTurn has something change while another press is under
+// way.
+func TestWhileAStepWaitsForItsTurn(t *testing.T) {
+	for name, tc := range map[string]struct {
+		stops  bool
+		reason view.Text
+	}{"its key is taken away": {reason: "access_ended"}, "a person stops it": {stops: true}} {
+		t.Run(name, func(t *testing.T) {
+			s, f, id := atWork(t)
+			runsBatches(t, s)
+			may := true
+			s.May = func(_ context.Context, right string) (bool, error) { return may || right == "settings", nil }
+			s.turn <- struct{}{}
+			before := len(f.Requests())
+			got, err := s.actMany(t.Context(), closes(view.ID(id)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			for len(s.batches) > 0 {
+				time.Sleep(time.Millisecond)
+			}
+			if tc.stops {
+				if _, err := s.jobCancel(t.Context(), byID(got.ID)); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				may = false
+			}
+			<-s.turn
+			if d := ends(t, s, got.ID); d.State != "cancelled" || d.Reason != tc.reason || d.Counts != (Counts{NotSent: 1}) {
+				t.Errorf("the job = %+v", d.Job)
+			}
+			if sent := changes(f, before); len(sent) != 0 {
+				t.Errorf("%q was sent", sent)
+			}
+		})
+	}
+}
+
+// TestAStepIsKnownWhileItIsSent stops the app before the site has answered.
+func TestAStepIsKnownWhileItIsSent(t *testing.T) {
+	s, _, id := atWork(t)
+	runsBatches(t, s)
+	b := &keep.Batch{Kind: "act", Verb: "close", Steps: []keep.Step{{Kind: "issue", Target: id}}}
+	var sending keep.Batch
+	if err := s.start(t.Context(), b, func(ctx context.Context, _ int) (keep.Action, error) {
+		return s.onItem(ctx, "issues.close", forge.KindIssue, id, "", func(ctx context.Context, _ *sites.Reader, _ *forge.Item) (_ sites.Merging, err error) {
+			sending, err = s.Store.BatchAt(ctx, b.Number)
+			return sites.Merging{}, errors.Join(err, s.Store.Interrupted(ctx), s.Store.InterruptBatches(ctx, time.Now()))
+		})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	d := ends(t, s, "1")
+	if at := sending.Steps[0]; at.Result != keep.Pending || at.Title != "one" {
+		t.Errorf("while it is sent the step = %+v", at)
+	}
+	if at := d.Steps[0]; at.Result != "unknown" || at.Reason != "interrupted" || at.Action == "" {
+		t.Errorf("after the restart the step = %+v, want it told as sent", at)
+	}
+}
+
+// TestAnEndIsWrittenOnceTheStoreTakesIt has the disk fill up before the end of a
+// batch.
+func TestAnEndIsWrittenOnceTheStoreTakesIt(t *testing.T) {
+	s, _, _ := atWork(t)
+	runsBatches(t, s)
+	b := &keep.Batch{Kind: "act", Verb: "close", Steps: []keep.Step{{Kind: "issue", Target: "1.11.1"}}}
+	full := make(chan func(), 1)
+	if err := s.start(t.Context(), b, func(context.Context, int) (keep.Action, error) {
+		full <- storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
+		return keep.Action{Number: 7, Result: keep.Done}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	undo := <-full
+	time.Sleep(20 * time.Millisecond)
+	if d, err := s.jobGet(t.Context(), byID("1")); err != nil || d.State != "running" {
+		t.Errorf("before its end is written the job = %+v, %v", d.Job, err)
+	}
+	undo()
+	if d := ends(t, s, "1"); d.State != "done" {
+		t.Errorf("the job = %+v", d.Job)
+	}
+	if _, err := s.actMany(t.Context(), closes("1.11.9")); err != nil {
+		t.Errorf("the next start = %v", err)
+	}
+}
+
+// TestASiteThatIsAwayIsAskedOnce has the first of three things find its site away.
+func TestASiteThatIsAwayIsAskedOnce(t *testing.T) {
+	s, f, id := atWork(t)
+	runsBatches(t, s)
+	f.Answer("PATCH /repos/me/app/issues/1", http.StatusServiceUnavailable, nil, "")
+	before := len(f.Requests())
+	got, err := s.actMany(t.Context(), closes(view.ID(id), "1.11.8", "2.11.9"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := ends(t, s, got.ID)
+	if d.State != "done" || d.Steps[1].Reason != d.Steps[0].Reason || d.Steps[1].Reason == "target_unknown" || d.Steps[2].Reason != "target_unknown" {
+		t.Errorf("the steps = %+v", d.Steps)
+	}
+	for _, r := range changes(f, before) {
+		if r != "PATCH /repos/me/app/issues/1" {
+			t.Errorf("%s was sent", r)
+		}
+	}
+}
+
+// TestAMergeIsAskedAsThePersonChose sends the method, and later commits only where
+// a merge waits.
+func TestAMergeIsAskedAsThePersonChose(t *testing.T) {
+	s, _, _ := atWork(t)
+	runsBatches(t, s)
+	many := func(r MergeManyRequest) (JobDetail, error) {
+		t.Helper()
+		got, err := s.mergeMany(t.Context(), httpwire.Call[none, none, MergeManyRequest, none]{Body: r})
+		if err != nil {
+			return JobDetail{}, err
+		}
+		return ends(t, s, got.ID), nil
+	}
+	one := MergeSteps{{ID: pull, Head: head, Target: "main", Method: new(view.Method("squash"))}}
+	if _, err := many(MergeManyRequest{Verb: verbMerge, Steps: one, LaterCommits: true}); codeOf(err) != codeStepMismatch {
+		t.Errorf("later commits of a merge now = %v", err)
+	}
+	if _, err := many(MergeManyRequest{Verb: verbArm, Steps: one, LaterCommits: true}); err != nil {
+		t.Fatal(err)
+	}
+	if a := last(t, s); a.What != "pulls.arm" || a.Detail != head+" into main by squash with later commits" || a.Reason == "later_commits" {
+		t.Errorf("the log has %q, %q, %q", a.What, a.Detail, a.Reason)
 	}
 }

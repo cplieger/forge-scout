@@ -282,11 +282,11 @@ func (s *Service) jobs(a *httpwire.Adapter) {
 		httpwire.Endpoint{
 			Name: "batches.act", Method: http.MethodPost, Path: "/batches/act", Access: wire.Right(accounts.RightTriage), Status: http.StatusAccepted, Adapter: name,
 			Request: reflect.TypeFor[ManyRequest](), Response: reflect.TypeFor[JobStarted](), Codes: []errcode.Code{codeJobRunning, codeStepMismatch, codeNothingToDo}, Summary: "Do one thing to several",
-			Description: "Closes, reopens or labels pull requests and issues, runs failed checks and runs again, or switches workflows on. Each one goes as its own call does it, such as pulls.close. The answer comes at once, and jobs.get says how each ended. One that is refused does not stop the others. While a job runs, no other one starts.",
+			Description: "Closes, reopens or labels pull requests and issues, runs failed checks and runs again, or switches workflows on. Each one goes as its own call does it, such as pulls.close. The answer comes at once, and jobs.get says how each ended. One that is refused does not stop the others, but where a site does not answer, nothing more is tried there. While a job runs, no other one starts.",
 		},
 		httpwire.Endpoint{
 			Name: "batches.merge", Method: http.MethodPost, Path: "/batches/merge", Access: wire.Right(accounts.RightMerge), Status: http.StatusAccepted, Adapter: name, MaxBody: 128 << 10,
-			Request: reflect.TypeFor[MergeManyRequest](), Response: reflect.TypeFor[JobStarted](), Codes: []errcode.Code{codeJobRunning}, Summary: "Merge several pull requests",
+			Request: reflect.TypeFor[MergeManyRequest](), Response: reflect.TypeFor[JobStarted](), Codes: []errcode.Code{codeJobRunning, codeStepMismatch}, Summary: "Merge several pull requests",
 			Description: "Merges pull requests, has them merged once their checks pass, or takes that back. Each one goes as pulls.merge, pulls.arm or pulls.cancel_auto_merge does it, with the commit and the branch the person saw. jobs.get says how each ended, and has the result pending where its site finishes a merge later.",
 		},
 		httpwire.Endpoint{
@@ -326,7 +326,7 @@ func (s *Service) actMany(ctx context.Context, c httpwire.Call[none, none, ManyR
 			return JobStarted{}, &httpwire.Error{Code: codeStepMismatch, Message: "the verb " + string(c.Body.Verb) + " does not work on one of the things, or misses the head of its commit"}
 		}
 	}
-	return s.begin(ctx, &b, accounts.RightTriage, func(ctx context.Context, place int) (keep.Action, error) { return sends[place](ctx) })
+	return s.begin(ctx, &b, func(ctx context.Context, place int) (keep.Action, error) { return sends[place](ctx) })
 }
 
 // works says what each verb works on.
@@ -359,12 +359,15 @@ func (s *Service) act(r *ManyRequest, at *Step) func(ctx context.Context) (keep.
 }
 
 func (s *Service) mergeMany(ctx context.Context, c httpwire.Call[none, none, MergeManyRequest, none]) (JobStarted, error) {
+	if c.Body.LaterCommits && c.Body.Verb != verbArm {
+		return JobStarted{}, &httpwire.Error{Code: codeStepMismatch, Message: "only the verb arm takes later_commits"}
+	}
 	b := keep.Batch{Kind: string(jobMerge), Verb: string(c.Body.Verb), Steps: make([]keep.Step, len(c.Body.Steps))}
 	for i := range c.Body.Steps {
 		b.Steps[i] = keep.Step{Kind: string(aPull), Target: string(c.Body.Steps[i].ID)}
 	}
 	what := areas[aPull] + "." + string(c.Body.Verb)
-	return s.begin(ctx, &b, accounts.RightMerge, func(ctx context.Context, place int) (keep.Action, error) {
+	return s.begin(ctx, &b, func(ctx context.Context, place int) (keep.Action, error) {
 		at := &c.Body.Steps[place]
 		if c.Body.Verb == verbCancel {
 			return s.cancelMerge(ctx, what, string(at.ID), string(at.Head), string(at.Target))
@@ -375,8 +378,8 @@ func (s *Service) mergeMany(ctx context.Context, c httpwire.Call[none, none, Mer
 	})
 }
 
-func (s *Service) begin(ctx context.Context, b *keep.Batch, right string, step func(ctx context.Context, place int) (keep.Action, error)) (JobStarted, error) {
-	switch err := s.start(ctx, b, right, step); {
+func (s *Service) begin(ctx context.Context, b *keep.Batch, do steps) (JobStarted, error) {
+	switch err := s.start(ctx, b, do); {
 	case errors.Is(err, errBusy):
 		return JobStarted{}, &httpwire.Error{Code: codeJobRunning, Message: "another job runs"}
 	case err != nil:

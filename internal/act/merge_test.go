@@ -2,6 +2,7 @@ package act
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -186,6 +187,9 @@ func TestTakingBackAMergeWhoseAnswerIsLost(t *testing.T) {
 	if _, err := s.cancelMerge(t.Context(), "pulls.cancel_auto_merge", pull, "b2c3d4e5", "main"); refusal(err) == nil {
 		t.Error("it is taken back for another commit than the person saw")
 	}
+	if left, err := s.Store.Followed(t.Context()); err != nil || len(left) != 1 {
+		t.Errorf("after the refusal %d are followed, %v, want the merge that waits still", len(left), err)
+	}
 	if _, err := s.cancelMerge(t.Context(), "pulls.cancel_auto_merge", pull, head, "main"); err != nil {
 		t.Errorf("taking it back = %v", err)
 	}
@@ -195,5 +199,41 @@ func TestTakingBackAMergeWhoseAnswerIsLost(t *testing.T) {
 	all, err := s.Store.Actions(t.Context())
 	if err != nil || len(all) != 3 || all[2].Result != keep.Unknown || all[2].Reason != "taken_back" {
 		t.Errorf("the log = %+v, %v, want the first ended", all, err)
+	}
+}
+
+// TestAMergeUnderWayIsNotTakenBack arms one that its site merges at once, which it
+// says by a ticket.
+func TestAMergeUnderWayIsNotTakenBack(t *testing.T) {
+	s, _, _ := atWork(t)
+	if _, err := s.onItem(t.Context(), "pulls.arm", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+		return sites.Merging{Waits: true, Ticket: "t"}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.cancelMerge(t.Context(), "pulls.cancel_auto_merge", pull, head, "main")
+	if e, ok := errors.AsType[*keep.UnderWayError](err); !ok || e.Number != 1 {
+		t.Errorf("taking it back = %v, want the merge named", err)
+	}
+	if left, err := s.Store.Followed(t.Context()); err != nil || len(left) != 1 {
+		t.Errorf("%d are followed, %v", len(left), err)
+	}
+}
+
+// TestWhatHasEndedStaysAsItIs has the follower come back with an old answer.
+func TestWhatHasEndedStaysAsItIs(t *testing.T) {
+	s, _, _ := atWork(t)
+	a := keep.Action{Site: 1, What: "pulls.arm", Kind: "pull_request", ID: 2, Result: keep.Pending, Began: time.Now()}
+	if err := s.Store.Begin(t.Context(), &a); err != nil {
+		t.Fatal(err)
+	}
+	for _, how := range []keep.Result{keep.Unknown, keep.Done} {
+		a.Result, a.Ended = how, time.Now()
+		if err := s.Store.End(t.Context(), &a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := last(t, s); got.Result != keep.Unknown {
+		t.Errorf("the log says %s, want what was written first", got.Result)
 	}
 }

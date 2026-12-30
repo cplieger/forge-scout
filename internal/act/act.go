@@ -6,6 +6,7 @@ package act
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"slices"
 	"strconv"
@@ -13,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/modules/workflows"
@@ -31,6 +33,8 @@ type Service struct {
 	Store *keep.Store
 	// Open opens a client of a connection that may write.
 	Open func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error)
+	// OpenReading opens one that reads by itself, within what an hour leaves for that.
+	OpenReading func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error)
 	// Rounds judge anew what waits, and read again what an action changed.
 	Rounds *poll.Rounds
 	// Who names the person behind a request.
@@ -67,18 +71,45 @@ type job struct {
 	keep.Action
 }
 
+// Why nothing is done for somebody who was let in when the request came.
+var (
+	errAccessEnded = errors.New("act: who asked for it may no longer do that")
+	errAccounts    = errors.New("act: the accounts cannot be read")
+)
+
+// rightTo is the right that what asks for.
+func rightTo(what string) string {
+	switch what {
+	case mergeName, armName, cancelName:
+		return accounts.RightMerge
+	}
+	return accounts.RightTriage
+}
+
 // do finds what to do once nothing else is under way, so that a second press finds
-// what the first one left, and does it. What was sent is seen to its end, also when
-// nobody waits for it any more.
-func (s *Service) do(ctx context.Context, find func(ctx context.Context) (*job, error)) (keep.Action, error) {
+// what the first one left, and does it. Until it is sent it ends with ctx, and with
+// the sign-in or the key behind that.
+func (s *Service) do(ctx context.Context, what string, find func(ctx context.Context) (*job, error)) (keep.Action, error) {
+	asked := ctx
+	ctx, cancel := context.WithTimeout(ctx, longest)
+	defer cancel()
 	select {
 	case s.turn <- struct{}{}:
 		defer func() { <-s.turn }()
 	case <-ctx.Done():
-		return keep.Action{}, ctx.Err()
+		if err := asked.Err(); err != nil {
+			return keep.Action{}, err
+		}
+		return keep.Action{}, &httpwire.Error{Code: codeSiteUnreachable, Reason: "busy", Message: "an earlier action still runs"}
 	}
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), longest)
-	defer cancel()
+	switch may, err := s.May(ctx, rightTo(what)); {
+	case ctx.Err() != nil:
+		return keep.Action{}, ctx.Err()
+	case err != nil:
+		return keep.Action{}, fmt.Errorf("%w: %w", errAccounts, err)
+	case !may:
+		return keep.Action{}, errAccessEnded
+	}
 	if err := s.Store.Interrupted(ctx); err != nil {
 		return keep.Action{}, err
 	}
@@ -86,13 +117,15 @@ func (s *Service) do(ctx context.Context, find func(ctx context.Context) (*job, 
 	if err != nil {
 		return keep.Action{}, err
 	}
+	j.What = what
 	return s.send(ctx, j)
 }
 
-// send does j, writes its entry before and after, and reads what it changed.
+// send does j, writes its entry before and after, and reads what it changed. What
+// was sent is seen to its end, also when nobody waits for it any more.
 func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	by := &j.by
-	j.Connection, j.Web, j.Who, j.Began, j.Result = by.Key, by.Web, s.Who(ctx), time.Now(), keep.Pending
+	j.Connection, j.Web, j.Who, j.Began, j.Result, j.Step = by.Key, by.Web, s.Who(ctx), time.Now(), keep.Pending, stepOf(ctx)
 	client, err := s.Open(ctx, by)
 	if err != nil {
 		return j.Action, refusal(err)
@@ -106,6 +139,8 @@ func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	if err != nil {
 		return j.Action, err
 	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), longest)
+	defer cancel()
 	answer, err := j.send(ctx, reader)
 	failed := refusal(err)
 	j.Ended, j.Result, j.Reason = time.Now(), keep.Done, answer.Note
@@ -186,7 +221,7 @@ func at(id string) (site int64, repository string, number int64, err error) {
 
 // onItem is an action on an open item.
 func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, detail string, send func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error)) (keep.Action, error) {
-	return s.do(ctx, func(ctx context.Context) (*job, error) {
+	return s.do(ctx, what, func(ctx context.Context) (*job, error) {
 		site, repository, number, err := at(id)
 		if err != nil {
 			return nil, err
@@ -202,7 +237,7 @@ func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, 
 		}
 		return &job{
 			by: by, send: func(ctx context.Context, r *sites.Reader) (sites.Merging, error) { return send(ctx, r, &it) },
-			What: what, Detail: detail, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
+			Detail: detail, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
 		}, nil
 	})
 }
@@ -220,7 +255,7 @@ func (s *Service) close(ctx context.Context, what string, kind forge.Kind, id st
 // reopen opens what forge-scout closed: an item that is not open is in the action
 // log alone.
 func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id string) (keep.Action, error) {
-	return s.do(ctx, func(ctx context.Context) (*job, error) {
+	return s.do(ctx, what, func(ctx context.Context) (*job, error) {
 		site, repository, number, err := at(id)
 		if err != nil {
 			return nil, err
@@ -239,7 +274,7 @@ func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id s
 			return nil, keep.ErrNoTarget
 		}
 		return &job{
-			by: by, What: what, Target: was.Target,
+			by: by, Target: was.Target,
 			send: func(ctx context.Context, r *sites.Reader) (sites.Merging, error) {
 				return sites.Merging{}, r.Reopen(ctx, &was.Repo, kind, int(number))
 			},
@@ -312,7 +347,7 @@ func (s *Service) enable(ctx context.Context, what, id string) (keep.Action, err
 func (s *Service) onRepository(ctx context.Context, what, id string, find func(ctx context.Context, site, repository, id int64) (keep.Target, error),
 	send func(ctx context.Context, r *sites.Reader, t *keep.Target) error,
 ) (keep.Action, error) {
-	return s.do(ctx, func(ctx context.Context) (*job, error) {
+	return s.do(ctx, what, func(ctx context.Context) (*job, error) {
 		site, repository, number, err := at(id)
 		if err != nil {
 			return nil, err
@@ -330,7 +365,7 @@ func (s *Service) onRepository(ctx context.Context, what, id string, find func(c
 			return nil, err
 		}
 		return &job{
-			by: by, What: what, Target: t,
+			by: by, Target: t,
 			send: func(ctx context.Context, r *sites.Reader) (sites.Merging, error) {
 				return sites.Merging{}, send(ctx, r, &t)
 			},

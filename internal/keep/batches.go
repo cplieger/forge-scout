@@ -45,7 +45,13 @@ type Batch struct {
 	Number int64
 }
 
-// Step is one of the things.
+// StepAt names a step: the number of its batch, and its place there.
+type StepAt struct {
+	Batch int64
+	Place int
+}
+
+// Step is one of the things. Once it is sent, how it ended is what its action has.
 type Step struct {
 	// Kind and Target name it, by the id its list has.
 	Kind, Target string
@@ -81,12 +87,11 @@ func (s *Store) BeginBatch(ctx context.Context, b *Batch) error {
 	})
 }
 
-// EndStep writes how the step at place of b ended.
-func (s *Store) EndStep(ctx context.Context, b *Batch, place int) error {
+// RefuseStep writes why the step at place of b was not sent.
+func (s *Store) RefuseStep(ctx context.Context, b *Batch, place int) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		at := &b.Steps[place]
 		return errors.Join(
-			exec(ctx, tx, `update steps set action = ?, result = ?, reason = ? where batch = ? and place = ?`, at.Action, at.Result, at.Reason, b.Number, place),
+			exec(ctx, tx, `update steps set result = 'refused', reason = ? where batch = ? and place = ?`, b.Steps[place].Reason, b.Number, place),
 			changed(ctx, tx, ChangedJobs),
 		)
 	})
@@ -115,8 +120,7 @@ const batchQuery = `select b.id, b.kind, b.verb, b.who, b.owner, b.began_at, b.e
 		coalesce(a.result, s.result), coalesce(a.reason, s.reason), coalesce(a.path, ''), coalesce(a.title, ''), coalesce(a.url, '')
 	from batches b join steps s on s.batch = b.id left join actions a on a.id = s.action `
 
-// Batches are all that are kept, the newest first. A step that was sent has the
-// result its action has by now.
+// Batches are all that are kept, the newest first.
 func (s *Store) Batches(ctx context.Context) ([]Batch, error) {
 	return s.batches(ctx, batchQuery+`order by b.id desc, s.place`)
 }

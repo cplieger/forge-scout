@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/keep"
@@ -38,9 +39,12 @@ func (s *Service) RunBatches(ctx context.Context) error {
 	}
 }
 
+// steps does the step at place of a batch.
+type steps func(ctx context.Context, place int) (keep.Action, error)
+
 // start writes b down and has it run for the person or the key behind ctx, as long
-// as that has the right.
-func (s *Service) start(ctx context.Context, b *keep.Batch, right string, step func(ctx context.Context, place int) (keep.Action, error)) error {
+// as that has the right to each step.
+func (s *Service) start(ctx context.Context, b *keep.Batch, do steps) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.runs.stop != nil {
@@ -55,49 +59,59 @@ func (s *Service) start(ctx context.Context, b *keep.Batch, right string, step f
 	s.batches <- func(app context.Context) {
 		defer context.AfterFunc(app, func() { stop(nil) })()
 		defer stop(nil)
-		s.over(ctx, b, right, step)
+		s.Logger.Info("act.batch.started", "batch", b.Number, "verb", b.Verb, "steps", len(b.Steps))
+		b.State, b.Reason = s.run(ctx, b, do)
+		b.Ended = time.Now()
+		c := count(b)
+		s.Logger.Info("act.batch.ended", "batch", b.Number, "state", b.State, "reason", b.Reason, "done", c.Done+c.Pending, "refused", c.Refused, "unknown", c.Unknown, "not_sent", c.NotSent)
+		if err := s.over(ctx, b); err != nil {
+			s.Logger.Error("act.batch.unwritten", "batch", b.Number, "error", err)
+			for err != nil && pause(app, s.between) {
+				err = s.over(ctx, b)
+			}
+		}
 	}
 	return nil
 }
 
-// over does the steps of b until none is left or something ends it, and writes how
-// that was.
-func (s *Service) over(ctx context.Context, b *keep.Batch, right string, step func(ctx context.Context, place int) (keep.Action, error)) {
-	s.Logger.Info("act.batch.started", "batch", b.Number, "verb", b.Verb, "steps", len(b.Steps))
-	b.State, b.Reason = s.steps(ctx, b, right, step)
-	b.Ended = time.Now()
-	// Who reads the end can start the next one at once.
+// over writes how b ended, and lets the next one start.
+func (s *Service) over(ctx context.Context, b *keep.Batch) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.runs = underWay{}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if err := s.Store.EndBatch(ctx, b); err != nil {
-		s.Logger.Error("act.batch.unwritten", "batch", b.Number, "error", err)
+		return err
 	}
-	c := count(b)
-	s.Logger.Info("act.batch.ended", "batch", b.Number, "state", b.State, "reason", b.Reason, "done", c.Done+c.Pending, "refused", c.Refused, "unknown", c.Unknown, "not_sent", c.NotSent)
+	s.runs = underWay{}
+	return nil
 }
 
-// steps does one after the other, and answers how that ended.
-func (s *Service) steps(ctx context.Context, b *keep.Batch, right string, step func(ctx context.Context, place int) (keep.Action, error)) (state keep.State, reason string) {
+// run does one step after the other, and answers how that ended.
+func (s *Service) run(ctx context.Context, b *keep.Batch, do steps) (state keep.State, reason string) {
+	// away are the sites that did not answer, each with why: what else is there is not
+	// tried.
+	away := map[string]error{}
 	for i := range b.Steps {
-		if i > 0 && !pause(ctx, s.between) {
-			return halted(ctx)
+		site, _, _ := strings.Cut(b.Steps[i].Target, ".")
+		a, err := keep.Action{}, away[site]
+		if err == nil {
+			if i > 0 && !pause(ctx, s.between) {
+				return halted(ctx)
+			}
+			a, err = do(context.WithValue(ctx, stepKey{}, &keep.StepAt{Batch: b.Number, Place: i}), i)
 		}
-		switch may, err := s.May(ctx, right); {
-		case ctx.Err() != nil:
-			return halted(ctx)
-		case err != nil:
+		switch {
+		case errors.Is(err, errAccessEnded):
+			return keep.BatchCancelled, string(codeAccessEnded)
+		case errors.Is(err, errAccounts):
 			s.Logger.Warn("act.batch.unchecked", "batch", b.Number, "error", err)
 			return keep.BatchCancelled, string(httpwire.CodeAccountsUnavailable)
-		case !may:
-			return keep.BatchCancelled, "access_ended"
-		}
-		a, err := step(ctx, i)
-		if a.Number == 0 && ctx.Err() != nil {
-			// It waited for its turn, and nothing was sent.
+		case a.Number == 0 && ctx.Err() != nil:
 			return halted(ctx)
+		}
+		if e, ok := errors.AsType[*httpwire.Error](err); ok && e.Code == codeSiteUnreachable {
+			away[site] = err
 		}
 		if failed := s.stepEnds(ctx, b, i, &a, err); failed != nil {
 			s.Logger.Error("act.batch.unwritten", "batch", b.Number, "error", failed)
@@ -105,6 +119,14 @@ func (s *Service) steps(ctx context.Context, b *keep.Batch, right string, step f
 		}
 	}
 	return keep.BatchDone, ""
+}
+
+// stepKey is where ctx has the step of a batch that an action is.
+type stepKey struct{}
+
+func stepOf(ctx context.Context) *keep.StepAt {
+	at, _ := ctx.Value(stepKey{}).(*keep.StepAt)
+	return at
 }
 
 // pause waits for d, and reports whether the batch goes on.
@@ -124,19 +146,20 @@ func halted(ctx context.Context) (state keep.State, reason string) {
 	return keep.BatchInterrupted, ""
 }
 
-// stepEnds writes how the step at place went: what its action came to, or why
-// nothing was sent. Its error is the store's.
+// stepEnds keeps how the step at place went. What was sent is in the action log, so
+// only why nothing was is written. Its error is the store's.
 func (s *Service) stepEnds(ctx context.Context, b *keep.Batch, place int, a *keep.Action, err error) error {
 	at := &b.Steps[place]
 	at.Action, at.Result, at.Reason = a.Number, a.Result, a.Reason
-	if a.Number == 0 {
-		e, ok := errors.AsType[*httpwire.Error](toldWhy(err))
-		if !ok {
-			return err
-		}
-		at.Result, at.Reason = keep.Refused, cmp.Or(e.Reason, string(e.Code))
+	if a.Number != 0 {
+		return nil
 	}
+	e, ok := errors.AsType[*httpwire.Error](toldWhy(err))
+	if !ok {
+		return err
+	}
+	at.Result, at.Reason = keep.Refused, cmp.Or(e.Reason, string(e.Code))
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	return s.Store.EndStep(ctx, b, place)
+	return s.Store.RefuseStep(ctx, b, place)
 }

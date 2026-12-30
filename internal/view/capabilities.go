@@ -131,23 +131,27 @@ func capability(f forge.Feature, offer forge.Offer, said bool, reads map[string]
 
 // count says of c what the lists tell whose names begin with lists.
 func (c *Capability) count(lists string, reads map[string]keep.Read) {
-	lacks := map[Missing]Number{}
+	lacks, unread := map[Missing]Number{}, Number(0)
 	for name, r := range reads {
 		if !strings.HasPrefix(name, lists) {
 			continue
 		}
 		if why := missings[r.Cut]; why != "" {
 			lacks[why]++
-		} else if !r.FirstWhole.IsZero() {
+		} else if r.FirstWhole.IsZero() {
+			unread++
+		} else {
 			c.Repositories++
 		}
 	}
 	for _, why := range slices.Sorted(maps.Keys(lacks)) {
 		c.Lacks = append(c.Lacks, Lack{Reason: why, Repositories: lacks[why]})
 	}
+	if unread > 0 || len(lacks) == 0 && c.Repositories == 0 {
+		c.Lacks = append(c.Lacks, Lack{Reason: notReadYet, Repositories: unread})
+	}
 	switch {
 	case len(lacks) == 0 && c.Repositories == 0:
-		c.Lacks = append(c.Lacks, Lack{Reason: notReadYet})
 	case len(lacks) == 0:
 		c.State = offered
 	case c.Repositories == 0 && lacks[notProven] == 0:

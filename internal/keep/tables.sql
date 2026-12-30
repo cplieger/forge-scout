@@ -286,7 +286,7 @@ create table steps(
   kind   text    not null,
   target text    not null,
   action integer not null,
-  result text    not null check(result in ('not_sent', 'pending', 'done', 'refused', 'unknown')),
+  result text    not null check(result in ('not_sent', 'refused')),
   reason text    not null,
   primary key(batch, place)
 ) strict, without rowid;

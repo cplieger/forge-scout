@@ -3,10 +3,12 @@ package act
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"net/http"
 	"strings"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -125,7 +127,7 @@ func TestNothingElseIsPressedWhileAMergeWaits(t *testing.T) {
 		if sent := changes(f, before); len(sent) != 0 {
 			t.Errorf("%s a restart: %q was sent", when, sent)
 		}
-		s = New(t.Context(), &Service{Store: s.Store, Open: s.Open, Rounds: s.Rounds, Who: s.Who, May: s.May, Logger: s.Logger})
+		s = New(t.Context(), &Service{Store: s.Store, Open: s.Open, OpenReading: s.OpenReading, Rounds: s.Rounds, Who: s.Who, May: s.May, Logger: s.Logger})
 	}
 	if got := last(t, s); got.Result != keep.Pending || got.Ticket != "t" {
 		t.Errorf("after a restart the log has %+v, want the merge waiting still", got)
@@ -226,9 +228,9 @@ func TestAPressDoesNotWaitForASlowSite(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	open, asked, answer := s.Open, make(chan struct{}), make(chan struct{})
+	open, asked, answer := s.OpenReading, make(chan struct{}), make(chan struct{})
 	var first sync.Once
-	s.Open = func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error) {
+	s.OpenReading = func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error) {
 		wait := false
 		first.Do(func() { wait = true })
 		if wait {
@@ -261,7 +263,7 @@ func TestASiteThatIsAwayIsNoAnswer(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		s.Open = func(context.Context, *keep.Connection) (*forgeapi.Client, error) {
+		s.OpenReading = func(context.Context, *keep.Connection) (*forgeapi.Client, error) {
 			return nil, &forgeapi.Error{Kind: forgeapi.KindTransient, Code: forgeapi.CodeUnreachable}
 		}
 		if _, err := s.follow(t.Context(), time.Now().Add(after)); err != nil {
@@ -328,4 +330,27 @@ func TestAMergeWhoseConnectionIsGone(t *testing.T) {
 			}
 		}
 	}
+}
+
+// TestNewMergesDoNotPutOffTheLook sends one merge after the other, faster than the
+// follower looks.
+func TestNewMergesDoNotPutOffTheLook(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		looks := 0
+		s := &Service{sent: make(chan struct{}, 1), Logger: slog.New(slog.DiscardHandler)}
+		ctx, stop := context.WithTimeout(t.Context(), time.Minute)
+		defer stop()
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			for pause(ctx, 2*time.Second) {
+				s.sent <- struct{}{}
+			}
+		}()
+		s.looking(ctx, func(context.Context, time.Time) (int, error) { looks++; return 1, nil })
+		<-done
+		if looks < 15 {
+			t.Errorf("%d looks within a minute, want one about every three seconds", looks)
+		}
+	})
 }

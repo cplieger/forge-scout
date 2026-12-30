@@ -33,6 +33,8 @@ func TestHowFarASiteHasAFeature(t *testing.T) {
 		"the site does not say":      {feature: forge.FeatureOneCommit, state: notKnown, lacks: Lacks{}},
 		"no list read yet":           {feature: forge.FeatureRuns, offer: yes, reads: map[string]keep.Read{code("app"): whole}, state: notKnown, lacks: Lacks{{Reason: notReadYet}}},
 		"every list read":            {feature: forge.FeatureRuns, offer: yes, reads: map[string]keep.Read{runs: whole, keep.RunsOf("b"): late}, state: offered, lacks: Lacks{}, read: 2},
+		"one that failed so far":     {feature: forge.FeatureRuns, offer: yes, reads: map[string]keep.Read{runs: whole, keep.RunsOf("b"): {Cut: "timeout"}}, state: offered, lacks: Lacks{{notReadYet, 1}}, read: 1},
+		"all failed so far":          {feature: forge.FeatureRuns, offer: yes, reads: map[string]keep.Read{runs: {Cut: "timeout"}}, state: notKnown, lacks: Lacks{{notReadYet, 1}}},
 		"switched off in some":       {feature: forge.FeatureCode, offer: yes, reads: map[string]keep.Read{code("a"): whole, code("b"): cut(forgeapi.CodeFeatureOff), code("c"): cut(forgeapi.CodeFeatureOff), code("d"): cut(forgeapi.CodeRoleRequired)}, state: limited, lacks: Lacks{{featureOff, 2}, {roleRequired, 1}}, read: 1},
 		"not in this plan":           {feature: forge.FeatureCode, offer: yes, reads: map[string]keep.Read{code("a"): cut(forgeapi.CodeTierRequired)}, state: notOffered, lacks: Lacks{{tierRequired, 1}}},
 		"there, but never proven":    {feature: forge.FeatureCode, offer: yes, reads: map[string]keep.Read{code("a"): cut("not_proven")}, state: limited, lacks: Lacks{{notProven, 1}}},

@@ -65,6 +65,10 @@ func TestTheLogForgetsWhatIsOld(t *testing.T) {
 		if err := s.Begin(t.Context(), a); err != nil {
 			t.Fatal(err)
 		}
+		a.Result, a.Ended = keep.Done, a.Began
+		if err := s.End(t.Context(), a); err != nil {
+			t.Fatal(err)
+		}
 	}
 	if all, err := s.Actions(t.Context()); err != nil || len(all) != 2 || !all[1].Began.Equal(at(89*24*60)) {
 		t.Errorf("Actions = %+v, %v, want the last two", all, err)

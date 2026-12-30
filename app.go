@@ -283,7 +283,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	}
 	lists := &view.View{Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) }}
 	acts := act.New(ctx, &act.Service{
-		Store: own, Open: conns.OpenActing, Rounds: a.rounds, Logger: c.Logger, Who: func(ctx context.Context) string { _, name := caller(ctx); return name },
+		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: c.Logger, Who: func(ctx context.Context) string { _, name := caller(ctx); return name },
 		May: func(ctx context.Context, right string) (bool, error) {
 			may, err := guard.MayRead(ctx, httpwire.PrincipalOf(ctx), []httpwire.Access{wire.Right(right)})
 			return err == nil && may[0], err
@@ -294,9 +294,10 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	return append(calls, a.rounds.Calls(), lists.Calls(), choices, acts.Calls()), nil
 }
 
-// runs has run go on until the app closes, which waits for its end.
+// runs has run go on until forge-scout is told to stop. The app closes once it has
+// ended.
 func (a *app) runs(ctx context.Context, what string, run func(ctx context.Context) error) {
-	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	ctx, stop := context.WithCancel(ctx)
 	done := make(chan error, 1)
 	go func() { done <- run(ctx) }()
 	a.later(func(ctx context.Context) error {

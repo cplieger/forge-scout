@@ -5378,7 +5378,7 @@
     },
     "/api/batches/act": {
       "post": {
-        "description": "Closes, reopens or labels pull requests and issues, runs failed checks and runs again, or switches workflows on. Each one goes as its own call does it, such as pulls.close. The answer comes at once, and jobs.get says how each ended. One that is refused does not stop the others. While a job runs, no other one starts.",
+        "description": "Closes, reopens or labels pull requests and issues, runs failed checks and runs again, or switches workflows on. Each one goes as its own call does it, such as pulls.close. The answer comes at once, and jobs.get says how each ended. One that is refused does not stop the others, but where a site does not answer, nothing more is tried there. While a job runs, no other one starts.",
         "operationId": "batches.act",
         "parameters": [
           {
@@ -5767,6 +5767,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "step_mismatch",
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
@@ -5783,6 +5784,7 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
+              "step_mismatch",
               "bad_body",
               "invalid_body",
               "idempotency_key_unsupported",
@@ -11238,6 +11240,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -11253,6 +11256,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -11571,6 +11575,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -11586,6 +11591,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -11935,6 +11941,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -11950,6 +11957,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -15444,6 +15452,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -15459,6 +15468,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -15822,6 +15832,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -15837,6 +15848,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -16186,6 +16198,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -16201,6 +16214,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -16519,6 +16533,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -16534,6 +16549,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -16897,6 +16913,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -16912,6 +16929,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -17261,6 +17279,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -17276,6 +17295,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -17592,6 +17612,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -17607,6 +17628,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -19081,6 +19103,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -19096,6 +19119,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -25347,6 +25371,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "access_ended",
                         "host_not_allowed",
                         "loopback_only",
                         "auth_https_required",
@@ -25362,6 +25387,7 @@
             },
             "description": "Forbidden",
             "x-error-codes": [
+              "access_ended",
               "host_not_allowed",
               "loopback_only",
               "auth_https_required",
@@ -25690,6 +25716,12 @@
     }
   ],
   "x-error-codes": {
+    "access_ended": {
+      "adapter": "act",
+      "no_effect": true,
+      "remediation": "Sign in again, or ask for the right: it ended while an earlier action was under way.",
+      "status": 403
+    },
     "account_mismatch": {
       "no_effect": true,
       "pre_lookup": true,

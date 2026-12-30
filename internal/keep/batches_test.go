@@ -1,12 +1,15 @@
 package keep_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 func batchOf(began time.Time, targets ...string) *keep.Batch {
@@ -25,16 +28,13 @@ func TestAStepHasWhatItsActionCameTo(t *testing.T) {
 	if err := s.BeginBatch(t.Context(), b); err != nil {
 		t.Fatal(err)
 	}
-	a := keep.Action{What: "pulls.merge", Began: at(1), Site: site, Kind: "pull_request", ID: 2, Title: "two", URL: "https://x/2", Repo: forge.Repo{ForgeID: 11, Path: "me/app"}}
+	a := keep.Action{What: "pulls.merge", Began: at(1), Site: site, Kind: "pull_request", ID: 2, Title: "two", URL: "https://x/2", Repo: forge.Repo{ForgeID: 11, Path: "me/app"}, Step: &keep.StepAt{Batch: b.Number, Place: 1}}
 	if err := s.Begin(t.Context(), &a); err != nil {
 		t.Fatal(err)
 	}
-	b.Steps[0].Result, b.Steps[0].Reason = keep.Refused, "target_unknown"
-	b.Steps[1].Result, b.Steps[1].Action = keep.Pending, a.Number
-	for place := range 2 {
-		if err := s.EndStep(t.Context(), b, place); err != nil {
-			t.Fatal(err)
-		}
+	b.Steps[0].Reason = "target_unknown"
+	if err := s.RefuseStep(t.Context(), b, 0); err != nil {
+		t.Fatal(err)
 	}
 	got, err := s.BatchAt(t.Context(), b.Number)
 	if err != nil || got.State != keep.BatchRunning || got.Who != "kim" || got.Owner != "session:1" || got.Verb != "close" || len(got.Steps) != 3 {
@@ -118,4 +118,54 @@ func TestTheNewestBatchesAreKept(t *testing.T) {
 	if all, err := s.Batches(t.Context()); err != nil || len(all) != 1 {
 		t.Errorf("91 days later %d are kept, %v, want the new one", len(all), err)
 	}
+}
+
+// TestTheLogKeepsWhatAStepPointsAt goes 10,000 entries on, with one step's action
+// ended and another action still waiting for its end.
+func TestTheLogKeepsWhatAStepPointsAt(t *testing.T) {
+	s, site, _, _ := store(t)
+	b := batchOf(at(0), "1.11.1")
+	if err := s.BeginBatch(t.Context(), b); err != nil {
+		t.Fatal(err)
+	}
+	act := func(id int64, when time.Time, step *keep.StepAt) *keep.Action {
+		t.Helper()
+		a := &keep.Action{What: "issues.close", Began: when, Site: site, Kind: "issue", ID: id, Repo: forge.Repo{ForgeID: 11}, Step: step}
+		if err := s.Begin(t.Context(), a); err != nil {
+			t.Fatal(err)
+		}
+		return a
+	}
+	of, alone, waits := act(1, at(0), &keep.StepAt{Batch: b.Number}), act(2, at(0), nil), act(3, at(0), nil)
+	for _, a := range []*keep.Action{of, alone} {
+		a.Result, a.Ended = keep.Done, at(1)
+		if err := s.End(t.Context(), a); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update sqlite_sequence set seq = 20000 where name = 'actions'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	act(4, at(0).Add(91*24*time.Hour), nil)
+	all, err := s.Actions(t.Context())
+	if err != nil || len(all) != 3 || all[0].Number != 20001 || all[1].Number != waits.Number || all[2].Number != of.Number {
+		t.Errorf("the log = %+v, %v, want the new one, the one that waits and the step's", all, err)
+	}
+	if got, err := s.BatchAt(t.Context(), b.Number); err != nil || got.Steps[0].Result != keep.Done {
+		t.Errorf("the step = %+v, %v", got.Steps, err)
+	}
+}
+
+// TestANumberIsGivenOnceItIsWritten refuses the save of an action.
+func TestANumberIsGivenOnceItIsWritten(t *testing.T) {
+	s, site, _, _ := store(t)
+	undo := storetest.RefuseSaves(t, s.DB(), sqlitestore.ErrFull)
+	a := &keep.Action{What: "issues.close", Began: at(0), Site: site, Kind: "issue", ID: 1}
+	if err := s.Begin(t.Context(), a); err == nil || a.Number != 0 {
+		t.Errorf("Begin on a full disk = %v and number %d, want none", err, a.Number)
+	}
+	undo()
 }

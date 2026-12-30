@@ -24,25 +24,38 @@ const (
 // Run looks for the end of each merge that its site finishes later, or whose answer
 // was lost, until ctx ends.
 func (s *Service) Run(ctx context.Context) error {
-	wait, next := soon, time.After(0)
+	s.looking(ctx, s.follow)
+	return nil
+}
+
+// looking calls follow whenever it is time for a look, until ctx ends.
+func (s *Service) looking(ctx context.Context, follow func(ctx context.Context, now time.Time) (left int, _ error)) {
+	wait, look := soon, time.NewTimer(0)
+	defer look.Stop()
+	at := time.Now() // of the next look, or zero for none
+	next := func(d time.Duration) { at = time.Now().Add(d); look.Reset(d) }
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
+			return
 		case <-s.sent:
+			// A new one brings the next look forward and never puts it off.
 			wait = soon
-		case <-next:
-			left, err := s.follow(ctx, time.Now())
-			if err != nil && ctx.Err() == nil {
-				s.Logger.Warn("act.follow.failed", "error", err)
+			if at.IsZero() || time.Until(at) > soon {
+				next(soon)
 			}
-			if left == 0 && err == nil {
-				next = nil
-				continue
-			}
-			wait = min(2*wait, slow)
+			continue
+		case <-look.C:
 		}
-		next = time.After(wait)
+		left, err := follow(ctx, time.Now())
+		if err != nil && ctx.Err() == nil {
+			s.Logger.Warn("act.follow.failed", "error", err)
+		}
+		at = time.Time{}
+		if left > 0 || err != nil {
+			wait = min(2*wait, slow)
+			next(wait)
+		}
 	}
 }
 
@@ -115,7 +128,7 @@ func (s *Service) waits(ctx context.Context, a *keep.Action, now time.Time, tick
 
 func (s *Service) merged(ctx context.Context, a *keep.Action, by *keep.Connection) (sites.Merging, *sites.Reader, error) {
 	still := sites.Merging{Waits: true, Ticket: a.Ticket}
-	client, err := s.Open(ctx, by)
+	client, err := s.OpenReading(ctx, by)
 	if err != nil {
 		return still, nil, err
 	}

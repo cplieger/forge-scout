@@ -28,8 +28,12 @@ const (
 	codeSiteUnreachable errcode.Code = "site_unreachable"
 	codeNothingToDo     errcode.Code = "nothing_to_do"
 
-	// armName is the call that has a site merge later.
-	armName = "pulls.arm"
+	codeAccessEnded errcode.Code = "access_ended"
+
+	// The calls that ask for the right to merge; armName has a site merge later.
+	mergeName  = "pulls.merge"
+	armName    = "pulls.arm"
+	cancelName = "pulls.cancel_auto_merge"
 )
 
 // TargetParams names what an action is on, by the id its list has.
@@ -159,6 +163,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 			codeTargetUnknown:   {Status: http.StatusNotFound, Remediation: "Read the list again: nothing is open under this id.", NoEffect: true},
 			codeSiteRefused:     {Status: http.StatusConflict, Remediation: "Open it at its site to see why: reason has the site's answer in one word.", NoEffect: true},
 			codeNothingToDo:     {Status: http.StatusBadRequest, Remediation: "Name a label to add or to remove.", NoEffect: true},
+			codeAccessEnded:     {Status: http.StatusForbidden, Remediation: "Sign in again, or ask for the right: it ended while an earlier action was under way.", NoEffect: true},
 			codeSiteUnreachable: {Status: http.StatusBadGateway, Remediation: "Try again later: the site did not answer, and nothing was done.", NoEffect: true},
 		},
 		Owners: []*httpwire.Owner{storewire.Owner()},
@@ -176,7 +181,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		open := map[errcode.Code]httpwire.ReasonSet{codeSiteRefused: {Open: true}, codeSiteUnreachable: {Open: true}}
 		e.Method, e.Access, e.Adapter = http.MethodPost, wire.Right(right), name
 		e.Params, e.Response, e.Reasons = reflect.TypeFor[TargetParams](), reflect.TypeFor[Action](), open
-		e.Codes = append(e.Codes, codeTargetUnknown, codeSiteRefused, codeSiteUnreachable, httpwire.CodeOutcomeUnknown, httpwire.CodeActionUnresolved)
+		e.Codes = append(e.Codes, codeAccessEnded, codeTargetUnknown, codeSiteRefused, codeSiteUnreachable, httpwire.CodeOutcomeUnknown, httpwire.CodeActionUnresolved)
 		a.Endpoints, a.Bindings = append(a.Endpoints, e), append(a.Bindings, b)
 	}
 	for kind, of := range map[forge.Kind]struct{ list, word string }{forge.KindPullRequest: {"pulls", "pull request"}, forge.KindIssue: {"issues", "issue"}} {
@@ -217,10 +222,10 @@ func (s *Service) Calls() *httpwire.Adapter {
 			return answer(s.enable(ctx, "workflows.enable", string(c.Params.ID)))
 		}))
 	add(accounts.RightMerge, httpwire.Endpoint{
-		Name: "pulls.merge", Path: "/pulls/{id}/merge", Request: reflect.TypeFor[MergeRequest](), Summary: "Merge a pull request",
+		Name: mergeName, Path: "/pulls/{id}/merge", Request: reflect.TypeFor[MergeRequest](), Summary: "Merge a pull request",
 		Description: "Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).",
-	}, httpwire.Bind("pulls.merge", func(ctx context.Context, c httpwire.Call[TargetParams, none, MergeRequest, none]) (Action, error) {
-		return answer(s.merge(ctx, "pulls.merge", string(c.Params.ID), &sites.Merge{Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method)}))
+	}, httpwire.Bind(mergeName, func(ctx context.Context, c httpwire.Call[TargetParams, none, MergeRequest, none]) (Action, error) {
+		return answer(s.merge(ctx, mergeName, string(c.Params.ID), &sites.Merge{Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method)}))
 	}))
 	add(accounts.RightMerge, httpwire.Endpoint{
 		Name: armName, Path: "/pulls/{id}/arm", Request: reflect.TypeFor[ArmRequest](), Summary: "Merge once the checks pass",
@@ -230,12 +235,11 @@ func (s *Service) Calls() *httpwire.Adapter {
 			Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method), WhenGreen: true, LaterCommits: c.Body.LaterCommits,
 		}))
 	}))
-	const cancel = "pulls.cancel_auto_merge"
 	add(accounts.RightMerge, httpwire.Endpoint{
-		Name: cancel, Path: "/pulls/{id}/cancel-auto-merge", Request: reflect.TypeFor[CancelRequest](), Summary: "Take back a merge that waits for its checks",
+		Name: cancelName, Path: "/pulls/{id}/cancel-auto-merge", Request: reflect.TypeFor[CancelRequest](), Summary: "Take back a merge that waits for its checks",
 		Description: "The pull request stays open. Where no merge waits, nothing happens and the result is done.",
-	}, httpwire.Bind(cancel, func(ctx context.Context, c httpwire.Call[TargetParams, none, CancelRequest, none]) (Action, error) {
-		return answer(s.cancelMerge(ctx, cancel, string(c.Params.ID), string(c.Body.Head), string(c.Body.Target)))
+	}, httpwire.Bind(cancelName, func(ctx context.Context, c httpwire.Call[TargetParams, none, CancelRequest, none]) (Action, error) {
+		return answer(s.cancelMerge(ctx, cancelName, string(c.Params.ID), string(c.Body.Head), string(c.Body.Target)))
 	}))
 	return a
 }
@@ -268,6 +272,10 @@ func toldWhy(err error) error {
 		}
 	}
 	switch {
+	case errors.Is(err, errAccessEnded):
+		return &httpwire.Error{Code: codeAccessEnded, Message: "you may no longer do that"}
+	case errors.Is(err, errAccounts):
+		return &httpwire.Error{Code: httpwire.CodeAccountsUnavailable, Message: "the accounts cannot be read"}
 	case errors.Is(err, keep.ErrNoTarget), errors.Is(err, keep.ErrNoConnection):
 		return &httpwire.Error{Code: codeTargetUnknown, Message: "nothing is open under this id"}
 	case errors.Is(err, keep.ErrNoActor):

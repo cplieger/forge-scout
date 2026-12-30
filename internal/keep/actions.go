@@ -63,6 +63,8 @@ type Action struct {
 	Ticket string
 	// Web is the address the site had then.
 	Web string
+	// Step is the step of a batch it is, or nil.
+	Step *StepAt
 	Target
 	// Number is the action's own.
 	Number int64
@@ -102,20 +104,28 @@ type UnderWayError struct {
 
 func (e *UnderWayError) Error() string { return "keep: an earlier action on this has not ended" }
 
+// The calls that look at each other: a merge that waits is taken back.
+const (
+	whatArm    = "pulls.arm"
+	whatCancel = "pulls.cancel_auto_merge"
+)
+
+// onSame finds the pending actions on the same thing.
+const onSame = `result = 'pending' and site = ? and (ref = ? or repository = ? and repository <> 0) and kind = ? and number = ?`
+
+// lostArm is a merge that was to wait and whose answer was lost. One with a ticket
+// is no such: its site merges it already, and nothing takes that back.
+const lostArm = `what = '` + whatArm + `' and ticket = ''`
+
 // Begin writes that a is sent now, before it is, and refuses with an
-// [UnderWayError] while an earlier one on the same has not ended.
+// [UnderWayError] while an earlier one on the same has not ended. One that takes a
+// waiting merge back passes that merge.
 func (s *Store) Begin(ctx context.Context, a *Action) error {
-	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		// Taking back a merge that is to wait ends that one, whose answer was lost: a
-		// site that has none waiting says so.
-		if err := exec(ctx, tx, `update actions set result = 'unknown', reason = 'taken_back', ended_at = ?1 where ?2 = 'pulls.cancel_auto_merge' and what = 'pulls.arm'
-			and result = 'pending' and site = ?3 and (ref = ?4 or repository = ?5 and repository <> 0) and kind = ?6 and number = ?7`,
-			a.Began.UnixMilli(), a.What, a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID); err != nil {
-			return err
-		}
+	var number int64
+	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		var earlier, began int64
-		switch err := tx.QueryRowContext(ctx, `select id, began_at from actions where result = 'pending' and site = ? and (ref = ? or repository = ? and repository <> 0) and kind = ? and number = ? limit 1`,
-			a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID).Scan(&earlier, &began); {
+		switch err := tx.QueryRowContext(ctx, `select id, began_at from actions where `+onSame+` and not (? = '`+whatCancel+`' and `+lostArm+`) limit 1`,
+			a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID, a.What).Scan(&earlier, &began); {
 		case err == nil:
 			return &UnderWayError{Number: earlier, Began: time.UnixMilli(began).UTC()}
 		case !errors.Is(err, sql.ErrNoRows):
@@ -123,21 +133,41 @@ func (s *Store) Begin(ctx context.Context, a *Action) error {
 		}
 		if err := tx.QueryRowContext(ctx, `insert into actions(site, web, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, result, reason, ticket)
 			values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', '') returning id`,
-			a.Site, a.Web, a.Connection, a.What, a.Repo.ForgeID, a.Repo.Ref, a.Repo.Path, a.Kind, a.ID, a.Title, a.URL, a.Detail, a.Who, a.Began.UnixMilli()).Scan(&a.Number); err != nil {
+			a.Site, a.Web, a.Connection, a.What, a.Repo.ForgeID, a.Repo.Ref, a.Repo.Path, a.Kind, a.ID, a.Title, a.URL, a.Detail, a.Who, a.Began.UnixMilli()).Scan(&number); err != nil {
 			return err
 		}
+		if a.Step != nil {
+			if err := errors.Join(
+				exec(ctx, tx, `update steps set action = ? where batch = ? and place = ?`, number, a.Step.Batch, a.Step.Place),
+				changed(ctx, tx, ChangedJobs),
+			); err != nil {
+				return err
+			}
+		}
 		return errors.Join(
-			exec(ctx, tx, `delete from actions where began_at < ? or id <= ?`, a.Began.Add(-actionLife).UnixMilli(), a.Number-maxActions),
+			exec(ctx, tx, `delete from actions where (began_at < ? or id <= ?) and result <> 'pending' and id not in (select action from steps)`, a.Began.Add(-actionLife).UnixMilli(), number-maxActions),
 			changed(ctx, tx, ChangedActions),
 		)
 	})
+	if err == nil {
+		a.Number = number
+	}
+	return err
 }
 
 // End writes how a ended, or with a pending result what is known of it until then.
+// What has ended stays as it is.
 func (s *Store) End(ctx context.Context, a *Action) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		if a.What == whatCancel && a.Result == Done {
+			// The merge that waited, if its answer was lost, has ended with this.
+			if err := exec(ctx, tx, `update actions set result = 'unknown', reason = 'taken_back', ended_at = ? where `+lostArm+` and `+onSame,
+				millis(a.Ended), a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID); err != nil {
+				return err
+			}
+		}
 		return errors.Join(
-			exec(ctx, tx, `update actions set ended_at = ?, result = ?, reason = ?, ticket = ? where id = ?`, millis(a.Ended), a.Result, a.Reason, a.Ticket, a.Number),
+			exec(ctx, tx, `update actions set ended_at = ?, result = ?, reason = ?, ticket = ? where id = ? and result = 'pending'`, millis(a.Ended), a.Result, a.Reason, a.Ticket, a.Number),
 			changed(ctx, tx, ChangedActions),
 		)
 	})
@@ -145,7 +175,7 @@ func (s *Store) End(ctx context.Context, a *Action) error {
 
 // followed are the actions whose end is looked for at the site, however long that
 // takes.
-const followed = `('pulls.merge', 'pulls.arm')`
+const followed = `('pulls.merge', '` + whatArm + `')`
 
 // Followed are those of them that have not ended, the oldest first.
 func (s *Store) Followed(ctx context.Context) ([]Action, error) {
