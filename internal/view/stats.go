@@ -543,13 +543,15 @@ func (v *View) Count(ctx context.Context, site int64) error {
 	return v.Store.SaveOpen(ctx, &c)
 }
 
+// keptDays says of a chart what its days are, and how many of them there can be.
+const keptDays = " A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first."
+
 // stats are the calls for the charts.
 func (v *View) stats() ([]httpwire.Endpoint, []httpwire.Binding) {
-	const kept = " A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first."
 	row := func(name, path string, query, response reflect.Type, summary, description string) httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: name, Method: http.MethodGet, Path: path, Access: wire.Right(access.RightView), Adapter: adapterName, Codes: []errcode.Code{codeZoneUnknown},
-			Query: query, Response: response, Summary: summary, Description: description + kept,
+			Query: query, Response: response, Summary: summary, Description: description + keptDays,
 		}
 	}
 	repositories := row("stats.repositories", "/stats/repositories", reflect.TypeFor[RepositoryStatsQuery](), reflect.TypeFor[httpwire.List[RepositoryStats]](), "Count the runs of each repository",

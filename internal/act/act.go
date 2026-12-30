@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/modules/mergequeue"
 	"github.com/cplieger/forge-scout/internal/modules/workflows"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
@@ -253,8 +254,8 @@ func at(id string) (site int64, repository string, number int64, err error) {
 	return site, repository, number, nil
 }
 
-// onItem is an action on an open item.
-func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, detail string, send func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error)) (keep.Action, error) {
+// onItem is an action on an open item, of which says has what it was given.
+func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id string, says keep.Action, send func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error)) (keep.Action, error) {
 	return s.do(ctx, what, func(ctx context.Context) (*job, error) {
 		site, repository, number, err := at(id)
 		if err != nil {
@@ -271,7 +272,7 @@ func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, 
 		}
 		return &job{
 			by: by, send: func(ctx context.Context, r *sites.Reader) (sites.Merging, error) { return send(ctx, r, &it) },
-			Detail: detail, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
+			Detail: says.Detail, ByQueue: says.ByQueue, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
 		}, nil
 	})
 }
@@ -281,7 +282,7 @@ func repoOf(it *forge.Item) forge.Repo {
 }
 
 func (s *Service) close(ctx context.Context, what string, kind forge.Kind, id string) (keep.Action, error) {
-	return s.onItem(ctx, what, kind, id, "", func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+	return s.onItem(ctx, what, kind, id, keep.Action{}, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
 		return sites.Merging{}, r.Close(ctx, new(repoOf(it)), kind, it.Number)
 	})
 }
@@ -324,7 +325,7 @@ func (s *Service) label(ctx context.Context, what string, kind forge.Kind, id st
 	for _, l := range remove {
 		detail = append(detail, "-"+l)
 	}
-	return s.onItem(ctx, what, kind, id, string(view.Cut(strings.Join(detail, " "))), func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+	return s.onItem(ctx, what, kind, id, keep.Action{Detail: string(view.Cut(strings.Join(detail, " ")))}, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
 		return sites.Merging{}, r.Label(ctx, new(repoOf(it)), kind, it.Number, add, remove)
 	})
 }
@@ -336,7 +337,7 @@ func (s *Service) rerunChecks(ctx context.Context, what, id, head string) (keep.
 	if err != nil {
 		return keep.Action{}, err
 	}
-	return s.onItem(ctx, what, forge.KindPullRequest, id, head, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+	return s.onItem(ctx, what, forge.KindPullRequest, id, keep.Action{Detail: head}, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
 		failed, err := s.Store.FailedRuns(ctx, site, it.RepoID, head)
 		if err != nil {
 			return sites.Merging{}, err
@@ -354,13 +355,19 @@ func (s *Service) merge(ctx context.Context, what, id string, m *sites.Merge) (k
 	if m.LaterCommits {
 		detail = append(detail, "with later commits")
 	}
-	return s.onItem(ctx, what, forge.KindPullRequest, id, string(view.Cut(strings.Join(detail, " "))), func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+	if m.ByQueue {
+		detail = append(detail, "through the queue")
+	}
+	return s.onItem(ctx, what, forge.KindPullRequest, id, keep.Action{Detail: string(view.Cut(strings.Join(detail, " "))), ByQueue: m.ByQueue}, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+		if m.ByQueue {
+			return mergequeue.Merge(ctx, r, it, m)
+		}
 		return r.Merge(ctx, it, m)
 	})
 }
 
 func (s *Service) cancelMerge(ctx context.Context, what, id, head, target string) (keep.Action, error) {
-	return s.onItem(ctx, what, forge.KindPullRequest, id, string(view.Cut(head+" into "+target)), func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+	return s.onItem(ctx, what, forge.KindPullRequest, id, keep.Action{Detail: string(view.Cut(head + " into " + target))}, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
 		return sites.Merging{}, r.CancelMerge(ctx, it, head, target)
 	})
 }

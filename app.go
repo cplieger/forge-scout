@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/modules/findings"
+	"github.com/cplieger/forge-scout/internal/modules/mergequeue"
 	"github.com/cplieger/forge-scout/internal/modules/workflows"
 	"github.com/cplieger/forge-scout/internal/obs"
 	"github.com/cplieger/forge-scout/internal/poll"
@@ -579,11 +580,15 @@ func name(ctx context.Context) string {
 }
 
 // modules are what a client's site has beside items and runs.
-func modules(c *forgeapi.Client) (poll.WorkflowSource, poll.FindingSource) {
+func modules(c *forgeapi.Client) poll.Modules {
+	m := poll.Modules{Findings: findings.Source{}}
 	if workflows.Offered(c) {
-		return workflows.Source{}, findings.Source{}
+		m.Workflows = workflows.Source{}
 	}
-	return nil, findings.Source{}
+	if mergequeue.Offered(c) {
+		m.Queues = mergequeue.Source{}
+	}
+	return m
 }
 
 // refuse answers every request with code.

@@ -350,7 +350,7 @@ func TestOneItemIsReadAtItsSite(t *testing.T) {
 	for _, c := range caps.Items {
 		offers[c.Connection+" "+c.Feature] = c.State
 	}
-	if len(offers) != 9 || offers["home workflows"] != "offered" || offers["home merge_of_one_commit"] != "unknown" {
+	if len(offers) != 10 || offers["home merge_queue"] != "limited" || offers["home workflows"] != "offered" || offers["home merge_of_one_commit"] != "unknown" {
 		t.Errorf("what GitHub offers = %v", offers)
 	}
 	var row struct {

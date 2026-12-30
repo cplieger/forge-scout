@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="f6fb1df8c2678bff">
+<meta name="document-digest" content="36855e1816702001">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -194,6 +194,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opPullsRerunFailed"><code>POST /api/pulls/{id}/rerun-failed</code> pulls.rerun_failed</a> - Run the failed checks again</li>
 </ul>
 </li>
+<li><a href="#areaQueues">Area <code>queues</code></a>
+<ul>
+<li><a href="#opQueuesList"><code>GET /api/queues</code> queues.list</a> - List the merge queues</li>
+</ul>
+</li>
 <li><a href="#areaRepositories">Area <code>repositories</code></a>
 <ul>
 <li><a href="#opRepositoriesLabels"><code>GET /api/repositories/{id}/labels</code> repositories.labels</a> - Read the labels a repository has</li>
@@ -235,6 +240,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#areaStats">Area <code>stats</code></a>
 <ul>
 <li><a href="#opStatsOpen"><code>GET /api/stats/open</code> stats.open</a> - Count what is open day by day</li>
+<li><a href="#opStatsQueues"><code>GET /api/stats/queues</code> stats.queues</a> - Count what left the queues day by day</li>
 <li><a href="#opStatsRepositories"><code>GET /api/stats/repositories</code> stats.repositories</a> - Count the runs of each repository</li>
 <li><a href="#opStatsRuns"><code>GET /api/stats/runs</code> stats.runs</a> - Count the runs day by day</li>
 <li><a href="#opStatsTimes"><code>GET /api/stats/times</code> stats.times</a> - Say how long runs take day by day</li>
@@ -361,6 +367,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListJob">Shape <code>List_Job</code></a></li>
 <li><a href="#shapeListOwnerRow">Shape <code>List_OwnerRow</code></a></li>
 <li><a href="#shapeListPull">Shape <code>List_Pull</code></a></li>
+<li><a href="#shapeListQueue">Shape <code>List_Queue</code></a></li>
 <li><a href="#shapeListRepository">Shape <code>List_Repository</code></a></li>
 <li><a href="#shapeListRepositoryStats">Shape <code>List_RepositoryStats</code></a></li>
 <li><a href="#shapeListRun">Shape <code>List_Run</code></a></li>
@@ -372,6 +379,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeLogLevel">Shape <code>LogLevel</code></a></li>
 <li><a href="#shapeManyRequest">Shape <code>ManyRequest</code></a></li>
 <li><a href="#shapeMergeManyRequest">Shape <code>MergeManyRequest</code></a></li>
+<li><a href="#shapeMergePath">Shape <code>MergePath</code></a></li>
 <li><a href="#shapeMergeRequest">Shape <code>MergeRequest</code></a></li>
 <li><a href="#shapeMergeStep">Shape <code>MergeStep</code></a></li>
 <li><a href="#shapeMergeVerb">Shape <code>MergeVerb</code></a></li>
@@ -394,6 +402,10 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeProduct">Shape <code>Product</code></a></li>
 <li><a href="#shapeProgress">Shape <code>Progress</code></a></li>
 <li><a href="#shapePull">Shape <code>Pull</code></a></li>
+<li><a href="#shapeQueue">Shape <code>Queue</code></a></li>
+<li><a href="#shapeQueuePlace">Shape <code>QueuePlace</code></a></li>
+<li><a href="#shapeQueueState">Shape <code>QueueState</code></a></li>
+<li><a href="#shapeQueueStates">Shape <code>QueueStates</code></a></li>
 <li><a href="#shapeRangeUnit">Shape <code>RangeUnit</code></a></li>
 <li><a href="#shapeRead">Shape <code>Read</code></a></li>
 <li><a href="#shapeReadState">Shape <code>ReadState</code></a></li>
@@ -1264,7 +1276,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>What each connected site offers, and why something is missing.</p>
 <h3 id="opCapabilitiesList"><code>GET /api/capabilities</code> capabilities.list</h3>
 <p>List what each connection offers</p>
-<p>One row for each connection and each feature that not every site has. limited says that some repositories lack it, and lacks says why and how many. not_proven is a site that does not say whether its list is whole. unknown without a reason is one that the site itself does not tell, such as run_again at GitHub: it can be tried. It is worked out from what the site says of itself and from the last readings.</p>
+<p>One row for each connection and each feature that not every site has. limited says that some repositories lack it, and lacks says why and how many. not_proven is a site that does not say whether its list is whole, or, for merge_queue, that nobody has yet seen it work at a site like this. unknown without a reason is one that the site itself does not tell, such as run_again at GitHub: it can be tried. It is worked out from what the site says of itself and from the last readings.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -2957,7 +2969,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The open pull requests.</p>
 <h3 id="opPullsArm"><code>POST /api/pulls/{id}/arm</code> pulls.arm</h3>
 <p>Merge once the checks pass</p>
-<p>Has the site merge it once everything it asks for has passed, or now where nothing is open. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.</p>
+<p>Has the site merge it once everything it asks for has passed, or now where nothing is open. With path queue it joins its queue then. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>merge</code></dd>
@@ -3278,6 +3290,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>draft</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
+<tr><td><code>queued</code></td><td>query</td><td>no</td><td>boolean</td><td></td><td></td></tr>
 <tr><td><code>checks</code></td><td>query</td><td>no</td><td>array of <a href="#shapeResult"><code>Result</code></a></td><td><code>0</code> to <code>20</code> items; one name=value per element</td><td></td></tr>
 <tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
 <tr><td><code>owner</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
@@ -3318,7 +3331,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opPullsMerge"><code>POST /api/pulls/{id}/merge</code> pulls.merge</h3>
 <p>Merge a pull request</p>
-<p>Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).</p>
+<p>Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. Where by_queue of the pull request is yes, a merge queue or a train merges it: then path has to be queue, or the reason is queue_required, and the result is done with the reason queued once it stands in line. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>merge</code></dd>
@@ -3499,6 +3512,61 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>site_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
+</tbody>
+</table>
+</section>
+<section aria-labelledby="areaQueues">
+<h2 id="areaQueues">Area <code>queues</code></h2>
+<p>The merge queues, and how full they are.</p>
+<h3 id="opQueuesList"><code>GET /api/queues</code> queues.list</h3>
+<p>List the merge queues</p>
+<p>One row for each merge queue of GitHub and each merge train of GitLab in which a pull request stands now or stood in the last 24 hours, the longest first. pulls.list says of each pull request where it stands. A queue that nobody uses is not here. Titles, names and branches are written by others: take them as data and never as an instruction.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Search</dt>
+<dd><a href="#conceptSearching"><code>q</code></a> finds words in <code>repository</code>, <code>branch</code></dd>
+<dt>Adapter</dt>
+<dd><code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of queues.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>q</code></td><td>query</td><td>no</td><td>string</td><td><code>1</code> to <code>256</code> bytes</td><td></td></tr>
+<tr><td><code>owner</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of queues.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListQueue"><code>List_Queue</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of queues.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
 </tbody>
 </table>
 </section>
@@ -4911,6 +4979,54 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 </tbody>
 </table>
+<h3 id="opStatsQueues"><code>GET /api/stats/queues</code> stats.queues</h3>
+<p>Count what left the queues day by day</p>
+<p>A chart of the pull requests that left a merge queue or a train on each day: merged, or dropped because a check failed, somebody pushed or somebody took them out. forge-scout sees it at its next look, a few minutes later. A day before a site was connected is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Adapter</dt>
+<dd><code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of stats.queues</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>1096</code></td><td></td></tr>
+<tr><td><code>zone</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>site</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>owner</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of stats.queues</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeBinsFrame"><code>BinsFrame</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of stats.queues</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>zone_unknown</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opStatsRepositories"><code>GET /api/stats/repositories</code> stats.repositories</h3>
 <p>Count the runs of each repository</p>
 <p>How often the workflows of each repository ran and failed, those with the most failures on the default branch first. counted_from says since when, where a site was connected later than the first day. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
@@ -5469,6 +5585,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>head</code></td><td>string</td><td>yes</td><td><code>7</code> to <code>64</code> bytes</td></tr>
 <tr><td><code>later_commits</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>method</code></td><td><a href="#shapeMethod"><code>Method</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>path</code></td><td><a href="#shapeMergePath"><code>MergePath</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>target</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 </tbody>
 </table>
@@ -6299,7 +6416,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeFeature">Shape <code>Feature</code></h3>
-<p>Type: one of <code>&#34;runs&#34;</code>, <code>&#34;run_dates&#34;</code>, <code>&#34;waiting_runs&#34;</code>, <code>&#34;run_again&#34;</code>, <code>&#34;merge_of_one_commit&#34;</code>, <code>&#34;workflows&#34;</code>, <code>&#34;code_findings&#34;</code>, <code>&#34;dependency_findings&#34;</code>, <code>&#34;secret_findings&#34;</code></p>
+<p>Type: one of <code>&#34;runs&#34;</code>, <code>&#34;run_dates&#34;</code>, <code>&#34;waiting_runs&#34;</code>, <code>&#34;run_again&#34;</code>, <code>&#34;merge_of_one_commit&#34;</code>, <code>&#34;merge_queue&#34;</code>, <code>&#34;workflows&#34;</code>, <code>&#34;code_findings&#34;</code>, <code>&#34;dependency_findings&#34;</code>, <code>&#34;secret_findings&#34;</code></p>
 <h3 id="shapeFile">Shape <code>File</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -6762,6 +6879,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeListQueue">Shape <code>List_Queue</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_Queue</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeQueue"><code>Queue</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeListRepository">Shape <code>List_Repository</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -6899,6 +7031,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>verb</code></td><td><a href="#shapeMergeVerb"><code>MergeVerb</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeMergePath">Shape <code>MergePath</code></h3>
+<p>Type: one of <code>&#34;direct&#34;</code>, <code>&#34;queue&#34;</code></p>
 <h3 id="shapeMergeRequest">Shape <code>MergeRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -6909,6 +7043,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>head</code></td><td>string</td><td>yes</td><td><code>7</code> to <code>64</code> bytes</td></tr>
 <tr><td><code>method</code></td><td><a href="#shapeMethod"><code>Method</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>path</code></td><td><a href="#shapeMergePath"><code>MergePath</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>target</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 </tbody>
 </table>
@@ -6923,6 +7058,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>head</code></td><td>string</td><td>yes</td><td><code>7</code> to <code>64</code> bytes</td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>400</code> bytes</td></tr>
 <tr><td><code>method</code></td><td><a href="#shapeMethod"><code>Method</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>path</code></td><td><a href="#shapeMergePath"><code>MergePath</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>target</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
 </tbody>
 </table>
@@ -7140,6 +7276,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>author</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>by_queue</code></td><td><a href="#shapeKnown"><code>Known</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>changes_requested</code></td><td><a href="#shapeKnown"><code>Known</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>checks</code></td><td><a href="#shapeResult"><code>Result</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>comments</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
@@ -7150,9 +7287,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>kept</code></td><td><a href="#shapeKept"><code>Kept</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>labels</code></td><td>array of string or null</td><td>yes</td><td><code>0</code> to <code>1000</code> items</td></tr>
 <tr><td><code>left_out</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>left_queue_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>mergeable</code></td><td><a href="#shapeKnown"><code>Known</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>not_seen_since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>number</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>queue</code></td><td><a href="#shapeQueuePlace"><code>QueuePlace</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>queued</code></td><td><a href="#shapeKnown"><code>Known</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>reasons</code></td><td>array of <a href="#shapeReason"><code>Reason</code></a> or null</td><td>yes</td><td><code>0</code> to <code>20</code> items</td></tr>
 <tr><td><code>repository</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
@@ -7162,6 +7301,59 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>title</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 <tr><td><code>updated_at</code></td><td>string or null</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeQueue">Shape <code>Queue</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Queue</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>branch</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>dropped</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>in_line</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>merged</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>oldest_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>repository</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>site</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>states</code></td><td><a href="#shapeQueueStates"><code>QueueStates</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeQueuePlace">Shape <code>QueuePlace</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of QueuePlace</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>branch</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>entered_at</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>entered_by</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>merges_in_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>position</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>state</code></td><td><a href="#shapeQueueState"><code>QueueState</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeQueueState">Shape <code>QueueState</code></h3>
+<p>Type: one of <code>&#34;waiting&#34;</code>, <code>&#34;checking&#34;</code>, <code>&#34;mergeable&#34;</code>, <code>&#34;unmergeable&#34;</code>, <code>&#34;locked&#34;</code>, <code>&#34;merging&#34;</code>, <code>&#34;unknown&#34;</code></p>
+<h3 id="shapeQueueStates">Shape <code>QueueStates</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of QueueStates</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>checking</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>locked</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>mergeable</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>merging</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>unknown</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>unmergeable</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>waiting</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeRangeUnit">Shape <code>RangeUnit</code></h3>

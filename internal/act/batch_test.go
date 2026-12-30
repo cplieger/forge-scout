@@ -395,7 +395,7 @@ func TestAStepIsKnownWhileItIsSent(t *testing.T) {
 	b := &keep.Batch{Kind: "act", Verb: "close", Steps: []keep.Step{{Kind: "issue", Target: id}}}
 	var sending keep.Batch
 	if err := s.start(t.Context(), b, func(ctx context.Context, _ int) (keep.Action, error) {
-		return s.onItem(ctx, "issues.close", forge.KindIssue, id, "", func(ctx context.Context, _ *sites.Reader, _ *forge.Item) (_ sites.Merging, err error) {
+		return s.onItem(ctx, "issues.close", forge.KindIssue, id, keep.Action{}, func(ctx context.Context, _ *sites.Reader, _ *forge.Item) (_ sites.Merging, err error) {
 			sending, err = s.Store.BatchAt(ctx, b.Number)
 			return sites.Merging{}, errors.Join(err, s.Store.Interrupted(ctx), s.Store.InterruptBatches(ctx, time.Now()))
 		})

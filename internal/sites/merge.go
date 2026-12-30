@@ -13,6 +13,8 @@ type Merge struct {
 	Head, Target string
 	// Method is how, "" for the repository's own way.
 	Method string
+	// ByQueue has it join the merge queue or the train of its branch.
+	ByQueue bool
 	// WhenGreen merges once everything that the site asks for has passed. Then
 	// LaterCommits says that what is pushed until then is merged too, into whatever
 	// branch it is meant for by then.
@@ -81,14 +83,14 @@ func mergingOf(out *forgeapi.MergeOutcome, whenGreen bool) (Merging, error) {
 	case forgeapi.MergeRouted:
 		return Merging{Note: NoteQueued}, nil
 	case forgeapi.MergeArmed:
-		return armed(whenGreen), nil
+		return Armed(whenGreen), nil
 	}
 	return Merging{}, nil
 }
 
-// armed is a merge that waits for its checks at the site, which is news where it was
+// Armed is a merge that waits for its checks at the site, which is news where it was
 // to happen now.
-func armed(whenGreen bool) Merging {
+func Armed(whenGreen bool) Merging {
 	if whenGreen {
 		return Merging{}
 	}
@@ -123,7 +125,7 @@ func (r *Reader) Merged(ctx context.Context, repo *forge.Repo, number int, ticke
 	case st.State == forgeapi.PRStateClosed:
 		return Merging{}, &forgeapi.Error{Kind: forgeapi.KindNotMergeable, Code: forgeapi.CodeNotMergeable}
 	case st.AutoMergeArmed == forgeapi.SupportYes:
-		return armed(whenGreen), nil
+		return Armed(whenGreen), nil
 	}
 	return still, nil
 }

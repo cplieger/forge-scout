@@ -21,6 +21,10 @@ type ListedItem struct {
 	At
 	Lost    time.Time
 	Reasons []string
+	// Place is where a pull request stands in its queue, nil for none, and LeftQueue
+	// when it was put out of it with the commit it has now.
+	Place     *forge.Place
+	LeftQueue time.Time
 	forge.Item
 }
 
@@ -38,20 +42,31 @@ func parts(s string) []string {
 func (s *Store) OpenItems(ctx context.Context, kind forge.Kind) ([]ListedItem, error) {
 	return read(ctx, s, func(r *sql.Rows) (v ListedItem, err error) {
 		var labels, reasons string
-		h, _, err := scanHeld(r, &v.Site, &v.Web, &labels, &reasons)
+		var entered, mergesIn, left sql.NullInt64
+		var p forge.Place
+		h, _, err := scanHeld(r, &v.Site, &v.Web, &labels, &reasons, &p.State, &p.Branch, &p.By, &p.Position, &entered, &mergesIn, &left)
 		if err != nil {
 			return v, err
 		}
+		if entered.Valid {
+			p.Number, p.Entered, p.MergesIn = h.Item.Number, timeOf(entered), time.Duration(mergesIn.Int64)*time.Millisecond
+			v.Place = &p
+		}
+		v.LeftQueue = timeOf(left)
 		v.Item, v.Lost, v.At.Repo, v.Reasons = h.Item, h.Lost, h.Item.Repo, parts(reasons)
 		v.Labels = parts(labels)
 		return v, nil
 	}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
-			i.checks, i.mergeable, i.changes_requested, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
+			i.checks, i.mergeable, i.changes_requested, i.by_queue, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
 			i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), iif(count(k.lost_at) = count(*), min(k.lost_at), null), min(k.hidden),
 			i.site, s.web,
 			coalesce((select group_concat(name, char(31)) from (select name from item_labels where item = i.id order by name)), ''),
-			coalesce((select group_concat(reason, char(31)) from (select reason from waiting where item = i.id order by band, id)), '')
-		from items i join sites s on s.id = i.site join kept k on k.item = i.id where i.kind = ? group by i.id`, kind)
+			coalesce((select group_concat(reason, char(31)) from (select reason from waiting where item = i.id order by band, id)), ''),
+			coalesce(q.state, ''), coalesce(q.branch, ''), coalesce(q.entered_by, ''), coalesce(q.position, 0), q.entered_at, q.merges_in,
+			(select max(left_at) from queue_departures where site = i.site and repository = i.repo_number and number = i.number and merged = 0 and head = i.head and q.site is null)
+		from items i join sites s on s.id = i.site join kept k on k.item = i.id
+			left join queue_places q on q.site = i.site and q.repository = i.repo_number and q.number = i.number and i.kind = 'pull_request'
+		where i.kind = ? group by i.id`, kind)
 }
 
 // ListedRun is a run.

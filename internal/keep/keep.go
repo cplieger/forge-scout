@@ -21,7 +21,7 @@ var Part = sqlitestore.Part{
 	Secret:   []string{"connections.token"},
 	Restored: restored, WentBack: wentBack,
 	// What a reading gives again.
-	NoBackup: []string{"repositories", "repository_owners", "items", "ended", "item_labels", "kept", "reads", "runs", "run_walks", "workflows", "findings", "waiting", "usage"},
+	NoBackup: []string{"repositories", "repository_owners", "items", "ended", "item_labels", "kept", "reads", "runs", "run_walks", "workflows", "findings", "waiting", "usage", "queue_places"},
 }
 
 // reserve is how far the file may grow beyond its limit: a full one still takes what a

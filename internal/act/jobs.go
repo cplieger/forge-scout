@@ -128,9 +128,11 @@ type ManyRequest struct {
 // MergeStep is one pull request of a batch, as the person saw it.
 type MergeStep struct {
 	Method *view.Method `json:"method,omitempty"`
-	ID     view.ID      `json:"id"`
-	Head   Commit       `json:"head"`
-	Target Branch       `json:"target"`
+	// Path is direct where it is left out.
+	Path   *MergePath `json:"path,omitempty"`
+	ID     view.ID    `json:"id"`
+	Head   Commit     `json:"head"`
+	Target Branch     `json:"target"`
 }
 
 // MergeSteps are the pull requests of a batch.
@@ -373,7 +375,7 @@ func (s *Service) mergeMany(ctx context.Context, c httpwire.Call[none, none, Mer
 			return s.cancelMerge(ctx, what, string(at.ID), string(at.Head), string(at.Target))
 		}
 		return s.merge(ctx, what, string(at.ID), &sites.Merge{
-			Head: string(at.Head), Target: string(at.Target), Method: method(at.Method), WhenGreen: c.Body.Verb == verbArm, LaterCommits: c.Body.LaterCommits,
+			Head: string(at.Head), Target: string(at.Target), Method: method(at.Method), ByQueue: byQueue(at.Path), WhenGreen: c.Body.Verb == verbArm, LaterCommits: c.Body.LaterCommits,
 		})
 	})
 }

@@ -344,3 +344,40 @@ func TestTheDaysSinceABackupAreRead(t *testing.T) {
 	}
 	from("once they are read", keep.RunsFrom(now))
 }
+
+// TestADepartureIsKeptAsLongAsHistory has one pull request leave its queue.
+func TestADepartureIsKeptAsLongAsHistory(t *testing.T) {
+	s, site, first, _ := store(t)
+	s.KeepHistory(30 * 24 * time.Hour)
+	ask := forge.InQueue{Repo: forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app"}, Numbers: []int{1}}
+	for minute, state := range []forge.PlaceState{forge.PlaceWaiting, ""} {
+		if err := s.SavePlaces(t.Context(), site, first, at(minute), &ask, []forge.Place{{Number: 1, State: state, Entered: at(0), Branch: "main", Merged: true}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, step := range []struct{ days, kept int }{{29, 1}, {32, 0}} {
+		if err := s.DropOldRuns(t.Context(), site, at(step.days*daysOf)); err != nil {
+			t.Fatal(err)
+		}
+		if _, left, err := s.Queues(t.Context(), at(-1)); err != nil || len(left) != step.kept {
+			t.Errorf("after %d days %d are kept, %v, want %d", step.days, len(left), err, step.kept)
+		}
+	}
+}
+
+// TestAPlaceNobodyLookedAtForLong is one of which nobody knows when it left.
+func TestAPlaceNobodyLookedAtForLong(t *testing.T) {
+	s, site, first, _ := store(t)
+	ask := forge.InQueue{Repo: forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app"}, Numbers: []int{1}}
+	for _, look := range []struct {
+		state forge.PlaceState
+		at    int
+	}{{forge.PlaceWaiting, 0}, {"", 2 * daysOf}} {
+		if err := s.SavePlaces(t.Context(), site, first, at(look.at), &ask, []forge.Place{{Number: 1, State: look.state, Entered: at(0), Branch: "main"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if in, left, err := s.Queues(t.Context(), at(-1)); err != nil || len(in)+len(left) != 0 {
+		t.Errorf("in line %+v, left %+v, %v, want neither", in, left, err)
+	}
+}

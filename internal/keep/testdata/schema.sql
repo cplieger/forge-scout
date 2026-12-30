@@ -17,7 +17,8 @@ CREATE TABLE actions(
   ended_at    integer,
   result      text    not null check(result in ('pending', 'done', 'refused', 'unknown')),
   reason      text    not null,
-  ticket      text    not null
+  ticket      text    not null,
+  by_queue    integer not null check(by_queue in (0, 1))
 ) strict;
 CREATE TABLE batches(
   id        integer primary key autoincrement,
@@ -127,6 +128,7 @@ CREATE TABLE items(
   checks            text    not null,
   mergeable         integer not null check(mergeable between 0 and 2),
   changes_requested integer not null check(changes_requested between 0 and 2),
+  by_queue          integer not null check(by_queue between 0 and 2),
   queued            integer not null check(queued between 0 and 2),
   comments          integer not null,
   created_at        integer,
@@ -179,6 +181,36 @@ CREATE TABLE open_counts(
   issues     integer not null,
   waiting    integer not null,
   primary key(site, counted_at)
+) strict, without rowid;
+CREATE TABLE queue_departures(
+  id         integer primary key autoincrement,
+  site       integer not null references sites on delete cascade,
+  repository integer not null,
+  path       text    not null,
+  number     integer not null check(number > 0),
+  branch     text    not null,
+  head       text    not null,
+  merged     integer not null check(merged in (0, 1)),
+  entered_at integer not null,
+  left_at    integer not null,
+  unique(site, repository, number, entered_at)
+) strict;
+CREATE TABLE queue_places(
+  site       integer not null references sites on delete cascade,
+  repository integer not null,
+  number     integer not null check(number > 0),
+  connection integer not null references connections on delete cascade,
+  ref        text    not null,
+  path       text    not null,
+  branch     text    not null,
+  state      text    not null check(state in ('waiting', 'checking', 'mergeable', 'unmergeable', 'locked', 'merging', 'unknown')),
+  position   integer not null check(position >= 0),
+  entered_at integer not null,
+  entered_by text    not null,
+  merges_in  integer,
+  head       text    not null,
+  asked_at   integer not null,
+  primary key(site, repository, number)
 ) strict, without rowid;
 CREATE TABLE reads(
   connection     integer not null references connections on delete cascade,
@@ -316,6 +348,8 @@ CREATE INDEX counted_runs_timed on counted_runs(started_at, workflow, took_ms, r
 CREATE INDEX items_by_repository on items(site, repo_number);
 CREATE INDEX kept_by_item on kept(item);
 CREATE INDEX kept_quiet on kept(connection) where quiet > 0;
+CREATE INDEX queue_departures_by_time on queue_departures(left_at);
+CREATE INDEX queue_places_by_connection on queue_places(connection);
 CREATE INDEX repositories_by_ref on repositories(site, ref);
 CREATE INDEX repository_owners_by_repository on repository_owners(site, number);
 CREATE INDEX repository_owners_quiet on repository_owners(site) where quiet = 1;

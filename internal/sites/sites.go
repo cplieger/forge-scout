@@ -65,6 +65,10 @@ func NewReader(ctx context.Context, c *forgeapi.Client) (*Reader, error) {
 // Login is the account the readings are made as.
 func (r *Reader) Login() string { return r.login }
 
+// Pins reports whether the site drops a merge that waits for its checks when another
+// commit is pushed.
+func (r *Reader) Pins() bool { return r.pins }
+
 // Client is the connection's one client, for a module's own reads.
 func (r *Reader) Client() *forgeapi.Client { return r.c }
 
@@ -446,10 +450,13 @@ func (r *Reader) pullOf(v *forgeapi.PullRequest, why forge.Why, head bool) forge
 	}
 	it.Checks = checksOf(&v.Action, v.Partial)
 	it.Mergeable = mergeableOf(&v.Action)
-	if v.Action.DirectMerge == forgeapi.SupportYes {
+	switch {
+	case v.Action.DirectMerge == forgeapi.SupportYes:
 		// Nothing but a direct merge leads into its target, so it stands in no
 		// queue. Whether it stands in one is the queue's own read.
-		it.Queued = forge.No
+		it.ByQueue, it.Queued = forge.No, forge.No
+	case v.Action.DirectMergeRefusal == forgeapi.CodeQueueRequired:
+		it.ByQueue = forge.Yes
 	}
 	it.ChangesRequested = knownOf(v.Action.ChangesAtHead)
 	if n := v.Action.ChangesRequested; it.ChangesRequested == forge.NotKnown && n != forgeapi.CountUnknown {

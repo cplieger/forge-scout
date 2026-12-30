@@ -37,7 +37,7 @@ func TestRoundsFollowTheConnections(t *testing.T) {
 			opened.Add(1)
 			return f.Client(t, "ghp_test"), nil
 		},
-		Modules: func(*forgeapi.Client) (poll.WorkflowSource, poll.FindingSource) { return nil, nil },
+		Modules: func(*forgeapi.Client) poll.Modules { return poll.Modules{} },
 	})
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -103,7 +103,7 @@ func rounds(t *testing.T, s *keep.Store, open func(ctx context.Context) (*forgea
 	r := poll.NewRounds(&poll.Config{
 		Store: s, Gate: &half.Gate{}, Logger: slog.New(slog.DiscardHandler), Choices: func() poll.Choices { return poll.Choices{Every: time.Hour} },
 		Open:    func(ctx context.Context, _ *keep.Connection) (*forgeapi.Client, error) { return open(ctx) },
-		Modules: func(*forgeapi.Client) (poll.WorkflowSource, poll.FindingSource) { return nil, nil },
+		Modules: func(*forgeapi.Client) poll.Modules { return poll.Modules{} },
 	})
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})

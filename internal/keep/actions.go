@@ -61,6 +61,8 @@ type Action struct {
 	Reason string
 	// Ticket is the site's own for what it does after its answer, or empty.
 	Ticket string
+	// ByQueue is a merge through the queue of its branch.
+	ByQueue bool
 	// Web is the address the site had then.
 	Web string
 	// Step is the step of a batch it is, or nil.
@@ -131,9 +133,9 @@ func (s *Store) Begin(ctx context.Context, a *Action) error {
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
-		if err := tx.QueryRowContext(ctx, `insert into actions(site, web, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, result, reason, ticket)
-			values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', '') returning id`,
-			a.Site, a.Web, a.Connection, a.What, a.Repo.ForgeID, a.Repo.Ref, a.Repo.Path, a.Kind, a.ID, a.Title, a.URL, a.Detail, a.Who, a.Began.UnixMilli()).Scan(&number); err != nil {
+		if err := tx.QueryRowContext(ctx, `insert into actions(site, web, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, by_queue, result, reason, ticket)
+			values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', '') returning id`,
+			a.Site, a.Web, a.Connection, a.What, a.Repo.ForgeID, a.Repo.Ref, a.Repo.Path, a.Kind, a.ID, a.Title, a.URL, a.Detail, a.Who, a.Began.UnixMilli(), a.ByQueue).Scan(&number); err != nil {
 			return err
 		}
 		if a.Step != nil {
@@ -195,12 +197,12 @@ func (s *Store) Actions(ctx context.Context) ([]Action, error) {
 	return read(ctx, s, func(r *sql.Rows) (Action, error) { return scanAction(r) }, `select `+actionColumns+` from actions a order by a.id desc`)
 }
 
-const actionColumns = `a.id, a.site, a.web, a.connection, a.what, a.repository, a.ref, a.path, a.kind, a.number, a.title, a.url, a.detail, a.who, a.began_at, a.ended_at, a.result, a.reason, a.ticket`
+const actionColumns = `a.id, a.site, a.web, a.connection, a.what, a.repository, a.ref, a.path, a.kind, a.number, a.title, a.url, a.detail, a.who, a.began_at, a.ended_at, a.result, a.reason, a.ticket, a.by_queue`
 
 func scanAction(r *sql.Rows, more ...any) (a Action, err error) {
 	var began int64
 	var ended sql.NullInt64
-	err = r.Scan(append([]any{&a.Number, &a.Site, &a.Web, &a.Connection, &a.What, &a.Repo.ForgeID, &a.Repo.Ref, &a.Repo.Path, &a.Kind, &a.ID, &a.Title, &a.URL, &a.Detail, &a.Who, &began, &ended, &a.Result, &a.Reason, &a.Ticket}, more...)...)
+	err = r.Scan(append([]any{&a.Number, &a.Site, &a.Web, &a.Connection, &a.What, &a.Repo.ForgeID, &a.Repo.Ref, &a.Repo.Path, &a.Kind, &a.ID, &a.Title, &a.URL, &a.Detail, &a.Who, &began, &ended, &a.Result, &a.Reason, &a.Ticket, &a.ByQueue}, more...)...)
 	a.Began, a.Ended = time.UnixMilli(began).UTC(), timeOf(ended)
 	return a, err
 }
@@ -220,7 +222,7 @@ func (s *Store) ItemAt(ctx context.Context, site int64, repository string, kind 
 		h, _, failed := scanHeld(r)
 		return h.Item, failed
 	}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
-			i.checks, i.mergeable, i.changes_requested, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
+			i.checks, i.mergeable, i.changes_requested, i.by_queue, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
 			i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), min(k.lost_at), min(k.hidden)
 		from items i join kept k on k.item = i.id where i.site = ? and iif(?, i.repo_ref = ?, i.repo_number = ?) and i.kind = ? and i.number = ? group by i.id`,
 		site, byRef, repository, id, kind, number)

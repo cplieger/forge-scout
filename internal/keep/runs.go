@@ -170,6 +170,7 @@ func (s *Store) DropOldRuns(ctx context.Context, site int64, now time.Time) erro
 				and not (r.started_by = 'other' and exists(select 1 from repositories p where p.site = r.site and p.number = r.repository and `+counting+`)))`,
 				site, now.Add(-judgingLife).UnixMilli(), now.Add(-runLife).UnixMilli()),
 			exec(ctx, tx, `delete from counted_runs where started_at < ?`, s.historyFrom(now)),
+			exec(ctx, tx, `delete from queue_departures where left_at < ?`, s.historyFrom(now)),
 			exec(ctx, tx, `update sites set counted_from = max(counted_from, ?)`, s.historyFrom(now)),
 			exec(ctx, tx, `delete from counted_workflows as w where not exists(select 1 from counted_runs h where h.workflow = w.id)`),
 			exec(ctx, tx, `delete from counted_repositories as p where not exists(select 1 from counted_runs h where h.site = p.site and h.repository = p.number)

@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/gitea/giteatest"
+	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/forgeapi/v3/gitlab/gitlabtest"
 )
 
@@ -179,7 +180,7 @@ func TestTakingBackAMergeWhoseAnswerIsLost(t *testing.T) {
 	pr := f.Pulls.Get("me/app", 2)
 	pr.AutoMerge = true
 	f.Pulls.Set("me/app", &pr)
-	if _, err := s.onItem(t.Context(), "pulls.arm", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+	if _, err := s.onItem(t.Context(), "pulls.arm", forge.KindPullRequest, pull, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 		return sites.Merging{Waits: true}, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -206,7 +207,7 @@ func TestTakingBackAMergeWhoseAnswerIsLost(t *testing.T) {
 // says by a ticket.
 func TestAMergeUnderWayIsNotTakenBack(t *testing.T) {
 	s, _, _ := atWork(t)
-	if _, err := s.onItem(t.Context(), "pulls.arm", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+	if _, err := s.onItem(t.Context(), "pulls.arm", forge.KindPullRequest, pull, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 		return sites.Merging{Waits: true, Ticket: "t"}, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -235,5 +236,73 @@ func TestWhatHasEndedStaysAsItIs(t *testing.T) {
 	}
 	if got := last(t, s); got.Result != keep.Unknown {
 		t.Errorf("the log says %s, want what was written first", got.Result)
+	}
+}
+
+// TestAMergeThroughTheQueue has a branch that only a queue merges into.
+func TestAMergeThroughTheQueue(t *testing.T) {
+	s, f, _ := atWork(t)
+	f.Pulls.Set("me/app", &githubtest.PullRequest{
+		Number: 2, Title: "two", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: head, BaseRef: "main", Mergeable: "MERGEABLE", MergeState: "CLEAN",
+		CreatedAt: time.Now(), UpdatedAt: time.Now(), MergeQueue: true,
+	})
+	const pull = "1.11.2"
+	if _, err := s.merge(t.Context(), "pulls.merge", pull, &sites.Merge{Head: head, Target: "main"}); err == nil {
+		t.Error("a direct merge goes past the queue")
+	}
+	if a := last(t, s); a.Result != keep.Refused || a.Reason != "queue_required" || a.ByQueue {
+		t.Errorf("the direct merge = %+v, want queue_required", a)
+	}
+	a, err := s.merge(t.Context(), "pulls.merge", pull, &sites.Merge{Head: head, Target: "main", ByQueue: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(20 * time.Second); a.Result == keep.Pending; time.Sleep(20 * time.Millisecond) {
+		if _, err := s.follow(t.Context(), time.Now()); err != nil {
+			t.Fatal(err)
+		}
+		if a = last(t, s); time.Now().After(deadline) {
+			t.Fatalf("the merge does not end: %+v", a)
+		}
+	}
+	if a.Result != keep.Done || a.Reason != sites.NoteQueued || !a.ByQueue || !strings.Contains(a.Detail, "through the queue") {
+		t.Errorf("the merge = %+v, want it in line", a)
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		in, _, err := s.Store.Queues(t.Context(), time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(in) == 1 && in[0].Number == 2 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("in line are %+v, want pull request 2", in)
+		}
+	}
+}
+
+// TestTheEndOfALostMergeThroughTheQueue has an answer get lost while the site has put
+// the pull request in line.
+func TestTheEndOfALostMergeThroughTheQueue(t *testing.T) {
+	s, f, _ := atWork(t)
+	const pull = "1.11.2"
+	if _, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, keep.Action{ByQueue: true}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+		return sites.Merging{Waits: true}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if left, err := s.follow(t.Context(), time.Now()); err != nil || left != 1 {
+		t.Errorf("while the site shows nothing %d wait, %v, want one", left, err)
+	}
+	f.Pulls.Set("me/app", &githubtest.PullRequest{
+		Number: 2, Title: "two", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: head, BaseRef: "main", CreatedAt: time.Now(), UpdatedAt: time.Now(), MergeQueue: true,
+		QueueEntry: &githubtest.QueueEntry{EnqueuedAt: time.Now(), State: "QUEUED", Position: 1},
+	})
+	if left, err := s.follow(t.Context(), time.Now()); err != nil || left != 0 {
+		t.Errorf("once it stands in line %d wait, %v", left, err)
+	}
+	if a := last(t, s); a.Result != keep.Done || a.Reason != sites.NoteQueued {
+		t.Errorf("the merge = %+v, want it queued", a)
 	}
 }

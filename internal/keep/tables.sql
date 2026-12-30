@@ -80,6 +80,7 @@ create table items(
   checks            text    not null,
   mergeable         integer not null check(mergeable between 0 and 2),
   changes_requested integer not null check(changes_requested between 0 and 2),
+  by_queue          integer not null check(by_queue between 0 and 2),
   queued            integer not null check(queued between 0 and 2),
   comments          integer not null,
   created_at        integer,
@@ -268,7 +269,8 @@ create table actions(
   ended_at    integer,
   result      text    not null check(result in ('pending', 'done', 'refused', 'unknown')),
   reason      text    not null,
-  ticket      text    not null
+  ticket      text    not null,
+  by_queue    integer not null check(by_queue in (0, 1))
 ) strict;
 create index actions_by_target on actions(site, repository, kind, number, id);
 
@@ -350,3 +352,37 @@ create table usage(
   calls   integer not null,
   primary key(site, kind, account, pool, minute)
 ) strict, without rowid;
+
+create table queue_places(
+  site       integer not null references sites on delete cascade,
+  repository integer not null,
+  number     integer not null check(number > 0),
+  connection integer not null references connections on delete cascade,
+  ref        text    not null,
+  path       text    not null,
+  branch     text    not null,
+  state      text    not null check(state in ('waiting', 'checking', 'mergeable', 'unmergeable', 'locked', 'merging', 'unknown')),
+  position   integer not null check(position >= 0),
+  entered_at integer not null,
+  entered_by text    not null,
+  merges_in  integer,
+  head       text    not null,
+  asked_at   integer not null,
+  primary key(site, repository, number)
+) strict, without rowid;
+create index queue_places_by_connection on queue_places(connection);
+
+create table queue_departures(
+  id         integer primary key autoincrement,
+  site       integer not null references sites on delete cascade,
+  repository integer not null,
+  path       text    not null,
+  number     integer not null check(number > 0),
+  branch     text    not null,
+  head       text    not null,
+  merged     integer not null check(merged in (0, 1)),
+  entered_at integer not null,
+  left_at    integer not null,
+  unique(site, repository, number, entered_at)
+) strict;
+create index queue_departures_by_time on queue_departures(left_at);

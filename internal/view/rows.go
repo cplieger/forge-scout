@@ -107,7 +107,13 @@ type Pull struct {
 	Checks           Result `json:"checks"`
 	Mergeable        Known  `json:"mergeable"`
 	ChangesRequested Known  `json:"changes_requested"`
-	Queued           Known  `json:"queued"`
+	// ByQueue says that a merge queue or a train merges it, and Queued that it stands in
+	// one: Queue says where.
+	ByQueue Known       `json:"by_queue"`
+	Queued  Known       `json:"queued"`
+	Queue   *QueuePlace `json:"queue,omitempty"`
+	// LeftQueueAt is when it was put out of its queue with the commit it has now.
+	LeftQueueAt *time.Time `json:"left_queue_at,omitempty"`
 	Item
 	Draft bool `json:"draft"`
 }
@@ -161,8 +167,10 @@ type ItemQuery struct {
 
 // PullQuery chooses among pull requests, as ItemQuery does.
 type PullQuery struct {
-	Draft *bool   `json:"draft,omitempty"`
-	Check Results `json:"checks,omitempty"`
+	Draft *bool `json:"draft,omitempty"`
+	// Queued chooses those in a merge queue, or those in none.
+	Queued *bool   `json:"queued,omitempty"`
+	Check  Results `json:"checks,omitempty"`
 	ItemQuery
 }
 

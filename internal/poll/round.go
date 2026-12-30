@@ -15,14 +15,21 @@ import (
 // maxAsked is how many missing items one round asks for.
 const maxAsked = 50
 
-// Connection is one connection to a site and where its rows stand.
-type Connection struct {
-	Reader *sites.Reader
-	Store  *keep.Store
+// Modules are what a site has beside items and runs.
+type Modules struct {
 	// Workflows is nil where the site has no workflow definitions.
 	Workflows WorkflowSource
 	// Findings is nil where nobody wants to know of them.
 	Findings FindingSource
+	// Queues is nil where the site has none.
+	Queues QueueSource
+}
+
+// Connection is one connection to a site and where its rows stand.
+type Connection struct {
+	Reader *sites.Reader
+	Store  *keep.Store
+	Modules
 	// ForksFindings is whether a fork's are read too: GitHub reports what is
 	// wrong in the code a fork copied as the fork's own.
 	ForksFindings bool
@@ -48,6 +55,10 @@ func (c *Connection) offers() map[forge.Feature]forge.Offer {
 		}
 	}
 	has(forge.FeatureWorkflows, c.Workflows != nil)
+	has(forge.FeatureQueue, c.Queues != nil)
+	if c.Queues != nil {
+		all[forge.FeatureQueue] = forge.Offer{Has: forge.Yes, Unproven: true}
+	}
 	var kinds []forge.FindingKind
 	if c.Findings != nil {
 		kinds = c.Findings.Kinds(c.Reader.Client())

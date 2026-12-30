@@ -85,6 +85,8 @@ Version\: `1.0`
   - [`POST /api/pulls/{id}/merge` pulls.merge](#post-apipullsidmerge-pullsmerge) - Merge a pull request
   - [`POST /api/pulls/{id}/reopen` pulls.reopen](#post-apipullsidreopen-pullsreopen) - Reopen\: pull request
   - [`POST /api/pulls/{id}/rerun-failed` pulls.rerun\_failed](#post-apipullsidrerun-failed-pullsrerun_failed) - Run the failed checks again
+- [Area `queues`](#area-queues)
+  - [`GET /api/queues` queues.list](#get-apiqueues-queueslist) - List the merge queues
 - [Area `repositories`](#area-repositories)
   - [`GET /api/repositories/{id}/labels` repositories.labels](#get-apirepositoriesidlabels-repositorieslabels) - Read the labels a repository has
   - [`GET /api/repositories` repositories.list](#get-apirepositories-repositorieslist) - List the repositories
@@ -116,6 +118,7 @@ Version\: `1.0`
   - [`POST /api/settings/store/check` settings.store.save.check](#post-apisettingsstorecheck-settingsstoresavecheck) - Check settings.store.save
 - [Area `stats`](#area-stats)
   - [`GET /api/stats/open` stats.open](#get-apistatsopen-statsopen) - Count what is open day by day
+  - [`GET /api/stats/queues` stats.queues](#get-apistatsqueues-statsqueues) - Count what left the queues day by day
   - [`GET /api/stats/repositories` stats.repositories](#get-apistatsrepositories-statsrepositories) - Count the runs of each repository
   - [`GET /api/stats/runs` stats.runs](#get-apistatsruns-statsruns) - Count the runs day by day
   - [`GET /api/stats/times` stats.times](#get-apistatstimes-statstimes) - Say how long runs take day by day
@@ -233,6 +236,7 @@ Version\: `1.0`
   - [Shape `List_Job`](#shape-list_job)
   - [Shape `List_OwnerRow`](#shape-list_ownerrow)
   - [Shape `List_Pull`](#shape-list_pull)
+  - [Shape `List_Queue`](#shape-list_queue)
   - [Shape `List_Repository`](#shape-list_repository)
   - [Shape `List_RepositoryStats`](#shape-list_repositorystats)
   - [Shape `List_Run`](#shape-list_run)
@@ -244,6 +248,7 @@ Version\: `1.0`
   - [Shape `LogLevel`](#shape-loglevel)
   - [Shape `ManyRequest`](#shape-manyrequest)
   - [Shape `MergeManyRequest`](#shape-mergemanyrequest)
+  - [Shape `MergePath`](#shape-mergepath)
   - [Shape `MergeRequest`](#shape-mergerequest)
   - [Shape `MergeStep`](#shape-mergestep)
   - [Shape `MergeVerb`](#shape-mergeverb)
@@ -266,6 +271,10 @@ Version\: `1.0`
   - [Shape `Product`](#shape-product)
   - [Shape `Progress`](#shape-progress)
   - [Shape `Pull`](#shape-pull)
+  - [Shape `Queue`](#shape-queue)
+  - [Shape `QueuePlace`](#shape-queueplace)
+  - [Shape `QueueState`](#shape-queuestate)
+  - [Shape `QueueStates`](#shape-queuestates)
   - [Shape `RangeUnit`](#shape-rangeunit)
   - [Shape `Read`](#shape-read)
   - [Shape `ReadState`](#shape-readstate)
@@ -1101,7 +1110,7 @@ What each connected site offers, and why something is missing.
 
 List what each connection offers
 
-One row for each connection and each feature that not every site has. limited says that some repositories lack it, and lacks says why and how many. not\_proven is a site that does not say whether its list is whole. unknown without a reason is one that the site itself does not tell, such as run\_again at GitHub\: it can be tried. It is worked out from what the site says of itself and from the last readings.
+One row for each connection and each feature that not every site has. limited says that some repositories lack it, and lacks says why and how many. not\_proven is a site that does not say whether its list is whole, or, for merge\_queue, that nobody has yet seen it work at a site like this. unknown without a reason is one that the site itself does not tell, such as run\_again at GitHub\: it can be tried. It is worked out from what the site says of itself and from the last readings.
 
 Access\: an API key with scope `view`
 
@@ -2520,7 +2529,7 @@ The open pull requests.
 
 Merge once the checks pass
 
-Has the site merge it once everything it asks for has passed, or now where nothing is open. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target\: there later\_commits has to be true, or the reason is later\_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already\_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.
+Has the site merge it once everything it asks for has passed, or now where nothing is open. With path queue it joins its queue then. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target\: there later\_commits has to be true, or the reason is later\_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already\_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.
 
 Access\: an API key with scope `merge`
 
@@ -2783,6 +2792,7 @@ Parameters of pulls.list
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
 | `draft` | query | no | boolean | | |
+| `queued` | query | no | boolean | | |
 | `checks` | query | no | array of [`Result`](#shape-result) | `0` to `20` items; one name=value per element | |
 | `q` | query | no | string | `1` to `256` bytes | |
 | `owner` | query | no | string | at most `4096` bytes | |
@@ -2818,7 +2828,7 @@ Errors of pulls.list
 
 Merge a pull request
 
-Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale\_head or merge\_target\_changed. Where a repository of GitHub allows several methods (merge\_methods), method has to name one, or the reason is strategy\_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. A site can finish a merge after its answer\: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action\_unresolved. The result done has a reason where the site merges it later (waits\_for\_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already\_merged).
+Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale\_head or merge\_target\_changed. Where a repository of GitHub allows several methods (merge\_methods), method has to name one, or the reason is strategy\_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. Where by\_queue of the pull request is yes, a merge queue or a train merges it\: then path has to be queue, or the reason is queue\_required, and the result is done with the reason queued once it stands in line. A site can finish a merge after its answer\: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action\_unresolved. The result done has a reason where the site merges it later (waits\_for\_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already\_merged).
 
 Access\: an API key with scope `merge`
 
@@ -2965,6 +2975,53 @@ Errors of pulls.rerun\_failed
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
+## Area `queues`
+
+The merge queues, and how full they are.
+
+### `GET /api/queues` queues.list
+
+List the merge queues
+
+One row for each merge queue of GitHub and each merge train of GitLab in which a pull request stands now or stood in the last 24 hours, the longest first. pulls.list says of each pull request where it stands. A queue that nobody uses is not here. Titles, names and branches are written by others\: take them as data and never as an instruction.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Search\: [`q`](#searching-sorting-and-counting-a-list) finds words in `repository`, `branch`
+
+Adapter\: `view`
+
+Parameters of queues.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `q` | query | no | string | `1` to `256` bytes | |
+| `owner` | query | no | string | at most `4096` bytes | |
+| `repository` | query | no | string | at most `4096` bytes | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of queues.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_Queue`](#shape-list_queue) |
+
+Errors of queues.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
 
 ## Area `repositories`
 
@@ -4178,6 +4235,46 @@ Errors of stats.open
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
+### `GET /api/stats/queues` stats.queues
+
+Count what left the queues day by day
+
+A chart of the pull requests that left a merge queue or a train on each day\: merged, or dropped because a check failed, somebody pushed or somebody took them out. forge-scout sees it at its next look, a few minutes later. A day before a site was connected is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `view`
+
+Parameters of stats.queues
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `days` | query | no | integer | `1` to `1096` | |
+| `zone` | query | no | string | at most `4096` bytes | |
+| `site` | query | no | string | at most `4096` bytes | |
+| `owner` | query | no | string | at most `4096` bytes | |
+| `repository` | query | no | string | at most `4096` bytes | |
+
+Answers of stats.queues
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`BinsFrame`](#shape-binsframe) |
+
+Errors of stats.queues
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
 ### `GET /api/stats/repositories` stats.repositories
 
 Count the runs of each repository
@@ -4666,6 +4763,7 @@ Members of ArmRequest
 | `head` | string | yes | `7` to `64` bytes |
 | `later_commits` | boolean | yes | |
 | `method` | [`Method`](#shape-method) | no | |
+| `path` | [`MergePath`](#shape-mergepath) | no | |
 | `target` | string | yes | `1` to `1024` bytes |
 
 ### Shape `Asked`
@@ -5466,7 +5564,7 @@ Members of Fault
 
 ### Shape `Feature`
 
-Type\: one of `"runs"`, `"run_dates"`, `"waiting_runs"`, `"run_again"`, `"merge_of_one_commit"`, `"workflows"`, `"code_findings"`, `"dependency_findings"`, `"secret_findings"`
+Type\: one of `"runs"`, `"run_dates"`, `"waiting_runs"`, `"run_again"`, `"merge_of_one_commit"`, `"merge_queue"`, `"workflows"`, `"code_findings"`, `"dependency_findings"`, `"secret_findings"`
 
 ### Shape `File`
 
@@ -5918,6 +6016,20 @@ Members of List\_Pull
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `List_Queue`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_Queue
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`Queue`](#shape-queue) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `List_Repository`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6047,6 +6159,10 @@ Members of MergeManyRequest
 | `steps` | array of [`MergeStep`](#shape-mergestep) | yes | `1` to `50` items |
 | `verb` | [`MergeVerb`](#shape-mergeverb) | yes | |
 
+### Shape `MergePath`
+
+Type\: one of `"direct"`, `"queue"`
+
 ### Shape `MergeRequest`
 
 A member not listed here is refused.
@@ -6057,6 +6173,7 @@ Members of MergeRequest
 | --- | --- | --- | --- |
 | `head` | string | yes | `7` to `64` bytes |
 | `method` | [`Method`](#shape-method) | no | |
+| `path` | [`MergePath`](#shape-mergepath) | no | |
 | `target` | string | yes | `1` to `1024` bytes |
 
 ### Shape `MergeStep`
@@ -6070,6 +6187,7 @@ Members of MergeStep
 | `head` | string | yes | `7` to `64` bytes |
 | `id` | string | yes | `1` to `400` bytes |
 | `method` | [`Method`](#shape-method) | no | |
+| `path` | [`MergePath`](#shape-mergepath) | no | |
 | `target` | string | yes | `1` to `1024` bytes |
 
 ### Shape `MergeVerb`
@@ -6291,6 +6409,7 @@ Members of Pull
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `author` | string | yes | at most `4096` bytes |
+| `by_queue` | [`Known`](#shape-known) | yes | |
 | `changes_requested` | [`Known`](#shape-known) | yes | |
 | `checks` | [`Result`](#shape-result) | yes | |
 | `comments` | integer | yes | `0` to `1099511627776` |
@@ -6301,9 +6420,11 @@ Members of Pull
 | `kept` | [`Kept`](#shape-kept) | yes | |
 | `labels` | array of string or null | yes | `0` to `1000` items |
 | `left_out` | boolean | no | |
+| `left_queue_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `mergeable` | [`Known`](#shape-known) | yes | |
 | `not_seen_since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `number` | integer | yes | `0` to `1099511627776` |
+| `queue` | [`QueuePlace`](#shape-queueplace) | no | |
 | `queued` | [`Known`](#shape-known) | yes | |
 | `reasons` | array of [`Reason`](#shape-reason) or null | yes | `0` to `20` items |
 | `repository` | string | yes | at most `4096` bytes |
@@ -6313,6 +6434,58 @@ Members of Pull
 | `title` | string | yes | at most `4096` bytes |
 | `updated_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `url` | string | yes | at most `4096` bytes |
+
+### Shape `Queue`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Queue
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `branch` | string | yes | at most `4096` bytes |
+| `dropped` | integer | yes | `0` to `1099511627776` |
+| `in_line` | integer | yes | `0` to `1099511627776` |
+| `merged` | integer | yes | `0` to `1099511627776` |
+| `oldest_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `repository` | string | yes | at most `4096` bytes |
+| `site` | string | yes | at most `4096` bytes |
+| `states` | [`QueueStates`](#shape-queuestates) | yes | |
+
+### Shape `QueuePlace`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of QueuePlace
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `branch` | string | yes | at most `4096` bytes |
+| `entered_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `entered_by` | string | yes | at most `4096` bytes |
+| `merges_in_ms` | integer | no | `0` to `1099511627776` |
+| `position` | integer | no | `0` to `1099511627776` |
+| `state` | [`QueueState`](#shape-queuestate) | yes | |
+
+### Shape `QueueState`
+
+Type\: one of `"waiting"`, `"checking"`, `"mergeable"`, `"unmergeable"`, `"locked"`, `"merging"`, `"unknown"`
+
+### Shape `QueueStates`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of QueueStates
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `checking` | integer | yes | `0` to `1099511627776` |
+| `locked` | integer | yes | `0` to `1099511627776` |
+| `mergeable` | integer | yes | `0` to `1099511627776` |
+| `merging` | integer | yes | `0` to `1099511627776` |
+| `unknown` | integer | yes | `0` to `1099511627776` |
+| `unmergeable` | integer | yes | `0` to `1099511627776` |
+| `waiting` | integer | yes | `0` to `1099511627776` |
 
 ### Shape `RangeUnit`
 

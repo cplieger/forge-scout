@@ -38,7 +38,7 @@ type Config struct {
 	// Open opens the client of a connection, which reads and never writes.
 	Open func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error)
 	// Modules are what the client's site has beside items and runs.
-	Modules func(c *forgeapi.Client) (WorkflowSource, FindingSource)
+	Modules func(c *forgeapi.Client) Modules
 	Gate    *half.Gate
 	Logger  *slog.Logger
 	// Choices are those of this moment.
@@ -375,7 +375,7 @@ func (d *reader) open(ctx context.Context) error {
 		return err
 	}
 	d.c = &Connection{Reader: reader, Store: d.r.c.Store, Owners: d.at.Owners, Site: d.at.Site, ID: d.at.ID}
-	d.c.Workflows, d.c.Findings = d.r.c.Modules(client)
+	d.c.Modules = d.r.c.Modules(client)
 	offers := d.c.offers()
 	d.mu.Lock()
 	d.offers = offers
@@ -412,6 +412,7 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 		{func() error { return c.Repositories(ctx, told) }, all},
 		{func() error { return c.Items(ctx, told) }, all},
 		{func() error { return c.Changes(ctx, told) }, !all},
+		{func() error { return c.ReadQueues(ctx, told, 0) }, true},
 		{func() error { return c.ReadFindings(ctx, told) }, all},
 		// Days of runs take minutes, and what else waits is known now.
 		{func() error { return d.judge(ctx) }, daily},

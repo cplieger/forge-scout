@@ -66,7 +66,7 @@ func TestAMergeWhoseAnswerIsLost(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			s, f, _ := atWork(t)
 			began := time.Now()
-			if _, err := s.onItem(t.Context(), tc.what, forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+			if _, err := s.onItem(t.Context(), tc.what, forge.KindPullRequest, pull, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 				return sites.Merging{Waits: true}, nil
 			}); err != nil {
 				t.Fatal(err)
@@ -112,7 +112,7 @@ func TestAMergeWhoseTicketIsForgotten(t *testing.T) {
 // has answered, before and after a restart of the app.
 func TestNothingElseIsPressedWhileAMergeWaits(t *testing.T) {
 	s, f, id := atWork(t)
-	if _, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+	if _, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 		return sites.Merging{Waits: true, Ticket: "t"}, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -223,7 +223,7 @@ func (b breaking) RoundTrip(r *http.Request) (*http.Response, error) {
 // somebody closes an issue.
 func TestAPressDoesNotWaitForASlowSite(t *testing.T) {
 	s, _, id := atWork(t)
-	if _, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+	if _, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 		return sites.Merging{Waits: true}, nil
 	}); err != nil {
 		t.Fatal(err)
@@ -258,7 +258,7 @@ func TestAPressDoesNotWaitForASlowSite(t *testing.T) {
 func TestASiteThatIsAwayIsNoAnswer(t *testing.T) {
 	for after, want := range map[time.Duration]keep.Result{time.Hour: keep.Pending, 48 * time.Hour: keep.Unknown} {
 		s, _, _ := atWork(t)
-		if _, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+		if _, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 			return sites.Merging{Waits: true}, nil
 		}); err != nil {
 			t.Fatal(err)
@@ -283,7 +283,7 @@ func TestAnEndThatCouldNotBeWrittenIsWrittenLater(t *testing.T) {
 	go func() { done <- s.Run(ctx) }()
 	time.Sleep(50 * time.Millisecond) // its first look finds nothing
 	var undo func()
-	if a, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+	if a, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 		undo = storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
 		pr := f.Pulls.Get("me/app", 2)
 		pr.State, pr.MergedBy = "MERGED", "me"

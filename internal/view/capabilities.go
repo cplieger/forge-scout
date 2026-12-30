@@ -123,6 +123,8 @@ func capability(f forge.Feature, offer forge.Offer, said bool, reads map[string]
 		c.State, c.Lacks = notOffered, append(c.Lacks, Lack{Reason: notOnForge})
 	case lists != "":
 		c.count(lists, reads)
+	case offer.Has == forge.Yes && offer.Unproven:
+		c.State, c.Lacks = limited, append(c.Lacks, Lack{Reason: notProven})
 	case offer.Has == forge.Yes:
 		c.State = offered
 	}
@@ -167,7 +169,7 @@ func (v *View) capabilities() (httpwire.Endpoint, httpwire.Binding) {
 	return httpwire.Endpoint{
 		Name: name, Method: http.MethodGet, Path: "/capabilities", Access: wire.Right(access.RightView), List: true, Adapter: adapterName,
 		Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Capability]](), Summary: "List what each connection offers",
-		Description: "One row for each connection and each feature that not every site has. limited says that some repositories lack it, and lacks says why and how many. not_proven is a site that does not say whether its list is whole. unknown without a reason is one that the site itself does not tell, such as run_again at GitHub: it can be tried. It is worked out from what the site says of itself and from the last readings.",
+		Description: "One row for each connection and each feature that not every site has. limited says that some repositories lack it, and lacks says why and how many. not_proven is a site that does not say whether its list is whole, or, for merge_queue, that nobody has yet seen it work at a site like this. unknown without a reason is one that the site itself does not tell, such as run_again at GitHub: it can be tried. It is worked out from what the site says of itself and from the last readings.",
 	}, httpwire.Bind(name, func(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[Capability], _ error) {
 		all, err := v.Store.Connections(ctx)
 		if err != nil {

@@ -147,8 +147,11 @@ type Item struct {
 	// ChangesRequested is whether a review of the newest commit asks for
 	// changes.
 	ChangesRequested Known
-	Queued           Known
-	Draft            bool
+	// ByQueue is whether a merge queue or a train merges it, and Queued whether it
+	// stands in one.
+	ByQueue Known
+	Queued  Known
+	Draft   bool
 }
 
 // Address is where an item is on its site. The repository stands by the way

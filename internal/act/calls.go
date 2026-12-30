@@ -71,19 +71,37 @@ type Branch string
 // Bytes bounds a Branch.
 func (Branch) Bytes() (lo, hi int) { return 1, 1024 }
 
+// MergePath is which way a merge takes.
+type MergePath string
+
+// The ways.
+const (
+	pathDirect MergePath = "direct"
+	pathQueue  MergePath = "queue"
+)
+
+// Values lists the ways.
+func (MergePath) Values() []string { return []string{string(pathDirect), string(pathQueue)} }
+
+func byQueue(p *MergePath) bool { return p != nil && *p == pathQueue }
+
 // MergeRequest says what the person saw and confirmed.
 type MergeRequest struct {
 	// Method is how, and without it the way the repository is set to.
 	Method *view.Method `json:"method,omitempty"`
-	Head   Commit       `json:"head"`
-	Target Branch       `json:"target"`
+	// Path is direct where it is left out.
+	Path   *MergePath `json:"path,omitempty"`
+	Head   Commit     `json:"head"`
+	Target Branch     `json:"target"`
 }
 
 // ArmRequest is a merge that waits for its checks.
 type ArmRequest struct {
 	Method *view.Method `json:"method,omitempty"`
-	Head   Commit       `json:"head"`
-	Target Branch       `json:"target"`
+	// Path is direct where it is left out.
+	Path   *MergePath `json:"path,omitempty"`
+	Head   Commit     `json:"head"`
+	Target Branch     `json:"target"`
 	// LaterCommits says that the person knows what the site merges by then: the newest
 	// commit, into the branch it is meant for then.
 	LaterCommits bool `json:"later_commits"`
@@ -223,16 +241,16 @@ func (s *Service) Calls() *httpwire.Adapter {
 		}))
 	add(accounts.RightMerge, httpwire.Endpoint{
 		Name: mergeName, Path: "/pulls/{id}/merge", Request: reflect.TypeFor[MergeRequest](), Summary: "Merge a pull request",
-		Description: "Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).",
+		Description: "Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. Where by_queue of the pull request is yes, a merge queue or a train merges it: then path has to be queue, or the reason is queue_required, and the result is done with the reason queued once it stands in line. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).",
 	}, httpwire.Bind(mergeName, func(ctx context.Context, c httpwire.Call[TargetParams, none, MergeRequest, none]) (Action, error) {
-		return answer(s.merge(ctx, mergeName, string(c.Params.ID), &sites.Merge{Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method)}))
+		return answer(s.merge(ctx, mergeName, string(c.Params.ID), &sites.Merge{Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method), ByQueue: byQueue(c.Body.Path)}))
 	}))
 	add(accounts.RightMerge, httpwire.Endpoint{
 		Name: armName, Path: "/pulls/{id}/arm", Request: reflect.TypeFor[ArmRequest](), Summary: "Merge once the checks pass",
-		Description: "Has the site merge it once everything it asks for has passed, or now where nothing is open. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.",
+		Description: "Has the site merge it once everything it asks for has passed, or now where nothing is open. With path queue it joins its queue then. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.",
 	}, httpwire.Bind(armName, func(ctx context.Context, c httpwire.Call[TargetParams, none, ArmRequest, none]) (Action, error) {
 		return answer(s.merge(ctx, armName, string(c.Params.ID), &sites.Merge{
-			Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method), WhenGreen: true, LaterCommits: c.Body.LaterCommits,
+			Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method), ByQueue: byQueue(c.Body.Path), WhenGreen: true, LaterCommits: c.Body.LaterCommits,
 		}))
 	}))
 	add(accounts.RightMerge, httpwire.Endpoint{

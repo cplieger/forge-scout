@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/modules/findings"
+	"github.com/cplieger/forge-scout/internal/modules/mergequeue"
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
@@ -94,7 +95,7 @@ func readerOf(t *testing.T, kind string, owners []string, open func() *forgeapi.
 	return &reader{at: *at, r: NewRounds(&Config{
 		Store: s, Gate: &half.Gate{}, Logger: slog.New(slog.DiscardHandler), Choices: func() Choices { return Choices{Every: time.Minute} },
 		Open:    func(context.Context, *keep.Connection) (*forgeapi.Client, error) { return open(), nil },
-		Modules: func(*forgeapi.Client) (WorkflowSource, FindingSource) { return nil, findings.Source{} },
+		Modules: func(*forgeapi.Client) Modules { return Modules{Findings: findings.Source{}} },
 	})}
 }
 
@@ -458,5 +459,35 @@ func TestANamedBranchCountsAtOnce(t *testing.T) {
 		if all, err := s.Needs(t.Context()); err != nil || len(all) != len(named) {
 			t.Errorf("with %q named %+v waits, %v", named, all, err)
 		}
+	}
+}
+
+// TestEachRoundReadsTheQueues has a pull request in line.
+func TestEachRoundReadsTheQueues(t *testing.T) {
+	f := githubtest.New(t, forgeapi.ProductGitHubCom)
+	f.SetUser(&githubtest.User{Login: "me", ID: 1})
+	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", Push: true})
+	pr := githubtest.PullRequest{
+		Number: 1, Title: "t", Author: "me", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: "a1", BaseRef: "main", CreatedAt: time.Now(), UpdatedAt: time.Now(), MergeQueue: true,
+		QueueEntry: &githubtest.QueueEntry{EnqueuedAt: time.Now(), State: "QUEUED", Position: 1},
+	}
+	f.Pulls.Add("me/app", &pr)
+	d := readerOf(t, "github", []string{"me"}, func() *forgeapi.Client { return f.Client(t, "ghp_test") })
+	d.r.c.Modules = func(*forgeapi.Client) Modules { return Modules{Queues: mergequeue.Source{}} }
+	in := func() int {
+		t.Helper()
+		all, _, err := d.r.c.Store.Queues(t.Context(), time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(all)
+	}
+	if d.turn(t.Context(), true); in() != 1 {
+		t.Errorf("after a whole round %d stand in line, want one", in())
+	}
+	pr.QueueEntry = nil
+	f.Pulls.Set("me/app", &pr)
+	if d.turn(t.Context(), false); in() != 0 {
+		t.Errorf("after a look for changes %d stand in line, want none", in())
 	}
 }

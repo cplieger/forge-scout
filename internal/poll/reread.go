@@ -15,7 +15,7 @@ import (
 // anew what waits at the site. Where it cannot read it, a round begins at once.
 func (r *Rounds) Reread(ctx context.Context, by *keep.Connection, reader *sites.Reader, t *keep.Target) error {
 	c := &Connection{Reader: reader, Store: r.c.Store, Owners: by.Owners, Site: by.Site, ID: by.ID}
-	c.Workflows, _ = r.c.Modules(reader.Client())
+	c.Modules = r.c.Modules(reader.Client())
 	reader.Robot = r.c.Choices().Robot
 	repos, err := c.Store.Repositories(ctx, c.ID)
 	if err != nil {
@@ -30,6 +30,9 @@ func (r *Rounds) Reread(ctx context.Context, by *keep.Connection, reader *sites.
 		err = c.saveAsked(ctx, &told, reader.AskRuns(ctx, []sites.RunAsk{{Repo: its[0], ID: t.ID}}))
 	default:
 		err = c.item(ctx, &told, repos, forge.Address{Repo: t.Repo.Ref, Kind: forge.Kind(t.Kind), Number: int(t.ID)})
+		if err == nil && t.Kind == string(forge.KindPullRequest) && t.Repo.ForgeID != 0 {
+			err = c.ReadQueues(ctx, &told, t.Repo.ForgeID)
+		}
 	}
 	if err != nil || len(told.Cut) > 0 {
 		r.Refresh(by.ID)

@@ -173,6 +173,7 @@ func move(ctx context.Context, tx *sqlitestore.Tx, site int64, web string) error
 		`delete from items where site = ?1`,
 		`delete from repositories where site = ?1`,
 		`delete from ended where site = ?1`,
+		`delete from queue_places where site = ?1`,
 		`delete from workflow_off_since where site = ?1`,
 		`delete from reads where connection in (select id from connections where site = ?1)`,
 	} {
@@ -184,7 +185,7 @@ func move(ctx context.Context, tx *sqlitestore.Tx, site int64, web string) error
 }
 
 // readKinds are the kinds of what a reading brings.
-var readKinds = []string{ChangedRepositories, ChangedPulls, ChangedIssues, ChangedRuns, ChangedWorkflows, ChangedFindings, ChangedWaiting}
+var readKinds = []string{ChangedRepositories, ChangedPulls, ChangedIssues, ChangedRuns, ChangedWorkflows, ChangedFindings, ChangedWaiting, ChangedQueues}
 
 func saveOwners(ctx context.Context, tx *sqlitestore.Tx, connection int64, owners []string) error {
 	if err := exec(ctx, tx, `delete from connection_owners where connection = ?`, connection); err != nil {

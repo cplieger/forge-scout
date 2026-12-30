@@ -11,6 +11,7 @@ const (
 	FeatureWaitingRuns Feature = "waiting_runs"
 	FeatureRunAgain    Feature = "run_again"
 	FeatureOneCommit   Feature = "merge_of_one_commit"
+	FeatureQueue       Feature = "merge_queue"
 	FeatureWorkflows   Feature = "workflows"
 	FeatureCode        Feature = "code_findings"
 	FeatureDependency  Feature = "dependency_findings"
@@ -19,7 +20,7 @@ const (
 
 // Features are all of them, in the order they are listed.
 var Features = []Feature{
-	FeatureRuns, FeatureRunDates, FeatureWaitingRuns, FeatureRunAgain, FeatureOneCommit, FeatureWorkflows, FeatureCode, FeatureDependency, FeatureSecret,
+	FeatureRuns, FeatureRunDates, FeatureWaitingRuns, FeatureRunAgain, FeatureOneCommit, FeatureQueue, FeatureWorkflows, FeatureCode, FeatureDependency, FeatureSecret,
 }
 
 // Offer is whether a site has a feature. Version is the first that has it, where an
@@ -27,4 +28,6 @@ var Features = []Feature{
 type Offer struct {
 	Version string
 	Has     Known
+	// Unproven is one that nobody has seen work at a real site yet.
+	Unproven bool
 }

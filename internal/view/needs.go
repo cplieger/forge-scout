@@ -60,6 +60,8 @@ func (v *View) Calls() *httpwire.Adapter {
 	rows, calls = append(rows, row), append(calls, call)
 	counting, counts := v.overview()
 	rows, calls = append(rows, counting...), append(calls, counts...)
+	lines, stand := v.queueing()
+	rows, calls = append(rows, lines...), append(calls, stand...)
 	charts, drawn := v.stats()
 	rows, calls = append(rows, charts...), append(calls, drawn...)
 	seen := wire.Right(access.RightView)
@@ -81,6 +83,7 @@ func (v *View) Calls() *httpwire.Adapter {
 			{Name: "repositories", Description: "The repositories that are read."},
 			{Name: "owners", Description: "Whose repositories are read."},
 			{Name: "status", Description: "How it stands, in a few numbers."},
+			{Name: "queues", Description: "The merge queues, and how full they are."},
 			{Name: "stats", Description: "The runs and what is open, day by day, as charts take them."},
 			{Name: "capabilities", Description: "What each connected site offers, and why something is missing."},
 		},
@@ -128,6 +131,8 @@ var shows = map[string][]string{
 	"status.get": {
 		keep.ChangedWaiting, keep.ChangedMutes, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings, listWrong,
 	},
+	"queues.list":        {keep.ChangedQueues, keep.ChangedRepositories, wire.ListSettings},
+	"stats.queues":       {keep.ChangedQueues, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
 	"pulls.list":         {keep.ChangedPulls, keep.ChangedWaiting, keep.ChangedRepositories, wire.ListSettings},
 	"issues.list":        {keep.ChangedIssues, keep.ChangedWaiting, keep.ChangedRepositories, wire.ListSettings},
 	"runs.list":          {keep.ChangedRuns, keep.ChangedRepositories},

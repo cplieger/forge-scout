@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/modules/mergequeue"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
@@ -105,7 +106,7 @@ func over(t *testing.T, kind, web string, owners []string, client func() *forgea
 	quiet := slog.New(slog.DiscardHandler)
 	rounds := poll.NewRounds(&poll.Config{
 		Store: store, Open: open, Gate: &half.Gate{}, Logger: quiet, Choices: func() poll.Choices { return poll.Choices{Every: time.Hour} },
-		Modules: func(*forgeapi.Client) (poll.WorkflowSource, poll.FindingSource) { return nil, nil },
+		Modules: func(*forgeapi.Client) poll.Modules { return poll.Modules{Queues: mergequeue.Source{}} },
 	})
 	ctx, stop := context.WithCancel(t.Context())
 	done := make(chan struct{})
@@ -162,7 +163,7 @@ func TestAHalfDoneChangeIsNotCalledRefused(t *testing.T) {
 func TestWhatTheSiteDidIsToldWithoutItsEntry(t *testing.T) {
 	s, _, id := atWork(t)
 	var undo func()
-	a, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+	a, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 		undo = storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
 		return sites.Merging{}, nil
 	})
@@ -303,7 +304,7 @@ func TestNothingIsSentWithoutItsEntry(t *testing.T) {
 func TestAnActionGoesOnWhenItsCallerGoes(t *testing.T) {
 	s, _, id := atWork(t)
 	ctx, leave := context.WithCancel(t.Context())
-	a, err := s.onItem(ctx, "issues.close", forge.KindIssue, id, "", func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+	a, err := s.onItem(ctx, "issues.close", forge.KindIssue, id, keep.Action{}, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
 		leave()
 		return sites.Merging{}, r.Close(ctx, new(repoOf(it)), forge.KindIssue, it.Number)
 	})
@@ -343,7 +344,7 @@ func TestAKeyThatEndsWhileTheSiteAnswers(t *testing.T) {
 func TestTheFollowerWritesWhatTheStoreDidNotTake(t *testing.T) {
 	s, _, id := atWork(t)
 	var undo func()
-	if _, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+	if _, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 		undo = storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
 		return sites.Merging{Note: "x"}, nil
 	}); err != nil {
@@ -378,7 +379,7 @@ func TestAnEndThatIsTwiceRefusedIsStillKnown(t *testing.T) {
 		}
 	}
 	run(`create trigger refuse before update of result on actions when new.result = 'done' begin select raise(abort, 'no'); end`)
-	if _, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+	if _, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 		return sites.Merging{}, nil
 	}); err != nil {
 		t.Fatal(err)

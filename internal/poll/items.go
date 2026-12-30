@@ -129,6 +129,7 @@ func Fill(now, was *forge.Item) {
 	now.Checks = cmp.Or(now.Checks, was.Checks)
 	keep(&now.Mergeable, was.Mergeable)
 	keep(&now.ChangesRequested, was.ChangesRequested)
+	keep(&now.ByQueue, was.ByQueue)
 	keep(&now.Queued, was.Queued)
 }
 

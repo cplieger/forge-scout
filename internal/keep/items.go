@@ -28,7 +28,7 @@ func (s *Store) Known(ctx context.Context, connection int64) (map[forge.Address]
 			}
 			return err
 		}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
-				i.checks, i.mergeable, i.changes_requested, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
+				i.checks, i.mergeable, i.changes_requested, i.by_queue, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
 				i.asked_at, k.owner, k.listed, k.opened, k.assigned, k.review, k.lost_at, k.hidden
 			from kept k join items i on i.id = k.item where k.connection = ?`, connection)
 		if err != nil {
@@ -57,7 +57,7 @@ func scanHeld(r *sql.Rows, more ...any) (*forge.Held, int64, error) {
 	it := &h.Item
 	err := r.Scan(append([]any{
 		&id, &it.RepoRef, &it.RepoID, &it.Repo, &it.Kind, &it.Number, &it.Title, &it.Author, &it.Robot, &it.URL, &it.Head, &it.Target, &it.Draft,
-		&it.Checks, &it.Mergeable, &it.ChangesRequested, &it.Queued, &it.Comments, &created, &updated, &wordRead, &wordBy, &wordAt,
+		&it.Checks, &it.Mergeable, &it.ChangesRequested, &it.ByQueue, &it.Queued, &it.Comments, &created, &updated, &wordRead, &wordBy, &wordAt,
 		&asked, &it.Owner, &it.Why.Owner, &it.Why.Opened, &it.Why.Assigned, &it.Why.Review, &lost, &h.Hidden,
 	}, more...)...)
 	it.Created, it.Updated, h.Asked, h.Lost = timeOf(created), timeOf(updated), timeOf(asked), timeOf(lost)
@@ -152,15 +152,16 @@ func saveItem(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h
 		word = *it.LastWord
 	}
 	if _, err := tx.ExecContext(ctx, `insert into items(site, repo_ref, repo_number, repo, kind, number, title, author, robot, url, head, target, draft,
-			checks, mergeable, changes_requested, queued, comments, created_at, updated_at, word_read, word_by, word_at, asked_at)
+			checks, mergeable, changes_requested, queued, comments, created_at, updated_at, word_read, word_by, word_at, asked_at, by_queue)
 		values(?1, ?2, coalesce(nullif(?3, 0), (select number from repositories where site = ?1 and ref = ?2), 0), ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-			?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)
+			?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25)
 		on conflict(site, repo_ref, kind, number) do update set repo_number = excluded.repo_number, repo = excluded.repo, title = excluded.title,
 			author = excluded.author, robot = iif(excluded.robot = 0, robot, excluded.robot), url = excluded.url,
 			head = iif(excluded.head = '', head, excluded.head), target = excluded.target, draft = excluded.draft,
 			checks = iif(excluded.checks = '' and excluded.head in ('', head), checks, excluded.checks),
 			mergeable = iif(excluded.mergeable = 0 and excluded.head in ('', head), mergeable, excluded.mergeable),
 			changes_requested = iif(excluded.changes_requested = 0 and excluded.head in ('', head), changes_requested, excluded.changes_requested),
+			by_queue = iif(excluded.by_queue = 0 and excluded.head in ('', head), by_queue, excluded.by_queue),
 			queued = iif(excluded.queued = 0 and excluded.head in ('', head), queued, excluded.queued),
 			comments = excluded.comments, created_at = excluded.created_at, updated_at = excluded.updated_at,
 			word_by = iif(excluded.word_read, excluded.word_by, word_by), word_at = iif(excluded.word_read, excluded.word_at, word_at),
@@ -168,7 +169,7 @@ func saveItem(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h
 		where excluded.asked_at >= asked_at`,
 		site, it.RepoRef, it.RepoID, it.Repo, it.Kind, it.Number, it.Title, it.Author, it.Robot, it.URL, it.Head, it.Target, it.Draft,
 		it.Checks, it.Mergeable, it.ChangesRequested, it.Queued, it.Comments, millis(it.Created), millis(it.Updated), it.LastWord != nil, word.By, millis(word.At),
-		h.Asked.UnixMilli()); err != nil {
+		h.Asked.UnixMilli(), it.ByQueue); err != nil {
 		return err
 	}
 	var id, asked int64

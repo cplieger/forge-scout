@@ -45,7 +45,7 @@ func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err er
 		h, _, failed := scanHeld(r)
 		return h.Item, failed
 	}, `select i.id, i.repo_ref, i.repo_number, i.repo, i.kind, i.number, i.title, i.author, i.robot, i.url, i.head, i.target, i.draft,
-			i.checks, i.mergeable, i.changes_requested, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
+			i.checks, i.mergeable, i.changes_requested, i.by_queue, i.queued, i.comments, i.created_at, i.updated_at, i.word_read, i.word_by, i.word_at,
 			i.asked_at, max(k.owner), max(k.listed), max(k.opened), max(k.assigned), max(k.review), min(k.lost_at), min(k.hidden)
 		from items i join kept k on k.item = i.id where i.site = ? group by i.id`, site)
 	if err != nil {

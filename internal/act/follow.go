@@ -5,7 +5,9 @@ import (
 	"errors"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/modules/mergequeue"
 	"github.com/cplieger/forge-scout/internal/sites"
 )
 
@@ -139,7 +141,13 @@ func (s *Service) merged(ctx context.Context, a *keep.Action, by *keep.Connectio
 		client.Close()
 		return still, nil, err
 	}
-	answer, err := reader.Merged(ctx, &a.Repo, int(a.ID), a.Ticket, a.What == armName)
+	how := reader.Merged
+	if a.ByQueue {
+		how = func(ctx context.Context, repo *forge.Repo, number int, ticket string, whenGreen bool) (sites.Merging, error) {
+			return mergequeue.Merged(ctx, reader, repo, number, ticket, whenGreen)
+		}
+	}
+	answer, err := how(ctx, &a.Repo, int(a.ID), a.Ticket, a.What == armName)
 	return answer, reader, err
 }
 
