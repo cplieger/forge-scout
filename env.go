@@ -8,9 +8,9 @@ import (
 	"path/filepath"
 
 	"github.com/cplieger/forge-scout/internal/wirespec"
-	"github.com/cplieger/go/envx/v3"
+	"github.com/cplieger/go/core/envx"
+	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpserver/v3"
-	"github.com/cplieger/go/textsafe"
 )
 
 // The variables the process reads.

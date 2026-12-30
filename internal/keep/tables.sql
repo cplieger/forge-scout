@@ -268,6 +268,29 @@ create table actions(
 ) strict;
 create index actions_by_target on actions(site, repository, kind, number, id);
 
+create table batches(
+  id        integer primary key autoincrement,
+  kind      text    not null,
+  verb      text    not null,
+  who       text    not null,
+  owner     text    not null,
+  began_at  integer not null,
+  ended_at  integer,
+  state     text    not null check(state in ('running', 'done', 'cancelled', 'interrupted')),
+  reason    text    not null
+) strict;
+
+create table steps(
+  batch  integer not null references batches(id) on delete cascade,
+  place  integer not null,
+  kind   text    not null,
+  target text    not null,
+  action integer not null,
+  result text    not null check(result in ('not_sent', 'pending', 'done', 'refused', 'unknown')),
+  reason text    not null,
+  primary key(batch, place)
+) strict, without rowid;
+
 create table marks(
   person  integer primary key,
   seen_at integer not null

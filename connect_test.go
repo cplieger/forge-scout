@@ -65,6 +65,10 @@ func (p *person) do(t *testing.T, method, path string, body, out any, header ...
 		h.Set(header[i], header[i+1])
 	}
 	a := p.call(t, method, "https://"+p.https+"/api"+path, text, h)
+	if strings.Contains(strings.Join(a.header.Values("Set-Cookie"), " "), "forge_scout_session=") {
+		// Who may do what has changed, and the browser gets another cookie.
+		p.header = cookie(t, a, p.header)
+	}
 	if out != nil && a.status/100 == 2 {
 		if err := json.Unmarshal([]byte(a.body), out); err != nil {
 			t.Fatalf("%s %s = %s: %v", method, path, a.body, err)

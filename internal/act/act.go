@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -33,19 +34,27 @@ type Service struct {
 	// Rounds judge anew what waits, and read again what an action changed.
 	Rounds *poll.Rounds
 	// Who names the person behind a request.
-	Who    func(ctx context.Context) string
+	Who func(ctx context.Context) string
+	// May reports whether who is behind a request, or was when it came, has a right
+	// now.
+	May    func(ctx context.Context, right string) (bool, error)
 	Logger *slog.Logger
 	// turn is held by the action under way.
 	turn chan struct{}
 	// sent says that a merge waits for its end.
 	sent chan struct{}
+	// batches hands over the one that starts, and mu guards runs, the one under way.
+	batches chan func(ctx context.Context)
+	runs    underWay
+	between time.Duration
+	mu      sync.Mutex
 }
 
 // New is a service with the turn free, after it has ended what was under way when
 // the app stopped.
 func New(ctx context.Context, s *Service) *Service {
-	s.turn, s.sent = make(chan struct{}, 1), make(chan struct{}, 1)
-	if err := s.Store.Interrupted(ctx); err != nil {
+	s.turn, s.sent, s.batches, s.between = make(chan struct{}, 1), make(chan struct{}, 1), make(chan func(context.Context), 1), between
+	if err := errors.Join(s.Store.Interrupted(ctx), s.Store.InterruptBatches(ctx, time.Now())); err != nil {
 		s.Logger.Warn("act.log.unwritten", "error", err)
 	}
 	return s

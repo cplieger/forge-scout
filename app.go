@@ -26,13 +26,14 @@ import (
 	"github.com/cplieger/forge-scout/internal/settings"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forge-scout/internal/view"
+	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/forge-scout/internal/wirespec"
 	"github.com/cplieger/forgeapi/v3"
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
-	"github.com/cplieger/go/sealed/v2"
 )
 
 // The bounds of what waits for something outside.
@@ -219,7 +220,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	}
 	var calls []*httpwire.Adapter
 	if files.Own != nil {
-		if calls, err = a.reading(ctx, c, keep.New(files.Own), keys, chosen, level); err != nil {
+		if calls, err = a.reading(ctx, c, keep.New(files.Own), keys, chosen, level, guard); err != nil {
 			return nil, err
 		}
 	}
@@ -244,7 +245,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 }
 
 // reading connects the sites and begins to read them. It answers its calls.
-func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) ([]*httpwire.Adapter, error) {
+func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar, guard *accesswire.Guard) ([]*httpwire.Adapter, error) {
 	gate := &half.Gate{}
 	conns, err := connections.New(&connections.Config{
 		Store: own, Keys: keys, Logger: c.Logger,
@@ -278,8 +279,13 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	lists := &view.View{Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) }}
 	acts := act.New(ctx, &act.Service{
 		Store: own, Open: conns.OpenActing, Rounds: a.rounds, Logger: c.Logger, Who: func(ctx context.Context) string { _, name := caller(ctx); return name },
+		May: func(ctx context.Context, right string) (bool, error) {
+			may, err := guard.MayRead(ctx, httpwire.PrincipalOf(ctx), []httpwire.Access{wire.Right(right)})
+			return err == nil && may[0], err
+		},
 	})
 	a.runs(ctx, "a merge", acts.Run)
+	a.runs(ctx, "a batch", acts.RunBatches)
 	return append(calls, a.rounds.Calls(), lists.Calls(), choices, acts.Calls()), nil
 }
 

@@ -15,7 +15,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forge-scout/internal/wire"
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
 )
@@ -171,6 +171,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		Bindings: []httpwire.Binding{httpwire.Bind("actions.list", s.list)},
 	}
 	s.reading(a)
+	s.jobs(a)
 	add := func(right string, e httpwire.Endpoint, b httpwire.Binding) {
 		open := map[errcode.Code]httpwire.ReasonSet{codeSiteRefused: {Open: true}, codeSiteUnreachable: {Open: true}}
 		e.Method, e.Access, e.Adapter = http.MethodPost, wire.Right(right), name

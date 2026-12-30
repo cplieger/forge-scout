@@ -125,8 +125,7 @@ func TestNothingElseIsPressedWhileAMergeWaits(t *testing.T) {
 		if sent := changes(f, before); len(sent) != 0 {
 			t.Errorf("%s a restart: %q was sent", when, sent)
 		}
-		again := *s
-		s = New(t.Context(), &again)
+		s = New(t.Context(), &Service{Store: s.Store, Open: s.Open, Rounds: s.Rounds, Who: s.Who, May: s.May, Logger: s.Logger})
 	}
 	if got := last(t, s); got.Result != keep.Pending || got.Ticket != "t" {
 		t.Errorf("after a restart the log has %+v, want the merge waiting still", got)

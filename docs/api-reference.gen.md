@@ -16,6 +16,9 @@ Version\: `1.0`
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `actions`](#area-actions)
   - [`GET /api/actions` actions.list](#get-apiactions-actionslist)
+- [Area `batches`](#area-batches)
+  - [`POST /api/batches/act` batches.act](#post-apibatchesact-batchesact)
+  - [`POST /api/batches/merge` batches.merge](#post-apibatchesmerge-batchesmerge)
 - [Area `capabilities`](#area-capabilities)
   - [`GET /api/capabilities` capabilities.list](#get-apicapabilities-capabilitieslist)
 - [Area `connections`](#area-connections)
@@ -44,6 +47,10 @@ Version\: `1.0`
   - [`POST /api/issues/{id}/labels` issues.labels](#post-apiissuesidlabels-issueslabels)
   - [`GET /api/issues` issues.list](#get-apiissues-issueslist)
   - [`POST /api/issues/{id}/reopen` issues.reopen](#post-apiissuesidreopen-issuesreopen)
+- [Area `jobs`](#area-jobs)
+  - [`POST /api/jobs/{id}/cancel` jobs.cancel](#post-apijobsidcancel-jobscancel)
+  - [`GET /api/jobs/{id}` jobs.get](#get-apijobsid-jobsget)
+  - [`GET /api/jobs` jobs.list](#get-apijobs-jobslist)
 - [Area `needs`](#area-needs)
   - [`GET /api/needs` needs.list](#get-apineeds-needslist)
   - [`POST /api/needs/mute` needs.mute](#post-apineedsmute-needsmute)
@@ -104,6 +111,7 @@ Version\: `1.0`
   - [Shape `CheckedField`](#shape-checkedfield)
   - [Shape `CheckedWarning`](#shape-checkedwarning)
   - [Shape `ClosedValue`](#shape-closedvalue)
+  - [Shape `Counts`](#shape-counts)
   - [Shape `Credential`](#shape-credential)
   - [Shape `DetectRequest_Request`](#shape-detectrequest_request)
   - [Shape `DetectResult`](#shape-detectresult)
@@ -139,6 +147,12 @@ Version\: `1.0`
   - [Shape `Imported`](#shape-imported)
   - [Shape `Item`](#shape-item)
   - [Shape `ItemState`](#shape-itemstate)
+  - [Shape `Job`](#shape-job)
+  - [Shape `JobDetail`](#shape-jobdetail)
+  - [Shape `JobKind`](#shape-jobkind)
+  - [Shape `JobStarted`](#shape-jobstarted)
+  - [Shape `JobState`](#shape-jobstate)
+  - [Shape `JobStep`](#shape-jobstep)
   - [Shape `Kept`](#shape-kept)
   - [Shape `Kind`](#shape-kind)
   - [Shape `Known`](#shape-known)
@@ -154,6 +168,7 @@ Version\: `1.0`
   - [Shape `List_Doc`](#shape-list_doc)
   - [Shape `List_Finding`](#shape-list_finding)
   - [Shape `List_Item`](#shape-list_item)
+  - [Shape `List_Job`](#shape-list_job)
   - [Shape `List_OwnerRow`](#shape-list_ownerrow)
   - [Shape `List_Pull`](#shape-list_pull)
   - [Shape `List_Repository`](#shape-list_repository)
@@ -161,7 +176,11 @@ Version\: `1.0`
   - [Shape `List_Workflow`](#shape-list_workflow)
   - [Shape `Log`](#shape-log)
   - [Shape `LogInput`](#shape-loginput)
+  - [Shape `ManyRequest`](#shape-manyrequest)
+  - [Shape `MergeManyRequest`](#shape-mergemanyrequest)
   - [Shape `MergeRequest`](#shape-mergerequest)
+  - [Shape `MergeStep`](#shape-mergestep)
+  - [Shape `MergeVerb`](#shape-mergeverb)
   - [Shape `Method`](#shape-method)
   - [Shape `Missing`](#shape-missing)
   - [Shape `MuteRequest`](#shape-muterequest)
@@ -210,14 +229,18 @@ Version\: `1.0`
   - [Shape `StartRequest_Request`](#shape-startrequest_request)
   - [Shape `State`](#shape-state)
   - [Shape `Status`](#shape-status)
+  - [Shape `Step`](#shape-step)
+  - [Shape `StepResult`](#shape-stepresult)
   - [Shape `Support`](#shape-support)
   - [Shape `SupportEntry`](#shape-supportentry)
   - [Shape `Switch`](#shape-switch)
+  - [Shape `TargetKind`](#shape-targetkind)
   - [Shape `TokenKind`](#shape-tokenkind)
   - [Shape `TokenResult`](#shape-tokenresult)
   - [Shape `Trigger`](#shape-trigger)
   - [Shape `UnmuteRequest`](#shape-unmuterequest)
   - [Shape `Upstream`](#shape-upstream)
+  - [Shape `Verb`](#shape-verb)
   - [Shape `VersionAnswer`](#shape-versionanswer)
   - [Shape `View_LeftOut`](#shape-view_leftout)
   - [Shape `View_Log`](#shape-view_log)
@@ -289,7 +312,7 @@ A List row's query takes `cursor` (at most 1,416 bytes) and `limit` (1 to 200, 5
 
 `offset` is the count of items before the page's first and `total` the count matching the query at this read, at most 999,999,999,999,999. `prev_cursor` is absent exactly when `offset` is 0, and `next_cursor` exactly when the page ends at `total`. A `prev_cursor` answers the `limit` items before the page in list order, or the first page when fewer precede it. The server refuses, as `internal_error`, a page that breaks these rules, a page holding more items than the request's `limit`, and a page with no items that names a `next_cursor`, which a client following cursors would read forever.
 
-A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
+A cursor is a [go/sealed](https://github.com/cplieger/go/tree/dev/core/sealed) value that expires in 24 hours\: its payload is a direction byte and a position of at most 1,024 bytes, so a cursor is at most `sealed.ExpiringLen(1 + 1,024)`, 1,416 bytes. Its purpose binds it to the row's name and the route the API registers it at (its method and full path, including any prefix the row is served under), the values of the row's path wildcards as routed, the query parameters other than the page's as `url.ParseQuery` gives them, before they convert to the row's fields (a declared set sorted, its repeats dropped) and the request headers the row declares as received, on a row that is not `Public` the owner `WithCursorOwner` names for the principal, so only a principal it names the same owner for opens it, and the SHA-256 of the bind\: a value of the structure the handler walks, such as the generation of the table or index it pages, or nil, so a cursor opens only while the bind has the value it was sealed under. A cursor that does not open, being invalid, longer than 1,416 bytes, expired or sealed for other bindings, answers `cursor_invalid`, and the client drops the cursor and reads the list again from its first page\: the same cursor sent again is refused again while its cause holds. Cursors also stop opening after a key rotation, and at a restart when the server keeps no key ([`WithSealer`](https://pkg.go.dev/github.com/cplieger/go/httpwire#WithSealer)). A sealer that holds no key, such as the `Sealer` of a key file not yet created or already closed, answers a list read whose path, query and headers pass their checks `sealing_key_unavailable` (503) before its handler runs and before the cursor's length is checked. When the key is lost after that check, [`OpenCursor`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Call.OpenCursor) answers it to a read that sent a cursor. The client retries with the same cursor after the wait; the code is `no_effect` and `pre_lookup`, and every `List` row's union holds it. No other row holds it. A key lost once the cursor is open, or on a read that sent none, makes `SealNext` and `SealPrev` return an error. A handler that returns it answers `internal_error` unless the server maps that error. A handler that answers a success without opening the cursor its request sent, or a `cursor_invalid` or `sealing_key_unavailable` that `OpenCursor` did not issue, answers `internal_error`.
 
 [`Seal`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Seal) and [`Open`](https://pkg.go.dev/github.com/cplieger/go/httpwire#Open) use the same sealer for a handle bound to one purpose and one credential, which opens until the ttl `Seal` was given.
 
@@ -421,6 +444,96 @@ Errors of actions.list
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+## Area `batches`
+
+One press for up to 50 things. They are done one after the other, with a second between two, and each is an entry of the action log. It ends early when somebody stops it, when the sign-in or the key that started it ends or loses the right, and when forge-scout stops. It never goes on by itself after that.
+
+### `POST /api/batches/act` batches.act
+
+Do one thing to several
+
+Closes, reopens or labels pull requests and issues, runs failed checks and runs again, or switches workflows on. Each one goes as its own call does it, such as pulls.close. The answer comes at once, and jobs.get says how each ended. One that is refused does not stop the others. While a job runs, no other one starts.
+
+Access\: an API key with scope `triage`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `triage` or `key` (HTTP bearer) with scope `triage`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`ManyRequest`](#shape-manyrequest)
+
+Parameters of batches.act
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of batches.act
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`JobStarted`](#shape-jobstarted) |
+
+Errors of batches.act
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`step_mismatch`](#errors), [`nothing_to_do`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`job_running`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `POST /api/batches/merge` batches.merge
+
+Merge several pull requests
+
+Merges pull requests, has them merged once their checks pass, or takes that back. Each one goes as pulls.merge, pulls.arm or pulls.cancel\_auto\_merge does it, with the commit and the branch the person saw. jobs.get says how each ended, and has the result pending where its site finishes a merge later.
+
+Access\: an API key with scope `merge`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `merge` or `key` (HTTP bearer) with scope `merge`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`MergeManyRequest`](#shape-mergemanyrequest)
+
+Parameters of batches.merge
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of batches.merge
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`JobStarted`](#shape-jobstarted) |
+
+Errors of batches.merge
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`job_running`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ## Area `capabilities`
 
@@ -1415,6 +1528,125 @@ Errors of issues.reopen
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
+## Area `jobs`
+
+What was started for several things at once, and how far it is.
+
+### `POST /api/jobs/{id}/cancel` jobs.cancel
+
+Stop a job
+
+It stops before its next thing, so the answer can still say running. What was sent stays done. The sign-in or the key that started it can do this, and whoever has the right to change the settings.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Parameters of jobs.cancel
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of jobs.cancel
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Job`](#shape-job) |
+
+Errors of jobs.cancel
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`job_not_owned`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`job_not_cancellable`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `GET /api/jobs/{id}` jobs.get
+
+Read a job
+
+How each of its things went. not\_sent is one that was not reached, yet or for good.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `act`
+
+Parameters of jobs.get
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+
+Answers of jobs.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`JobDetail`](#shape-jobdetail) |
+
+Errors of jobs.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`job_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `GET /api/jobs` jobs.list
+
+List the jobs
+
+The one that runs and those that have ended, the newest first. The last 100 are kept, for 90 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `act`
+
+Parameters of jobs.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+| `kind` | query | no | array of [`JobKind`](#shape-jobkind) | `0` to `20` items; one name=value per element | |
+
+Answers of jobs.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_Job`](#shape-list_job) |
+
+Errors of jobs.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
 
 ## Area `needs`
 
@@ -3019,6 +3251,10 @@ Every error code
 | `internal_not_run` | 500 | yes | yes | | [the error envelope](#the-error-envelope) | The server failed before running the request, and nothing ran. Retry it; if it fails again, report its request id. |
 | `invalid_body` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the fields the error names, then send the request again. |
 | `invalid_path` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Check the path's values; nothing is served at them. |
+| `job_not_cancellable` | 409 | yes | no | `act` | [the error envelope](#the-error-envelope) | It has ended. jobs.get says how. |
+| `job_not_owned` | 403 | yes | no | `act` | [the error envelope](#the-error-envelope) | Ask who started it, or somebody with the right to change the settings. |
+| `job_running` | 409 | yes | no | `act` | [the error envelope](#the-error-envelope) | Wait for the end of the one that runs, or stop it\: jobs.list has it. |
+| `job_unknown` | 404 | yes | no | `act` | [the error envelope](#the-error-envelope) | Read jobs.list again\: no job has this id. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `need_unknown` | 404 | yes | no | `view` | [the error envelope](#the-error-envelope) | Read needs.list again\: this reason is gone, or holds for something newer. |
@@ -3037,6 +3273,7 @@ Every error code
 | `site_refused` | 409 | yes | no | `act` | [the error envelope](#the-error-envelope) | Open it at its site to see why\: reason has the site's answer in one word. |
 | `site_unreachable` | 502 | yes | no | `act` | [the error envelope](#the-error-envelope) | Try again later\: the site did not answer, and nothing was done. |
 | `stale_version` | 412 | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
+| `step_mismatch` | 400 | yes | no | `act` | [the error envelope](#the-error-envelope) | Name only what the verb works on\: the offers of a row say which calls that is. |
 | `store_damaged` | 503 | yes | no | | [the error envelope](#the-error-envelope) | The server cannot read its data. Restore a backup, then send the request again. |
 | `store_failed` | 503 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Nothing was written\: the app is stopping or its store failed; send the request again once it runs. |
 | `store_full` | 507 | yes | no | | [the error envelope](#the-error-envelope) | The disk with the server's data is full. Free some space on it, then send the request again. |
@@ -3246,6 +3483,20 @@ Members of ClosedValue
 | --- | --- | --- | --- |
 | `code` | string | yes | |
 | `value` | any JSON value | yes | |
+
+### Shape `Counts`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Counts
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `done` | integer | yes | `0` to `1099511627776` |
+| `not_sent` | integer | yes | `0` to `1099511627776` |
+| `pending` | integer | yes | `0` to `1099511627776` |
+| `refused` | integer | yes | `0` to `1099511627776` |
+| `unknown` | integer | yes | `0` to `1099511627776` |
 
 ### Shape `Credential`
 
@@ -3750,6 +4001,83 @@ Members of Item
 
 Type\: one of `"open"`, `"closed"`, `"merged"`, `"unknown"`
 
+### Shape `Job`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Job
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `cancellable` | boolean | yes | |
+| `counts` | [`Counts`](#shape-counts) | yes | |
+| `ended_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | string | yes | `1` to `400` bytes |
+| `kind` | [`JobKind`](#shape-jobkind) | yes | |
+| `reason` | string | no | at most `4096` bytes |
+| `started_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `state` | [`JobState`](#shape-jobstate) | yes | |
+| `verb` | string | yes | at most `4096` bytes |
+| `who` | string | yes | at most `4096` bytes |
+
+### Shape `JobDetail`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobDetail
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `cancellable` | boolean | yes | |
+| `counts` | [`Counts`](#shape-counts) | yes | |
+| `ended_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `id` | string | yes | `1` to `400` bytes |
+| `kind` | [`JobKind`](#shape-jobkind) | yes | |
+| `reason` | string | no | at most `4096` bytes |
+| `started_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `state` | [`JobState`](#shape-jobstate) | yes | |
+| `steps` | array of [`JobStep`](#shape-jobstep) or null | yes | `0` to `50` items |
+| `verb` | string | yes | at most `4096` bytes |
+| `who` | string | yes | at most `4096` bytes |
+
+### Shape `JobKind`
+
+Type\: one of `"act"`, `"merge"`
+
+### Shape `JobStarted`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobStarted
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `id` | string | yes | `1` to `400` bytes |
+| `kind` | [`JobKind`](#shape-jobkind) | yes | |
+| `state` | [`JobState`](#shape-jobstate) | yes | |
+| `verb` | string | yes | at most `4096` bytes |
+
+### Shape `JobState`
+
+Type\: one of `"running"`, `"done"`, `"cancelled"`, `"interrupted"`
+
+### Shape `JobStep`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of JobStep
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `action` | string | no | `1` to `400` bytes |
+| `kind` | [`TargetKind`](#shape-targetkind) | yes | |
+| `reason` | string | no | at most `4096` bytes |
+| `repository` | string | no | at most `4096` bytes |
+| `result` | [`StepResult`](#shape-stepresult) | yes | |
+| `target` | string | yes | `1` to `400` bytes |
+| `title` | string | no | at most `4096` bytes |
+| `url` | string | no | at most `4096` bytes |
+
 ### Shape `Kept`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3912,6 +4240,20 @@ Members of List\_Item
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `List_Job`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_Job
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`Job`](#shape-job) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `List_OwnerRow`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4002,6 +4344,31 @@ Members of LogInput
 | --- | --- | --- | --- |
 | `level` | [`Level`](#shape-level) | yes | |
 
+### Shape `ManyRequest`
+
+A member not listed here is refused.
+
+Members of ManyRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `add` | array of string or null | no | `0` to `20` items |
+| `remove` | array of string or null | no | `0` to `20` items |
+| `steps` | array of [`Step`](#shape-step) | yes | `1` to `50` items |
+| `verb` | [`Verb`](#shape-verb) | yes | |
+
+### Shape `MergeManyRequest`
+
+A member not listed here is refused.
+
+Members of MergeManyRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `later_commits` | boolean | no | |
+| `steps` | array of [`MergeStep`](#shape-mergestep) | yes | `1` to `50` items |
+| `verb` | [`MergeVerb`](#shape-mergeverb) | yes | |
+
 ### Shape `MergeRequest`
 
 A member not listed here is refused.
@@ -4013,6 +4380,23 @@ Members of MergeRequest
 | `head` | string | yes | `7` to `64` bytes |
 | `method` | [`Method`](#shape-method) | no | |
 | `target` | string | yes | `1` to `1024` bytes |
+
+### Shape `MergeStep`
+
+A member not listed here is refused.
+
+Members of MergeStep
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `head` | string | yes | `7` to `64` bytes |
+| `id` | string | yes | `1` to `400` bytes |
+| `method` | [`Method`](#shape-method) | no | |
+| `target` | string | yes | `1` to `1024` bytes |
+
+### Shape `MergeVerb`
+
+Type\: one of `"merge"`, `"arm"`, `"cancel_auto_merge"`
 
 ### Shape `Method`
 
@@ -4559,6 +4943,22 @@ Members of Status
 | `version` | string | yes | at most `4096` bytes |
 | `waiting` | [`Waiting`](#shape-waiting) | yes | |
 
+### Shape `Step`
+
+A member not listed here is refused.
+
+Members of Step
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `head` | string | no | `7` to `64` bytes |
+| `id` | string | yes | `1` to `400` bytes |
+| `kind` | [`TargetKind`](#shape-targetkind) | yes | |
+
+### Shape `StepResult`
+
+Type\: one of `"not_sent"`, `"pending"`, `"done"`, `"refused"`, `"unknown"`
+
 ### Shape `Support`
 
 Type\: one of `"unknown"`, `"yes"`, `"no"`
@@ -4578,6 +4978,10 @@ Members of SupportEntry
 ### Shape `Switch`
 
 Type\: one of `"on"`, `"off_inactivity"`, `"deleted"`, `"other"`
+
+### Shape `TargetKind`
+
+Type\: one of `"pull_request"`, `"issue"`, `"run"`, `"workflow"`
 
 ### Shape `TokenKind`
 
@@ -4620,6 +5024,10 @@ Members of Upstream
 | --- | --- | --- | --- |
 | `service` | string | yes | |
 | `status` | integer | no | `100` to `599` |
+
+### Shape `Verb`
+
+Type\: one of `"close"`, `"reopen"`, `"labels"`, `"rerun_failed"`, `"enable"`
 
 ### Shape `VersionAnswer`
 

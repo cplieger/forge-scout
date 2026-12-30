@@ -17,7 +17,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
-	"github.com/cplieger/go/errcode"
+	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
@@ -111,7 +111,7 @@ func over(t *testing.T, kind, web string, owners []string, client func() *forgea
 	done := make(chan struct{})
 	go func() { defer close(done); _ = rounds.Run(ctx) }()
 	t.Cleanup(func() { stop(); <-done })
-	s := New(t.Context(), &Service{Store: store, Open: open, Rounds: rounds, Who: func(context.Context) string { return "kim" }, Logger: quiet})
+	s := New(t.Context(), &Service{Store: store, Open: open, Rounds: rounds, Who: func(context.Context) string { return "kim" }, May: func(context.Context, string) (bool, error) { return true, nil }, Logger: quiet})
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		_, err := store.ItemAt(t.Context(), c.Site, "11", forge.KindPullRequest, 2)
 		if st, _ := rounds.Standing(c.ID); err == nil && !st.Read.IsZero() {

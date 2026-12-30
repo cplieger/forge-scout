@@ -10,7 +10,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/forgeapi/forgewire"
-	"github.com/cplieger/go/textsafe"
+	"github.com/cplieger/go/core/textsafe"
 )
 
 // Name is what people call a connection.

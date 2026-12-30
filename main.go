@@ -14,8 +14,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
-	"github.com/cplieger/go/slogx"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".

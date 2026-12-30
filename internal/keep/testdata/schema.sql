@@ -19,6 +19,17 @@ CREATE TABLE actions(
   reason      text    not null,
   ticket      text    not null
 ) strict;
+CREATE TABLE batches(
+  id        integer primary key autoincrement,
+  kind      text    not null,
+  verb      text    not null,
+  who       text    not null,
+  owner     text    not null,
+  began_at  integer not null,
+  ended_at  integer,
+  state     text    not null check(state in ('running', 'done', 'cancelled', 'interrupted')),
+  reason    text    not null
+) strict;
 CREATE TABLE connection_owners(
   connection integer not null references connections on delete cascade,
   owner      text    not null,
@@ -206,6 +217,16 @@ CREATE TABLE sites(
   web        text not null unique,
   created_at integer not null
 ) strict;
+CREATE TABLE steps(
+  batch  integer not null references batches(id) on delete cascade,
+  place  integer not null,
+  kind   text    not null,
+  target text    not null,
+  action integer not null,
+  result text    not null check(result in ('not_sent', 'pending', 'done', 'refused', 'unknown')),
+  reason text    not null,
+  primary key(batch, place)
+) strict, without rowid;
 CREATE TABLE usage(
   site    text    not null,
   kind    integer not null,
