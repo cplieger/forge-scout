@@ -160,6 +160,9 @@ func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 		FindingsOf(forge.FindingCode, r.Ref), FindingsOf(forge.FindingDependency, r.Ref), FindingsOf(forge.FindingSecret, r.Ref)); err != nil {
 		return err
 	}
+	if err := putAway(ctx, tx, `r.site = ?1 and r.repository = ?2 and not exists(select 1 from repository_owners where site = ?1 and number = ?2)`, site, r.ForgeID); err != nil {
+		return err
+	}
 	for _, q := range []string{
 		`delete from repositories where site = ?1 and number = ?2 and not exists(select 1 from repository_owners where site = ?1 and number = ?2)`,
 		`delete from workflow_off_since where site = ?1 and repository = ?2 and not exists(select 1 from repositories where site = ?1 and number = ?2)`,

@@ -17,9 +17,11 @@ import (
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forge-scout/internal/wirespec"
 	"github.com/cplieger/forgeapi/forgewire"
+	"github.com/cplieger/go/chartdata/v2"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
 )
@@ -66,7 +68,7 @@ func generate(ctx context.Context, root string) error {
 			wiregen.StringEnum[connections.Credential](), wiregen.StringEnum[connections.State](),
 			wiregen.StringEnum[view.Reason](), wiregen.StringEnum[view.Band](), wiregen.StringEnum[view.Kind](), wiregen.StringEnum[view.Severity](),
 			wiregen.StringEnum[view.Known](), wiregen.StringEnum[view.Result](), wiregen.StringEnum[view.Sort](), wiregen.StringEnum[view.Trigger](), wiregen.StringEnum[view.Switch](), wiregen.StringEnum[view.FindingKind](),
-			wiregen.StringEnum[act.Outcome](), wiregen.StringEnum[act.JobKind](), wiregen.StringEnum[act.JobState](), wiregen.StringEnum[act.StepResult](), wiregen.StringEnum[act.Verb](), wiregen.StringEnum[act.MergeVerb](), wiregen.StringEnum[act.TargetKind](), wiregen.StringEnum[view.Method](), wiregen.StringEnum[view.Feature](), wiregen.StringEnum[view.Offered](), wiregen.StringEnum[view.Missing](), wiregen.StringEnum[act.ItemState](), wiregen.StringEnum[settings.RuleKind](), wiregen.StringEnum[settings.RuleDraft](), wiregen.StringEnum[settings.Level](), wiregen.StringEnum[settingsapi.SecretState](),
+			wiregen.StringEnum[act.Outcome](), wiregen.StringEnum[view.SplitBy](), wiregen.StringEnum[chartdata.FrameType](), wiregen.StringEnum[chartdata.FrameAxis](), wiregen.StringEnum[measure.ReadState](), wiregen.StringEnum[act.JobKind](), wiregen.StringEnum[act.JobState](), wiregen.StringEnum[act.StepResult](), wiregen.StringEnum[act.Verb](), wiregen.StringEnum[act.MergeVerb](), wiregen.StringEnum[act.TargetKind](), wiregen.StringEnum[view.Method](), wiregen.StringEnum[view.Feature](), wiregen.StringEnum[view.Offered](), wiregen.StringEnum[view.Missing](), wiregen.StringEnum[act.ItemState](), wiregen.StringEnum[settings.RuleKind](), wiregen.StringEnum[settings.RuleDraft](), wiregen.StringEnum[settings.Level](), wiregen.StringEnum[settingsapi.SecretState](),
 			wiregen.StringEnum[forgewire.Support](), wiregen.StringEnum[forgewire.TokenKind](), wiregen.StringEnum[forgewire.EvidenceSource](), wiregen.StringEnum[forgewire.OwnerKind](),
 			wiregen.StringEnum[forgewire.Family](), wiregen.StringEnum[forgewire.Product](), wiregen.StringEnum[forgewire.DeviceStatus](),
 		},

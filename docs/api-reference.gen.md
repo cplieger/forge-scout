@@ -88,6 +88,10 @@ Version\: `1.0`
   - [`PUT /api/settings/reading` settings.reading.save](#put-apisettingsreading-settingsreadingsave)
   - [`POST /api/settings/reading/check` settings.reading.save.check](#post-apisettingsreadingcheck-settingsreadingsavecheck)
   - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections)
+- [Area `stats`](#area-stats)
+  - [`GET /api/stats/open` stats.open](#get-apistatsopen-statsopen)
+  - [`GET /api/stats/repositories` stats.repositories](#get-apistatsrepositories-statsrepositories)
+  - [`GET /api/stats/runs` stats.runs](#get-apistatsruns-statsruns)
 - [Area `status`](#area-status)
   - [`GET /api/status` status.get](#get-apistatus-statusget)
 - [Area `workflows`](#area-workflows)
@@ -101,6 +105,7 @@ Version\: `1.0`
   - [Shape `AppRequest`](#shape-apprequest)
   - [Shape `ArmRequest`](#shape-armrequest)
   - [Shape `Band`](#shape-band)
+  - [Shape `BinsFrame`](#shape-binsframe)
   - [Shape `CancelRequest`](#shape-cancelrequest)
   - [Shape `Capability`](#shape-capability)
   - [Shape `CapsDetail`](#shape-capsdetail)
@@ -144,6 +149,11 @@ Version\: `1.0`
   - [Shape `Feature`](#shape-feature)
   - [Shape `Finding`](#shape-finding)
   - [Shape `FindingKind`](#shape-findingkind)
+  - [Shape `FrameAxis`](#shape-frameaxis)
+  - [Shape `FrameNote`](#shape-framenote)
+  - [Shape `FrameRef`](#shape-frameref)
+  - [Shape `FrameSeries`](#shape-frameseries)
+  - [Shape `FrameType`](#shape-frametype)
   - [Shape `Imported`](#shape-imported)
   - [Shape `Item`](#shape-item)
   - [Shape `ItemState`](#shape-itemstate)
@@ -172,6 +182,7 @@ Version\: `1.0`
   - [Shape `List_OwnerRow`](#shape-list_ownerrow)
   - [Shape `List_Pull`](#shape-list_pull)
   - [Shape `List_Repository`](#shape-list_repository)
+  - [Shape `List_RepositoryStats`](#shape-list_repositorystats)
   - [Shape `List_Run`](#shape-list_run)
   - [Shape `List_Workflow`](#shape-list_workflow)
   - [Shape `Log`](#shape-log)
@@ -199,6 +210,8 @@ Version\: `1.0`
   - [Shape `Progress`](#shape-progress)
   - [Shape `Pull`](#shape-pull)
   - [Shape `RangeUnit`](#shape-rangeunit)
+  - [Shape `Read`](#shape-read)
+  - [Shape `ReadState`](#shape-readstate)
   - [Shape `Reading`](#shape-reading)
   - [Shape `ReadingInput`](#shape-readinginput)
   - [Shape `Reason`](#shape-reason)
@@ -206,6 +219,7 @@ Version\: `1.0`
   - [Shape `RemoveResult`](#shape-removeresult)
   - [Shape `Repository`](#shape-repository)
   - [Shape `RepositoryLabel`](#shape-repositorylabel)
+  - [Shape `RepositoryStats`](#shape-repositorystats)
   - [Shape `Request`](#shape-request)
   - [Shape `RerunRequest`](#shape-rerunrequest)
   - [Shape `Result`](#shape-result)
@@ -224,8 +238,10 @@ Version\: `1.0`
   - [Shape `SectionState`](#shape-sectionstate)
   - [Shape `Sections`](#shape-sections)
   - [Shape `SeenRequest`](#shape-seenrequest)
+  - [Shape `SeriesFrame`](#shape-seriesframe)
   - [Shape `Severity`](#shape-severity)
   - [Shape `Sort`](#shape-sort)
+  - [Shape `SplitBy`](#shape-splitby)
   - [Shape `StartRequest_Request`](#shape-startrequest_request)
   - [Shape `State`](#shape-state)
   - [Shape `Status`](#shape-status)
@@ -3079,6 +3095,132 @@ Errors of settings.sections
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+## Area `stats`
+
+The runs and what is open, day by day, as charts take them.
+
+### `GET /api/stats/open` stats.open
+
+Count what is open day by day
+
+A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A day on which forge-scout did not run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `view`
+
+Parameters of stats.open
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `days` | query | no | integer | `1` to `90` | |
+| `zone` | query | no | string | at most `4096` bytes | |
+| `site` | query | no | string | at most `4096` bytes | |
+
+Answers of stats.open
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`SeriesFrame`](#shape-seriesframe) |
+
+Errors of stats.open
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `GET /api/stats/repositories` stats.repositories
+
+Count the runs of each repository
+
+How often the workflows of each repository ran and failed, those with the most failures on the default branch first. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `view`
+
+Parameters of stats.repositories
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `days` | query | no | integer | `1` to `90` | |
+| `zone` | query | no | string | at most `4096` bytes | |
+| `site` | query | no | string | at most `4096` bytes | |
+| `owner` | query | no | string | at most `4096` bytes | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of stats.repositories
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_RepositoryStats`](#shape-list_repositorystats) |
+
+Errors of stats.repositories
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+### `GET /api/stats/runs` stats.runs
+
+Count the runs day by day
+
+A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again counts once, as it went last. read says so while the runs of the last days are still being read for the first time. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `view`
+
+Parameters of stats.runs
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `by` | query | no | [`SplitBy`](#shape-splitby) | | |
+| `result` | query | no | array of [`Result`](#shape-result) | `0` to `20` items; one name=value per element | |
+| `days` | query | no | integer | `1` to `90` | |
+| `zone` | query | no | string | at most `4096` bytes | |
+| `site` | query | no | string | at most `4096` bytes | |
+| `owner` | query | no | string | at most `4096` bytes | |
+| `repository` | query | no | string | at most `4096` bytes | |
+
+Answers of stats.runs
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`BinsFrame`](#shape-binsframe) |
+
+Errors of stats.runs
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
 ## Area `status`
 
 How it stands, in a few numbers.
@@ -3283,6 +3425,7 @@ Every error code
 | `unsupported_media_type` | 415 | yes | yes | | [the error envelope](#the-error-envelope) | Send the body as JSON, with Content-Type\: application/json. |
 | `upload_over_cap` | 413 | no | no | | [the error envelope](#the-error-envelope) | The body went over its cap while the request ran, so part of it may have taken effect. Read the result, then send a smaller body. |
 | `wire_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Reload the page, or update the program\: it was built for a version of the API this server does not have. |
+| `zone_unknown` | 400 | yes | no | `view` | [the error envelope](#the-error-envelope) | Name a zone as Europe/Paris does. |
 
 ## Shapes
 
@@ -3359,6 +3502,28 @@ Members of ArmRequest
 ### Shape `Band`
 
 Type\: one of `"broken"`, `"decide"`, `"stale"`
+
+### Shape `BinsFrame`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of BinsFrame
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `axis` | [`FrameAxis`](#shape-frameaxis) | yes | |
+| `domain` | array of number | no | |
+| `name` | string | yes | |
+| `notes` | array of [`FrameNote`](#shape-framenote) | no | |
+| `open` | boolean | no | |
+| `read` | [`Read`](#shape-read) | no | |
+| `refs` | array of [`FrameRef`](#shape-frameref) | no | |
+| `resets` | array of integer | no | |
+| `series` | array of [`FrameSeries`](#shape-frameseries) or null | yes | |
+| `type` | `"bins"` | yes | |
+| `unit` | string | yes | |
+| `x1` | array of number or null | yes | |
+| `x2` | array of number or null | yes | |
 
 ### Shape `CancelRequest`
 
@@ -3958,6 +4123,47 @@ Members of Finding
 
 Type\: one of `"code"`, `"dependency"`, `"secret"`
 
+### Shape `FrameAxis`
+
+Type\: one of `"time"`, `"value"`
+
+### Shape `FrameNote`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of FrameNote
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `at` | number | yes | |
+| `key` | string | yes | |
+
+### Shape `FrameRef`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of FrameRef
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `key` | string | yes | |
+| `value` | number | yes | |
+
+### Shape `FrameSeries`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of FrameSeries
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `key` | string | yes | |
+| `values` | array of number or null or null | yes | |
+
+### Shape `FrameType`
+
+Type\: one of `"series"`, `"bins"`, `"categories"`, `"boxes"`, `"points"`, `"grid"`, `"calendar"`, `"tree"`, `"flow"`, `"events"`, `"states"`, `"value"`
+
 ### Shape `Imported`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4297,6 +4503,20 @@ Members of List\_Repository
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `List_RepositoryStats`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_RepositoryStats
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`RepositoryStats`](#shape-repositorystats) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `List_Run`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4616,6 +4836,22 @@ Members of Pull
 
 Type\: one of `"value"`, `"characters"`, `"bytes"`, `"items"`
 
+### Shape `Read`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Read
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `as_of` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `reason` | string | no | |
+| `state` | [`ReadState`](#shape-readstate) | yes | |
+
+### Shape `ReadState`
+
+Type\: one of `"complete"`, `"partial"`, `"blind"`, `"unread"`, `"unsupported"`, `"excluded"`
+
 ### Shape `Reading`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4703,6 +4939,20 @@ Members of RepositoryLabel
 | `color` | string | yes | at most `7` bytes |
 | `description` | string | yes | at most `4096` bytes |
 | `name` | string | yes | at most `4096` bytes |
+
+### Shape `RepositoryStats`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RepositoryStats
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `failed` | integer | yes | `0` to `1099511627776` |
+| `failed_on_default` | integer | yes | `0` to `1099511627776` |
+| `repository` | string | yes | at most `4096` bytes |
+| `runs` | integer | yes | `0` to `1099511627776` |
+| `site` | string | yes | at most `4096` bytes |
 
 ### Shape `Request`
 
@@ -4908,6 +5158,26 @@ Members of SeenRequest
 | --- | --- | --- | --- |
 | `at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
+### Shape `SeriesFrame`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SeriesFrame
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `domain` | array of number | no | |
+| `name` | string | yes | |
+| `notes` | array of [`FrameNote`](#shape-framenote) | no | |
+| `open` | boolean | no | |
+| `read` | [`Read`](#shape-read) | no | |
+| `refs` | array of [`FrameRef`](#shape-frameref) | no | |
+| `resets` | array of integer | no | |
+| `series` | array of [`FrameSeries`](#shape-frameseries) or null | yes | |
+| `type` | `"series"` | yes | |
+| `unit` | string | yes | |
+| `x` | array of number or null | yes | |
+
 ### Shape `Severity`
 
 Type\: one of `"critical"`, `"high"`, `"medium"`, `"low"`, `"info"`, `"unknown"`
@@ -4915,6 +5185,10 @@ Type\: one of `"critical"`, `"high"`, `"medium"`, `"low"`, `"info"`, `"unknown"`
 ### Shape `Sort`
 
 Type\: one of `"-updated"`, `"updated"`, `"-created"`, `"created"`, `"title"`, `"-title"`, `"repository"`, `"-repository"`
+
+### Shape `SplitBy`
+
+Type\: one of `"result"`, `"owner"`, `"repository"`
 
 ### Shape `StartRequest_Request`
 

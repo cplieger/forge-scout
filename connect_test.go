@@ -377,6 +377,37 @@ func TestWhatWaitsIsListed(t *testing.T) {
 	if s := stands(); s.Version != version || s.Waiting.Decide != 2 || s.Waiting.Broken+s.Waiting.Stale != 0 || s.Connections != 1 || s.Troubled != 0 {
 		t.Errorf("the status = %+v", s)
 	}
+	opened := func(what string, issues, waiting float64) {
+		t.Helper()
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			var open struct {
+				Series []struct {
+					Key    string
+					Values []*float64
+				}
+			}
+			a := p.do(t, http.MethodGet, "/stats/open?days=2&zone=Europe/Paris", nil, &open)
+			if a.status != http.StatusOK || len(open.Series) != 3 || len(open.Series[1].Values) != 2 {
+				t.Fatalf("what is open = %d %s", a.status, a.body)
+			}
+			if n := open.Series[1].Values[1]; n != nil && *n == issues && *open.Series[2].Values[1] == waiting {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%s: %s, want %v issues and %v waiting", what, a.body, issues, waiting)
+			}
+		}
+	}
+	opened("at first", 2, 2)
+	if a := p.do(t, http.MethodGet, "/stats/runs?zone=Nowhere", nil, nil); a.status != http.StatusBadRequest || a.code(t) != "zone_unknown" {
+		t.Errorf("a zone nobody knows = %d %s", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodGet, "/stats/runs?by=repository", nil, nil); a.status != http.StatusOK || !strings.Contains(a.body, `"type":"bins"`) {
+		t.Errorf("the runs = %d %s", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodGet, "/stats/repositories?days=90", nil, nil); a.status != http.StatusOK {
+		t.Errorf("the repositories = %d %s", a.status, a.body)
+	}
 	if one := needs("?limit=1"); len(one.Items) != 1 || one.Total != 2 {
 		t.Errorf("a page of one = %+v", one)
 	}
@@ -396,6 +427,10 @@ func TestWhatWaitsIsListed(t *testing.T) {
 	if left, muted := needs(""), needs("?muted=true"); left.Total != 1 || muted.Total != 1 || muted.Items[0].ID != first.ID || muted.Items[0].MutedBy != "kim@example.org" {
 		t.Errorf("after the mute: %+v, muted %+v", left, muted)
 	}
+	if a := p.do(t, http.MethodPost, "/connections/refresh", m{}, nil); a.status/100 != 2 {
+		t.Fatalf("a refresh = %d %s", a.status, a.body)
+	}
+	opened("after the mute", 2, 1)
 	if s := stands(); s.Waiting.Decide != 1 {
 		t.Errorf("the status after the mute = %+v, want one waiting", s)
 	}

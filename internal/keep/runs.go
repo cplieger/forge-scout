@@ -3,6 +3,7 @@ package keep
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"time"
 
@@ -83,6 +84,9 @@ func (s *Store) SaveRuns(ctx context.Context, site int64, asked time.Time, runs 
 // saveRun writes a run. One started again keeps how it went before until the new
 // attempt passes or fails.
 func saveRun(ctx context.Context, tx *sqlitestore.Tx, site int64, asked time.Time, v *forge.Run) (int64, error) {
+	if err := exec(ctx, tx, `delete from past_runs where site = ? and repository = ? and id = ?`, site, v.RepoID, v.ID); err != nil {
+		return 0, err
+	}
 	res, err := tx.ExecContext(ctx, `insert into runs(site, repository, id, workflow, name, branch, head, url, started_by, verdict, waiting, version, created_at, started_at, judged, asked_at)
 		values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
 		on conflict(site, repository, id) do update set workflow = excluded.workflow, name = excluded.name, branch = excluded.branch, head = excluded.head,
@@ -103,7 +107,7 @@ func saveRun(ctx context.Context, tx *sqlitestore.Tx, site int64, asked time.Tim
 // DropRun ends a run its site no longer has.
 func (s *Store) DropRun(ctx context.Context, site, repository, id int64) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if _, err := tx.ExecContext(ctx, `delete from runs where site = ? and repository = ? and id = ?`, site, repository, id); err != nil {
+		if err := putAway(ctx, tx, `r.site = ? and r.repository = ? and r.id = ?`, site, repository, id); err != nil {
 			return err
 		}
 		_, err := tx.Changed(ctx, ChangedRuns)
@@ -119,14 +123,17 @@ const (
 	runLife = 10 * 24 * time.Hour
 )
 
-// DropOldRuns ends the runs at site that are too old to change anything.
+// DropOldRuns ends the runs at site that are too old to change anything, and what
+// the statistics have counted for long enough.
 func (s *Store) DropOldRuns(ctx context.Context, site int64, now time.Time) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := tx.ExecContext(ctx, `delete from runs where site = ?1 and (coalesce(started_at, created_at, asked_at) < ?2
-			or coalesce(started_at, created_at, asked_at) < ?3 and verdict <> 'pending' and not (started_by = 'other' and (version = 1
-				or branch = (select p.default_branch from repositories p where p.site = runs.site and p.number = runs.repository))))`,
-			site, now.Add(-judgingLife).UnixMilli(), now.Add(-runLife).UnixMilli())
-		return err
+		return errors.Join(
+			putAway(ctx, tx, `r.site = ?1 and (`+beganAt+` < ?2 or `+beganAt+` < ?3 and r.verdict <> 'pending' and not (r.started_by = 'other' and (r.version = 1
+				or r.branch = (select d.default_branch from repositories d where d.site = r.site and d.number = r.repository))))`,
+				site, now.Add(-judgingLife).UnixMilli(), now.Add(-runLife).UnixMilli()),
+			exec(ctx, tx, `delete from past_runs where started_at < ?`, now.Add(-HistoryLife).UnixMilli()),
+			changed(ctx, tx, ChangedHistory),
+		)
 	})
 }
 

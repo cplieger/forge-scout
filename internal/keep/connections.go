@@ -270,6 +270,9 @@ func endConnection(ctx context.Context, tx *sqlitestore.Tx, c *Connection) error
 	if err := exec(ctx, tx, `delete from connections where id = ?`, c.ID); err != nil {
 		return err
 	}
+	if err := putAway(ctx, tx, `r.site = ?1 and not exists(select 1 from repository_owners o where o.site = ?1 and o.number = r.repository)`, c.Site); err != nil {
+		return err
+	}
 	for _, q := range orphans {
 		if err := exec(ctx, tx, q, c.Site); err != nil {
 			return err

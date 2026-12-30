@@ -146,6 +146,29 @@ CREATE TABLE mutes(
   gone_at    integer,
   unique(site, repository, kind, number, workflow, branch, head, finding, reason)
 ) strict;
+CREATE TABLE open_counts(
+  site    integer not null references sites on delete cascade,
+  hour_at integer not null,
+  pulls   integer not null,
+  issues  integer not null,
+  waiting integer not null,
+  primary key(site, hour_at)
+) strict, without rowid;
+CREATE TABLE past_repositories(
+  site   integer not null references sites on delete cascade,
+  number integer not null,
+  path   text    not null,
+  primary key(site, number)
+) strict, without rowid;
+CREATE TABLE past_runs(
+  site       integer not null references sites on delete cascade,
+  repository integer not null,
+  id         integer not null,
+  started_at integer not null,
+  verdict    text    not null,
+  judges     integer not null check(judges in (0, 1)),
+  primary key(site, repository, id)
+) strict, without rowid;
 CREATE TABLE reads(
   connection     integer not null references connections on delete cascade,
   list           text    not null,
@@ -275,6 +298,7 @@ CREATE INDEX connections_by_site on connections(site);
 CREATE INDEX items_by_repository on items(site, repo_number);
 CREATE INDEX kept_by_item on kept(item);
 CREATE INDEX kept_quiet on kept(connection) where quiet > 0;
+CREATE INDEX past_runs_by_time on past_runs(started_at, site, repository, verdict, judges);
 CREATE INDEX repositories_by_ref on repositories(site, ref);
 CREATE INDEX repository_owners_by_repository on repository_owners(site, number);
 CREATE INDEX repository_owners_quiet on repository_owners(site) where quiet = 1;

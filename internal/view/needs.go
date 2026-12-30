@@ -54,12 +54,15 @@ func (v *View) Calls() *httpwire.Adapter {
 	rows, calls = append(rows, row), append(calls, call)
 	counting, counts := v.overview()
 	rows, calls = append(rows, counting...), append(calls, counts...)
+	charts, drawn := v.stats()
+	rows, calls = append(rows, charts...), append(calls, drawn...)
 	seen := wire.Right(access.RightView)
 	seen.Class, seen.Schemes = httpwire.Session, seen.Schemes[:1]
 	return &httpwire.Adapter{
 		Name: adapterName,
 		Specs: map[errcode.Code]httpwire.Spec{
 			codeNeedUnknown: {Status: http.StatusNotFound, Remediation: "Read needs.list again: this reason is gone, or holds for something newer.", NoEffect: true},
+			codeZoneUnknown: {Status: http.StatusBadRequest, Remediation: "Name a zone as Europe/Paris does.", NoEffect: true},
 		},
 		Owners: []*httpwire.Owner{storewire.Owner()},
 		Areas: []httpwire.Area{
@@ -72,6 +75,7 @@ func (v *View) Calls() *httpwire.Adapter {
 			{Name: "repositories", Description: "The repositories that are read."},
 			{Name: "owners", Description: "Whose repositories are read."},
 			{Name: "status", Description: "How it stands, in a few numbers."},
+			{Name: "stats", Description: "The runs and what is open, day by day, as charts take them."},
 			{Name: "capabilities", Description: "What each connected site offers, and why something is missing."},
 		},
 		Endpoints: append(rows, []httpwire.Endpoint{

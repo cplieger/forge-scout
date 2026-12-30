@@ -260,7 +260,19 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		return nil, err
 	}
 	a.later(conns.Close)
-	a.rounds = poll.NewRounds(&poll.Config{Store: own, Open: conns.Open, Modules: modules, Gate: gate, Logger: c.Logger, Choices: func() poll.Choices { return choicesOf(chosen.Now()) }})
+	var lists *view.View
+	a.rounds = poll.NewRounds(&poll.Config{
+		Store: own, Open: conns.Open, Modules: modules, Gate: gate, Logger: c.Logger, Choices: func() poll.Choices { return choicesOf(chosen.Now()) },
+		Read: func(ctx context.Context, site int64) {
+			if failed := lists.Count(ctx, site); failed != nil && ctx.Err() == nil {
+				c.Logger.Warn("view.count.failed", "site", site, "error", failed)
+			}
+		},
+	})
+	lists = &view.View{
+		Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble },
+		LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) },
+	}
 	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
 		level.Set(v.Slog())
 		if counts {
@@ -281,7 +293,6 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	if err != nil {
 		return nil, err
 	}
-	lists := &view.View{Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) }}
 	acts := act.New(ctx, &act.Service{
 		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: c.Logger, Who: func(ctx context.Context) string { _, name := caller(ctx); return name },
 		May: func(ctx context.Context, right string) (bool, error) {

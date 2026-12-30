@@ -29,7 +29,7 @@ const (
 	storeWait = time.Minute
 )
 
-// Config is what Rounds stands on. Every field is required.
+// Config is what Rounds stands on. Every field but the last is required.
 type Config struct {
 	Store *keep.Store
 	// Open opens the client of a connection, which reads and never writes.
@@ -40,6 +40,9 @@ type Config struct {
 	Logger  *slog.Logger
 	// Choices are those of this moment.
 	Choices func() Choices
+	// Read is told of a site after each round that read it, once everything there was
+	// read; nil for nobody.
+	Read func(ctx context.Context, site int64)
 }
 
 // Rounds reads every connection again and again, each in its own time.
@@ -293,6 +296,9 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 	why := trouble(&told, err)
 	if why == "" && all {
 		d.whole = now
+	}
+	if why == "" && !d.whole.IsZero() && d.r.c.Read != nil {
+		d.r.c.Read(ctx, d.at.Site)
 	}
 	wait := d.wait(why, err)
 	d.settle(&told, all, why, wait)
