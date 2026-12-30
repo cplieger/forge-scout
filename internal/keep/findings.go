@@ -90,6 +90,21 @@ func saveFinding(ctx context.Context, tx *sqlitestore.Tx, site int64, f *forge.F
 	return err
 }
 
+// DropForksFindings forgets the findings of the site's forks, which nobody wants to
+// know of. What a person muted of them stays.
+func (s *Store) DropForksFindings(ctx context.Context, site int64) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		res, err := tx.ExecContext(ctx, `delete from findings where site = ?1 and repository in (select number from repositories where site = ?1 and fork)`, site)
+		if err != nil {
+			return err
+		}
+		if n, failed := res.RowsAffected(); failed != nil || n == 0 {
+			return failed
+		}
+		return changed(ctx, tx, ChangedFindings)
+	})
+}
+
 // DropFindings ends findings that their site closed, no longer has or no
 // longer looks for, with their reason and what a person muted of it: one that
 // is opened again is news.

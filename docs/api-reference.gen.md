@@ -1154,7 +1154,7 @@ Errors of issues.close
 
 Change the labels\: issue
 
-Puts the labels add on the issue and takes remove off. A label that its repository does not have is refused, except at GitHub, which makes it.
+Puts the labels add on the issue and takes remove off. A label that its repository does not have is refused.
 
 Access\: an API key with scope `triage`
 
@@ -1191,7 +1191,7 @@ Errors of issues.labels
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`nothing_to_do`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
@@ -1530,7 +1530,7 @@ Errors of pulls.close
 
 Change the labels\: pull request
 
-Puts the labels add on the pull request and takes remove off. A label that its repository does not have is refused, except at GitHub, which makes it.
+Puts the labels add on the pull request and takes remove off. A label that its repository does not have is refused.
 
 Access\: an API key with scope `triage`
 
@@ -1567,7 +1567,7 @@ Errors of pulls.labels
 
 | Status | Codes |
 | --- | --- |
-| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 400 Bad Request | [`nothing_to_do`](#errors), [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
@@ -2583,6 +2583,7 @@ Every error code
 | `need_unknown` | 404 | yes | no | `view` | [the error envelope](#the-error-envelope) | Read needs.list again\: this reason is gone, or holds for something newer. |
 | `non_canonical_path` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Resend the path exactly as the API documents it, with no empty, "." or ".." segment, written or percent-encoded, no percent-encoded "/" or "\\" inside a segment, and every byte but a letter, a digit and -.\_\~\!\$\&'()\*+,;=\:\@ percent-encoded. |
 | `not_found` | 404 | yes | no | | [the error envelope](#the-error-envelope) | Check the path; nothing is served at it. |
+| `nothing_to_do` | 400 | yes | no | `act` | [the error envelope](#the-error-envelope) | Name a label to add or to remove. |
 | `outcome_unknown` | 502 | no | no | | [the error envelope](#the-error-envelope) | The request may have run. Read its result before you send it again. |
 | `person_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs a person's signed-in session. |
 | `rate_limited` | 429 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the Retry-After delay, then retry. |

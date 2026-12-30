@@ -25,6 +25,7 @@ const (
 	codeTargetUnknown   errcode.Code = "target_unknown"
 	codeSiteRefused     errcode.Code = "site_refused"
 	codeSiteUnreachable errcode.Code = "site_unreachable"
+	codeNothingToDo     errcode.Code = "nothing_to_do"
 )
 
 // TargetParams names what an action is on, by the id its list has.
@@ -116,6 +117,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		Specs: map[errcode.Code]httpwire.Spec{
 			codeTargetUnknown:   {Status: http.StatusNotFound, Remediation: "Read the list again: nothing is open under this id.", NoEffect: true},
 			codeSiteRefused:     {Status: http.StatusConflict, Remediation: "Open it at its site to see why: reason has the site's answer in one word.", NoEffect: true},
+			codeNothingToDo:     {Status: http.StatusBadRequest, Remediation: "Name a label to add or to remove.", NoEffect: true},
 			codeSiteUnreachable: {Status: http.StatusBadGateway, Remediation: "Try again later: the site did not answer, and nothing was done.", NoEffect: true},
 		},
 		Owners: []*httpwire.Owner{storewire.Owner()},
@@ -131,7 +133,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		open := map[errcode.Code]httpwire.ReasonSet{codeSiteRefused: {Open: true}, codeSiteUnreachable: {Open: true}}
 		e.Method, e.Access, e.Adapter = http.MethodPost, wire.Right(accounts.RightTriage), name
 		e.Params, e.Response, e.Reasons = reflect.TypeFor[TargetParams](), reflect.TypeFor[Action](), open
-		e.Codes = []errcode.Code{codeTargetUnknown, codeSiteRefused, codeSiteUnreachable, httpwire.CodeOutcomeUnknown}
+		e.Codes = append(e.Codes, codeTargetUnknown, codeSiteRefused, codeSiteUnreachable, httpwire.CodeOutcomeUnknown)
 		a.Endpoints, a.Bindings = append(a.Endpoints, e), append(a.Bindings, b)
 	}
 	for kind, of := range map[forge.Kind]struct{ list, word string }{forge.KindPullRequest: {"pulls", "pull request"}, forge.KindIssue: {"issues", "issue"}} {
@@ -148,9 +150,12 @@ func (s *Service) Calls() *httpwire.Adapter {
 			}))
 		labels, path := act("labels")
 		add(httpwire.Endpoint{
-			Name: labels, Path: path, Request: reflect.TypeFor[LabelsRequest](), Summary: "Change the labels: " + of.word,
-			Description: "Puts the labels add on the " + of.word + " and takes remove off. A label that its repository does not have is refused, except at GitHub, which makes it.",
+			Name: labels, Path: path, Request: reflect.TypeFor[LabelsRequest](), Codes: []errcode.Code{codeNothingToDo}, Summary: "Change the labels: " + of.word,
+			Description: "Puts the labels add on the " + of.word + " and takes remove off. A label that its repository does not have is refused.",
 		}, httpwire.Bind(labels, func(ctx context.Context, c httpwire.Call[TargetParams, none, LabelsRequest, none]) (Action, error) {
+			if len(c.Body.Add)+len(c.Body.Remove) == 0 {
+				return Action{}, &httpwire.Error{Code: codeNothingToDo, Message: "no label is named"}
+			}
 			return answer(s.label(ctx, labels, kind, string(c.Params.ID), texts(c.Body.Add), texts(c.Body.Remove)))
 		}))
 	}
@@ -186,6 +191,9 @@ func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, no
 func answer(a keep.Action, err error) (Action, error) {
 	if errors.Is(err, keep.ErrNoTarget) || errors.Is(err, keep.ErrNoConnection) {
 		err = &httpwire.Error{Code: codeTargetUnknown, Message: "nothing is open under this id"}
+	}
+	if errors.Is(err, keep.ErrNoActor) {
+		err = &httpwire.Error{Code: codeSiteRefused, Reason: "not_seen", Message: "no connected account sees this now"}
 	}
 	if err != nil {
 		return Action{}, err

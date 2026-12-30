@@ -32,7 +32,7 @@ func TestThePartsOfAnID(t *testing.T) {
 			t.Errorf("at(%s) = %d, %s, %d, %v", id, site, repository, number, err)
 		}
 	}
-	for _, id := range []string{"", "1", "1.2", ".2.3", "1.2.", "1.2.x", "x.2.3", "1.2.0", "1.2.-3", ".."} {
+	for _, id := range []string{"", "1", "1.2", ".2.3", "1.2.", "1.2.x", "x.2.3", "1.2.0", "1.2.-3", "1.0.5", ".."} {
 		if _, _, _, err := at(id); !errors.Is(err, keep.ErrNoTarget) {
 			t.Errorf("at(%q) = %v, want no target", id, err)
 		}
@@ -52,6 +52,8 @@ func TestWhyASiteDidNotDoIt(t *testing.T) {
 		"refused":         {err: &forgeapi.Error{Kind: forgeapi.KindForbidden}, code: codeSiteRefused, reason: "forbidden"},
 		"with a code":     {err: &forgeapi.Error{Kind: forgeapi.KindNotMergeable, Code: "x_y"}, code: codeSiteRefused, reason: "x_y"},
 		"a wrong label":   {err: &forgeapi.Error{Kind: forgeapi.KindUpstream, Code: "validation", Status: 422}, code: codeSiteRefused, reason: "validation"},
+		"no such label":   {err: &forgeapi.Error{Kind: forgeapi.KindUpstream, Code: "validation", Status: 200}, code: codeSiteRefused, reason: "validation"},
+		"never sent":      {err: &forgeapi.Error{Kind: forgeapi.KindUnknown, Code: "request_invalid"}, code: codeSiteRefused, reason: "request_invalid"},
 		"a broken site":   {err: &forgeapi.Error{Kind: forgeapi.KindUpstream, Status: 502}, code: codeSiteUnreachable, reason: "upstream"},
 		"too much":        {err: &forgeapi.Error{Kind: forgeapi.KindRateLimited, RetryAfter: time.Hour}, code: codeSiteUnreachable, reason: "rate_limited", wait: time.Hour},
 		"held back":       {err: &forgeapi.Error{Kind: forgeapi.KindDeferred, RetryAfter: time.Second}, code: codeSiteUnreachable, reason: "deferred", wait: time.Second},
@@ -91,10 +93,7 @@ func atWork(t *testing.T) (s *Service, f *githubtest.Fake, id string) {
 	done := make(chan struct{})
 	go func() { defer close(done); _ = rounds.Run(ctx) }()
 	t.Cleanup(func() { stop(); <-done })
-	s, err := New(t.Context(), &Service{Store: store, Open: open, Rounds: rounds, Who: func(context.Context) string { return "kim" }, Logger: quiet})
-	if err != nil {
-		t.Fatal(err)
-	}
+	s = New(t.Context(), &Service{Store: store, Open: open, Rounds: rounds, Who: func(context.Context) string { return "kim" }, Logger: quiet})
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
 		if st, _ := rounds.Standing(c.ID); !st.Whole.IsZero() {
 			return s, f, "1.11.1"
@@ -247,5 +246,41 @@ func elsewhere(t *testing.T, s *Service) {
 	t.Helper()
 	if err := s.Store.SaveConnection(t.Context(), &keep.Connection{Key: "home", Kind: "github", Web: "https://github.example", Account: "me", AccountID: 1}, 0); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestNothingIsSentWithoutItsEntry has the disk fill up right before the entry is
+// written.
+func TestNothingIsSentWithoutItsEntry(t *testing.T) {
+	s, f, id := atWork(t)
+	open := s.Open
+	s.Open = func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error) {
+		storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
+		return open(ctx, c)
+	}
+	before := len(f.Requests())
+	if _, err := s.close(t.Context(), "issues.close", forge.KindIssue, id); !errors.Is(err, sqlitestore.ErrFull) {
+		t.Errorf("the close = %v, want the full store named", err)
+	}
+	for _, r := range f.Requests()[before:] {
+		if strings.HasPrefix(r.Route, "PATCH ") {
+			t.Errorf("%s was sent", r.Route)
+		}
+	}
+}
+
+// TestAnActionGoesOnWhenItsCallerGoes has the page closed while the site works.
+func TestAnActionGoesOnWhenItsCallerGoes(t *testing.T) {
+	s, _, id := atWork(t)
+	ctx, leave := context.WithCancel(t.Context())
+	a, err := s.onItem(ctx, "issues.close", forge.KindIssue, id, "", func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
+		leave()
+		return r.Close(ctx, new(repoOf(it)), forge.KindIssue, it.Number)
+	})
+	if err != nil || a.Result != keep.Done {
+		t.Errorf("the close = %q, %v, want it done", a.Result, err)
+	}
+	if needs, err := s.Store.Needs(t.Context()); err != nil || len(needs) != 0 {
+		t.Errorf("%+v, %v still waits, want nothing after the close", needs, err)
 	}
 }

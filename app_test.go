@@ -9,6 +9,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/settings"
 )
 
 // The person of these tests.
@@ -258,3 +262,13 @@ const (
 	wantOps   = ":29241"
 	wantPlain = ":29242"
 )
+
+// TestTheSettingsReachTheReading gives each setting a value of its own.
+func TestTheSettingsReachTheReading(t *testing.T) {
+	c := choicesOf(&settings.Values{
+		Reading: settings.Reading{EveryMinutes: 7, IdleDays: 9, ForksFindings: true, LeaveOutForks: true, Robots: settings.Texts{"Tidy"}},
+	})
+	if c.Every != 7*time.Minute || c.IdleAfter != 9*24*time.Hour || !c.ForksFindings || !c.Robot("tidy") || c.Robot("her") || !c.Unread(&forge.Repo{Fork: true}) || c.Unread(&forge.Repo{}) {
+		t.Errorf("the reading gets %+v", c)
+	}
+}

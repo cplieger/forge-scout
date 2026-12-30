@@ -3,6 +3,7 @@ package main
 import (
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -93,5 +94,95 @@ func TestWhatAPersonPressesIsDoneAtTheSite(t *testing.T) {
 		if a := p.do(t, http.MethodPost, path, nil, nil); a.status != http.StatusNotFound || a.code(t) != "target_unknown" {
 			t.Errorf("%s = %d %s, want target_unknown", path, a.status, a.body)
 		}
+	}
+}
+
+// TestEachPressSendsItsOwnChange presses every button there is and looks at what
+// the site got.
+func TestEachPressSendsItsOwnChange(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	f, web := hub(t, "me", 1)
+	now := time.Now().UTC()
+	const ci = ".github/workflows/ci.yaml"
+	f.Issues.AddLabel("me/app", &githubtest.Label{Name: "bug"})
+	f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "an issue", Author: "her", AuthorType: "User", State: "open", CreatedAt: now, UpdatedAt: now})
+	f.Pulls.Add("me/app", &githubtest.PullRequest{Number: 2, Title: "a request", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: "a1b2c3d", BaseRef: "main", CreatedAt: now, UpdatedAt: now})
+	f.Actions.AddWorkflow("me/app", &githubtest.Workflow{ID: 5, Name: "ci", Path: ci, State: "disabled_inactivity", CreatedAt: now, UpdatedAt: now})
+	for id, head := range map[int64]string{7: "a1b2c3d", 8: "0000008"} {
+		f.Actions.AddRun(&githubtest.WorkflowRun{
+			Repo: "me/app", RepoID: 11, ID: id, RunNumber: id, WorkflowID: 5, Path: ci, Name: "ci", HeadBranch: "f", HeadSHA: head, Event: "push",
+			Status: "completed", Conclusion: "failure", CreatedAt: now.Add(-time.Hour), UpdatedAt: now.Add(-time.Hour),
+		})
+	}
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		n := 0
+		for _, list := range []string{"/pulls", "/issues", "/runs", "/workflows"} {
+			var l struct{ Total int }
+			p.do(t, http.MethodGet, list, nil, &l)
+			n += l.Total
+		}
+		if n == 5 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("%d of 5 rows are read", n)
+		}
+	}
+	label := m{"add": []string{"bug"}, "remove": []string{}}
+	for _, tc := range []struct {
+		path  string
+		body  any
+		route string
+	}{
+		{"/issues/1.11.1/labels", label, "POST /repos/me/app/issues/1/labels"},
+		{"/issues/1.11.1/close", nil, "PATCH /repos/me/app/issues/1"},
+		{"/issues/1.11.1/reopen", nil, "PATCH /repos/me/app/issues/1"},
+		{"/pulls/1.11.2/labels", label, "POST /repos/me/app/issues/2/labels"},
+		{"/pulls/1.11.2/rerun-failed", m{"head": "a1b2c3d"}, "POST /repos/me/app/actions/runs/7/rerun-failed-jobs"},
+		{"/pulls/1.11.2/close", nil, "PATCH /repos/me/app/pulls/2"},
+		{"/pulls/1.11.2/reopen", nil, "PATCH /repos/me/app/pulls/2"},
+		{"/runs/1.11.8/rerun-failed", nil, "POST /repos/me/app/actions/runs/8/rerun-failed-jobs"},
+		{"/workflows/1.11.5/enable", nil, "PUT /repos/me/app/actions/workflows/5/enable"},
+	} {
+		before := len(f.Requests())
+		var did action
+		if a := p.do(t, http.MethodPost, tc.path, tc.body, &did); a.status != http.StatusOK || did.Result != "done" {
+			t.Errorf("%s = %d %s", tc.path, a.status, a.body)
+		}
+		var sent []string
+		for _, r := range f.Requests()[before:] {
+			if method, _, _ := strings.Cut(r.Route, " "); method != http.MethodGet && r.Route != "POST /graphql" {
+				sent = append(sent, r.Route)
+			}
+		}
+		if !slices.Equal(sent, []string{tc.route}) {
+			t.Errorf("%s sent %q, want %s", tc.path, sent, tc.route)
+		}
+	}
+	if pr := f.Pulls.Get("me/app", 2); pr.State != "OPEN" {
+		t.Errorf("the pull request is %s after it was opened again", pr.State)
+	}
+	if w, _ := f.Actions.Workflow("me/app", 5); w.State != "active" {
+		t.Errorf("the workflow is %s after it was switched on", w.State)
+	}
+	// What the press changed is read back at once.
+	var l struct{ Items []struct{ State string } }
+	if p.do(t, http.MethodGet, "/workflows", nil, &l); len(l.Items) != 1 || l.Items[0].State != "on" {
+		t.Errorf("the workflows = %+v, want it on", l.Items)
+	}
+	for path, body := range map[string]any{"/issues/1.11.1/labels": m{"add": []string{}, "remove": []string{}}, "/pulls/1.11.2/rerun-failed": m{"head": "x"}} {
+		if a := p.do(t, http.MethodPost, path, body, nil); a.status != http.StatusBadRequest {
+			t.Errorf("%s with %v = %d %s, want it refused", path, body, a.status, a.body)
+		}
+	}
+	if a := p.do(t, http.MethodPost, "/pulls/1.11.2/rerun-failed", m{"head": "9999999"}, nil); a.status != http.StatusConflict || !strings.Contains(a.body, "stale_head") {
+		t.Errorf("the checks of another commit = %d %s", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodPost, "/issues/1.0.1/close", nil, nil); a.status != http.StatusNotFound {
+		t.Errorf("repository 0 = %d %s", a.status, a.body)
 	}
 }

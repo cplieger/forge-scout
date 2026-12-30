@@ -72,12 +72,8 @@ func (c *Choices) items(all []forge.Item) []forge.Item {
 		return all
 	}
 	for i := range all {
-		it := &all[i]
-		if c.Robot(it.Author) {
-			it.Robot = forge.Yes
-		}
-		if it.LastWord != nil && c.Robot(it.LastWord.By) {
-			it.LastWord = nil
+		if c.Robot(all[i].Author) {
+			all[i].Robot = forge.Yes
 		}
 	}
 	return all

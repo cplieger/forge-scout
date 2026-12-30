@@ -91,9 +91,9 @@ func (r refused) RefuseRange(path string, _ errcode.Range, restsOn ...string) {
 func TestWhatASaveRefuses(t *testing.T) {
 	var _ settings.Findings = refused{}
 	got := refused{}
-	checkLeftOut(got, rules(Rule{}, Rule{Kind: Pull}, Rule{Title: "a\nb"}).LeftOut)
-	checkReading(got, Reading{Robots: Texts{"bot", "", "a\tb"}})
-	want := refused{"rules[0]": errcode.FieldRequired, "rules[2].title": errcode.FieldMalformed, "robots[1]": errcode.FieldMalformed, "robots[2]": errcode.FieldMalformed}
+	checkLeftOut(got, rules(Rule{}, Rule{Kind: Pull}, Rule{Title: "a\nb"}, Rule{Title: " "}).LeftOut)
+	checkReading(got, Reading{Robots: Texts{"bot", "", "a\tb", " bot"}})
+	want := refused{"rules[0]": errcode.FieldRequired, "rules[2].title": errcode.FieldMalformed, "robots[1]": errcode.FieldMalformed, "robots[2]": errcode.FieldMalformed, "robots[3]": errcode.FieldMalformed, "rules[3].title": errcode.FieldMalformed}
 	for path, code := range want {
 		if got[path] != code {
 			t.Errorf("%s is refused as %q, want %q", path, got[path], code)

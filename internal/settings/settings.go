@@ -168,8 +168,9 @@ func New() (*Settings, error) {
 // Part is the tables of the settings.
 func (s *Settings) Part() sqlitestore.Part { return s.all.Part() }
 
+// oneLine reports a text of one line without space around it.
 func oneLine(t Text) bool {
-	return utf8.ValidString(string(t)) && !strings.ContainsFunc(string(t), textsafe.IsUnsafeSingleLine)
+	return strings.TrimSpace(string(t)) == string(t) && utf8.ValidString(string(t)) && !strings.ContainsFunc(string(t), textsafe.IsUnsafeSingleLine)
 }
 
 func checkReading(f settings.Findings, v Reading) {

@@ -254,10 +254,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		return nil, err
 	}
 	a.later(conns.Close)
-	a.rounds = poll.NewRounds(&poll.Config{Store: own, Open: conns.Open, Modules: modules, Gate: gate, Logger: c.Logger, Choices: func() poll.Choices {
-		v := chosen.Now()
-		return poll.Choices{Unread: v.Repository, Robot: v.Robot, Every: v.Every(), IdleAfter: v.IdleAfter(), ForksFindings: v.Reading.ForksFindings}
-	}})
+	a.rounds = poll.NewRounds(&poll.Config{Store: own, Open: conns.Open, Modules: modules, Gate: gate, Logger: c.Logger, Choices: func() poll.Choices { return choicesOf(chosen.Now()) }})
 	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
 		level.Set(v.Slog())
 		if counts {
@@ -290,13 +287,15 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		return nil, err
 	}
 	lists := &view.View{Store: own, Caller: caller, LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) }}
-	acts, err := act.New(ctx, &act.Service{
+	acts := act.New(ctx, &act.Service{
 		Store: own, Open: conns.OpenActing, Rounds: a.rounds, Logger: c.Logger, Who: func(ctx context.Context) string { _, name := caller(ctx); return name },
 	})
-	if err != nil {
-		return nil, err
-	}
 	return append(calls, a.rounds.Calls(), lists.Calls(), choices, acts.Calls()), nil
+}
+
+// choicesOf is what of the settings v concerns the reading.
+func choicesOf(v *settings.Values) poll.Choices {
+	return poll.Choices{Unread: v.Repository, Robot: v.Robot, Every: v.Every(), IdleAfter: v.IdleAfter(), ForksFindings: v.Reading.ForksFindings}
 }
 
 // caller is the person behind a request, or whose key it carries.

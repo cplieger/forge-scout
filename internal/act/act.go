@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/modules/workflows"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/httpwire"
 )
@@ -40,15 +41,18 @@ type Service struct {
 
 // New is a service with the turn free, after it has ended what was under way when
 // the app stopped.
-func New(ctx context.Context, s *Service) (*Service, error) {
+func New(ctx context.Context, s *Service) *Service {
 	s.turn = make(chan struct{}, 1)
-	return s, s.Store.Interrupted(ctx)
+	if err := s.Store.Interrupted(ctx); err != nil {
+		s.Logger.Warn("act.log.unwritten", "error", err)
+	}
+	return s
 }
 
-// job is one action: on what, who can do it, and how.
+// job is one action: on what, through which connection, and how.
 type job struct {
-	send   func(ctx context.Context, r *sites.Reader) error
-	actors []keep.Connection
+	send func(ctx context.Context, r *sites.Reader) error
+	by   keep.Connection
 	keep.Action
 }
 
@@ -71,10 +75,7 @@ func (s *Service) do(ctx context.Context, find func(ctx context.Context) (*job, 
 	if err != nil {
 		return keep.Action{}, err
 	}
-	if len(j.actors) == 0 {
-		return j.Action, &httpwire.Error{Code: codeSiteRefused, Reason: "not_seen", Message: "no connected account sees this now"}
-	}
-	by := &j.actors[0]
+	by := &j.by
 	j.Connection, j.Web, j.Who, j.Began, j.Result = by.Key, by.Web, s.Who(ctx), time.Now(), keep.Pending
 	client, err := s.Open(ctx, by)
 	if err != nil {
@@ -124,14 +125,14 @@ func refusal(err error) *httpwire.Error {
 	}
 	e := &httpwire.Error{Code: codeSiteUnreachable, Reason: sites.Reason(err), Message: "the site did not answer"}
 	fe, ok := errors.AsType[*forgeapi.Error](err)
-	away := []forgeapi.ErrorKind{forgeapi.KindTransient, forgeapi.KindUpstream, forgeapi.KindRateLimited, forgeapi.KindDeferred, forgeapi.KindUnknown}
+	away := []forgeapi.ErrorKind{forgeapi.KindTransient, forgeapi.KindRateLimited, forgeapi.KindDeferred}
 	switch {
 	case errors.Is(err, sites.ErrPartly):
 		e.Code, e.Reason, e.Message = httpwire.CodeOutcomeUnknown, "", "the site did a part of it"
 	case !ok:
 	case fe.Code == forgeapi.CodeOutcomeUnknown:
 		e.Code, e.Reason, e.Message = httpwire.CodeOutcomeUnknown, "", "the site may have done it"
-	case slices.Contains(away, fe.Kind) && (fe.Status < 400 || fe.Status >= 500 || fe.Kind == forgeapi.KindRateLimited):
+	case slices.Contains(away, fe.Kind) || fe.Kind == forgeapi.KindUpstream && fe.Status >= 500:
 		e.RetryAfter = fe.RetryAfter
 	default:
 		e.Code, e.Message = codeSiteRefused, "the site refused it"
@@ -148,10 +149,12 @@ func at(id string) (site int64, repository string, number int64, err error) {
 	}
 	site, err1 := strconv.ParseInt(id[:first], 10, 64)
 	number, err2 := strconv.ParseInt(id[last+1:], 10, 64)
-	if err1 != nil || err2 != nil || number < 1 {
+	repository = id[first+1 : last]
+	// 0 is no repository: it stands for each whose number is not known.
+	if err1 != nil || err2 != nil || number < 1 || repository == "0" {
 		return 0, "", 0, keep.ErrNoTarget
 	}
-	return site, id[first+1 : last], number, nil
+	return site, repository, number, nil
 }
 
 // onItem is an action on an open item.
@@ -166,12 +169,12 @@ func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, 
 			return nil, err
 		}
 		address := it.Address()
-		actors, err := s.Store.Actors(ctx, site, it.RepoID, &address)
+		by, err := s.Store.Actor(ctx, site, it.RepoID, &address)
 		if err != nil {
 			return nil, err
 		}
 		return &job{
-			actors: actors, send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &it) },
+			by: by, send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &it) },
 			What: what, Detail: detail, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
 		}, nil
 	})
@@ -209,7 +212,7 @@ func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id s
 			return nil, keep.ErrNoTarget
 		}
 		return &job{
-			actors: []keep.Connection{by}, What: what, Target: was.Target,
+			by: by, What: what, Target: was.Target,
 			send: func(ctx context.Context, r *sites.Reader) error { return r.Reopen(ctx, &was.Repo, kind, int(number)) },
 		}, nil
 	})
@@ -223,7 +226,7 @@ func (s *Service) label(ctx context.Context, what string, kind forge.Kind, id st
 	for _, l := range remove {
 		detail = append(detail, "-"+l)
 	}
-	return s.onItem(ctx, what, kind, id, strings.Join(detail, " "), func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
+	return s.onItem(ctx, what, kind, id, string(view.Cut(strings.Join(detail, " "))), func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
 		return r.Label(ctx, new(repoOf(it)), kind, it.Number, add, remove)
 	})
 }
@@ -265,12 +268,12 @@ func (s *Service) onRepository(ctx context.Context, what, id string, find func(c
 		if err != nil {
 			return nil, err
 		}
-		actors, err := s.Store.Actors(ctx, site, of, nil)
+		by, err := s.Store.Actor(ctx, site, of, nil)
 		if err != nil {
 			return nil, err
 		}
 		return &job{
-			actors: actors, What: what, Target: t,
+			by: by, What: what, Target: t,
 			send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &t) },
 		}, nil
 	})

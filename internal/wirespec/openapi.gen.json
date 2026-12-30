@@ -9052,7 +9052,7 @@
     },
     "/api/issues/{id}/labels": {
       "post": {
-        "description": "Puts the labels add on the issue and takes remove off. A label that its repository does not have is refused, except at GitHub, which makes it.",
+        "description": "Puts the labels add on the issue and takes remove off. A label that its repository does not have is refused.",
         "operationId": "issues.labels",
         "parameters": [
           {
@@ -9131,6 +9131,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "nothing_to_do",
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
@@ -9147,6 +9148,7 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
+              "nothing_to_do",
               "bad_body",
               "invalid_body",
               "idempotency_key_unsupported",
@@ -11854,7 +11856,7 @@
     },
     "/api/pulls/{id}/labels": {
       "post": {
-        "description": "Puts the labels add on the pull request and takes remove off. A label that its repository does not have is refused, except at GitHub, which makes it.",
+        "description": "Puts the labels add on the pull request and takes remove off. A label that its repository does not have is refused.",
         "operationId": "pulls.labels",
         "parameters": [
           {
@@ -11933,6 +11935,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "nothing_to_do",
                         "bad_body",
                         "invalid_body",
                         "idempotency_key_unsupported",
@@ -11949,6 +11952,7 @@
             },
             "description": "Bad Request",
             "x-error-codes": [
+              "nothing_to_do",
               "bad_body",
               "invalid_body",
               "idempotency_key_unsupported",
@@ -20418,6 +20422,12 @@
       "no_effect": true,
       "remediation": "Check the path; nothing is served at it.",
       "status": 404
+    },
+    "nothing_to_do": {
+      "adapter": "act",
+      "no_effect": true,
+      "remediation": "Name a label to add or to remove.",
+      "status": 400
     },
     "outcome_unknown": {
       "no_effect": false,

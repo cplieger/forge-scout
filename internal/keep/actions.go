@@ -66,21 +66,30 @@ type Action struct {
 	Number int64
 }
 
-// Actors are the connections that can act on an item, a run or a workflow of a
-// repository, the best first: one that may push there, then the oldest.
-func (s *Store) Actors(ctx context.Context, site, repository int64, item *forge.Address) (all []Connection, err error) {
-	where := `join repository_owners o on o.connection = c.id and o.number = ? where c.site = ? order by o.push desc, c.id`
+// Actor is the connection that acts on an item, a run or a workflow of a repository:
+// one that may push there, before one of which nobody knows, before the others; the
+// oldest of those. It is [ErrNoActor] where none sees the item now.
+func (s *Store) Actor(ctx context.Context, site, repository int64, item *forge.Address) (Connection, error) {
+	where := `join repository_owners o on o.connection = c.id and o.number = ? where c.site = ? order by o.push = 1 desc, o.push = 0 desc, c.id limit 1`
 	args := []any{repository, site}
 	if item != nil {
 		where = `join kept k on k.connection = c.id join items i on i.id = k.item left join repository_owners o on o.connection = c.id and o.number = i.repo_number
-			where i.site = ? and i.repo_ref = ? and i.kind = ? and i.number = ? and k.lost_at is null order by coalesce(o.push, 0) desc, c.id`
+			where i.site = ? and i.repo_ref = ? and i.kind = ? and i.number = ? and k.lost_at is null
+			order by coalesce(o.push, 0) = 1 desc, coalesce(o.push, 0) = 0 desc, c.id limit 1`
 		args = []any{site, item.Repo, item.Kind, item.Number}
 	}
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+	var all []Connection
+	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
 		all, err = connections(ctx, tx, where, args...)
 		return err
 	})
-	return all, err
+	if err == nil && len(all) == 0 {
+		err = ErrNoActor
+	}
+	if err != nil {
+		return Connection{}, err
+	}
+	return all[0], nil
 }
 
 // Begin writes that a is sent now, before it is.
@@ -118,21 +127,25 @@ func (s *Store) Interrupted(ctx context.Context) error {
 
 // Actions is the action log, the newest first.
 func (s *Store) Actions(ctx context.Context) ([]Action, error) {
-	return read(ctx, s, scanAction, `select `+actionColumns+` from actions a order by a.id desc`)
+	return read(ctx, s, func(r *sql.Rows) (Action, error) { return scanAction(r) }, `select `+actionColumns+` from actions a order by a.id desc`)
 }
 
 const actionColumns = `a.id, a.site, a.web, a.connection, a.what, a.repository, a.ref, a.path, a.kind, a.number, a.title, a.url, a.detail, a.who, a.began_at, a.ended_at, a.result, a.reason`
 
-func scanAction(r *sql.Rows) (a Action, err error) {
+func scanAction(r *sql.Rows, more ...any) (a Action, err error) {
 	var began int64
 	var ended sql.NullInt64
-	err = r.Scan(&a.Number, &a.Site, &a.Web, &a.Connection, &a.What, &a.Repo.ForgeID, &a.Repo.Ref, &a.Repo.Path, &a.Kind, &a.ID, &a.Title, &a.URL, &a.Detail, &a.Who, &began, &ended, &a.Result, &a.Reason)
+	err = r.Scan(append([]any{&a.Number, &a.Site, &a.Web, &a.Connection, &a.What, &a.Repo.ForgeID, &a.Repo.Ref, &a.Repo.Path, &a.Kind, &a.ID, &a.Title, &a.URL, &a.Detail, &a.Who, &began, &ended, &a.Result, &a.Reason}, more...)...)
 	a.Began, a.Ended = time.UnixMilli(began).UTC(), timeOf(ended)
 	return a, err
 }
 
-// ErrNoTarget says that nothing is stored under an id.
-var ErrNoTarget = errors.New("keep: nothing is stored under this id")
+// Why nothing can be done: nothing is stored under an id, or no connection sees what
+// is.
+var (
+	ErrNoTarget = errors.New("keep: nothing is stored under this id")
+	ErrNoActor  = errors.New("keep: no connection sees this now")
+)
 
 // ItemAt is an open item by its repository, which is the site's number for it or,
 // where that is not known, how the library addresses it.
@@ -149,11 +162,19 @@ func (s *Store) ItemAt(ctx context.Context, site int64, repository string, kind 
 	return first(all, err)
 }
 
-// ClosedAt is the last close of an item from here.
+// ClosedAt is the last close of an item from here, its repository as it is called
+// today.
 func (s *Store) ClosedAt(ctx context.Context, site int64, repository string, kind forge.Kind, number int64) (Action, error) {
 	id, byRef := repositoryOf(repository)
-	return first(read(ctx, s, scanAction, `select `+actionColumns+` from actions a
-		where a.what like '%.close' and a.result <> 'refused' and a.site = ? and iif(?, a.ref = ?, a.repository = ?) and a.kind = ? and a.number = ? order by a.id desc limit 1`, site, byRef, repository, id, kind, number))
+	return first(read(ctx, s, func(r *sql.Rows) (Action, error) {
+		var ref, path string
+		a, err := scanAction(r, &ref, &path)
+		a.Repo.Ref, a.Repo.Path = ref, path
+		return a, err
+	}, `select `+actionColumns+`, coalesce(p.ref, a.ref), coalesce(p.path, a.path) from actions a
+			left join repositories p on p.site = a.site and p.number = a.repository
+		where a.what like '%.close' and a.result <> 'refused' and a.site = ? and iif(?, a.ref = ?, a.repository = ?) and a.kind = ? and a.number = ? order by a.id desc limit 1`,
+		site, byRef, repository, id, kind, number))
 }
 
 func repositoryOf(s string) (id int64, byRef bool) {

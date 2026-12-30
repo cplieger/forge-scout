@@ -338,3 +338,31 @@ func TestARefusedListIsAskedForAgainAfterAnHour(t *testing.T) {
 		t.Errorf("asked for %d times an hour later, want twice", s.asked)
 	}
 }
+
+// TestAForksFindingsGoWithTheWishForThem reads a fork's findings, and then nobody
+// wants to know of them.
+func TestAForksFindingsGoWithTheWishForThem(t *testing.T) {
+	f, c := home(t)
+	c.Findings = findings.Source{}
+	f.AddRepo(&githubtest.Repo{Name: "copy", ID: 13, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", Fork: true, Push: true, Admin: true})
+	f.Security.Add("me/copy", githubtest.AlertCode, map[string]any{
+		"number": 1, "state": "open", "created_at": began.Format(time.RFC3339), "html_url": "https://github.com/me/copy/security/1", "tool": map[string]any{"name": "CodeQL"},
+		"rule": map[string]any{"id": "go/path", "severity": "error", "security_severity_level": "critical"},
+	})
+	for _, wanted := range []bool{true, false} {
+		c.ForksFindings = wanted
+		var told poll.Told
+		if err := c.Repositories(t.Context(), &told); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.ReadFindings(t.Context(), &told); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := (&poll.Site{Store: c.Store, ID: c.Site}).Judge(t.Context(), at(0)); err != nil {
+			t.Fatal(err)
+		}
+		if all := waiting(t, c.Store); (len(all) == 1) != wanted {
+			t.Errorf("wanted %v: %+v waits", wanted, all)
+		}
+	}
+}

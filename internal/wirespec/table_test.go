@@ -2,6 +2,7 @@ package wirespec_test
 
 import (
 	"cmp"
+	"context"
 	"log/slog"
 	"net/http"
 	"path/filepath"
@@ -15,6 +16,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/connections"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/settings"
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forge-scout/internal/wirespec"
 	"github.com/cplieger/go/httpserver/v3"
@@ -35,7 +37,15 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{}).Calls(), (&act.Service{}).Calls())...)
+	chosen, err := settings.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	choices, err := chosen.Calls(func(context.Context) string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{}).Calls(), choices, (&act.Service{}).Calls())...)
 }
 
 // TestWhoMayCallWhat sends every call as every kind of caller: nobody, people and
@@ -89,8 +99,12 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 		if e.Access.RecentAuth != 0 {
 			got = append(got, "confirmed")
 		}
-		if text := strings.Join(got, ", "); text != cmp.Or(want[e.Name], "view") {
-			t.Errorf("%s asks for %s, want %s", e.Name, text, cmp.Or(want[e.Name], "view"))
+		right := cmp.Or(want[e.Name], "view")
+		if strings.HasPrefix(e.Name, "settings.") {
+			right = "settings"
+		}
+		if text := strings.Join(got, ", "); text != right {
+			t.Errorf("%s asks for %s, want %s", e.Name, text, right)
 		}
 		delete(want, e.Name)
 	}

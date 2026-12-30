@@ -40,6 +40,11 @@ func (c *Connection) ReadFindings(ctx context.Context, told *Told) error {
 	if c.Findings == nil {
 		return nil
 	}
+	if !c.ForksFindings {
+		if err := c.Store.DropForksFindings(ctx, c.Site); err != nil {
+			return err
+		}
+	}
 	reads, err := c.Store.Reads(ctx, c.ID)
 	if err != nil {
 		return err
