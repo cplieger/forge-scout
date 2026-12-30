@@ -159,7 +159,7 @@ func TestTheAddressOfARemovedConnectionIsFree(t *testing.T) {
 
 // TestWhereARestoreTakesATokenOver holds connections of a backup against today's.
 func TestWhereARestoreTakesATokenOver(t *testing.T) {
-	today := keep.Connection{Key: "home", Kind: "gitea", Web: "https://git.example", API: "https://api.git.example", Account: "me", AccountID: 7, Token: "sealed", Binding: 5, Home: true}
+	today := keep.Connection{Key: "home", Kind: "gitea", Web: "https://git.example", API: "https://api.git.example", Account: "me", AccountID: 7, Token: "sealed", Binding: 5, Home: true, Person: ann}
 	for name, tc := range map[string]struct {
 		change func(c *keep.Connection)
 		token  string
@@ -172,6 +172,8 @@ func TestWhereARestoreTakesATokenOver(t *testing.T) {
 		"another API":      {func(c *keep.Connection) { c.API = "" }, ""},
 		"not at home then": {func(c *keep.Connection) { c.Home = false }, ""},
 		"another account":  {func(c *keep.Connection) { c.AccountID = 8 }, ""},
+		"everybody's then": {func(c *keep.Connection) { c.Person, c.Shared = 0, true }, ""},
+		"ben's then":       {func(c *keep.Connection) { c.Person = ben }, ""},
 	} {
 		t.Run(name, func(t *testing.T) {
 			now, back := open(t), open(t)

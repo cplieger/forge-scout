@@ -171,7 +171,7 @@ func TestTwoPeopleWorkBesideEachOther(t *testing.T) {
 		t.Fatalf("ann connects = %d %s", a.status, a.body)
 	}
 	ben, eve := ann.invite(t, "ben@example.org", "view", "triage"), ann.invite(t, "eve@example.org", "view", "triage")
-	_, elsewhere := hub(t, "ben", 2)
+	unasked, elsewhere := hub(t, "ben", 2)
 	for what, a := range map[string]*answer{
 		"an address nobody has connected": ben.connect(t, "ben", elsewhere, bens), "an owner that all would see": ben.connect(t, "ben", s.url, bens, "ben"), "an account of ann's": ben.connect(t, "team", s.url, bens, "team"),
 		"the end of ann's":             ben.do(t, http.MethodDelete, "/forges/team?version="+ben.connection(t, "team").Version, nil, nil),
@@ -181,6 +181,9 @@ func TestTwoPeopleWorkBesideEachOther(t *testing.T) {
 		if a.status != http.StatusForbidden || a.code(t) != "auth_right_required" && a.code(t) != "connection_belongs_to_somebody" {
 			t.Errorf("%s = %d %s, want it refused", what, a.status, a.body)
 		}
+	}
+	if n := len(unasked.Requests()); n != 0 {
+		t.Errorf("the address that nobody has connected was asked %d times", n)
 	}
 	if a := ben.connect(t, "ben", s.url, bens); a.status != http.StatusOK {
 		t.Fatalf("ben connects = %d %s", a.status, a.body)
@@ -304,6 +307,9 @@ func leaves(t *testing.T, ann, eve *person, s *site, bens string) {
 	}
 	if got := eve.waiting(t); !slices.Contains(got, "assigned 4") {
 		t.Errorf("for eve waits %q, want what everybody's account is assigned to", got)
+	}
+	if a := ann.do(t, http.MethodPut, "/connections/ben", m{"name": "", "owners": []string{}, "whose": "mine"}, nil, "If-Match", `"`+ann.connection(t, "ben").Tag+`"`); a.status != http.StatusForbidden || a.code(t) != "connection_belongs_to_somebody" {
+		t.Errorf("ann takes everybody's account = %d %s", a.status, a.body)
 	}
 	at := eve.issues(t)
 	if at[14] == "" {

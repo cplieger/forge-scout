@@ -57,7 +57,7 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), j
 			{
 				Name: "connections.save", Method: http.MethodPut, Path: "/connections/{id}", Access: wire.Right(access.RightView), IfMatch: true, Adapter: name,
 				Params: reflect.TypeFor[Params](), Request: reflect.TypeFor[Edit](), Response: reflect.TypeFor[Doc](), Codes: []errcode.Code{wire.CodeConnectionUnknown, codeNotYours, access.CodeRightRequired},
-				Summary: "Change a connection", Description: "Gives a connection another name and other owners, both whole, and says whose account it is. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.",
+				Summary: "Change a connection", Description: "Gives a connection another name and other owners, both whole, and says whose account it is: one that is mine or nobody's can become everybody's, for a robot, and that is final until it is removed. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.",
 			},
 		},
 		Bindings: []httpwire.Binding{
@@ -128,6 +128,7 @@ func (s *Service) change(ctx context.Context, c httpwire.Call[Params, none, Edit
 		return Doc{}, answer(err)
 	}
 	if v.Person != was.Person || v.Shared != was.Shared {
+		s.logger.Info("connection.person.changed", "connection", v.Key, "from", whose(ctx, &was), "to", whose(ctx, &v), "by", nameOf(ctx))
 		if failed := s.judge(ctx, v.Site); failed != nil {
 			return Doc{}, failed
 		}

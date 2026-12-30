@@ -17,7 +17,7 @@ import (
 const codeNotYours errcode.Code = "connection_belongs_to_somebody"
 
 var whoseSpecs = map[errcode.Code]httpwire.Spec{
-	codeNotYours: {Status: http.StatusForbidden, Remediation: "Send whose as connections.list has it. Whoever has a token of that account connects it as their own.", NoEffect: true},
+	codeNotYours: {Status: http.StatusForbidden, Remediation: "Send whose as connections.list has it. Whoever has a token of that account connects it as their own. An account for everybody is one until somebody removes it.", NoEffect: true},
 }
 
 // person is who asks, or whose key does, and whether they may change the connections of
@@ -28,6 +28,14 @@ func person(ctx context.Context) (id int64, all bool) {
 		return 0, false
 	}
 	return p.User.ID, p.May(access.RightConnections)
+}
+
+// nameOf is what who asks is called.
+func nameOf(ctx context.Context) string {
+	if p, ok := accesswire.Principal(ctx); ok && p.User != nil {
+		return p.User.Username
+	}
+	return ""
 }
 
 // may reports whether who asks may change c, which is new where it has no owner of its
@@ -105,7 +113,8 @@ func whose(ctx context.Context, c *keep.Connection) Whose {
 }
 
 // give makes to, which has the new name and owners of was, the account of whom the caller
-// says, where they may do all that. An account of somebody who is here stays theirs.
+// says, where they may do all that. An account of somebody who is here stays theirs, and
+// one for everybody stays that: all have seen what it brought, and may be acting with it.
 func give(ctx context.Context, was, to *keep.Connection, by Whose) error {
 	id, all := person(ctx)
 	is := whose(ctx, was)
@@ -114,13 +123,12 @@ func give(ctx context.Context, was, to *keep.Connection, by Whose) error {
 	}
 	switch {
 	case by == is:
-	case is == WhoseSomebody || by == WhoseSomebody || by == WhoseNobody:
-		return &httpwire.Error{Code: codeNotYours, Message: "the account belongs to somebody else"}
+	case by == WhoseEverybody && is != WhoseSomebody:
+		to.Person, to.Shared = 0, true
+	case by == WhoseMine && is == WhoseNobody:
+		to.Person = id
 	default:
-		to.Person, to.Shared = id, by == WhoseEverybody
-		if to.Shared {
-			to.Person = 0
-		}
+		return &httpwire.Error{Code: codeNotYours, Message: "the account belongs to somebody else, or to everybody"}
 	}
 	return nil
 }

@@ -12742,7 +12742,7 @@
         ]
       },
       "put": {
-        "description": "Gives a connection another name and other owners, both whole, and says whose account it is. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.",
+        "description": "Gives a connection another name and other owners, both whole, and says whose account it is: one that is mine or nobody's can become everybody's, for a robot, and that is final until it is removed. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.",
         "operationId": "connections.save",
         "parameters": [
           {
@@ -16616,6 +16616,7 @@
         },
         "x-adapter": "view",
         "x-changes": [
+          "connections",
           "issues",
           "repositories",
           "settings",
@@ -21411,6 +21412,7 @@
         },
         "x-adapter": "view",
         "x-changes": [
+          "connections",
           "pulls",
           "repositories",
           "settings",
@@ -24557,6 +24559,7 @@
         },
         "x-adapter": "view",
         "x-changes": [
+          "connections",
           "queues",
           "repositories",
           "settings"
@@ -38325,7 +38328,7 @@
     "connection_belongs_to_somebody": {
       "adapter": "connections",
       "no_effect": true,
-      "remediation": "Send whose as connections.list has it. Whoever has a token of that account connects it as their own.",
+      "remediation": "Send whose as connections.list has it. Whoever has a token of that account connects it as their own. An account for everybody is one until somebody removes it.",
       "status": 403
     },
     "connection_changed": {

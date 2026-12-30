@@ -2,6 +2,7 @@ package keep
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 
@@ -24,44 +25,36 @@ const (
 	// forThem holds where the row w is theirs or everybody's.
 	forThem = `(w.person is null or w.person = @person or @person = ` + everyone + `)`
 	// concerns holds where the reason w of the item i waits for them: what they opened
-	// themselves is not from somebody else.
-	concerns = `(` + forThem + ` and not (w.reason = 'from_someone_else' and exists(select 1 from connections c
-		where c.site = w.site and (c.person = @person or @person = ` + everyone + `) and lower(c.account) = lower(i.author))))`
+	// themselves is not from somebody else, and their own word is no answer to everybody.
+	concerns = `(` + forThem + ` and not (w.person is null and exists(select 1 from connections c
+		where c.site = w.site and (c.person = @person or @person = ` + everyone + `)
+			and lower(c.account) = lower(case w.reason when 'from_someone_else' then i.author when 'answered' then i.word_by end))))`
 
 	everyone = `-1`
 )
 
-// Settle takes the connections away from everybody who is not here any more, with their
-// mutes and their marks, and reports whether it took any connection. Such a connection
-// belongs to nobody then: it goes on reading for all, and acts for none.
-func (s *Store) Settle(ctx context.Context, here []int64) (took bool, _ error) {
-	if here == nil {
-		here = []int64{} // null would be one of them
+// People are all to whom something belongs here.
+func (s *Store) People(ctx context.Context) ([]int64, error) {
+	return read(ctx, s, func(r *sql.Rows) (person int64, err error) {
+		err = r.Scan(&person)
+		return person, err
+	}, `select person from connections where person is not null union select person from mutes where person is not null union select person from marks`)
+}
+
+// Settle takes the connections away from people who are gone, with their mutes and their
+// marks. Such a connection belongs to nobody then: it goes on reading for all, and acts
+// for none.
+func (s *Store) Settle(ctx context.Context, gone []int64) error {
+	ids, err := json.Marshal(gone)
+	if err != nil || len(gone) == 0 {
+		return err
 	}
-	ids, err := json.Marshal(here)
-	if err != nil {
-		return false, err
-	}
-	const gone = ` where person is not null and person not in (select value from json_each(?))`
-	var n int
-	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return tx.QueryRowContext(ctx, `select (select count(*) from connections`+gone+`) + (select count(*) from mutes`+gone+`) + (select count(*) from marks`+gone+`)`,
-			ids, ids, ids).Scan(&n)
-	})
-	if err != nil || n == 0 {
-		return false, err
-	}
-	err = s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		res, failed := tx.ExecContext(ctx, `update connections set person = null, revision = `+anew+gone, ids)
-		if failed != nil {
-			return failed
-		}
-		n, failed := res.RowsAffected()
-		took = n > 0
-		return errors.Join(failed,
-			exec(ctx, tx, `delete from waiting`+gone, ids), exec(ctx, tx, `delete from mutes`+gone, ids), exec(ctx, tx, `delete from marks`+gone, ids),
+	const theirs = ` where person in (select value from json_each(?))`
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return errors.Join(
+			exec(ctx, tx, `update connections set person = null, revision = `+anew+theirs, ids),
+			exec(ctx, tx, `delete from waiting`+theirs, ids), exec(ctx, tx, `delete from mutes`+theirs, ids), exec(ctx, tx, `delete from marks`+theirs, ids),
 			changed(ctx, tx, ChangedConnections, ChangedWaiting, ChangedMutes),
 		)
 	})
-	return took && err == nil, err
 }

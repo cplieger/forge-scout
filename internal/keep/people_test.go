@@ -235,21 +235,45 @@ func TestWhatWaitsForOneIsTheirs(t *testing.T) {
 			told = append(told, c.Kind)
 		}
 	})
-	if took, err := s.Settle(t.Context(), []int64{ben, eve}); !took || err != nil {
-		t.Fatalf("Settle = %v, %v", took, err)
+	if all, err := s.People(t.Context()); err != nil || !slices.Equal(all, []int64{ann, ben}) {
+		t.Errorf("People = %v, %v, want those who have something here", all, err)
+	}
+	if err := s.Settle(t.Context(), []int64{ann}); err != nil {
+		t.Fatal(err)
 	}
 	stop()
 	if want := []string{keep.ChangedConnections, keep.ChangedWaiting, keep.ChangedMutes}; !slices.Equal(told, want) {
 		t.Errorf("an open page hears of %q, want %q", told, want)
 	}
-	if took, err := s.Settle(t.Context(), []int64{ben, eve}); took || err != nil {
-		t.Errorf("a second Settle = %v, %v", took, err)
+	if all, err := s.People(t.Context()); err != nil || !slices.Equal(all, []int64{ben}) {
+		t.Errorf("after ann is gone People = %v, %v", all, err)
 	}
 	if all, _ := waits(keep.Everyone); all != "review_requested+; " {
 		t.Errorf("after ann is gone waits %q", all)
 	}
 	if c, err := s.ConnectionAt(t.Context(), "ann"); err != nil || c.Person != 0 || c.Shared || c.Revision == of["ann"].Revision {
 		t.Errorf("ann's account = %+v, %v, want it nobody's", c, err)
+	}
+}
+
+// TestMyOwnWordIsNoAnswer has everybody's account asked something, and ann answer from her
+// own: for the others somebody has answered.
+func TestMyOwnWordIsNoAnswer(t *testing.T) {
+	s, site, of := team(t)
+	it := full(4)
+	it.Asked, it.Lost, it.Item.RepoID, it.Item.RepoRef, it.Item.Repo, it.Item.Why = at(2), time.Time{}, 22, "oall", "all/own", forge.Why{Assigned: true}
+	it.Item.Author, it.Item.LastWord = "her", &forge.Word{By: "ANN-at-work", At: at(2)}
+	if err := s.SaveItems(t.Context(), site, of["all"].ID, []forge.Held{it}, nil); err != nil {
+		t.Fatal(err)
+	}
+	answered := needs.Waiting{Reason: needs.Answered, Item: it.Item.Address(), RepoID: 22}
+	if _, _, err := s.Judge(t.Context(), site, at(3), func(*keep.Stand) []needs.Waiting { return []needs.Waiting{answered} }); err != nil {
+		t.Fatal(err)
+	}
+	for who, want := range map[int64]int{ann: 0, ben: 1, eve: 1} {
+		if all, err := s.Needs(t.Context(), who); err != nil || len(all) != want {
+			t.Errorf("for %d waits %+v, %v, want %d", who, all, err, want)
+		}
 	}
 }
 
@@ -267,21 +291,21 @@ func TestWhoseAConnectionStays(t *testing.T) {
 			t.Errorf("%s, connected again by ben, is of %d, everybody's %v, %v, want %+v", key, got.Person, got.Shared, err, want)
 		}
 	}
-	c, err := s.ConnectionAt(t.Context(), "all")
+	c, err := s.ConnectionAt(t.Context(), "ann")
 	if err != nil {
 		t.Fatal(err)
 	}
-	c.Person, c.Shared = ann, false
-	if c, err = s.ChangeConnection(t.Context(), &c); err != nil || c.Person != ann || c.Shared {
-		t.Fatalf("everybody's account for ann = %+v, %v", c, err)
+	c.Person, c.Shared = 0, true
+	if c, err = s.ChangeConnection(t.Context(), &c); err != nil || c.Person != 0 || !c.Shared {
+		t.Fatalf("ann's account for everybody = %+v, %v", c, err)
 	}
-	// What waits for ann alone by that is no news.
-	news := needs.Waiting{Reason: needs.Assigned, Person: ann, Item: forge.Address{Repo: "oall", Kind: forge.KindPullRequest, Number: 4}, RepoID: 22}
+	// What waits for everybody by that is no news.
+	news := needs.Waiting{Reason: needs.Assigned, Item: forge.Address{Repo: "oann", Kind: forge.KindPullRequest, Number: 2}, RepoID: 20}
 	if _, _, err := s.Judge(t.Context(), c.Site, at(9), func(*keep.Stand) []needs.Waiting { return []needs.Waiting{news} }); err != nil {
 		t.Fatal(err)
 	}
-	if all, err := s.Needs(t.Context(), ann); err != nil || len(all) != 1 || !all[0].Up.IsZero() {
-		t.Errorf("what waits for ann = %+v, %v, want one that is not new", all, err)
+	if all, err := s.Needs(t.Context(), eve); err != nil || len(all) != 1 || !all[0].Up.IsZero() {
+		t.Errorf("what waits for eve = %+v, %v, want one that is not new", all, err)
 	}
 }
 

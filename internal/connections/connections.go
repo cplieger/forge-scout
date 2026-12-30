@@ -41,6 +41,7 @@ type Service struct {
 	custody   *creds.Custody
 	connector *forgewire.Connector
 	options   []forgeapi.Option
+	logger    *slog.Logger
 	people    func(ctx context.Context) (map[int64]string, error)
 	standing  func(connection int64) (poll.Standing, bool)
 	judge     func(ctx context.Context, site int64) error
@@ -48,7 +49,7 @@ type Service struct {
 
 // New builds the service over the stored connections. It asks no site.
 func New(c *Config) (*Service, error) {
-	s := &Service{store: c.Store, keys: c.Keys, people: c.People, options: append([]forgeapi.Option{forgeapi.WithLogger(c.Logger)}, c.Options...)}
+	s := &Service{store: c.Store, keys: c.Keys, people: c.People, logger: c.Logger, options: append([]forgeapi.Option{forgeapi.WithLogger(c.Logger)}, c.Options...)}
 	s.custody = creds.NewCustody(keeper{s}, creds.WithLogger(c.Logger))
 	var err error
 	s.connector, err = forgewire.New(forgewire.Config{Custody: s.custody, ClientOptions: []forgeapi.Option{forgeapi.WithLogger(c.Logger)}, Logger: c.Logger})

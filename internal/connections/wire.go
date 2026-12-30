@@ -186,7 +186,7 @@ type Params struct {
 type Edit struct {
 	Name   Name   `json:"name"`
 	Owners Owners `json:"owners"`
-	// Whose is as connections.list has it, or mine or everybody to change it.
+	// Whose is as connections.list has it, or another to change it.
 	Whose Whose `json:"whose"`
 }
 

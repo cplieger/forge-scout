@@ -311,6 +311,19 @@ func TestAMergeWhoseConnectionIsGone(t *testing.T) {
 			}
 		},
 		"elsewhere": elsewhere,
+		"made anew, by another account": func(t *testing.T, s *Service) {
+			c, err := s.Store.ConnectionAt(t.Context(), "home")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Store.RemoveConnection(t.Context(), "home", 0); err != nil {
+				t.Fatal(err)
+			}
+			c.AccountID, c.Account = 2, "her"
+			if err := s.Store.SaveConnection(t.Context(), &c, 0); err != nil {
+				t.Fatal(err)
+			}
+		},
 	} {
 		s, f, _ := atWork(t)
 		if _, err := s.merge(t.Context(), "pulls.merge", pull, &sites.Merge{Head: head, Target: "main"}); err != nil {

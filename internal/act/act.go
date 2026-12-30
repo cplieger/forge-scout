@@ -343,9 +343,13 @@ func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id s
 			// number is something else.
 			return nil, keep.ErrNoTarget
 		}
-		if !by.Shared && by.Person != person { // a colleague closed it
-			if by, err = s.Store.Actor(ctx, person, site, was.Repo.ForgeID, nil); err != nil {
-				return nil, err
+		if by.Person != person {
+			// Who opens it does so by themselves, where they have an account for it.
+			switch own, failed := s.Store.Actor(ctx, person, site, was.Repo.ForgeID, nil); {
+			case failed == nil:
+				by = own
+			case !by.Shared:
+				return nil, failed
 			}
 		}
 		return &job{

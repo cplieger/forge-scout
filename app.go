@@ -480,16 +480,21 @@ func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts
 	return f, nil
 }
 
-// settle takes the accounts at the sites from those who are not here any more. Where the
-// accounts cannot be read nobody is gone.
+// settle takes the accounts at the sites from those who are not here any more. It asks
+// to whom something belongs before it asks who is here, so nobody who comes in between is
+// gone, and nobody is where the accounts cannot be read.
 func (a *app) settle(ctx context.Context) error {
+	all, err := a.own.People(ctx)
+	if err != nil {
+		return err
+	}
 	names, err := a.names(ctx)
 	if err != nil {
 		return err
 	}
-	took, err := a.own.Settle(ctx, slices.Collect(maps.Keys(names)))
-	if took {
-		a.logger.Warn("connection.person.gone", "hint", "an account at a site belonged to somebody who is not here any more: it acts for nobody until somebody takes it, which connections.save does")
+	gone := slices.DeleteFunc(all, func(person int64) bool { return names[person] != "" })
+	if err = a.own.Settle(ctx, gone); err == nil && len(gone) > 0 {
+		a.logger.Info("connection.person.gone", "people", len(gone))
 	}
 	return err
 }

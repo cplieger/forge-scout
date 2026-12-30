@@ -92,7 +92,7 @@ func (s *Service) look(ctx context.Context, a *keep.Action, now time.Time) (ende
 	if err != nil && !errors.Is(err, keep.ErrNoConnection) {
 		return false, err
 	}
-	if err != nil || by.Site != a.Site || by.Web != a.Web {
+	if err != nil || by.Site != a.Site || by.Web != a.Web || by.Created.After(a.Began) { // one made since can be another account
 		return true, s.ends(ctx, a, now, keep.Unknown, "connection_gone")
 	}
 	answer, reader, err := s.merged(ctx, a, &by)

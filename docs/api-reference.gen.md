@@ -1270,7 +1270,7 @@ Errors of connections.refresh
 
 Change a connection
 
-Gives a connection another name and other owners, both whole, and says whose account it is. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.
+Gives a connection another name and other owners, both whole, and says whose account it is\: one that is mine or nobody's can become everybody's, for a robot, and that is final until it is removed. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.
 
 Access\: an API key with scope `view`
 
@@ -4628,7 +4628,7 @@ Every error code
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
 | `body_too_large` | 413 | yes | yes | | [the error envelope](#the-error-envelope) | Send a smaller request body. |
 | `connection_account_changed` | 409 | yes | no | `forgewire` | [`Envelope.connection_account_changed`](#shape-envelopeconnection_account_changed) | Use a credential of the account the connection acts as, or add the other account as a connection of its own. |
-| `connection_belongs_to_somebody` | 403 | yes | no | `connections` | [the error envelope](#the-error-envelope) | Send whose as connections.list has it. Whoever has a token of that account connects it as their own. |
+| `connection_belongs_to_somebody` | 403 | yes | no | `connections` | [the error envelope](#the-error-envelope) | Send whose as connections.list has it. Whoever has a token of that account connects it as their own. An account for everybody is one until somebody removes it. |
 | `connection_changed` | 409 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Read the connection again, check it, then save or remove it. |
 | `connection_forbidden` | 403 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Ask an account that may change the app's forge connections to make this change. |
 | `connection_invalid` | 422 | yes | no | `forgewire` | [the error envelope](#the-error-envelope) | Fix the connection the reason names, then check it again. |
