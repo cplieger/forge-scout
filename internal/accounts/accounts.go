@@ -98,7 +98,7 @@ func New(ctx context.Context, c *Config) (*Service, error) {
 	rules := account.Rules{
 		SetupTokenRequired: account.Locality{Forwarder: httpserver.NewForwarderCheck().IsForwarder, Copy: c.Copy}.TokenRequired,
 		ForbiddenWords:     []string{appName},
-		KeyPrefix:          "fsc_",
+		KeyPrefix:          "forge_scout_",
 		MaxSessionsPerUser: 50,
 
 		RevokeKeysOnCredentialChange: true,

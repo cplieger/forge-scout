@@ -19,6 +19,14 @@ func Right(name string) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Scoped, Scope: name, Schemes: []string{accesswire.SchemeSession, accesswire.SchemeKey}}
 }
 
+// Fresh is a call for an API key that has the right, and for a person who has just
+// shown who they are.
+func Fresh(name string) httpwire.Access {
+	a := Right(name)
+	a.RecentAuth = httpwire.RecentStepUp
+	return a
+}
+
 // Confirmed is a call for a person alone, who has the right and has just shown
 // who they are.
 func Confirmed(name string) httpwire.Access {

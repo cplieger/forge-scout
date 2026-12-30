@@ -283,35 +283,38 @@ func TestATokenStaysAtItsSite(t *testing.T) {
 	}
 }
 
-// TestAKeyConnectsNothing gives an API key every right.
-func TestAKeyConnectsNothing(t *testing.T) {
+// TestAKeyConnects has a program connect a site and remove it again, with the right to
+// and without.
+func TestAKeyConnects(t *testing.T) {
 	t.Parallel()
 	p := signedIn(t, local(t.TempDir()))
 	_, web := hub(t, "me", 1)
-	if a := p.connect(t, "home", web, token); a.status != http.StatusOK {
-		t.Fatalf("connect = %d %s", a.status, a.body)
+	_, elsewhere := hub(t, "me", 1)
+	key := func(rights ...string) {
+		t.Helper()
+		p = p.back(t)
+		var made struct{ Key string }
+		if a := p.do(t, http.MethodPost, "/auth/apikeys", m{"label": strings.Join(rights, " "), "rights": rights}, &made); a.status != http.StatusCreated || !strings.HasPrefix(made.Key, "forge_scout_") {
+			t.Fatalf("the key = %d %s", a.status, a.body)
+		}
+		p.header = http.Header{"Authorization": {"Bearer " + made.Key}}
 	}
-	version := p.connection(t, "home").Version
-	var made struct{ Key string }
-	a := p.do(t, http.MethodPost, "/auth/apikeys", m{"label": "a program", "rights": []string{"view", "triage", "merge", "settings", "connections", "users", "api_keys"}}, &made)
-	if a.status != http.StatusCreated {
-		t.Fatalf("the key = %d %s", a.status, a.body)
+	key("view", "triage", "merge", "settings", "users", "api_keys")
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusForbidden {
+		t.Errorf("without the right = %d %s", a.status, a.body)
 	}
-	p.header = http.Header{"Authorization": {"Bearer " + made.Key}}
+	key("view", "connections")
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("with the right = %d %s", a.status, a.body)
+	}
 	if a := p.do(t, http.MethodGet, "/connections", nil, nil); a.status != http.StatusOK || strings.Contains(a.body, token) {
 		t.Errorf("the list for a key = %d %s", a.status, a.body)
 	}
-	for _, tc := range []struct {
-		method, path string
-		body         any
-	}{
-		{http.MethodPost, "/forges/check", m{"key": "x", "token": token, "connection": m{"web_url": web, "kind": "github", "name": "", "owners": []string{}, "home_network": true}}},
-		{http.MethodPost, "/forges/connect", m{"key": "x", "token": token, "check_ticket": "x", "connection": m{"web_url": web, "kind": "github", "name": "", "owners": []string{}, "home_network": true}}},
-		{http.MethodDelete, "/forges/home?version=" + version, nil},
-	} {
-		if a := p.do(t, tc.method, tc.path, tc.body, nil); a.status != http.StatusForbidden || a.code(t) != "person_required" {
-			t.Errorf("%s %s with a key = %d %s, want person_required", tc.method, tc.path, a.status, a.body)
-		}
+	if a := p.connect(t, "home", elsewhere, "", "me"); a.status != http.StatusForbidden || a.code(t) != "person_required" {
+		t.Errorf("the stored token at another address = %d %s, want a person asked", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodDelete, "/forges/home?version="+p.connection(t, "home").Version, nil, nil); a.status != http.StatusOK {
+		t.Errorf("the removal = %d %s", a.status, a.body)
 	}
 	p.header = http.Header{}
 	if a := p.do(t, http.MethodGet, "/connections", nil, nil); a.status != http.StatusUnauthorized {

@@ -23,11 +23,12 @@ func admin(t *testing.T, vars map[string]string, args ...string) (code int, secr
 func TestAdmin(t *testing.T) {
 	t.Parallel()
 	vars := local(t.TempDir())
+	vars["ADMIN_SOCKET"] = filepath.Join(t.TempDir(), "elsewhere", "admin.sock")
 	if code, secret, said := admin(t, vars, "setup-token"); code != 1 || secret != "" || said == "" {
 		t.Errorf("with no server = %d, %q, %q", code, secret, said)
 	}
 	p := signedIn(t, vars)
-	info, err := os.Stat(filepath.Dir(socket(vars["DATA_DIR"])))
+	info, err := os.Stat(filepath.Dir(vars["ADMIN_SOCKET"]))
 	if err != nil || info.Mode().Perm() != 0o700 {
 		t.Errorf("the folder of the socket = %v, %v, want it forge-scout's alone", info, err)
 	}

@@ -21,7 +21,9 @@ RUN --mount=type=cache,target=/go/pkg/mod \
 FROM gcr.io/distroless/static-debian13:nonroot@sha256:aafe993665bf6200db38a02c11a9351e782a84b6a45e7f33b6695638c88e3931
 
 COPY --chmod=755 --from=builder /forge-scout /forge-scout
-COPY --chown=65532:65532 --from=builder /out/data /data
+# A named volume and a tmpfs take the mode of the folder they cover, so it is open to
+# whatever user the container runs as. The folders forge-scout makes in it are closed.
+COPY --chmod=1777 --from=builder /out/data /data
 COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 USER 65532:65532
 # HTTPS, health and metrics, and plain HTTP, which sends browsers on to HTTPS.

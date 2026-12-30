@@ -93,11 +93,11 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 		"pulls.close": "triage", "pulls.reopen": "triage", "pulls.labels": "triage", "pulls.rerun_failed": "triage", "issues.close": "triage", "issues.reopen": "triage", "issues.labels": "triage",
 		"runs.rerun_failed": "triage", "workflows.enable": "triage", "batches.act": "triage", "batches.merge": "merge", "jobs.cancel": "view", "pulls.merge": "merge", "pulls.arm": "merge", "pulls.cancel_auto_merge": "merge",
 		"connections.save": "connections", "connections.refresh": "triage", "needs.mute": "triage", "needs.unmute": "triage", "needs.seen": "view, a person",
-		"forge.detect": "connections, a person, confirmed", "forge.check": "connections, a person, confirmed", "forge.connect": "connections, a person, confirmed", "forge.delete": "connections, a person, confirmed",
+		"forge.detect": "connections, confirmed", "forge.check": "connections, confirmed", "forge.connect": "connections, confirmed", "forge.delete": "connections, confirmed",
 		"backups.make": "settings", "backups.attempts.get": "settings", "backups.runs.delete": "users, a person, signed in anew", "backups.restore": "users, a person, signed in anew",
 		"backups.back": "users, a person, signed in anew", "backups.withdraw": "users, a person, signed in anew", "backups.folders": "users, a person, signed in anew", "backups.move": "users, a person, signed in anew",
 		"settings.backups.get": "users", "settings.backups.save": "users, a person, signed in anew", "settings.backups.save.check": "users, a person",
-		"forge.device.begin": "connections, a person, confirmed", "forge.device.read": "connections, a person, confirmed", "forge.device.cancel": "connections, a person, confirmed",
+		"forge.device.begin": "connections, confirmed", "forge.device.read": "connections, confirmed", "forge.device.cancel": "connections, confirmed",
 	}
 	for i := range derived.Endpoints {
 		e := &derived.Endpoints[i]

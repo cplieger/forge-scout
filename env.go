@@ -20,6 +20,7 @@ var (
 	envOps     = envx.K("OPS_LISTEN_ADDR")
 	envDataDir = envx.K("DATA_DIR")
 	envKeyPath = envx.K("KEY_PATH")
+	envSocket  = envx.K("ADMIN_SOCKET")
 	envHosts   = envx.K(wirespec.HostsSetting)
 )
 
@@ -36,7 +37,9 @@ type env struct {
 	https, plain, ops httpserver.ListenSetting
 	dataDir           string
 	keyPath           string
-	hosts             []string
+	// socket is where forge-scout takes the commands of whoever runs the server.
+	socket string
+	hosts  []string
 }
 
 // readEnv reads the environment through lookup. It fails, naming the variable, on a
@@ -48,14 +51,14 @@ func readEnv(lookup func(string) (string, bool)) (*env, error) {
 	}
 	e := &env{
 		https: listen(envHTTPS, defaultHTTPS), plain: listen(envPlain, defaultPlain), ops: listen(envOps, defaultOps),
-		dataDir: cmp.Or(src.String(envDataDir), defaultDataDir),
-		hosts:   httpserver.SplitHostSetting(src.String(envHosts)),
+		dataDir: cmp.Or(src.String(envDataDir), defaultDataDir), socket: socket(lookup),
+		hosts: httpserver.SplitHostSetting(src.String(envHosts)),
 	}
 	e.keyPath = cmp.Or(src.String(envKeyPath), filepath.Join(e.dataDir, "keys", "forge-scout.key"))
 	for _, p := range []struct {
 		key  envx.Key
 		path string
-	}{{envDataDir, e.dataDir}, {envKeyPath, e.keyPath}} {
+	}{{envDataDir, e.dataDir}, {envKeyPath, e.keyPath}, {envSocket, e.socket}} {
 		if !filepath.IsAbs(p.path) {
 			return nil, fmt.Errorf("%s %q is not an absolute path", p.key, shown(p.path))
 		}
@@ -74,6 +77,14 @@ func readEnv(lookup func(string) (string, bool)) (*env, error) {
 }
 
 func shown(path string) string { return textsafe.SanitizeSingleLineBounded(path, 256) }
+
+// socket is ADMIN_SOCKET, as the admin command reads it too. Without it the socket lies
+// in the data folder: whatever user the container runs as can write there, and in /run
+// only root.
+func socket(lookup func(string) (string, bool)) string {
+	src := envx.Source{Lookup: lookup}
+	return cmp.Or(src.String(envSocket), filepath.Join(cmp.Or(src.String(envDataDir), defaultDataDir), "admin", "admin.sock"))
+}
 
 // readOpsAddr is OPS_LISTEN_ADDR as the health command reads it too.
 func readOpsAddr(lookup func(string) (string, bool)) string {

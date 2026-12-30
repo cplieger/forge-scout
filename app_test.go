@@ -303,6 +303,7 @@ func TestAStartThatIsRefused(t *testing.T) {
 		want string
 	}{
 		"a relative folder":      {map[string]string{"DATA_DIR": "data"}, "DATA_DIR"},
+		"a relative socket":      {map[string]string{"ADMIN_SOCKET": "admin.sock"}, "ADMIN_SOCKET"},
 		"no folder":              {map[string]string{"DATA_DIR": "/nonexistent-forge-scout"}, "DATA_DIR"},
 		"a file for a folder":    {map[string]string{"DATA_DIR": file}, "DATA_DIR"},
 		"a relative key":         {map[string]string{"KEY_PATH": "key"}, "KEY_PATH"},

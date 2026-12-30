@@ -1483,9 +1483,9 @@ Check a connection's credential
 
 Reads what the draft's credential can do at its destination\: the account and its owners, every grant key's verdict, the probe's reach and permissions and the consumer's own checks, with the check\_ticket forge.connect takes back. A draft keeping a saved secret at another destination is the person action secret\_retarget.
 
-Access\: a signed-in session with scope `connections`, after a recent step-up, a person's own session and never an API key
+Access\: an API key with scope `connections`, after a recent step-up
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections`
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
 
@@ -1537,7 +1537,7 @@ Errors of forge.check
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`forge_refused`](#errors), [`connection_invalid`](#errors), [`connection_refused`](#errors) |
-| 429 Too Many Requests | [`forge_rate_limited`](#errors) |
+| 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors) |
 | 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors) |
@@ -1548,9 +1548,9 @@ Save a checked connection
 
 Checks the draft again and saves it with the app's own data where the key still holds the credential forge.check saw, answering the saved connection's version. The check\_ticket is the precondition\: a credential changed since the check answers connection\_changed with nothing sent or written, and a save whose answer was lost answers the same version when sent again.
 
-Access\: a signed-in session with scope `connections`, after a recent step-up, a person's own session and never an API key
+Access\: an API key with scope `connections`, after a recent step-up
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections`
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
 
@@ -1602,7 +1602,7 @@ Errors of forge.connect
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`forge_refused`](#errors), [`connection_invalid`](#errors), [`connection_refused`](#errors), [`forge_caps_insufficient`](#errors) |
-| 429 Too Many Requests | [`forge_rate_limited`](#errors) |
+| 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors), [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors) |
@@ -1613,11 +1613,9 @@ Remove a connection
 
 Removes the connection where it is still at the version the person confirmed, then asks the forge, once and where it can end a token at all, to end one that a sign-in brought. A token that a person made stays, since other programs may use it, unless end\_token is true. revoked says whether the token is ended\: the forge ended it, or said that it was no longer valid. A version the key no longer holds answers connection\_changed with nothing removed, and a removal already done answers success.
 
-Access\: a signed-in session with scope `connections`, after a recent step-up, a person's own session and never an API key
+Access\: an API key with scope `connections`, after a recent step-up
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Adapter\: `forgewire`
 
@@ -1656,6 +1654,7 @@ Errors of forge.delete
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`connection_changed`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 422 Unprocessable Entity | [`connection_invalid`](#errors), [`connection_refused`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors) |
@@ -1666,11 +1665,9 @@ Detect a forge
 
 Reads, anonymously, which forge the connection's web base names, and answers its family, product, version and bases. A connection carrying a header, client certificate or proxy login is refused connection\_invalid with nothing sent\: check it instead.
 
-Access\: a signed-in session with scope `connections`, after a recent step-up, a person's own session and never an API key
+Access\: an API key with scope `connections`, after a recent step-up
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Adapter\: `forgewire`
 
@@ -1714,7 +1711,7 @@ Errors of forge.detect
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`forge_refused`](#errors), [`connection_invalid`](#errors), [`connection_refused`](#errors) |
-| 429 Too Many Requests | [`forge_rate_limited`](#errors) |
+| 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors) |
 
@@ -1724,9 +1721,9 @@ Start a device sign-in
 
 Starts an OAuth device sign-in for the draft's key and destination and answers its handle, the user code and the page the person approves it on. The server polls the forge; forge.device.read reads how far it got, and forge.check and forge.connect take the handle as the draft's device.
 
-Access\: a signed-in session with scope `connections`, after a recent step-up, a person's own session and never an API key
+Access\: an API key with scope `connections`, after a recent step-up
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections`
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `secret_retarget`.
 
@@ -1774,7 +1771,7 @@ Errors of forge.device.begin
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 422 Unprocessable Entity | [`forge_refused`](#errors), [`connection_invalid`](#errors), [`connection_refused`](#errors) |
-| 429 Too Many Requests | [`forge_rate_limited`](#errors), [`forge_device_busy`](#errors) |
+| 429 Too Many Requests | [`forge_rate_limited`](#errors), [`forge_device_busy`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors) |
 | 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors) |
@@ -1785,11 +1782,9 @@ Cancel a device sign-in
 
 Ends the caller's device sign-in whatever its state and frees its place at once, sending nothing to the forge; a grant the person approves after it is handed to nobody. A handle another caller started, one already cancelled, or one that ended and was swept answers not\_found.
 
-Access\: a signed-in session with scope `connections`, after a recent step-up, a person's own session and never an API key
+Access\: an API key with scope `connections`, after a recent step-up
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Adapter\: `forgewire`
 
@@ -1818,6 +1813,7 @@ Errors of forge.device.cancel
 | 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ### `GET /api/forges/devices/{handle}/read` forge.device.read
@@ -1826,11 +1822,9 @@ Read a device sign-in
 
 Answers how far the caller's device sign-in got, sending nothing to the forge. A handle another caller started, or one that ended and was swept, answers not\_found.
 
-Access\: a signed-in session with scope `connections`, after a recent step-up, a person's own session and never an API key
+Access\: an API key with scope `connections`, after a recent step-up
 
-Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections`
-
-Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `connections` or `key` (HTTP bearer) with scope `connections`
 
 Adapter\: `forgewire`
 
@@ -1855,6 +1849,7 @@ Errors of forge.device.read
 | 404 Not Found | [`not_found`](#errors), [`invalid_path`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
 ## Area `issues`

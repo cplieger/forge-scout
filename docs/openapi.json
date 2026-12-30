@@ -13793,7 +13793,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "forge_rate_limited"
+                        "forge_rate_limited",
+                        "rate_limited"
                       ]
                     },
                     "detail": {
@@ -13805,7 +13806,8 @@
             },
             "description": "Too Many Requests",
             "x-error-codes": [
-              "forge_rate_limited"
+              "forge_rate_limited",
+              "rate_limited"
             ]
           },
           "500": {
@@ -13887,6 +13889,11 @@
             "session": [
               "connections"
             ]
+          },
+          {
+            "key": [
+              "connections"
+            ]
           }
         ],
         "summary": "Check a connection's credential",
@@ -13894,8 +13901,7 @@
           "forge"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
+          "class": "scoped",
           "recent_auth": "step_up",
           "scope": "connections"
         },
@@ -14309,7 +14315,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "forge_rate_limited"
+                        "forge_rate_limited",
+                        "rate_limited"
                       ]
                     },
                     "detail": {
@@ -14321,7 +14328,8 @@
             },
             "description": "Too Many Requests",
             "x-error-codes": [
-              "forge_rate_limited"
+              "forge_rate_limited",
+              "rate_limited"
             ]
           },
           "500": {
@@ -14405,6 +14413,11 @@
             "session": [
               "connections"
             ]
+          },
+          {
+            "key": [
+              "connections"
+            ]
           }
         ],
         "summary": "Save a checked connection",
@@ -14412,8 +14425,7 @@
           "forge"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
+          "class": "scoped",
           "recent_auth": "step_up",
           "scope": "connections"
         },
@@ -14752,7 +14764,8 @@
                   "properties": {
                     "code": {
                       "enum": [
-                        "forge_rate_limited"
+                        "forge_rate_limited",
+                        "rate_limited"
                       ]
                     },
                     "detail": {
@@ -14764,7 +14777,8 @@
             },
             "description": "Too Many Requests",
             "x-error-codes": [
-              "forge_rate_limited"
+              "forge_rate_limited",
+              "rate_limited"
             ]
           },
           "500": {
@@ -14821,6 +14835,11 @@
             "session": [
               "connections"
             ]
+          },
+          {
+            "key": [
+              "connections"
+            ]
           }
         ],
         "summary": "Detect a forge",
@@ -14828,17 +14847,12 @@
           "forge"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
+          "class": "scoped",
           "recent_auth": "step_up",
           "scope": "connections"
         },
         "x-adapter": "forgewire",
         "x-max-body-bytes": 262144,
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        },
         "x-reasons": {
           "connection_invalid": {
             "listed": [],
@@ -15157,7 +15171,8 @@
                     "code": {
                       "enum": [
                         "forge_rate_limited",
-                        "forge_device_busy"
+                        "forge_device_busy",
+                        "rate_limited"
                       ]
                     },
                     "detail": {
@@ -15170,7 +15185,8 @@
             "description": "Too Many Requests",
             "x-error-codes": [
               "forge_rate_limited",
-              "forge_device_busy"
+              "forge_device_busy",
+              "rate_limited"
             ]
           },
           "500": {
@@ -15252,6 +15268,11 @@
             "session": [
               "connections"
             ]
+          },
+          {
+            "key": [
+              "connections"
+            ]
           }
         ],
         "summary": "Start a device sign-in",
@@ -15259,8 +15280,7 @@
           "forge"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
+          "class": "scoped",
           "recent_auth": "step_up",
           "scope": "connections"
         },
@@ -15496,6 +15516,29 @@
               "account_mismatch"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -15527,6 +15570,11 @@
             "session": [
               "connections"
             ]
+          },
+          {
+            "key": [
+              "connections"
+            ]
           }
         ],
         "summary": "Cancel a device sign-in",
@@ -15534,16 +15582,11 @@
           "forge"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
+          "class": "scoped",
           "recent_auth": "step_up",
           "scope": "connections"
         },
         "x-adapter": "forgewire",
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        },
         "x-resend": {
           "by": "never"
         }
@@ -15717,6 +15760,29 @@
               "account_mismatch"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -15748,6 +15814,11 @@
             "session": [
               "connections"
             ]
+          },
+          {
+            "key": [
+              "connections"
+            ]
           }
         ],
         "summary": "Read a device sign-in",
@@ -15755,16 +15826,11 @@
           "forge"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
+          "class": "scoped",
           "recent_auth": "step_up",
           "scope": "connections"
         },
-        "x-adapter": "forgewire",
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        }
+        "x-adapter": "forgewire"
       }
     },
     "/api/forges/{key}": {
@@ -16009,6 +16075,29 @@
               "connection_refused"
             ]
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
           "500": {
             "content": {
               "application/json": {
@@ -16088,6 +16177,11 @@
             "session": [
               "connections"
             ]
+          },
+          {
+            "key": [
+              "connections"
+            ]
           }
         ],
         "summary": "Remove a connection",
@@ -16095,16 +16189,11 @@
           "forge"
         ],
         "x-access": {
-          "class": "session",
-          "person_only": true,
+          "class": "scoped",
           "recent_auth": "step_up",
           "scope": "connections"
         },
         "x-adapter": "forgewire",
-        "x-person-only": {
-          "actions": [],
-          "description": "Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key."
-        },
         "x-reasons": {
           "connection_invalid": {
             "listed": [],

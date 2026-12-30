@@ -246,7 +246,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	} else if c.API, err = a.api(ctx, c, files, keys.Sealer(), chosen, p.level); err != nil {
 		return nil, err
 	}
-	a.admin(ctx, e.dataDir, p.logger)
+	a.admin(ctx, e.socket, p.logger)
 	a.runs(ctx, "the nightly backups", a.nights)
 	a.runs(ctx, "a check of the files", a.check)
 	a.runs(ctx, "a look at what is wrong", func(ctx context.Context) error { a.watch.Follow(ctx, p.logger); return nil })
