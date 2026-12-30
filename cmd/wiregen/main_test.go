@@ -63,8 +63,8 @@ func TestCommittedFilesAreCurrent(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(outputs) < 4 {
-		t.Fatalf("generate wrote %v, want the document and the reference page, each twice", outputs)
+	if len(outputs) != 3 {
+		t.Fatalf("generate wrote %v, want the document and its page in two forms", outputs)
 	}
 	for _, rel := range outputs {
 		fresh, err := os.ReadFile(filepath.Join(root, rel))

@@ -99,6 +99,6 @@ func generate(ctx context.Context, root string) error {
 		},
 	}
 	at := func(p string) string { return filepath.Join(root, filepath.FromSlash(p)) }
-	return r.Generate(ctx, wiregen.WithOpenAPIFiles(at("internal/wirespec/openapi.gen.json"), at("docs/openapi.json")),
-		wiregen.WithReferenceFiles(at("internal/wirespec/reference.gen.html"), at("docs/api-reference.gen.md")), wiregen.WithRequireJSONTags(true))
+	return r.Generate(ctx, wiregen.WithOpenAPIFiles(at("docs/openapi.json")),
+		wiregen.WithReferenceFiles(at("docs/api-reference.html"), at("docs/api-reference.md")), wiregen.WithRequireJSONTags(true))
 }

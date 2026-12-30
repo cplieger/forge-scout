@@ -22,6 +22,7 @@ var (
 	envKeyPath = envx.K("KEY_PATH")
 	envSocket  = envx.K("ADMIN_SOCKET")
 	envHosts   = envx.K(wirespec.HostsSetting)
+	envFormat  = envx.K("LOG_FORMAT")
 )
 
 // Their defaults.

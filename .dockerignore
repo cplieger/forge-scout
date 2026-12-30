@@ -5,6 +5,10 @@
 !go.sum
 !*.go
 !internal/
+# The API's document and its page are a part of the program.
+!docs/openapi.go
+!docs/openapi.json
+!docs/api-reference.html
 !LICENSE
 !NOTICE
 !scripts/collect-licenses.sh

@@ -28,6 +28,7 @@ Version\: `1.0`
   - [`POST /api/backups/restore` backups.restore](#post-apibackupsrestore-backupsrestore) - Bring a backup back
   - [`GET /api/backups/runs` backups.runs](#get-apibackupsruns-backupsruns) - Read which backups there are
   - [`DELETE /api/backups/runs/{run}` backups.runs.delete](#delete-apibackupsrunsrun-backupsrunsdelete) - Delete a backup
+  - [`POST /api/backups/settings` backups.settings](#post-apibackupssettings-backupssettings) - Bring back the settings of a backup alone
   - [`GET /api/backups/state` backups.state](#get-apibackupsstate-backupsstate) - Read how the backups stand
   - [`POST /api/backups/withdraw` backups.withdraw](#post-apibackupswithdraw-backupswithdraw) - Take back what waits for the restart
 - [Area `batches`](#area-batches)
@@ -313,6 +314,7 @@ Version\: `1.0`
   - [Shape `Sections`](#shape-sections)
   - [Shape `SeenRequest`](#shape-seenrequest)
   - [Shape `SeriesFrame`](#shape-seriesframe)
+  - [Shape `SettingsOf`](#shape-settingsof)
   - [Shape `Severity`](#shape-severity)
   - [Shape `Sort`](#shape-sort)
   - [Shape `Space`](#shape-space)
@@ -571,7 +573,7 @@ The backups of the app\: each night's, those by hand and by a key, and the way b
 
 Read how an attempt went
 
-Answers whether the backup is made. The app knows the last twenty attempts until it ends. After that the list of the backups says what was made.
+Answers whether the backup is made, or its settings are back. The app knows the last twenty attempts until it ends. After that the list of the backups says what was made, and the history of the settings what was changed.
 
 Access\: an API key with scope `settings`
 
@@ -928,6 +930,53 @@ Errors of backups.runs.delete
 | 404 Not Found | [`backup_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_newer`](#errors), [`backup_older`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/backups/settings` backups.settings
+
+Bring back the settings of a backup alone
+
+Begins to bring back the settings of a backup and answers the name of the attempt. Read that attempt until it has ended. The data of today stays, and the app goes on running. What belongs to this installation, such as its address, stays, and the values of the backup are offered. A backup has no secrets, so the attempt names those that a person has to type. It asks for the rights that bringing in a file of settings asks for.
+
+Access\: a signed-in session with scope `users`, after a recent full sign-in, a person's own session and never an API key
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `users`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key.
+
+Adapter\: `backupapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`SettingsOf`](#shape-settingsof)
+
+Parameters of backups.settings
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of backups.settings
+
+| Status | Answer |
+| --- | --- |
+| 202 Accepted | JSON [`Attempt`](#shape-attempt) |
+
+Errors of backups.settings
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`backup_unknown`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`backup_running`](#errors), [`backup_folder_gone`](#errors), [`backup_not_agreed`](#errors), [`backup_newer`](#errors), [`backup_damaged`](#errors), [`backup_other_app`](#errors), [`backup_older`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
@@ -4789,7 +4838,9 @@ Members of Attempt
 | `began` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `ended` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `failed` | [`Trouble`](#shape-trouble) | no | |
+| `fields` | array of [`Fault`](#shape-fault) | no | |
 | `run` | string | no | `1` to `255` bytes |
+| `settings` | [`Imported`](#shape-imported) | no | |
 
 ### Shape `Back`
 
@@ -5098,7 +5149,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"connection_refused"`, `"connection_token_lost"`, `"connection_unread"`, `"connection_stalled"`, `"connection_allowance_used"`, `"connection_partial"`, `"connection_without_encryption"`, `"connection_without_person"`, `"store_unavailable"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`
+Type\: one of `"connection_refused"`, `"connection_token_lost"`, `"connection_unread"`, `"connection_stalled"`, `"connection_allowance_used"`, `"connection_partial"`, `"connection_without_encryption"`, `"connection_without_person"`, `"store_unavailable"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`
 
 ### Shape `Counts`
 
@@ -6924,6 +6975,17 @@ Members of SeriesFrame
 | `unit` | string | yes | |
 | `x` | array of number or null | yes | |
 
+### Shape `SettingsOf`
+
+A member not listed here is refused.
+
+Members of SettingsOf
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `agreed` | array of string or null | no | |
+| `run` | string | yes | `1` to `255` bytes |
+
 ### Shape `Severity`
 
 Type\: one of `"critical"`, `"high"`, `"medium"`, `"low"`, `"info"`, `"unknown"`
@@ -7048,7 +7110,7 @@ Type\: one of `"other"`, `"pull_request"`, `"merge_queue"`
 
 ### Shape `Trouble`
 
-Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"failed"`
+Type\: one of `"running"`, `"not_kept"`, `"folder_gone"`, `"no_room"`, `"damaged"`, `"refused"`, `"unknown"`, `"failed"`
 
 ### Shape `UnmuteRequest`
 

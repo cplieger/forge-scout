@@ -218,13 +218,13 @@ func TestDamagedAccountsAreTold(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := start(t, local(data))
-	const told = `forge_scout_condition{code="store_unavailable",id="accounts"} 1`
+	const told = `forge_scout_condition{code="store_damaged",id="accounts"} 1`
 	for deadline := time.Now().Add(20 * time.Second); !strings.Contains(d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil).body, told); time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("nobody is told")
 		}
 	}
-	if line, ok := d.logs.find("store.file.unread"); !ok || line["file"] != "accounts" || line["look"] != "check" || line["error"] == nil {
+	if line, ok := d.logs.find("sqlitestore.damage.found"); !ok || line["file"] != "accounts" {
 		t.Errorf("the log says %v", line)
 	}
 }

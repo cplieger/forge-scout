@@ -46,10 +46,15 @@ type proc struct {
 
 // logging has each line that tells of an error say why a call failed in one word, as
 // cause.
-var logging = slogx.Options{Format: slogx.JSON, Output: os.Stdout, Cause: httpclient.CauseWord}
+var logging = slogx.Options{Cause: httpclient.CauseWord}
 
 func main() {
+	form, known := slogx.ParseFormat(os.Getenv(envFormat.String()), slogx.Text)
+	logging.Format = form
 	level := slogx.Setup(logging)
+	if !known {
+		slog.Warn("app.log_format.unknown", "setting", envFormat.String(), "detail", "it is text or json, so the log is text")
+	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level})
 	stop()

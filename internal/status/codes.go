@@ -28,6 +28,7 @@ const (
 	allowanceUsed       ConditionCode = "connection_allowance_used"
 	connectionUnowned   ConditionCode = "connection_without_person"
 	storeUnavailable    ConditionCode = "store_unavailable"
+	storeDamaged        ConditionCode = sqlitestore.CondDamaged
 	storeFailing        ConditionCode = sqlitestore.CondFailing
 	storeFull           ConditionCode = sqlitestore.CondFull
 	storeNearFull       ConditionCode = sqlitestore.CondNearFull
@@ -94,6 +95,7 @@ var Codes = slices.Concat(health.Codes{
 	code(connectionPlain, subjectConnection, health.LevelWarning, "The token of a connection goes over the network without encryption, since an address of it begins with http://."),
 	code(connectionUnowned, subjectConnection, health.LevelWarning, "An account at a site belonged to a person who is not here any more. It goes on reading for everybody and acts for nobody, until somebody takes it, gives it to everybody or removes it."),
 	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open or cannot be read, so what is in it is not served. The log says why. Only the metric has this, since the API cannot answer then.")),
+	urgent(code(storeDamaged, subjectFile, health.LevelProblem, "The data in a file of the store is damaged: the nightly look has found it. Bring back a backup from before that night.")),
 	urgent(code(storeFailing, subjectFile, health.LevelProblem, "The disk has refused every save of a file of the store for two minutes or longer, so nothing new is kept.")),
 	urgent(code(storeFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit, so new runs are no longer kept. The settings can give it more room.", reading(factInUse, "What the file holds."), limit)),
 	code(storeNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.", reading(factInUse, "What the file holds."), limit),

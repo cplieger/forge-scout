@@ -3,8 +3,6 @@
 package wirespec
 
 import (
-	_ "embed" // the document and its page
-
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/accounts"
@@ -18,15 +16,6 @@ const Prefix = "/api"
 
 // HostsSetting names what holds the names forge-scout answers for.
 const HostsSetting = "ALLOWED_HOSTS"
-
-// Document is the API's OpenAPI document and Reference its page, both written by
-// cmd/wiregen.
-var (
-	//go:embed openapi.gen.json
-	Document []byte
-	//go:embed reference.gen.html
-	Reference []byte
-)
 
 // Catalog has every code forge-scout answers.
 var Catalog = mustCatalog()

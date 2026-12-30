@@ -30,9 +30,9 @@ Both ports answer only a request whose `Host` is an IP address, `localhost` or a
 | `DATA_DIR` | `/data` | an absolute path to an existing directory, which holds `forge-scout.db` |
 | `ADMIN_SOCKET` | `admin/admin.sock` in `DATA_DIR` | an absolute path to the admin socket, in a directory of its own; where it cannot be, forge-scout runs without its `admin` commands and logs why |
 | `ALLOWED_HOSTS` | empty | host names separated by commas, such as `forge-scout,scout.example.com`; an entry that is not a host name is left out, and one warning line names its position in the list, counting from 1 |
-| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`; any other value logs at `info` with a warning |
+| `LOG_FORMAT` | `text` | `text` or `json`; any other value logs text with a warning. The level is a setting in the app |
 
-An empty variable is the same as an unset one. forge-scout logs JSON lines to standard output.
+An empty variable is the same as an unset one. forge-scout logs to standard error.
 
 `forge-scout health` asks `/healthz` on the ops port over loopback and exits 0 when it answers `200`, which the image's `HEALTHCHECK` runs. `/healthz` answers `503` while forge-scout starts or stops, and when `forge-scout.db` cannot be opened; its `reasons` say which, and `/readyz` answers the same checks. A data file that cannot be opened does not stop the start: both ports serve, and `/healthz` names the file and why (`damaged`, `format`, `newer`, `unreadable` or `unwritable`). A data file another forge-scout process holds does: the start waits 5 seconds for it, then exits 1 naming the file.
 

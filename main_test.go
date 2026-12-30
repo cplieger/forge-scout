@@ -178,7 +178,7 @@ func TestAFailedCallHasOneWordInTheLog(t *testing.T) {
 	to.Output = &out
 	h, _ := slogx.NewHandler(to)
 	slog.New(h).Warn("poll.connection.failed", "error", err)
-	if text := out.String(); !strings.Contains(text, `"cause":"refused"`) {
+	if text := out.String(); !strings.Contains(text, " cause=refused") {
 		t.Errorf("the line = %s", text)
 	}
 }

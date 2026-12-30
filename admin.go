@@ -18,7 +18,7 @@ import (
 func (a *app) admin(ctx context.Context, path string, logger *slog.Logger) {
 	ln, err := ownersock.Listen(ownersock.Config{Path: path, Logger: logger})
 	if err != nil {
-		logger.Error("app.admin.unavailable", "error", err, "hint", "forge-scout admin does not work: "+envSocket.String()+" has to be in a folder that forge-scout can write, and nobody else")
+		logger.Error("app.admin.unavailable", "error", err, "detail", "forge-scout admin does not work: "+envSocket.String()+" has to be in a folder that forge-scout can write, and nobody else")
 		return
 	}
 	mux := http.NewServeMux()

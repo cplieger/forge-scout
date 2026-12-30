@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/access/accesswire/accesswiretest"
+	"github.com/cplieger/forge-scout/docs"
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/act"
 	"github.com/cplieger/forge-scout/internal/backups"
@@ -78,7 +79,7 @@ func TestWhoMayCallWhat(t *testing.T) {
 	api := table(t)
 	api.Adapters = api.Adapters[1:] // without the document, whose calls ask nobody
 	httpwiretest.AccessMatrix(t, api, accesswiretest.Guard(t, accounts.Rights()), accesswiretest.Credentials(t, accounts.Rights()), accesswiretest.Expect,
-		httpwire.WithSchema(wirespec.Document), httpwire.WithSealer(keys.Sealer()), httpwire.WithKeyRate(rate),
+		httpwire.WithSchema(docs.OpenAPI), httpwire.WithSealer(keys.Sealer()), httpwire.WithKeyRate(rate),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))
 }
 
@@ -96,7 +97,7 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 		"connections.save": "view", "connections.refresh": "triage", "needs.mute": "triage", "needs.unmute": "triage", "needs.seen": "view, a person",
 		"forge.detect": "view, confirmed", "forge.check": "view, confirmed", "forge.connect": "view, confirmed", "forge.delete": "view, confirmed",
 		"backups.make": "settings", "backups.attempts.get": "settings", "backups.runs.delete": "users, a person, signed in anew", "backups.restore": "users, a person, signed in anew",
-		"backups.back": "users, a person, signed in anew", "backups.withdraw": "users, a person, signed in anew", "backups.folders": "users, a person, signed in anew", "backups.move": "users, a person, signed in anew",
+		"backups.back": "users, a person, signed in anew", "backups.settings": "users, a person, signed in anew", "backups.withdraw": "users, a person, signed in anew", "backups.folders": "users, a person, signed in anew", "backups.move": "users, a person, signed in anew",
 		"settings.backups.get": "users", "settings.backups.save": "users, a person, signed in anew", "settings.backups.save.check": "users, a person",
 		"forge.device.begin": "view, confirmed", "forge.device.read": "view, confirmed", "forge.device.cancel": "view, confirmed",
 	}

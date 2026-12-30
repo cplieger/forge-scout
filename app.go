@@ -15,6 +15,7 @@ import (
 
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/forge-scout/docs"
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/act"
 	"github.com/cplieger/forge-scout/internal/backups"
@@ -61,12 +62,12 @@ const tlsName = "forge-scout.internal"
 func serve(ctx context.Context, p *proc) int {
 	a, err := open(ctx, p)
 	if err != nil {
-		p.logger.Error("app.server.start_failed", "error", err, "hint", storecmd.Explain(program, err))
+		p.logger.Error("app.server.start_failed", "error", err, "detail", storecmd.Explain(program, err))
 		return 1
 	}
 	a.status.Set(true)
 	https, plain, ops := a.ports.Addrs()
-	p.logger.Info("forge-scout started", "version", version, "https", https, "plain", plain, "ops", ops)
+	p.logger.Info("app.server.started", "version", version, "https", https, "plain", plain, "ops", ops)
 	err = a.run(ctx)
 	if errors.Is(err, errAgain) {
 		p.logger.Info("app.restart.wanted", "ended", err)
@@ -240,7 +241,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	c.Record = metrics.RecordHTTP
 	checks := []health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}
 	for _, b := range files.Broken() {
-		p.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err, "hint", storecmd.Explain(program, b.Err))
+		p.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err, "detail", storecmd.Explain(program, b.Err))
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
 	}
 	if files.Accounts == nil {
@@ -280,7 +281,7 @@ func openKeys(ctx context.Context, path string, first bool, logger *slog.Logger)
 	}
 	if !first {
 		logger.Error("store.key.lost", "setting", envKeyPath.String(),
-			"hint", "the key file is gone and a new one is made: stop forge-scout and put the old one back, or connect every site and every authenticator app again")
+			"detail", "the key file is gone and a new one is made: stop forge-scout and put the old one back, or connect every site and every authenticator app again")
 	}
 	if err := keys.Create(ctx); err != nil {
 		return nil, errors.Join(fmt.Errorf("%s: %w", envKeyPath, err), keys.Close())
@@ -341,7 +342,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 		}
 	}
 	api, err := httpwire.New(wirespec.Table(auth, calls...), nil,
-		httpwire.WithGuard(guard), httpwire.WithSchema(wirespec.Document), httpwire.WithReference(wirespec.Reference),
+		httpwire.WithGuard(guard), httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference),
 		httpwire.WithSealer(keys), httpwire.WithKeyRate(rate), httpwire.WithAppVersion(version), httpwire.WithLogger(c.Logger),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))
 	if err != nil {
@@ -537,7 +538,7 @@ func (f *faults) told(logger *slog.Logger, file, look string, err error) bool {
 // them while the settings do not open.
 func (a *app) keepBackups(ctx context.Context) {
 	if err := a.backups.Apply(ctx); err != nil {
-		a.logger.Warn("backups.settings.unread", "error", err, "hint", "until the settings open again no backup is removed")
+		a.logger.Warn("backups.settings.unread", "error", err, "detail", "until the settings open again no backup is removed")
 	}
 }
 
@@ -563,9 +564,9 @@ func (a *app) check(ctx context.Context) error {
 			if name == store.Own && n%ownCheck != 1 {
 				continue
 			}
-			problems, err := db.Check(ctx)
-			if len(problems) > 0 {
-				err = errors.New(problems[0])
+			_, err := db.Check(ctx)
+			if errors.Is(err, sqlitestore.ErrDamaged) {
+				err = nil // the store has logged it, and its state says so
 			}
 			if ctx.Err() == nil {
 				a.faults.told(a.logger, name, "check", err)

@@ -61,6 +61,8 @@ tests:
         values: 1x40
       - series: 'forge_scout_condition{code="store_limit_reached", id="accounts", job="forge-scout"}'
         values: 1x40
+      - series: 'forge_scout_condition{code="store_damaged", id="accounts", job="forge-scout"}'
+        values: 1x40
       - series: 'forge_scout_condition{code="store_saves_failing", id="accounts", job="forge-scout"}'
         values: 1x40
       - series: 'forge_scout_condition{code="store_unavailable", id="accounts", job="forge-scout"}'
@@ -146,6 +148,17 @@ tests:
               id: accounts
             exp_annotations:
               summary: "forge-scout: store_limit_reached accounts"
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: store_damaged
+              id: accounts
+            exp_annotations:
+              summary: "forge-scout: store_damaged accounts"
               description: >
                 forge-scout does not do a part of its work until somebody acts,
                 or until a site answers again. docs/monitoring.md says what the

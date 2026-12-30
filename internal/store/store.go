@@ -115,7 +115,7 @@ func Open(ctx context.Context, c *Config) (*Files, error) {
 		f.New = true
 		if found, failed := f.Backups.List(ctx); failed != nil || len(found.Backups) > 0 {
 			c.Logger.Warn("store.data.missing", "backups", len(found.Backups), "error", failed,
-				"hint", "the data is gone and backups are there: forge-scout begins anew, and a backup can be brought back once somebody has set it up")
+				"detail", "the data is gone and backups are there: forge-scout begins anew, and a backup can be brought back once somebody has set it up")
 		}
 		set, err = sqlitestore.Create(ctx, f.Config)
 	}

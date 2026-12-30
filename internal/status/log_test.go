@@ -82,7 +82,7 @@ func TestWhatIsWrongIsWritten(t *testing.T) {
 // TestTheLogRulesReadWhatIsWritten holds each rule for Loki to the lines of a watch.
 func TestTheLogRulesReadWhatIsWritten(t *testing.T) {
 	lines := followed(t, func(b *bytes.Buffer) slog.Handler {
-		h, _ := slogx.NewHandler(slogx.Options{Format: slogx.JSON, Output: b})
+		h, _ := slogx.NewHandler(slogx.Options{Output: b})
 		return h
 	}, func(f *status.Facts) error {
 		d := connections.Doc{ID: "home", Token: connections.CredentialSet}
