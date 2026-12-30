@@ -507,6 +507,22 @@ func TestAnOwnerNobodyNamesIsNotEverybodys(t *testing.T) {
 	}
 }
 
+// TestAnAuthorClosesTheirOwn has nobody stand in for who opened it, may they push or not.
+func TestAnAuthorClosesTheirOwn(t *testing.T) {
+	s, site, of := team(t)
+	if err := s.SaveRepositories(t.Context(), site, of["all"].ID, "me", at(1), []forge.Repo{{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main", Push: forge.Yes}}); err != nil {
+		t.Fatal(err)
+	}
+	it := full(1)
+	it.Asked, it.Lost, it.Item.Why = at(2), time.Time{}, forge.Why{Opened: true}
+	if err := s.SaveItems(t.Context(), site, of["ben"].ID, []forge.Held{it}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := s.StandIn(t.Context(), of["ben"], 11, new(it.Item.Address())); !errors.Is(err, keep.ErrNoActor) {
+		t.Errorf("for the author stands in %q, %v", c.Key, err)
+	}
+}
+
 // TestWhatIOpenedUnderAnotherName is not from somebody else.
 func TestWhatIOpenedUnderAnotherName(t *testing.T) {
 	s, site, of := team(t)
@@ -554,7 +570,8 @@ func TestNobodysAccountIsNoNewsForWhoTakesIt(t *testing.T) {
 func TestWhoStandsInForMe(t *testing.T) {
 	s, site, of := team(t)
 	repo := forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main", Push: forge.Yes}
-	for step, want := range []string{"", "all", "", ""} {
+	review := &forge.Address{Repo: "v1.a", Kind: forge.KindPullRequest, Number: 1} // ben is asked for it
+	for step, want := range []string{"", "all", "", "", "all"} {
 		switch step {
 		case 1:
 			if err := s.SaveRepositories(t.Context(), site, of["all"].ID, "me", at(1), []forge.Repo{repo}); err != nil {
@@ -572,10 +589,18 @@ func TestWhoStandsInForMe(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
+		case 4: // the site does not say what ben may
+			repo.Push = forge.NotKnown
+			if err := s.SaveRepositories(t.Context(), site, of["ben"].ID, "me", at(4), []forge.Repo{repo}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		c, err := s.StandIn(t.Context(), of["ben"], 11, nil)
 		if c.Key != want || (want == "") != errors.Is(err, keep.ErrNoActor) {
 			t.Errorf("step %d: for ben stands in %q, %v, want %q", step, c.Key, err, want)
+		}
+		if c, err = s.StandIn(t.Context(), of["ben"], 11, review); c.Key != want || (want == "") != errors.Is(err, keep.ErrNoActor) {
+			t.Errorf("step %d: for ben, who is asked, stands in %q, %v, want %q", step, c.Key, err, want)
 		}
 	}
 }

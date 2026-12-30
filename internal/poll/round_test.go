@@ -109,6 +109,17 @@ func round(t *testing.T, c *poll.Connection) (told poll.Told, open []int) {
 	return told, open
 }
 
+// TestAnOwnerWithoutRepositoriesIsNamed has an owner whose repositories the account does
+// not see beside one who has some.
+func TestAnOwnerWithoutRepositoriesIsNamed(t *testing.T) {
+	f, c := home(t)
+	f.Owners.Add(forgeapi.Owner{Login: "bare", ForgeID: 9, Kind: forgeapi.OwnerOrg})
+	c.Owners = []string{"me", "bare"}
+	if told, _ := round(t, c); !slices.Equal(told.Empty, []string{"bare"}) || len(told.Cut) != 0 {
+		t.Errorf("without a repository are %q, cut %v, want bare alone", told.Empty, told.Cut)
+	}
+}
+
 func TestRounds(t *testing.T) {
 	f, c := home(t)
 	issue(f, "me/app", 1, "open", "one")
@@ -473,7 +484,7 @@ func TestARoundThatStopsAtTheHalfTakesNothingAway(t *testing.T) {
 	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true, Push: true})
 	issue(f, "me/app", 1, "closed", "one")
 	g := &half.Gate{}
-	r, err := sites.NewReader(t.Context(), f.Client(t, "ghp_test", forgeapi.WithAttemptHook(g.Hook())))
+	r, err := sites.NewReader(t.Context(), f.Client(t, "ghp_test", forgeapi.WithAttemptHook(g.Hook("home"))))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -164,6 +164,9 @@ type Standing struct {
 	// Cut is how many lists the last round that asked for all did not read to their
 	// end, or a later one.
 	Cut int
+	// Empty are the owners that had no repository then: a name can be mistyped, or their
+	// repositories are hidden from the account.
+	Empty []string
 	// cutWhole is that number of the last round that asked for all.
 	cutWhole int
 }
@@ -172,7 +175,11 @@ type Standing struct {
 // next one has ended, zero where none comes by itself.
 type Reading struct {
 	Last, Deadline time.Time
-	Connection     string
+	// Budget is what the site said last of what it allows the account.
+	Budget     forgeapi.BudgetState
+	Connection string
+	// Took is how long the last reading of everything took, 0 before the first.
+	Took time.Duration
 }
 
 // Readings are those of all connections, by name.
@@ -182,7 +189,10 @@ func (r *Rounds) Readings() []Reading {
 	all := make([]Reading, 0, len(r.readers))
 	for _, d := range r.readers {
 		d.mu.Lock()
-		v := Reading{Connection: d.at.Key, Last: d.standing.Read}
+		v := Reading{Connection: d.at.Key, Last: d.standing.Read, Took: d.took}
+		if d.client != nil {
+			v.Budget = d.client.BudgetState()
+		}
 		if at := cmp.Or(d.began, d.standing.Next); !at.IsZero() {
 			v.Deadline = at.Add(Longest)
 		}
@@ -286,6 +296,10 @@ type reader struct {
 	c     *Connection
 	at    keep.Connection
 	began time.Time
+	// took is how long the last reading of everything took, and client is c's, for whoever
+	// asks what is left of the allowance.
+	took   time.Duration
+	client *forgeapi.Client
 	// revision is the connection's as follow saw it last.
 	revision int64
 	// refused and failed count the rounds in a row the site refused the token
@@ -323,6 +337,9 @@ func (d *reader) drop() {
 	if d.c != nil {
 		d.c.Reader.Client().Close()
 		d.c = nil
+		d.mu.Lock()
+		d.client = nil
+		d.mu.Unlock()
 	}
 }
 
@@ -378,9 +395,17 @@ func (d *reader) open(ctx context.Context) error {
 	d.c.Modules = d.r.c.Modules(client)
 	offers := d.c.offers()
 	d.mu.Lock()
-	d.offers = offers
+	d.offers, d.client = offers, client
 	d.mu.Unlock()
 	return nil
+}
+
+// at is what of one site asks, nil for nil.
+func at(site string, of func(site string, r *forge.Repo) bool) func(*forge.Repo) bool {
+	if of == nil {
+		return nil
+	}
+	return func(r *forge.Repo) bool { return of(site, r) }
 }
 
 // read is what one round reads, and what then waits. Its error is one of the
@@ -388,7 +413,7 @@ func (d *reader) open(ctx context.Context) error {
 func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) error {
 	c := d.c
 	choices := d.r.c.Choices()
-	c.Unread, c.Branches, c.ForksFindings, c.Reader.Robot = choices.Unread, choices.Branches, choices.ForksFindings, choices.Robot
+	c.Unread, c.NoFindings, c.Branches, c.Reader.Robot = at(d.at.Web, choices.Unread), at(d.at.Web, choices.NoFindings), choices.Branches, choices.Robot
 	// The first reading of the runs goes on where it was cut. After that all days
 	// are tried once a day, whether they come whole or not.
 	var daily, again bool
@@ -526,7 +551,7 @@ func (d *reader) settle(told *Told, all bool, why string, wait time.Duration, er
 	s := &d.standing
 	s.Cut, s.Next = told.missed(""), time.Time{}
 	if all && why == "" {
-		s.cutWhole = s.Cut
+		s.cutWhole, s.Empty = s.Cut, told.Empty
 	}
 	s.Cut = max(s.Cut, s.cutWhole)
 	if wait > 0 {
@@ -537,6 +562,9 @@ func (d *reader) settle(told *Told, all bool, why string, wait time.Duration, er
 	}
 	if why == "" {
 		s.Read = now
+		if all {
+			d.took = now.Sub(d.began)
+		}
 		if all && s.Cut == 0 {
 			s.Whole = now
 		}
@@ -565,5 +593,8 @@ func (d *reader) say(before, after *Standing, told *Told, err error) {
 		log.Warn("poll.lists.cut", "lists", told.which(d.at.Kind))
 	case after.Cut == 0 && before.Cut > 0 && after.Trouble == "":
 		log.Info("poll.lists.whole")
+	}
+	if len(after.Empty) > 0 && !slices.Equal(after.Empty, before.Empty) {
+		log.Warn("poll.owners.empty", "owners", after.Empty, "detail", "the site shows this account no repository of theirs: look at how the name is written, and at what the account may see")
 	}
 }

@@ -22,6 +22,12 @@ No label names a repository, a person or a token. The label `connection` and, fo
 | `forge_scout_condition` | gauge | `code`, `id` | 1 while something is wrong, 0 otherwise. [Conditions](#conditions) lists the codes |
 | `forge_scout_reading_last_success_timestamp_seconds` | gauge | `connection` | When something was read last through this connection, 0 before the first time |
 | `forge_scout_reading_deadline_timestamp_seconds` | gauge | `connection` | By when the reading under way, or the next one, has ended, 0 where none comes by itself |
+| `forge_scout_reading_last_duration_seconds` | gauge | `connection` | How long the last reading of everything took, 0 before the first. forge-scout reads everything every 15 minutes, and in between only what changed. A rising line points to a slow site or to more repositories |
+| `forge_scout_site_requests_total` | counter | `connection`, `pool`, `operation` | What forge-scout's own requests took of what the site allows your account, in the site's unit: requests, or points for a query. `operation` says what was read. What you press is not in it |
+| `forge_scout_site_allowance_remaining` | gauge | `connection`, `pool` | What the site said last is left for the account, for every program that uses it. A site that does not say has no series |
+| `forge_scout_site_allowance_limit` | gauge | `connection`, `pool` | What the site allows in all, 0 where it does not say |
+| `forge_scout_site_cached_reads_total` | counter | `connection`, `answer` | Reads for which forge-scout can keep the answer: `unchanged` where the kept one was still right, `full` where the site sent a new one |
+| `forge_scout_site_requests_saved_total` | counter | `connection` | Unchanged answers that the site did not count, as GitHub does |
 | `forge_scout_http_requests_total` | counter | `method`, `route`, `code`, `refusal` | Requests to the app, with why one was refused before it reached a call |
 | `forge_scout_http_request_duration_seconds` | histogram | none | How long they took |
 | `forge_scout_build_info` | gauge | `version` | 1, with the running version |

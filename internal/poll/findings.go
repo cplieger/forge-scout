@@ -2,6 +2,7 @@ package poll
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -39,11 +40,6 @@ var refusals = []string{
 func (c *Connection) ReadFindings(ctx context.Context, told *Told) error {
 	if c.Findings == nil {
 		return nil
-	}
-	if !c.ForksFindings {
-		if err := c.Store.DropForksFindings(ctx, c.Site); err != nil {
-			return err
-		}
 	}
 	reads, err := c.Store.Reads(ctx, c.ID)
 	if err != nil {
@@ -143,6 +139,8 @@ func before(reads map[string]keep.Read, a *sites.FindingsAsk) func(*forge.Findin
 	}
 }
 
+// findingsAsks are the lists to ask for. It forgets what was read of a repository whose
+// findings nobody wants to know of any more.
 func (c *Connection) findingsAsks(ctx context.Context, reads map[string]keep.Read) ([]sites.FindingsAsk, error) {
 	repos, err := c.Store.Repositories(ctx, c.ID)
 	if err != nil {
@@ -151,15 +149,21 @@ func (c *Connection) findingsAsks(ctx context.Context, reads map[string]keep.Rea
 	kinds := c.Findings.Kinds(c.Reader.Client())
 	var asks []sites.FindingsAsk
 	for i := range repos {
-		if repos[i].Unread() || repos[i].Fork && !c.ForksFindings {
+		if repos[i].Unread() {
 			continue
 		}
-		for _, kind := range kinds {
-			last := reads[keep.FindingsOf(kind, repos[i].Ref)]
-			if time.Since(last.Asked) >= refusedFor || !slices.Contains(refusals, last.Cut) {
-				asks = append(asks, sites.FindingsAsk{Repo: repos[i], Kind: kind})
-			}
+		of := make([]sites.FindingsAsk, len(kinds))
+		for k, kind := range kinds {
+			of[k] = sites.FindingsAsk{Repo: repos[i], Kind: kind}
+		}
+		last := func(a sites.FindingsAsk) keep.Read { return reads[keep.FindingsOf(a.Kind, a.Repo.Ref)] }
+		if c.NoFindings == nil || !c.NoFindings(&repos[i]) {
+			asks = append(asks, slices.DeleteFunc(of, func(a sites.FindingsAsk) bool {
+				return time.Since(last(a).Asked) < refusedFor && slices.Contains(refusals, last(a).Cut)
+			})...)
+		} else if slices.ContainsFunc(of, func(a sites.FindingsAsk) bool { return !last(a).Asked.IsZero() }) {
+			err = errors.Join(err, c.Store.ForgetFindings(ctx, c.Site, c.ID, &repos[i]))
 		}
 	}
-	return inAnyOrder(asks), nil
+	return inAnyOrder(asks), err
 }

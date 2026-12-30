@@ -23,11 +23,11 @@ func rules(r ...Rule) *Values {
 			r[i].Draft = EitherWay
 		}
 	}
-	return &Values{LeftOut: LeftOut{Rules: r}}
+	return (&Values{LeftOut: LeftOut{Rules: r}}).compiled()
 }
 
 func TestWhatARuleLeavesOut(t *testing.T) {
-	pull := &forge.Item{Kind: forge.KindPullRequest, Repo: "Group/sub/app", Author: "Renovate", Title: "Update the Ünï lib", Labels: []string{"Deps", "ui"}, Draft: true}
+	pull := &forge.Item{Kind: forge.KindPullRequest, Repo: "Group/sub/app", Author: "Renovate", Title: "Update the Ünï lib", Labels: []string{"Deps", "ui"}, Draft: true, Robot: forge.Yes}
 	for name, tc := range map[string]struct {
 		rule Rule
 		want bool
@@ -44,17 +44,27 @@ func TestWhatARuleLeavesOut(t *testing.T) {
 		"one of its labels":              {Rule{Label: "deps"}, true},
 		"a label it lacks":               {Rule{Label: "dep"}, false},
 		"a part of its title":            {Rule{Title: "UPDATE THE"}, true},
+		"an expression for its title":    {Rule{Title: "^update .* lib$"}, true},
+		"one that asks for the size":     {Rule{Title: "(?-i)^update"}, false},
+		"one that fits nothing there":    {Rule{Title: "^the"}, false},
 		"a draft":                        {Rule{Draft: IsDraft}, true},
+		"its site":                       {Rule{Site: "https://GIT.example/"}, true},
+		"another site":                   {Rule{Site: "https://github.com", Owner: "group"}, false},
+		"the App's other name":           {Rule{Author: "renovate[bot]"}, true},
+		"findings alone":                 {Rule{Kind: Finding, Owner: "group"}, false},
 		"no draft":                       {Rule{Draft: NoDraft}, false},
 		"all of several":                 {Rule{Kind: Pull, Owner: "group", Label: "ui", Draft: IsDraft}, true},
 		"all of several but one":         {Rule{Kind: Pull, Owner: "group", Label: "bug", Draft: IsDraft}, false},
 		"a rule for drafts, on an issue": {Rule{Kind: Issue, Draft: IsDraft}, false},
 	} {
-		if got := rules(tc.rule).Item(pull); got != tc.want {
+		if got := rules(tc.rule).Item("https://git.example", pull); got != tc.want {
 			t.Errorf("%s: left out %v, want %v", name, got, tc.want)
 		}
 	}
-	if rules().Item(pull) || !rules(Rule{Kind: Issue}, Rule{Kind: Pull}).Item(pull) {
+	if !rules(Rule{Author: "renovate"}).Item("", &forge.Item{Author: "Renovate[bot]", Robot: forge.Yes}) || rules(Rule{Author: "renovate[bot]"}).Item("", &forge.Item{Author: "renovate", Robot: forge.No}) {
+		t.Error("an App is not known by both of its names, or a person by an App's")
+	}
+	if rules().Item("", pull) || !rules(Rule{Kind: Issue}, Rule{Kind: Pull}).Item("", pull) {
 		t.Error("no rule leaves something out, or one of two does not")
 	}
 }
@@ -74,10 +84,36 @@ func TestWhichRepositoriesAreNotRead(t *testing.T) {
 		"another one":                   {rules(Rule{Repository: "me/other"}), false},
 		"its pull requests":             {rules(Rule{Repository: "me/app", Kind: Pull}), false},
 		"what one author opens there":   {rules(Rule{Repository: "me/app", Author: "x"}), false},
-		"a rule without any condition":  {rules(Rule{}), false},
+		"what is found there":           {rules(Rule{Repository: "me/app", Kind: Finding}), false},
+		"its whole site":                {rules(Rule{Site: "https://git.example"}), true},
+		"itself at another site":        {rules(Rule{Site: "https://github.com", Repository: "me/app"}), false},
 		"a rule on another, and itself": {rules(Rule{Repository: "x/y"}, Rule{Owner: "me"}), true},
 	} {
-		if got := tc.v.Repository(repo); got != tc.want {
+		if got := tc.v.Repository("https://git.example", repo); got != tc.want {
+			t.Errorf("%s: not read %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// TestWhoseFindingsAreNotRead has rules on findings, and a fork.
+func TestWhoseFindingsAreNotRead(t *testing.T) {
+	own, fork := &forge.Repo{Path: "me/app"}, &forge.Repo{Path: "me/copy", Fork: true}
+	asked := &Values{Reading: Reading{ForksFindings: true}}
+	for name, tc := range map[string]struct {
+		v    *Values
+		repo *forge.Repo
+		want bool
+	}{
+		"nothing chosen":       {rules(), own, false},
+		"a fork":               {rules(), fork, true},
+		"a fork, asked for":    {asked, fork, false},
+		"all findings":         {rules(Rule{Kind: Finding}), own, true},
+		"its own":              {rules(Rule{Kind: Finding, Repository: "me/app"}), own, true},
+		"those at its site":    {rules(Rule{Kind: Finding, Site: "https://git.example"}), own, true},
+		"those at another one": {rules(Rule{Kind: Finding, Site: "https://github.com"}), own, false},
+		"its pull requests":    {rules(Rule{Kind: Pull, Repository: "me/app"}), own, false},
+	} {
+		if got := tc.v.NoFindings("https://git.example", tc.repo); got != tc.want {
 			t.Errorf("%s: not read %v, want %v", name, got, tc.want)
 		}
 	}
@@ -105,10 +141,11 @@ func (r refused) RefuseRange(path string, _ errcode.Range, restsOn ...string) {
 func TestWhatASaveRefuses(t *testing.T) {
 	var _ settings.Findings = refused{}
 	got := refused{}
-	checkLeftOut(got, rules(Rule{}, Rule{Kind: Pull}, Rule{Title: "a\nb"}, Rule{Title: " "}).LeftOut)
+	checkLeftOut(got, rules(Rule{}, Rule{Kind: Pull}, Rule{Title: "a\nb"}, Rule{Title: " "}, Rule{Title: "a("}, Rule{Kind: Finding, Label: "x"}, Rule{Kind: Issue, Draft: IsDraft}, Rule{Site: "github.com"}, Rule{Kind: Finding}, Rule{Site: "https://github.com"}).LeftOut)
 	checkReading(got, Reading{Robots: Texts{"bot", "", "a\tb", " bot"}, Branches: Branches{{Branch: "release/1"}, {Repository: "me/app"}, {Repository: "me/app\n", Branch: "two words"}}})
 	want := refused{
 		"rules[0]": errcode.FieldRequired, "rules[2].title": errcode.FieldMalformed, "robots[1]": errcode.FieldMalformed, "robots[2]": errcode.FieldMalformed, "robots[3]": errcode.FieldMalformed, "rules[3].title": errcode.FieldMalformed,
+		"rules[4].title": errcode.FieldMalformed, "rules[5].label": errcode.FieldMalformed, "rules[6].draft": errcode.FieldMalformed, "rules[7].site": errcode.FieldMalformed,
 		"branches[1].branch": errcode.FieldRequired, "branches[2].branch": errcode.FieldMalformed, "branches[2].repository": errcode.FieldMalformed,
 	}
 	for path, code := range want {

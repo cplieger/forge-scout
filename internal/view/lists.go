@@ -38,7 +38,7 @@ func (v *View) lists() (rows []httpwire.Endpoint, calls []httpwire.Binding) {
 	}, httpwire.Bind("issues.list", v.issues))
 	add(httpwire.Endpoint{
 		Name: "runs.list", Path: "/runs", Searches: []string{"name", fieldRepository}, Query: reflect.TypeFor[RunQuery](), Response: reflect.TypeFor[httpwire.List[Run]](), Summary: "List the runs",
-		Description: "The runs of the last days, the last started first. result=failing has all that failed, on any branch.",
+		Description: "The runs of the last days, the last started first. result=failing has all that failed, on any branch, and repaired=true those that failed and passed when they ran again, which is what a test that fails now and then looks like.",
 	}, httpwire.Bind("runs.list", v.runs))
 	add(httpwire.Endpoint{
 		Name: "workflows.list", Path: "/workflows", Searches: []string{"name", "path", fieldRepository}, Query: reflect.TypeFor[WorkflowQuery](), Response: reflect.TypeFor[httpwire.List[Workflow]](), Summary: "List the workflows",
@@ -94,7 +94,7 @@ func number(n int64) string { return strconv.FormatInt(n, 10) }
 
 func (v *View) itemRow(i *keep.ListedItem) Item {
 	r := itemRow(i)
-	r.LeftOut = v.LeavesOut(&i.Item)
+	r.LeftOut = v.LeavesOut(i.Web, &i.Item)
 	return r
 }
 
@@ -168,6 +168,16 @@ func (v *View) pulls(ctx context.Context, c httpwire.Call[none, PullQuery, none,
 	}, func(a, b *Pull) int { return c.Query.before(&a.Item, &b.Item) }, func(r *Pull) ID { return r.ID })
 }
 
+func (q *RunQuery) takes(r *Run) bool {
+	return q.covers(r.Repository, r.Name) && (q.Workflow == "" || q.Workflow == r.Workflow) && (q.Branch == "" || q.Branch == r.Branch) &&
+		among(q.Result, r.Result) && wished(q.Waiting, r.Waiting) && wished(q.Repaired, r.Repaired)
+}
+
+func (q *FindingQuery) takes(r *Finding) bool {
+	return q.covers(r.Repository, r.Title, r.Rule, r.Package, r.Place) && among(q.Kind, r.Kind) && among(q.Severity, r.Severity) && (q.Tool == "" || q.Tool == r.Tool) &&
+		wished(q.Leaked, r.Leaked)
+}
+
 func (v *View) runs(ctx context.Context, c httpwire.Call[none, RunQuery, none, none]) (l httpwire.List[Run], err error) {
 	all, err := v.Store.Runs(ctx)
 	if err != nil {
@@ -176,12 +186,9 @@ func (v *View) runs(ctx context.Context, c httpwire.Call[none, RunQuery, none, n
 	return listed(&c, all, func(v *keep.ListedRun) Run {
 		return Run{
 			CreatedAt: told(v.Created), StartedAt: told(v.Started), ID: ID(number(v.Site) + "." + number(v.RepoID) + "." + number(v.ID)), Site: Text(v.Web), Repository: Text(v.Repo),
-			Workflow: Cut(v.Workflow), Name: Cut(v.Name), Branch: Cut(v.Branch), Head: Text(v.Head), URL: Cut(v.URL), Result: ResultOf(v.Verdict), StartedBy: Trigger(v.Trigger), Waiting: v.Waiting,
+			Workflow: Cut(v.Workflow), Name: Cut(v.Name), Branch: Cut(v.Branch), Head: Text(v.Head), URL: Cut(v.URL), Result: ResultOf(v.Verdict), StartedBy: Trigger(v.Trigger), Waiting: v.Waiting, Repaired: v.Repaired,
 		}
-	}, func(q *RunQuery, r *Run) bool {
-		return q.covers(r.Repository, r.Name) && (q.Workflow == "" || q.Workflow == r.Workflow) && (q.Branch == "" || q.Branch == r.Branch) &&
-			among(q.Result, r.Result) && wished(q.Waiting, r.Waiting)
-	}, func(a, b *Run) int {
+	}, (*RunQuery).takes, func(a, b *Run) int {
 		return cmp.Or(newest(a.StartedAt, b.StartedAt), strings.Compare(string(b.ID), string(a.ID)))
 	}, func(r *Run) ID { return r.ID })
 }
@@ -225,9 +232,7 @@ func (v *View) findings(ctx context.Context, c httpwire.Call[none, FindingQuery,
 			Kind: FindingKind(v.Kind), Severity: Severity(v.Severity), Tool: Cut(v.Tool), Rule: Cut(v.Rule), Title: Cut(v.Title), Place: Cut(v.Place), Package: Cut(v.Package), URL: Cut(v.URL),
 			Works: KnownOf(v.Works), Rated: v.Rated, Leaked: v.Leaked,
 		}
-	}, func(q *FindingQuery, r *Finding) bool {
-		return q.covers(r.Repository, r.Title, r.Rule, r.Package, r.Place) && among(q.Kind, r.Kind) && among(q.Severity, r.Severity) && wished(q.Leaked, r.Leaked)
-	}, func(a, b *Finding) int {
+	}, (*FindingQuery).takes, func(a, b *Finding) int {
 		return cmp.Or(cmp.Compare(slices.Index(worst, string(a.Severity)), slices.Index(worst, string(b.Severity))), newest(a.CreatedAt, b.CreatedAt), strings.Compare(string(a.ID), string(b.ID)))
 	}, func(r *Finding) ID { return r.ID })
 }

@@ -239,6 +239,15 @@ func TestHowLongRunsTook(t *testing.T) {
 	if len(all) != 1 || all[0].Repo != "me/app" || all[0].Web != "https://github.com" || all[0].Path != "ci.yaml" || all[0].Name != "ci" || all[0].Repaired != 2 {
 		t.Fatalf("the times = %+v, want those of one workflow with two runs repaired", all)
 	}
+	runs, err := s.Runs(t.Context())
+	if err != nil || len(runs) != 6 {
+		t.Fatalf("the runs = %+v, %v, want six", runs, err)
+	}
+	for _, r := range runs {
+		if again := r.ID == 2 || r.ID == 6; r.Repaired != again {
+			t.Errorf("run %d is repaired %v, want %v", r.ID, r.Repaired, again)
+		}
+	}
 	var took []time.Duration
 	for _, r := range all[0].Runs {
 		took = append(took, time.Duration(r.Took)*time.Millisecond)
@@ -303,8 +312,11 @@ func TestTheLastCountOfAQuarterOfAnHourStays(t *testing.T) {
 		return kept
 	}
 	const web = "https://github.com"
-	want := []keep.OpenCount{{At: at(0), Web: web, Site: site, Pulls: 4, Issues: 5, Waiting: 6}, {At: at(15), Web: web, Site: site, Pulls: 7}}
-	if got := counts(keep.OpenCount{At: at(0), Pulls: 1, Issues: 2, Waiting: 3}, keep.OpenCount{At: at(14), Pulls: 4, Issues: 5, Waiting: 6}, keep.OpenCount{At: at(29), Pulls: 7}); !slices.Equal(got, want) {
+	full := keep.OpenCount{At: at(14), Pulls: 4, Issues: 5, Waiting: 6, PullAges: [3]int{7, 8, 9}, IssueAges: [3]int{10, 11, 12}, Findings: [6]int{13, 14, 15, 16, 17, 18}}
+	first := full
+	first.At, first.Web, first.Site = at(0), web, site
+	want := []keep.OpenCount{first, {At: at(15), Web: web, Site: site, Pulls: 7}}
+	if got := counts(keep.OpenCount{At: at(0), Pulls: 1, Issues: 2, Waiting: 3}, full, keep.OpenCount{At: at(29), Pulls: 7}); !slices.Equal(got, want) {
 		t.Errorf("the counts = %+v, want %+v", got, want)
 	}
 	if got, err := s.OpenCounts(t.Context(), at(20)); err != nil || !slices.Equal(got, want[1:]) {

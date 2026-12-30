@@ -94,3 +94,22 @@ func TestEveryStoredWordHasOneOnTheWire(t *testing.T) {
 		}
 	}
 }
+
+func TestWhatTheOtherQueriesTake(t *testing.T) {
+	yes, no := true, false
+	run, finding := &Run{Repository: "me/app", Name: "CI", Workflow: "ci.yaml", Branch: "main", Result: "passing", Repaired: true}, &Finding{Repository: "me/app", Tool: "CodeQL", Severity: "high"}
+	for name, tc := range map[string]struct{ got, want bool }{
+		"a run that was repaired":       {(&RunQuery{Repaired: &yes}).takes(run), true},
+		"one that never was":            {(&RunQuery{Repaired: &no}).takes(run), false},
+		"a run of its workflow":         {(&RunQuery{Workflow: "ci.yaml", Branch: "main", Result: Results{"passing"}}).takes(run), true},
+		"a run of another workflow":     {(&RunQuery{Workflow: "release.yaml"}).takes(run), false},
+		"a run on another branch":       {(&RunQuery{Branch: "next"}).takes(run), false},
+		"a finding of its tool":         {(&FindingQuery{Tool: "CodeQL", Severity: Severities{"high"}}).takes(finding), true},
+		"a finding of another tool":     {(&FindingQuery{Tool: "zizmor"}).takes(finding), false},
+		"a finding of another severity": {(&FindingQuery{Severity: Severities{"low"}}).takes(finding), false},
+	} {
+		if tc.got != tc.want {
+			t.Errorf("%s: taken %v, want %v", name, tc.got, tc.want)
+		}
+	}
+}

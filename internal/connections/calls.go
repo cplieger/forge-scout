@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -29,13 +28,12 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), j
 	s.standing, s.judge = standing, judge
 	fresh := wire.Fresh(access.RightView)
 	forge, err := forgewire.Adapter(s.connector, forgewire.Rows[Request]{
-		Access: fresh, Change: fresh, Caller: caller, Draft: s.draft, Save: s.save, Remove: s.remove,
+		Access: fresh, Change: fresh, Caller: caller, Draft: s.draft, Grant: s.grant, Save: s.save, Remove: s.remove,
+		// A draft or a key can show that it takes more than the right to look.
+		DraftCodes: []errcode.Code{access.CodeRightRequired, codeNotYours}, RemoveCodes: []errcode.Code{access.CodeRightRequired},
 	})
 	if err != nil {
 		return nil, err
-	}
-	for i := range forge.Endpoints { // each of them can find that it takes more than the right to look
-		forge.Endpoints[i].Codes = append(slices.Clone(forge.Endpoints[i].Codes), access.CodeRightRequired, codeNotYours)
 	}
 	const name = "connections"
 	own := &httpwire.Adapter{
@@ -47,7 +45,7 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), j
 			{
 				Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedConnections},
 				Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Doc]](),
-				Summary: "List the connections", Description: "Every connected account by name, with its site, whose repositories it reads whole and whose account it is. What it brings from a repository of an owner that no connection names is for that person alone, and it acts for them alone. Of a token it says only whether it is there: with `missing`, a person has to connect the site again. forge.connect makes and changes one, forge.delete removes it.",
+				Summary: "List the connections", Description: "Every connected account by name, with its site, whose repositories it reads whole and whose account it is. What it brings from a repository of an owner that no connection names is for that person alone, and it acts for them alone. Of a token it says only whether it is there: with `missing`, a person has to connect the site again. forge.connect makes and changes one, forge.delete removes it. Where a site has a client_id, forge.device.begin lets a person sign in there by a short code, without a token.",
 			},
 			{
 				Name: "connections.get", Method: http.MethodGet, Path: "/connections/{id}", Access: wire.Right(access.RightView), Adapter: name, Changes: []string{keep.ChangedConnections},
@@ -57,7 +55,7 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), j
 			{
 				Name: "connections.save", Method: http.MethodPut, Path: "/connections/{id}", Access: wire.Right(access.RightView), IfMatch: true, Adapter: name,
 				Params: reflect.TypeFor[Params](), Request: reflect.TypeFor[Edit](), Response: reflect.TypeFor[Doc](), Codes: []errcode.Code{wire.CodeConnectionUnknown, codeNotYours, access.CodeRightRequired},
-				Summary: "Change a connection", Description: "Gives a connection another name and other owners, both whole, and says whose account it is: one that is mine or nobody's can become everybody's, for a robot, and that is final until it is removed. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs, and only they name another owner on it. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.check and forge.connect.",
+				Summary: "Change a connection", Description: "Gives a connection another name and other owners, both whole, and says whose account it is: one that is mine or nobody's can become everybody's, for a robot, and that is final until it is removed. Everybody who can sign in here sees the repositories of the owners. An account of somebody else stays theirs, and only they name another owner on it. Without the permission for connections a person changes the name of their own account alone. Its address and its token are changed with forge.test and forge.connect.",
 			},
 		},
 		Bindings: []httpwire.Binding{
@@ -146,7 +144,7 @@ func answer(err error) error {
 
 func (s *Service) doc(ctx context.Context, c *keep.Connection, names map[int64]string) Doc {
 	d := Doc{
-		CreatedAt: c.Created, APIURL: Address(c.API), ID: wire.ConnectionID(c.Key), Name: Name(c.Name), Kind: forgewire.Family(c.Kind), WebURL: Address(c.Web), Account: Name(c.Account),
+		CreatedAt: c.Created, APIURL: Address(c.API), ID: wire.ConnectionID(c.Key), Name: Name(c.Name), Kind: forgewire.Family(c.Kind), WebURL: Address(c.Web), ClientID: ClientID(c.Client), Account: Name(c.Account),
 		Token: CredentialMissing, Tag: strconv.FormatInt(c.Revision, 10), Owners: make(Owners, len(c.Owners)), Version: forgewire.VersionOf(c.Binding), HomeNetwork: c.Home,
 	}
 	for i, o := range c.Owners {
@@ -177,6 +175,9 @@ func reading(at *poll.Standing) Progress {
 		return new(t.UTC())
 	}
 	r := Progress{ReadAt: told(at.Read), WholeAt: told(at.Whole), NextAt: told(at.Next), Reason: Name(at.Trouble), State: StateCurrent}
+	for _, o := range at.Empty {
+		r.OwnersEmpty = append(r.OwnersEmpty, Owner(o))
+	}
 	switch {
 	case at.Trouble != "":
 		r.State, r.Since = StateFailing, told(at.Since)

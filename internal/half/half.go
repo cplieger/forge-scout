@@ -8,6 +8,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -27,7 +28,18 @@ var ErrUsed = errors.New("half: half of what the site allows is used")
 // counted nothing.
 type Gate struct {
 	pools map[forge.Pool]*count
+	taken map[Taken]int
 	mu    sync.Mutex
+}
+
+// Taken names what the requests of a connection are for, and the limit they draw on.
+type Taken struct{ Connection, Pool, Operation string }
+
+// Taken is what each took since forge-scout started, in the site's own unit.
+func (g *Gate) Taken() map[Taken]int {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return maps.Clone(g.taken)
 }
 
 type count struct {
@@ -79,10 +91,12 @@ func (g *Gate) at(p forge.Pool) *count {
 	return c
 }
 
-// Hook counts a client's attempts and refuses those that no person asked for
-// with [ErrUsed].
-func (g *Gate) Hook() forgeapi.AttemptHook {
-	return forgeapi.AttemptHook{Before: g.before, After: g.after}
+// Hook counts the attempts of connection's client and refuses those that no person asked
+// for with [ErrUsed].
+func (g *Gate) Hook(connection string) forgeapi.AttemptHook {
+	return forgeapi.AttemptHook{Before: g.before, After: func(_ context.Context, a forgeapi.Attempt, ans forgeapi.Answer) { //nolint:gocritic // the hook's signature
+		g.after(connection, &a, &ans)
+	}}
 }
 
 func poolOf(a *forgeapi.Attempt, name string) forge.Pool {
@@ -108,26 +122,28 @@ func (g *Gate) before(_ context.Context, a forgeapi.Attempt) error { //nolint:go
 	return nil
 }
 
-func (g *Gate) after(_ context.Context, a forgeapi.Attempt, ans forgeapi.Answer) { //nolint:gocritic // the hook's signature
+func (g *Gate) after(connection string, a *forgeapi.Attempt, ans *forgeapi.Answer) {
 	if a.Quota.Kind == forgeapi.QuotaPending {
 		return
 	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	c := g.at(poolOf(&a, a.Pool))
-	c.flying = max(0, c.flying-a.Estimate)
-	if ans.Limit.Pool != "" {
-		c = g.at(poolOf(&a, ans.Limit.Pool))
-	}
+	pool := cmp.Or(ans.Limit.Pool, a.Pool)
+	before := g.at(poolOf(a, a.Pool))
+	before.flying = max(0, before.flying-a.Estimate)
+	c := g.at(poolOf(a, pool))
 	if ans.Limit.Limit > 0 {
 		c.limit = ans.Limit.Limit
 	}
-	switch {
-	case ans.CostKnown:
-		c.take(ans.Cost)
-	case ans.Dispatch != forgeapi.DispatchUnsent:
-		c.take(a.Estimate)
+	cost := ans.Cost
+	if !ans.CostKnown && ans.Dispatch != forgeapi.DispatchUnsent {
+		cost = a.Estimate
 	}
+	c.take(cost)
+	if g.taken == nil {
+		g.taken = map[Taken]int{}
+	}
+	g.taken[Taken{connection, pool, a.Op}] += cost
 }
 
 // Usage is what was taken in each minute of the last hour, in one order.

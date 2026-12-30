@@ -87,6 +87,26 @@ const maxAddress = 512
 // Bytes bounds an Address.
 func (Address) Bytes() (lo, hi int) { return 1, maxAddress }
 
+// ClientID is the public number of an App at a site.
+type ClientID string
+
+const maxClient = 128
+
+// Bytes bounds a ClientID.
+func (ClientID) Bytes() (lo, hi int) { return 1, maxClient }
+
+// MarshalText is the number.
+func (c ClientID) MarshalText() ([]byte, error) { return []byte(c), nil }
+
+// UnmarshalText takes letters, digits, dots, dashes and underscores.
+func (c *ClientID) UnmarshalText(b []byte) error {
+	if len(b) == 0 || len(b) > maxClient || !plain(string(b)) {
+		return errors.New("connections: a client number is letters, digits, dots, dashes and underscores")
+	}
+	*c = ClientID(b)
+	return nil
+}
+
 // Credential is how a connection's token is.
 type Credential string
 
@@ -115,6 +135,10 @@ type Request struct {
 	// What the account opened, is assigned to or is asked to review counts everywhere,
 	// for the person whose account it is.
 	Owners Owners `json:"owners"`
+	// ClientID is the public number of an App of your own at the site, with which people
+	// sign in there by a short code: a GitHub App with Device Flow, or an application at
+	// GitLab. It is kept for the site, and without it the site's stays.
+	ClientID ClientID `json:"client_id,omitempty"`
 	// HomeNetwork allows an address of the home network, and plain HTTP there.
 	HomeNetwork bool `json:"home_network,omitempty"`
 	// KeepToken keeps the stored token, in place of a new one.
@@ -129,9 +153,12 @@ type Doc struct {
 	Name      Name              `json:"name"`
 	Kind      forgewire.Family  `json:"kind"`
 	WebURL    Address           `json:"web_url"`
-	Account   Name              `json:"account"`
-	Token     Credential        `json:"token"`
-	Whose     Whose             `json:"whose"`
+	// ClientID is the site's: with one, forge.device.begin lets a person sign in there by
+	// a short code.
+	ClientID ClientID   `json:"client_id,omitempty"`
+	Account  Name       `json:"account"`
+	Token    Credential `json:"token"`
+	Whose    Whose      `json:"whose"`
 	// Person is the name of who it belongs to, where that is somebody else.
 	Person Name `json:"person,omitempty"`
 	// Tag is what connections.save takes as If-Match.
@@ -157,6 +184,9 @@ type Progress struct {
 	// Reason is why nothing was read, a code of the site's library, or
 	// store_unavailable where the store is why.
 	Reason Name `json:"reason,omitempty"`
+	// OwnersEmpty are those of the owners in whose place the site shows the account no
+	// repository, as with a name that is mistyped.
+	OwnersEmpty Owners `json:"owners_empty,omitempty"`
 }
 
 // State is a reading's state in one word.

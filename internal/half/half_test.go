@@ -2,6 +2,7 @@ package half_test
 
 import (
 	"errors"
+	"maps"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -26,7 +27,7 @@ func core(change func(*forgeapi.Attempt)) forgeapi.Attempt {
 // call sends one attempt through g and answers whether it was let through.
 func call(t *testing.T, g *half.Gate, a forgeapi.Attempt, ans forgeapi.Answer) bool {
 	t.Helper()
-	h := g.Hook()
+	h := g.Hook("home")
 	if err := h.Before(t.Context(), a); err != nil {
 		if !errors.Is(err, half.ErrUsed) {
 			t.Fatalf("Before = %v", err)
@@ -125,8 +126,13 @@ func TestWhatACallTakes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			g := &half.Gate{}
 			call(t, g, core(func(a *forgeapi.Attempt) { a.Estimate = 2 }), tc.ans)
-			if n := used(g); n != tc.want {
-				t.Errorf("%d used, want %d", n, tc.want)
+			call(t, g, core(func(a *forgeapi.Attempt) { a.Estimate, a.Op = 2, "ListRuns" }), tc.ans)
+			if n := used(g); n != 2*tc.want {
+				t.Errorf("%d used, want %d", n, 2*tc.want)
+			}
+			want := map[half.Taken]int{{Connection: "home", Pool: "core"}: tc.want, {Connection: "home", Pool: "core", Operation: "ListRuns"}: tc.want}
+			if got := g.Taken(); !maps.Equal(got, want) {
+				t.Errorf("taken %v, want %v", got, want)
 			}
 		})
 	}
@@ -135,7 +141,7 @@ func TestWhatACallTakes(t *testing.T) {
 func TestCallsOnTheirWayCount(t *testing.T) {
 	g := &half.Gate{}
 	call(t, g, core(nil), told(3))
-	h := g.Hook()
+	h := g.Hook("home")
 	for i := range 3 {
 		if err := h.Before(t.Context(), core(nil)); (err != nil) != (i == 2) {
 			t.Errorf("call %d of three at once: %v, want only the third refused", i+1, err)
@@ -149,7 +155,7 @@ func TestAReadingSaysThatHalfIsUsed(t *testing.T) {
 	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: "me", ForgeID: 7, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true})
 	f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "one", Author: "me", AuthorType: "User", State: "open"})
 	g := &half.Gate{}
-	r, err := sites.NewReader(t.Context(), f.Client(t, "ghp_test", forgeapi.WithAttemptHook(g.Hook())))
+	r, err := sites.NewReader(t.Context(), f.Client(t, "ghp_test", forgeapi.WithAttemptHook(g.Hook("home"))))
 	if err != nil {
 		t.Fatalf("NewReader = %v", err)
 	}
@@ -182,7 +188,7 @@ func TestConnectionsShareOneCount(t *testing.T) {
 	var all sync.WaitGroup
 	for range 8 {
 		all.Go(func() {
-			h := g.Hook()
+			h := g.Hook("home")
 			for range 50 {
 				if err := h.Before(t.Context(), core(nil)); err != nil {
 					t.Error(err)

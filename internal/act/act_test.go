@@ -80,7 +80,7 @@ func TestWhyASiteIsAway(t *testing.T) {
 	if e.Code != codeSiteUnreachable || e.Message != httpclient.CauseRefused.Describe() {
 		t.Errorf("the refusal = %+v", e)
 	}
-	if e := refusal(errors.New("secret text")); e.Message != "the site did not answer" {
+	if e := refusal(errors.New("secret text")); strings.Contains(e.Message, "secret") || e.Message == "" {
 		t.Errorf("without a cause = %+v", e)
 	}
 }

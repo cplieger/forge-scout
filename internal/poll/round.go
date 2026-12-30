@@ -30,11 +30,9 @@ type Connection struct {
 	Reader *sites.Reader
 	Store  *keep.Store
 	Modules
-	// ForksFindings is whether a fork's are read too: GitHub reports what is
-	// wrong in the code a fork copied as the fork's own.
-	ForksFindings bool
-	// Unread reports a repository nobody wants to read. Nil reads all.
-	Unread func(r *forge.Repo) bool
+	// Unread reports a repository nobody wants to read, and NoFindings one whose findings
+	// nobody wants to. Nil reads all.
+	Unread, NoFindings func(r *forge.Repo) bool
 	// Branches are those that count beside a repository's default one. Nil is none.
 	Branches func(path string) []string
 	// Owners are those whose items are all the person's.
@@ -73,6 +71,8 @@ func (c *Connection) offers() map[forge.Feature]forge.Offer {
 type Told struct {
 	// Cut names each list that was not read whole, and why.
 	Cut map[string]string
+	// Empty are the owners that have no repository, as far as the account sees.
+	Empty []string
 	// Whole is how many lists were read to their end.
 	Whole int
 	Wrote int
@@ -159,12 +159,11 @@ func (t *Told) cut(list, why string) {
 func (c *Connection) Repositories(ctx context.Context, told *Told) error {
 	lists := c.Reader.Repositories(ctx, c.Owners)
 	for i := range lists {
+		if lists[i].Whole() && len(lists[i].Rows) == 0 {
+			told.Empty = append(told.Empty, lists[i].Of)
+		}
 		for j := range lists[i].Rows {
-			r := &lists[i].Rows[j]
-			r.LeftOut = c.Unread != nil && c.Unread(r)
-			if c.Branches != nil {
-				r.Branches = strings.Join(c.Branches(r.Path), "\n")
-			}
+			c.choose(&lists[i].Rows[j])
 		}
 		if err := c.Store.SaveRepositories(ctx, c.Site, c.ID, lists[i].Of, lists[i].Asked, lists[i].Rows); err != nil {
 			return err
@@ -184,6 +183,14 @@ func (c *Connection) Repositories(ctx context.Context, told *Told) error {
 		}
 	}
 	return nil
+}
+
+// choose puts into r what the person chose for it.
+func (c *Connection) choose(r *forge.Repo) {
+	r.LeftOut = c.Unread != nil && c.Unread(r)
+	if c.Branches != nil {
+		r.Branches = strings.Join(c.Branches(r.Path), "\n")
+	}
 }
 
 // gone are the known repositories that lists, one of each owner, no longer

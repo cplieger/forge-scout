@@ -163,16 +163,32 @@ type OpenCount struct {
 	Web                    string
 	Site                   int64
 	Pulls, Issues, Waiting int
+	// PullAges and IssueAges are those of Pulls and Issues that were made in the last 7
+	// days, in the last 30 before these, and in the last 90 before these.
+	PullAges, IssueAges [3]int
+	// Findings are the security findings, by the [Severities].
+	Findings [6]int
+}
+
+// Severities are how bad a finding can be, in the order of [OpenCount.Findings].
+var Severities = [6]forge.Severity{forge.SeverityCritical, forge.SeverityHigh, forge.SeverityMedium, forge.SeverityLow, forge.SeverityInfo, forge.SeverityUnknown}
+
+// openColumns are what counts says, in its order.
+var openColumns = []string{"pulls", "issues", "waiting", "pulls_7", "pulls_30", "pulls_90", "issues_7", "issues_30", "issues_90", "critical", "high", "medium", "low", "info", "unknown"}
+
+func (c *OpenCount) counts() []any {
+	p, i, f := &c.PullAges, &c.IssueAges, &c.Findings
+	return []any{&c.Pulls, &c.Issues, &c.Waiting, &p[0], &p[1], &p[2], &i[0], &i[1], &i[2], &f[0], &f[1], &f[2], &f[3], &f[4], &f[5]}
 }
 
 // SaveOpen keeps c as the count of the quarter of an hour it is from, whose last one
 // stays.
 func (s *Store) SaveOpen(ctx context.Context, c *OpenCount) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		res, err := tx.ExecContext(ctx, `insert into open_counts(site, counted_at, pulls, issues, waiting) values(?, ?, ?, ?, ?)
-			on conflict(site, counted_at) do update set pulls = excluded.pulls, issues = excluded.issues, waiting = excluded.waiting
-			where (pulls, issues, waiting) is not (excluded.pulls, excluded.issues, excluded.waiting)`,
-			c.Site, c.At.Truncate(countEvery).UnixMilli(), c.Pulls, c.Issues, c.Waiting)
+		all, now := strings.Join(openColumns, ", "), "excluded."+strings.Join(openColumns, ", excluded.")
+		res, err := tx.ExecContext(ctx, `insert into open_counts(site, counted_at, `+all+`) values(?, ?`+strings.Repeat(", ?", len(openColumns))+`)
+			on conflict(site, counted_at) do update set (`+all+`) = (`+now+`) where (`+all+`) is not (`+now+`)`,
+			append([]any{c.Site, c.At.Truncate(countEvery).UnixMilli()}, c.counts()...)...)
 		if err != nil {
 			return err
 		}
@@ -191,10 +207,10 @@ func (s *Store) SaveOpen(ctx context.Context, c *OpenCount) error {
 func (s *Store) OpenCounts(ctx context.Context, since time.Time) ([]OpenCount, error) {
 	return read(ctx, s, func(r *sql.Rows) (c OpenCount, err error) {
 		var at int64
-		err = r.Scan(&c.Site, &c.Web, &at, &c.Pulls, &c.Issues, &c.Waiting)
+		err = r.Scan(append([]any{&c.Site, &c.Web, &at}, c.counts()...)...)
 		c.At = time.UnixMilli(at).UTC()
 		return c, err
-	}, `select c.site, s.web, c.counted_at, c.pulls, c.issues, c.waiting from sites s join open_counts c on c.site = s.id
+	}, `select c.site, s.web, c.counted_at, c.`+strings.Join(openColumns, ", c.")+` from sites s join open_counts c on c.site = s.id
 		and c.counted_at >= coalesce((select max(b.counted_at) from open_counts b where b.site = s.id and b.counted_at < ?1), ?1) order by c.counted_at, c.site`, since.UnixMilli())
 }
 

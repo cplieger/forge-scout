@@ -60,6 +60,7 @@ func TestNobodyActsOnWhatNobodySees(t *testing.T) {
 // TestTheLogForgetsWhatIsOld begins an action 91 days after another.
 func TestTheLogForgetsWhatIsOld(t *testing.T) {
 	s, site, _, _ := store(t)
+	s.KeepActions(90 * 24 * time.Hour)
 	for _, day := range []int{0, 89, 91} {
 		a := &keep.Action{Began: at(day * 24 * 60), What: "issues.close", Result: keep.Pending, Site: site, ID: int64(day)}
 		if err := s.Begin(t.Context(), a); err != nil {

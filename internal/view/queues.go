@@ -116,7 +116,7 @@ type QueueQuery struct {
 func (v *View) queueRows(in []keep.ListedPlace, left []keep.Departure, q *Of) []Queue {
 	at := map[[3]string]*Queue{}
 	row := func(of *keep.At, branch string) *Queue {
-		if v.Unread(&forge.Repo{Path: of.Repo}) || !q.covers(Text(of.Repo), Text(branch)) {
+		if v.Unread(of.Web, &forge.Repo{Path: of.Repo}) || !q.covers(Text(of.Repo), Text(branch)) {
 			return &Queue{}
 		}
 		k := [3]string{of.Web, of.Repo, branch}
@@ -176,7 +176,7 @@ type QueueStatsQuery struct {
 }
 
 func (v *View) queueStats(ctx context.Context, c httpwire.Call[none, QueueStatsQuery, none, none]) (f chartdata.BinsFrame, _ error) {
-	bounds, err := c.Query.bounds(time.Now())
+	bounds, err := v.bounds(&c.Query.Counted)
 	if err != nil {
 		return f, err
 	}
@@ -191,7 +191,7 @@ func (v *View) queueStats(ctx context.Context, c httpwire.Call[none, QueueStatsQ
 	}
 	of := Of{Owner: c.Query.Owner, Repository: c.Query.Repository}
 	left = slices.DeleteFunc(left, func(d keep.Departure) bool {
-		return c.Query.Site != "" && !same(c.Query.Site, Text(d.Web)) || !of.covers(Text(d.Repo)) || v.Unread(&forge.Repo{Path: d.Repo})
+		return c.Query.Site != "" && !same(c.Query.Site, Text(d.Web)) || !of.covers(Text(d.Repo)) || v.Unread(d.Web, &forge.Repo{Path: d.Repo})
 	})
 	counts = slices.DeleteFunc(counts, func(o keep.OpenCount) bool { return c.Query.Site != "" && !same(c.Query.Site, Text(o.Web)) })
 	lines, read := departed(left, bounds), measure.Read{State: measure.ReadComplete}

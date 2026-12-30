@@ -134,10 +134,10 @@ func TestAForksFindingsAreReadOnlyWhenAskedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []int{0, 1} {
-		c.ForksFindings = want == 1
+		c.NoFindings = func(r *forge.Repo) bool { return r.Fork && want == 0 }
 		told = poll.Told{}
 		if err := c.ReadFindings(t.Context(), &told); err != nil || told.Findings != want {
-			t.Errorf("with forks %v: %+v, %v, want %d findings", c.ForksFindings, told, err, want)
+			t.Errorf("%+v, %v, want %d findings", told, err, want)
 		}
 	}
 }
@@ -339,8 +339,8 @@ func TestARefusedListIsAskedForAgainAfterAnHour(t *testing.T) {
 	}
 }
 
-// TestAForksFindingsGoWithTheWishForThem reads a fork's findings, and then nobody
-// wants to know of them.
+// TestAForksFindingsGoWithTheWishForThem reads a fork's findings, then nobody wants to
+// know of them, and then somebody does again, to whom they are no news.
 func TestAForksFindingsGoWithTheWishForThem(t *testing.T) {
 	f, c := home(t)
 	c.Findings = findings.Source{}
@@ -349,8 +349,8 @@ func TestAForksFindingsGoWithTheWishForThem(t *testing.T) {
 		"number": 1, "state": "open", "created_at": began.Format(time.RFC3339), "html_url": "https://github.com/me/copy/security/1", "tool": map[string]any{"name": "CodeQL"},
 		"rule": map[string]any{"id": "go/path", "severity": "error", "security_severity_level": "critical"},
 	})
-	for _, wanted := range []bool{true, false} {
-		c.ForksFindings = wanted
+	for _, wanted := range []bool{true, false, true} {
+		c.NoFindings = func(r *forge.Repo) bool { return r.Fork && !wanted }
 		var told poll.Told
 		if err := c.Repositories(t.Context(), &told); err != nil {
 			t.Fatal(err)
@@ -361,7 +361,7 @@ func TestAForksFindingsGoWithTheWishForThem(t *testing.T) {
 		if _, _, err := (&poll.Site{Store: c.Store, ID: c.Site}).Judge(t.Context(), at(0)); err != nil {
 			t.Fatal(err)
 		}
-		if all := waiting(t, c.Store); (len(all) == 1) != wanted {
+		if all := waiting(t, c.Store); (len(all) == 1) != wanted || wanted && !all[0].Up.IsZero() {
 			t.Errorf("wanted %v: %+v waits", wanted, all)
 		}
 	}

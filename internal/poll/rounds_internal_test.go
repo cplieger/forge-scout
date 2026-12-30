@@ -333,6 +333,9 @@ func TestAListCutStaysCutUntilAllIsReadAgain(t *testing.T) {
 		{none, true, "", 0, "poll.lists.whole connection=home"},
 		{cut, false, "", 2, "poll.lists.cut"},
 		{none, false, "", 0, "poll.lists.whole"},
+		{&Told{Whole: 1, Empty: []string{"mee"}}, true, "", 0, "poll.owners.empty connection=home owners=[mee]"},
+		{&Told{Whole: 1, Empty: []string{"mee"}}, true, "", 0, ""},
+		{none, true, "", 0, ""},
 	} {
 		log.Reset()
 		err = nil

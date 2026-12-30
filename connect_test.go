@@ -93,13 +93,13 @@ func (p *person) connect(t *testing.T, key, web, tok string, owners ...string) *
 		body["token"] = tok
 	}
 	var checked struct {
-		Ticket  string `json:"check_ticket"`
+		Ticket  string `json:"test_ticket"`
 		Account string `json:"account"`
 	}
-	if a := p.do(t, http.MethodPost, "/forges/check", body, &checked); a.status != http.StatusOK {
+	if a := p.do(t, http.MethodPost, "/forges/test", body, &checked); a.status != http.StatusOK {
 		return a
 	}
-	body["check_ticket"] = checked.Ticket
+	body["test_ticket"] = checked.Ticket
 	return p.do(t, http.MethodPost, "/forges/connect", body, nil)
 }
 
@@ -367,7 +367,7 @@ func TestWhatWaitsIsListed(t *testing.T) {
 	if first != want || !strings.HasSuffix(first.URL, "/me/app/issues/1") || l.Kinds != 2 {
 		t.Errorf("the row = %+v, want %+v; %d things", first, want, l.Kinds)
 	}
-	for list, total := range map[string]int{"issues": 2, "issues?sort=title&label=x": 0, "pulls": 0, "runs?result=failing": 0, "workflows": 0, "findings?severity=high": 0, "repositories?owner=me": 1, "owners": 1} {
+	for list, total := range map[string]int{"issues": 2, "issues?sort=title&label=x": 0, "pulls": 0, "runs?result=failing": 0, "runs?repaired=true": 0, "workflows": 0, "findings?severity=high&tool=CodeQL": 0, "repositories?owner=me": 1, "owners": 1} {
 		var got struct{ Total int }
 		if a := p.do(t, http.MethodGet, "/"+list, nil, &got); a.status != http.StatusOK || got.Total != total {
 			t.Errorf("%s = %d %s, want %d", list, a.status, a.body, total)
@@ -495,7 +495,7 @@ func TestASettingHoldsAtOnce(t *testing.T) {
 		return p.do(t, http.MethodPut, "/settings/"+section, m{"value": value}, nil, "If-Match", `"`+at.Tag+`"`)
 	}
 	rule := func(change m) m {
-		r := m{"kind": "any", "owner": "", "repository": "", "author": "", "label": "", "title": "", "draft": "either"}
+		r := m{"kind": "any", "site": "", "owner": "", "repository": "", "author": "", "label": "", "title": "", "draft": "either"}
 		maps.Copy(r, change)
 		return m{"rules": []m{r}}
 	}
@@ -504,7 +504,15 @@ func TestASettingHoldsAtOnce(t *testing.T) {
 		t.Fatalf("the rule on an author = %d %s", a.status, a.body)
 	}
 	wait("with a rule on her", 0, 0, 1)
-	if a := save("left_out", rule(m{"repository": "me/app"})); a.status != http.StatusOK {
+	if a := save("left_out", rule(m{"title": "^nothing"})); a.status != http.StatusOK {
+		t.Fatalf("the rule on another title = %d %s", a.status, a.body)
+	}
+	wait("with a rule on another title", 1, 1, 0)
+	if a := save("left_out", rule(m{"title": "^HER.$"})); a.status != http.StatusOK {
+		t.Fatalf("the rule on the title = %d %s", a.status, a.body)
+	}
+	wait("with a rule on the title", 0, 0, 1)
+	if a := save("left_out", rule(m{"site": web, "repository": "me/app"})); a.status != http.StatusOK {
 		t.Fatalf("the rule on a repository = %d %s", a.status, a.body)
 	}
 	wait("with a rule on the repository", 0, 0, 0)
@@ -530,6 +538,43 @@ func TestASettingHoldsAtOnce(t *testing.T) {
 	for deadline := time.Now().Add(20 * time.Second); p.level.Level() != slog.LevelWarn; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the log goes on at its old level")
+		}
+	}
+}
+
+// TestARuleOnFindings leaves out what is found in one repository, and asks the metrics what
+// all the readings took.
+func TestARuleOnFindings(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	f, web := hub(t, "me", 1)
+	f.Security.Add("me/app", githubtest.AlertSecret, map[string]any{"number": 1, "state": "open", "created_at": time.Now().Format(time.RFC3339), "secret_type": "a_token"})
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	found := func(what string, want int) {
+		t.Helper()
+		var l struct{ Total int }
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			if a := p.do(t, http.MethodGet, "/findings", nil, &l); a.status == http.StatusOK && l.Total == want {
+				return
+			} else if time.Now().After(deadline) {
+				t.Fatalf("%s: %d %s, want %d findings", what, a.status, a.body, want)
+			}
+		}
+	}
+	found("at first", 1)
+	var at struct{ Tag string }
+	p.do(t, http.MethodGet, "/settings/left_out", nil, &at)
+	rule := m{"kind": "finding", "site": web, "owner": "", "repository": "me/app", "author": "", "label": "", "title": "", "draft": "either"}
+	if a := p.do(t, http.MethodPut, "/settings/left_out", m{"value": m{"rules": []m{rule}}}, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusOK {
+		t.Fatalf("the rule = %d %s", a.status, a.body)
+	}
+	found("with the rule", 0)
+	a := p.call(t, http.MethodGet, "http://"+p.ops+"/metrics", "", nil)
+	for _, series := range []string{`site_requests_total{connection="home",operation="ListRepos",pool="graphql"}`, `site_allowance_limit{connection="home",pool="core"}`, `reading_last_duration_seconds{connection="home"}`} {
+		if _, value, ok := strings.Cut(a.body, "\nforge_scout_"+series+" "); !ok || strings.HasPrefix(value, "0\n") {
+			t.Errorf("the metrics have no number for %s", series)
 		}
 	}
 }
@@ -585,7 +630,7 @@ func TestAMuteOutlivesARule(t *testing.T) {
 		}
 	}
 	for name, change := range map[string]m{"its label": {"label": "LATER"}, "its repository": {"repository": "me/app"}} {
-		rule := m{"kind": "any", "owner": "", "repository": "", "author": "", "label": "", "title": "", "draft": "either"}
+		rule := m{"kind": "any", "site": "", "owner": "", "repository": "", "author": "", "label": "", "title": "", "draft": "either"}
 		maps.Copy(rule, change)
 		save(rule)
 		wait("with a rule on "+name, 0, 0)
@@ -662,7 +707,7 @@ func TestAPageHearsOfAChange(t *testing.T) {
 			return p.do(t, http.MethodPost, "/needs/mute", m{"id": needs.Items[0].ID, "mark": needs.Items[0].Mark}, nil)
 		}},
 		{"settings", "/issues", func() *answer {
-			rule := m{"kind": "any", "owner": "", "repository": "", "author": "her", "label": "", "title": "", "draft": "either"}
+			rule := m{"kind": "any", "site": "", "owner": "", "repository": "", "author": "her", "label": "", "title": "", "draft": "either"}
 			return p.do(t, http.MethodPut, "/settings/left_out", m{"value": m{"rules": []m{rule}}}, nil, "If-Match", `"`+tag.Tag+`"`)
 		}},
 		{"connections", "/connections", func() *answer { return p.do(t, http.MethodPost, "/connections/refresh", m{}, nil) }},
@@ -689,4 +734,41 @@ func TestAPageHearsOfAChange(t *testing.T) {
 	}
 	<-ended
 	close(words)
+}
+
+// TestASignInByAShortCode names the site's App with its first connection: a sign-in begins
+// with it, and at a site without one it is not offered. The simulated site speaks plain
+// HTTP, where no sign-in goes, so it ends there.
+func TestASignInByAShortCode(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	_, web := hub(t, "me", 1)
+	conn := m{"web_url": web, "kind": "github", "name": "", "owners": []string{"me"}, "home_network": true}
+	begin := func(want string) {
+		t.Helper()
+		if a := p.do(t, http.MethodPost, "/forges/devices/begin", m{"key": "home", "connection": conn}, nil); a.code(t) != want {
+			t.Errorf("a sign-in = %d %s, want %s", a.status, a.body, want)
+		}
+	}
+	begin("forge_device_unsupported")
+	conn["client_id"] = "Iv23li-ours"
+	begin("connection_invalid")
+	var tested struct {
+		Ticket string `json:"test_ticket"`
+	}
+	body := m{"key": "home", "connection": conn, "token": token}
+	if a := p.do(t, http.MethodPost, "/forges/test", body, &tested); a.status != http.StatusOK {
+		t.Fatalf("the test = %d %s", a.status, a.body)
+	}
+	body["test_ticket"] = tested.Ticket
+	if a := p.do(t, http.MethodPost, "/forges/connect", body, nil); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodGet, "/connections/home", nil, nil); !strings.Contains(a.body, `"client_id":"Iv23li-ours"`) {
+		t.Errorf("the connection = %s", a.body)
+	}
+	delete(conn, "client_id")
+	begin("connection_invalid")
+	conn["client_id"] = "not a number"
+	begin("invalid_body")
 }

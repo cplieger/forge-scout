@@ -34,6 +34,8 @@ type Store struct {
 	limit atomic.Int64
 	// history is how long the statistics keep what they count, 0 for as long as usual.
 	history atomic.Int64
+	// actions is how long the log of what was done here is kept, in the same way.
+	actions atomic.Int64
 }
 
 // New is the store over db, which has Part.

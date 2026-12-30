@@ -191,6 +191,8 @@ type Run struct {
 	StartedBy  Trigger    `json:"started_by"`
 	// Waiting says that it goes on only after a person did something.
 	Waiting bool `json:"waiting"`
+	// Repaired says that it failed and then passed when it ran again.
+	Repaired bool `json:"repaired"`
 }
 
 // Trigger is what started a run.
@@ -208,6 +210,7 @@ type RunQuery struct {
 	Branch   Text    `json:"branch,omitempty"`
 	Result   Results `json:"result,omitempty"`
 	Waiting  *bool   `json:"waiting,omitempty"`
+	Repaired *bool   `json:"repaired,omitempty"`
 	httpwire.Page
 }
 
@@ -311,6 +314,7 @@ type FindingQuery struct {
 	Of
 	Kind     FindingKinds `json:"kind,omitempty"`
 	Severity Severities   `json:"severity,omitempty"`
+	Tool     Text         `json:"tool,omitempty"`
 	Leaked   *bool        `json:"leaked,omitempty"`
 	httpwire.Page
 }

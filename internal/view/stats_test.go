@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -17,15 +19,25 @@ import (
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
+func utc() *time.Location { return time.UTC }
+
 func TestAZoneNobodyKnowsIsRefused(t *testing.T) {
+	paris, err := time.LoadLocation("Europe/Paris")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := &View{Zone: func() *time.Location { return paris }}
 	for _, zone := range []Text{"Europe/Atlantis", "Local", "../../etc/passwd"} {
-		_, err := (&Counted{Zone: zone}).bounds(time.Now())
+		_, err := at.bounds(&Counted{Zone: zone})
 		if e, ok := err.(*httpwire.Error); !ok || e.Code != errcode.Code("zone_unknown") {
 			t.Errorf("%s = %v", zone, err)
 		}
 	}
-	if b, err := (&Counted{}).bounds(time.Now()); err != nil || len(b) != 31 {
-		t.Errorf("%d bounds without a wish, %v, want 30 days", len(b), err)
+	if b, err := at.bounds(&Counted{}); err != nil || len(b) != 31 || b[0].Location() != paris || b[0].Hour() != 0 {
+		t.Errorf("%d bounds without a wish from %v, %v, want 30 days in the time zone of the settings", len(b), b, err)
+	}
+	if b, err := at.bounds(&Counted{Zone: "Asia/Tokyo"}); err != nil || b[0].Location().String() != "Asia/Tokyo" {
+		t.Errorf("the bounds in Tokyo = %v, %v", b, err)
 	}
 }
 
@@ -97,7 +109,7 @@ func TestADayEndsWithItsLastCount(t *testing.T) {
 		{At: day(28, 5), Site: 1, Pulls: 1, Issues: 2, Waiting: 3},
 		{At: day(30, 1), Site: 1, Pulls: 4},
 		{At: day(31, 0), Site: 1, Pulls: 50},
-	}, []time.Time{day(28, 0), day(29, 0), day(30, 0), day(31, 0)}, map[int64]bool{1: true, 2: true})
+	}, []time.Time{day(28, 0), day(29, 0), day(30, 0), day(31, 0)}, map[int64]bool{1: true, 2: true}, OpenOf("").lines())
 	for i, want := range []struct {
 		key    string
 		values [3]float64
@@ -111,7 +123,7 @@ func TestADayEndsWithItsLastCount(t *testing.T) {
 // TestDaysBeforeASiteWasConnectedAreNotNone asks for thirty days of two sites, the
 // second of which has not been read yet.
 func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part))}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc}
 	connect := func(key, web string) *keep.Connection {
 		t.Helper()
 		c := &keep.Connection{Key: key, Kind: "github", Web: web, Shared: true}
@@ -212,7 +224,7 @@ func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
 // TestASiteThatIsAwayStillCounts asks for two days, on the second of which only one of
 // three sites was read. One is still connected.
 func TestASiteThatIsAwayStillCounts(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part))}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc}
 	now := time.Now().UTC()
 	for i, key := range []string{"home", "away", "gone"} {
 		c := &keep.Connection{Key: key, Kind: "github", Web: "https://" + key + ".example", Shared: true}
@@ -271,7 +283,7 @@ func TestHowLongWorkflowsRun(t *testing.T) {
 // TestDaysThatAreNoLongerKeptAreNotNone keeps a week of an account that is counted for
 // long, and asks for a month.
 func TestDaysThatAreNoLongerKeptAreNotNone(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part))}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc}
 	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Shared: true}
 	now := time.Now()
 	if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
@@ -332,6 +344,61 @@ func TestDaysThatAreNoLongerKeptAreNotNone(t *testing.T) {
 		}
 		if timed != want {
 			t.Errorf("%q has times on %d days, want %d", workflow, timed, want)
+		}
+	}
+}
+
+// TestWhatIsOpenByAge counts items around each border, and a finding of each kind.
+func TestWhatIsOpenByAge(t *testing.T) {
+	v := &View{
+		Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc, LeavesOut: func(_ string, it *forge.Item) bool { return it.Number == 99 },
+		Unread: func(string, *forge.Repo) bool { return false },
+	}
+	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
+	if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
+		t.Fatal(err)
+	}
+	now, day := time.Now(), 24*time.Hour
+	repo := forge.Repo{Path: "me/app", Owner: "me", Ref: "app", ForgeID: 7}
+	if err := v.Store.SaveRepositories(t.Context(), c.Site, c.ID, "me", now, []forge.Repo{repo}); err != nil {
+		t.Fatal(err)
+	}
+	var held []forge.Held
+	for i, age := range []time.Duration{0, 7*day - time.Minute, 7*day + time.Minute, 30*day - time.Minute, 30*day + time.Minute, 90*day - time.Minute, 90*day + time.Minute, 400 * day, 0} {
+		it := forge.Item{Kind: forge.KindPullRequest, Repo: "me/app", RepoRef: "app", Owner: "me", RepoID: 7, Number: i + 1, Created: now.Add(-age), Updated: now, Why: forge.Why{Owner: true}}
+		if i == 8 {
+			it.Number = 99
+		}
+		held = append(held, forge.Held{Item: it, Asked: now})
+	}
+	if err := v.Store.SaveItems(t.Context(), c.Site, c.ID, held, nil); err != nil {
+		t.Fatal(err)
+	}
+	for i, s := range []forge.Severity{forge.SeverityHigh, forge.SeverityHigh, forge.SeverityUnknown} {
+		f := forge.Finding{RepoID: 7, Kind: forge.FindingCode, ID: strconv.Itoa(i), Severity: s, Created: now}
+		if _, _, err := v.Store.SaveFindings(t.Context(), c.Site, 7, forge.FindingKind([]string{"code", "dependency", "secret"}[i]), []forge.Finding{f}, func(*forge.Finding) bool { return false }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := v.Count(t.Context(), c.Site); err != nil {
+		t.Fatal(err)
+	}
+	for of, want := range map[OpenOf]string{
+		"":         "pulls 8 issues 0 waiting 0",
+		ofPulls:    "under_7_days 2 under_30_days 2 under_90_days 2 older 2",
+		ofIssues:   "under_7_days 0 under_30_days 0 under_90_days 0 older 0",
+		ofFindings: "critical 0 high 2 medium 0 low 0 info 0 unknown 1",
+	} {
+		f, err := v.openStats(t.Context(), httpwire.Call[none, OpenStatsQuery, none, none]{Query: OpenStatsQuery{Counted: Counted{Days: 1}, Of: of}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, s := range f.Series {
+			got = append(got, s.Key, strconv.Itoa(int(*s.Values[0])))
+		}
+		if line := strings.Join(got, " "); line != want {
+			t.Errorf("of %q: %s, want %s", of, line, want)
 		}
 	}
 }

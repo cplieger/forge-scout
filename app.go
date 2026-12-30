@@ -102,6 +102,8 @@ type app struct {
 	ports  *server.Ports
 	// rounds is nil where a file of the store does not open.
 	rounds *poll.Rounds
+	// gate counts what the readings take of what each site allows.
+	gate half.Gate
 	// sites are the connections, or nil where a file of the store does not open.
 	sites *connections.Service
 	watch *status.Watch
@@ -237,7 +239,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	a.watch = &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) { return a.facts(ctx, c.Certs) }}
-	metrics := obs.New(version, &obs.Source{Conditions: a.watch.All, Readings: a.readings})
+	metrics := obs.New(version, &obs.Source{Conditions: a.watch.All, Readings: a.readings, Taken: a.gate.Taken})
 	c.Record = metrics.RecordHTTP
 	checks := []health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}
 	for _, b := range files.Broken() {
@@ -367,10 +369,11 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	if err := a.settle(ctx); err != nil {
 		return nil, err
 	}
-	gate := &half.Gate{}
 	conns, err := connections.New(&connections.Config{
 		Store: own, Keys: keys, Logger: c.Logger, People: a.names,
-		Options: []forgeapi.Option{forgeapi.WithMutations(false), forgeapi.WithAttemptHook(gate.Hook())},
+		Options: func(connection string) []forgeapi.Option {
+			return []forgeapi.Option{forgeapi.WithMutations(false), forgeapi.WithAttemptHook(a.gate.Hook(connection))}
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -379,7 +382,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	a.sites = conns
 	var lists *view.View
 	a.rounds = poll.NewRounds(&poll.Config{
-		Store: own, Open: conns.Open, Modules: modules, Gate: gate, Logger: c.Logger, Choices: func() poll.Choices { return choicesOf(chosen.Now()) },
+		Store: own, Open: conns.Open, Modules: modules, Gate: &a.gate, Logger: c.Logger, Choices: func() poll.Choices { return choicesOf(chosen.Now()) },
 		Read: func(ctx context.Context, site int64) {
 			if failed := lists.Count(ctx, site); failed != nil && ctx.Err() == nil {
 				c.Logger.Warn("view.count.failed", "site", site, "error", failed)
@@ -388,11 +391,13 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	})
 	lists = &view.View{
 		Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, Wrong: a.watch.Now, OnWrong: a.watch.OnChange,
-		LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) },
+		Zone:      func() *time.Location { return chosen.Now().Zone },
+		LeavesOut: func(site string, it *forge.Item) bool { return chosen.Now().Item(site, it) }, Unread: func(site string, r *forge.Repo) bool { return chosen.Now().Repository(site, r) },
 	}
 	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
 		level.Set(v.Slog())
 		own.KeepHistory(v.HistoryFor())
+		own.KeepActions(v.ActionsFor())
 		if failed := own.Limit(context.WithoutCancel(ctx), v.MaxBytes()); failed != nil {
 			c.Logger.Error("store.limit.unset", "error", failed)
 		}
@@ -590,7 +595,7 @@ func (a *app) readings() []poll.Reading {
 
 // choicesOf is what of the settings v concerns the reading.
 func choicesOf(v *settings.Values) poll.Choices {
-	return poll.Choices{Unread: v.Repository, Branches: v.Branches, Robot: v.Robot, Every: v.Every(), IdleAfter: v.IdleAfter(), ForksFindings: v.Reading.ForksFindings}
+	return poll.Choices{Unread: v.Repository, NoFindings: v.NoFindings, Branches: v.Branches, Robot: v.Robot, Every: v.Every(), IdleAfter: v.IdleAfter()}
 }
 
 // caller is the person behind a request, or whose key it carries.

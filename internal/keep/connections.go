@@ -29,7 +29,10 @@ type Connection struct {
 	// Kind and Web are the site's: which program runs there, and its address.
 	Kind, Web string
 	// API is a second address for programs, or empty.
-	API     string
+	API string
+	// Client is the public number of the site's App, with which people sign in there by a
+	// short code, or empty. All connections of a site have the same.
+	Client  string
 	Account string
 	// Token is the sealed credential, empty where there is none, as after a restore.
 	Token     string
@@ -89,10 +92,10 @@ func connections(ctx context.Context, tx *sqlitestore.Tx, which string, args ...
 	all, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (c Connection, err error) {
 		var token sql.NullString
 		var created int64
-		err = r.Scan(&c.ID, &c.Key, &c.Site, &c.Kind, &c.Web, &c.Name, &c.API, &c.Home, &c.Account, &c.AccountID, &c.Binding, &token, &c.Person, &c.Shared, &c.Revision, &created)
+		err = r.Scan(&c.ID, &c.Key, &c.Site, &c.Kind, &c.Web, &c.Name, &c.API, &c.Home, &c.Account, &c.AccountID, &c.Binding, &token, &c.Person, &c.Shared, &c.Revision, &created, &c.Client)
 		c.Token, c.Created = token.String, time.UnixMilli(created).UTC()
 		return c, err
-	}, `select c.id, c.key, c.site, s.kind, s.web, c.name, c.api, c.home, c.account, c.account_id, c.binding, c.token, ifnull(c.person, 0), c.shared, c.revision, c.created_at
+	}, `select c.id, c.key, c.site, s.kind, s.web, c.name, c.api, c.home, c.account, c.account_id, c.binding, c.token, ifnull(c.person, 0), c.shared, c.revision, c.created_at, s.client
 		from connections c join sites s on s.id = c.site `+which, args...)
 	if err != nil {
 		return nil, err
@@ -114,7 +117,8 @@ func connections(ctx context.Context, tx *sqlitestore.Tx, which string, args ...
 // binding is expected, 0 for none. An empty Token leaves the stored credential.
 // Its site is the one at c.Web: a connection that moves takes its site along, so
 // everything that hangs on the site stays. Whose the account is stays too, but one that
-// is nobody's becomes the account of who connects it again.
+// is nobody's becomes the account of who connects it again. An empty Client leaves the
+// site's.
 func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int64) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		was, err := connectionAt(ctx, tx, c.Key)
@@ -130,12 +134,12 @@ func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int6
 		if c.Site, err = siteOf(ctx, tx, &was, c); err != nil {
 			return err
 		}
-		err = tx.QueryRowContext(ctx, `insert into connections(key, site, name, api, home, account, account_id, binding, token, person, shared, revision, created_at)
+		err = errors.Join(nameApp(ctx, tx, c), tx.QueryRowContext(ctx, `insert into connections(key, site, name, api, home, account, account_id, binding, token, person, shared, revision, created_at)
 				values(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, nullif(?9, ''), nullif(?11, 0), ?12, `+anew+`, ?10)
 			on conflict(key) do update set site = ?2, name = ?3, api = ?4, home = ?5, account = ?6, account_id = ?7,
 				binding = ?8, token = coalesce(nullif(?9, ''), token), person = iif(shared, null, ifnull(person, excluded.person)), revision = `+anew+`
 			returning id`,
-			c.Key, c.Site, c.Name, c.API, c.Home, c.Account, c.AccountID, c.Binding, c.Token, time.Now().UnixMilli(), c.Person, c.Shared).Scan(&c.ID)
+			c.Key, c.Site, c.Name, c.API, c.Home, c.Account, c.AccountID, c.Binding, c.Token, time.Now().UnixMilli(), c.Person, c.Shared).Scan(&c.ID))
 		if err != nil {
 			return err
 		}
@@ -144,6 +148,14 @@ func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int6
 		}
 		return errors.Join(err, saveOwners(ctx, tx, c.Site, c.ID, c.Owners))
 	})
+}
+
+// nameApp keeps the App that c names for its site.
+func nameApp(ctx context.Context, tx *sqlitestore.Tx, c *Connection) error {
+	if c.Client == "" {
+		return nil
+	}
+	return exec(ctx, tx, `update sites set client = ? where id = ?`, c.Client, c.Site)
 }
 
 // hush has what waits through the connection be no news, since only whose account it is
@@ -173,7 +185,7 @@ func siteOf(ctx context.Context, tx *sqlitestore.Tx, was, c *Connection) (id int
 		}
 		return id, nil
 	case was.Site == 0:
-		err = tx.QueryRowContext(ctx, `insert into sites(kind, web, created_at, counted_from) values(?, ?, ?, ?) returning id`,
+		err = tx.QueryRowContext(ctx, `insert into sites(kind, web, created_at, counted_from, client) values(?, ?, ?, ?, '') returning id`,
 			c.Kind, c.Web, time.Now().UnixMilli(), RunsFrom(time.Now()).UnixMilli()).Scan(&id)
 		return id, err
 	case was.Kind != c.Kind:
@@ -233,14 +245,20 @@ func unname(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, for
 	if len(former) == 0 {
 		return nil
 	}
+	repos, err := repositories(ctx, tx, connection)
+	if err != nil {
+		return err
+	}
 	for _, o := range former {
-		err := dropReads(ctx, tx, connection, RepositoriesOf(o), OwnersList(forge.KindPullRequest, o), OwnersList(forge.KindIssue, o))
-		for _, q := range []string{
-			`delete from kept where connection = ? and lower(owner) = lower(?) and opened + assigned + review = 0`,
-			`update kept set listed = 0 where connection = ? and lower(owner) = lower(?) and listed = 1`,
-			`delete from repository_owners where connection = ? and lower(owner) = lower(?)`,
-		} {
-			err = errors.Join(err, exec(ctx, tx, q, connection, o))
+		err = errors.Join(
+			dropReads(ctx, tx, connection, RepositoriesOf(o), OwnersList(forge.KindPullRequest, o), OwnersList(forge.KindIssue, o)),
+			exec(ctx, tx, `delete from kept where connection = ? and lower(owner) = lower(?) and opened + assigned + review = 0`, connection, o),
+			exec(ctx, tx, `update kept set listed = 0 where connection = ? and lower(owner) = lower(?) and listed = 1`, connection, o),
+		)
+		for i := range repos {
+			if err == nil && strings.EqualFold(repos[i].Owner, o) {
+				err = dropRepository(ctx, tx, site, connection, &repos[i])
+			}
 		}
 		if err != nil {
 			return err

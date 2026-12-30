@@ -87,15 +87,18 @@ func (s *Store) OpenItems(ctx context.Context, person int64, kind forge.Kind) ([
 type ListedRun struct {
 	At
 	forge.Run
+	// Repaired is one that failed and passed when it ran again.
+	Repaired bool
 }
 
 // Runs are the stored runs of every site, each as its newest attempt.
 func (s *Store) Runs(ctx context.Context) ([]ListedRun, error) {
 	return read(ctx, s, func(r *sql.Rows) (v ListedRun, err error) {
-		kept, err := scanRun(r, &v.Site, &v.Web, &v.Repo)
+		kept, err := scanRun(r, &v.Site, &v.Web, &v.Repo, &v.Repaired)
 		v.Run = kept.run
 		return v, err
-	}, `select `+runColumns+`, r.site, s.web, p.path from runs r join sites s on s.id = r.site join repositories p on p.site = r.site and p.number = r.repository`)
+	}, `select `+runColumns+`, r.site, s.web, p.path, coalesce(c.repaired, 0) from runs r join sites s on s.id = r.site join repositories p on p.site = r.site and p.number = r.repository
+		left join counted_runs c on c.site = r.site and c.repository = r.repository and c.id = r.id`)
 }
 
 // ListedWorkflow is a workflow with its newest run on the default branch.

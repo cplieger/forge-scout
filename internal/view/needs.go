@@ -36,12 +36,15 @@ type View struct {
 	// Caller is the person behind a request, or whose key it carries, and
 	// their name.
 	Caller func(ctx context.Context) (id int64, name string)
-	// LeavesOut reports an item that a rule of the settings leaves out.
-	LeavesOut func(it *forge.Item) bool
-	// Unread reports a repository that a person does not want to read.
-	Unread func(r *forge.Repo) bool
+	// LeavesOut reports an item, at the site with this web address, that a rule of the
+	// settings leaves out.
+	LeavesOut func(site string, it *forge.Item) bool
+	// Unread reports a repository there that a person does not want to read.
+	Unread func(site string, r *forge.Repo) bool
 	// Offers are what the site of a connection has, and false until it has said so.
 	Offers func(connection int64) (map[forge.Feature]forge.Offer, bool)
+	// Zone is where a day begins at midnight, unless a call names another place.
+	Zone func() *time.Location
 	// Trouble is why the last round of a connection read nothing, or empty.
 	Trouble func(connection int64) string
 	// Wrong is what is wrong with forge-scout or a site now.
@@ -196,9 +199,9 @@ func (v *View) rows(ctx context.Context, q *NeedQuery) (rows []Need, things int,
 // same, with its mute, for the day the rule goes.
 func (v *View) leavesOut(n *keep.Need) bool {
 	if n.Item.Number == 0 {
-		return v.Unread(&forge.Repo{Path: n.Repo})
+		return v.Unread(n.Web, &forge.Repo{Path: n.Repo})
 	}
-	return v.LeavesOut(&forge.Item{Kind: n.Item.Kind, Repo: n.Repo, Author: n.Author, Labels: n.Labels, Title: n.Title, Draft: n.Draft})
+	return v.LeavesOut(n.Web, &forge.Item{Kind: n.Item.Kind, Repo: n.Repo, Author: n.Author, Robot: n.Robot, Labels: n.Labels, Title: n.Title, Draft: n.Draft})
 }
 
 // thing names what a reason is of.

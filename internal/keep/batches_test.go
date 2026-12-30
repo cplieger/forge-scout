@@ -104,6 +104,7 @@ func TestWhatRanWhenTheAppStoppedIsInterrupted(t *testing.T) {
 // TestTheNewestBatchesAreKept begins more than are kept, and one long after.
 func TestTheNewestBatchesAreKept(t *testing.T) {
 	s, _, _, _ := store(t)
+	s.KeepActions(90 * 24 * time.Hour)
 	for range 103 {
 		if err := s.BeginBatch(t.Context(), batchOf(at(0), "1.11.1", "1.11.2")); err != nil {
 			t.Fatal(err)

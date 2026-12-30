@@ -14,11 +14,21 @@ import (
 // ChangedActions is the kind of a change of the action log.
 const ChangedActions = "actions"
 
-// What the action log keeps: whichever ends first.
-const (
-	actionLife = 90 * 24 * time.Hour
-	maxActions = 10_000
-)
+// maxActions is how many the action log keeps, whatever their age.
+const maxActions = 10_000
+
+// KeepActions sets how long the action log and the batches are kept. Until then none is
+// dropped for its age.
+func (s *Store) KeepActions(d time.Duration) { s.actions.Store(int64(d)) }
+
+// actionsFrom is from when on they are kept at now.
+func (s *Store) actionsFrom(now time.Time) int64 {
+	d := time.Duration(s.actions.Load())
+	if d == 0 {
+		return 0
+	}
+	return now.Add(-d).UnixMilli()
+}
 
 // Result is how an action ended.
 type Result string
@@ -93,11 +103,12 @@ func (s *Store) Actor(ctx context.Context, person, site, repository int64, item 
 }
 
 // StandIn is everybody's account that knows the repository and may push there, for where
-// by, which acts, has never seen it. It is [ErrNoActor] where by has, or there is none.
+// nobody knows whether by, which acts, may. It is [ErrNoActor] where that is known, where
+// by opened the item, which its author may close, and where there is none.
 func (s *Store) StandIn(ctx context.Context, by *Connection, repository int64, item *forge.Address) (Connection, error) {
 	const sees = "coalesce(k.item, o.number) is not null"
-	return s.through(ctx, `c.shared = 1 and `+sees+` and coalesce(o.push, 0) <> 2 and not exists(select 1 from kept k where k.connection = @first and k.item = i.id)
-		and not exists(select 1 from repository_owners o where o.connection = @first and o.number = ?4) order by coalesce(o.push, 0) = 1 desc, c.id limit 1`,
+	return s.through(ctx, `c.shared = 1 and `+sees+` and coalesce(o.push, 0) <> 2 and not exists(select 1 from kept k where k.connection = @first and k.item = i.id and k.opened)
+		and not exists(select 1 from repository_owners o where o.connection = @first and o.number = ?4 and o.push <> 0) order by coalesce(o.push, 0) = 1 desc, c.id limit 1`,
 		Everyone, by.ID, by.Site, repository, item)
 }
 
@@ -195,7 +206,7 @@ func (s *Store) Begin(ctx context.Context, a *Action) error {
 			}
 		}
 		return errors.Join(
-			exec(ctx, tx, `delete from actions where (began_at < ? or id <= ?) and result <> 'pending' and id not in (select action from steps)`, a.Began.Add(-actionLife).UnixMilli(), number-maxActions),
+			exec(ctx, tx, `delete from actions where (began_at < ? or id <= ?) and result <> 'pending' and id not in (select action from steps)`, s.actionsFrom(a.Began), number-maxActions),
 			changed(ctx, tx, ChangedActions),
 		)
 	})

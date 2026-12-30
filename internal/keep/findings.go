@@ -91,11 +91,15 @@ func saveFinding(ctx context.Context, tx *sqlitestore.Tx, site int64, f *forge.F
 	return err
 }
 
-// DropForksFindings forgets the findings of the site's forks, which nobody wants to
-// know of. What a person muted of them stays.
-func (s *Store) DropForksFindings(ctx context.Context, site int64) error {
+// ForgetFindings forgets the findings of a repository, which nobody wants to know of, and
+// that connection has ever read them: what was there before the app looked is no news when
+// somebody wants to know again. What a person muted of them stays.
+func (s *Store) ForgetFindings(ctx context.Context, site, connection int64, r *forge.Repo) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		res, err := tx.ExecContext(ctx, `delete from findings where site = ?1 and repository in (select number from repositories where site = ?1 and fork)`, site)
+		if err := dropReads(ctx, tx, connection, findingsOf(r.Ref)...); err != nil {
+			return err
+		}
+		res, err := tx.ExecContext(ctx, `delete from findings where site = ? and repository = ?`, site, r.ForgeID)
 		if err != nil {
 			return err
 		}
@@ -103,10 +107,15 @@ func (s *Store) DropForksFindings(ctx context.Context, site int64) error {
 			return failed
 		}
 		return errors.Join(
-			exec(ctx, tx, `delete from waiting where site = ?1 and finding <> '' and repository in (select number from repositories where site = ?1 and fork)`, site),
+			exec(ctx, tx, `delete from waiting where site = ? and repository = ? and finding <> ''`, site, r.ForgeID),
 			changed(ctx, tx, ChangedFindings, ChangedWaiting),
 		)
 	})
+}
+
+// findingsOf are the names of all lists of a repository's findings.
+func findingsOf(ref string) []string {
+	return []string{FindingsOf(forge.FindingCode, ref), FindingsOf(forge.FindingDependency, ref), FindingsOf(forge.FindingSecret, ref)}
 }
 
 // DropFindings ends findings that their site closed, no longer has or no

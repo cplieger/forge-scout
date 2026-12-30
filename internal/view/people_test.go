@@ -13,7 +13,7 @@ import (
 // TestWhatWaitsForTwoCountsOnce has two people asked about one pull request: the
 // statistics count what waits, and not for how many.
 func TestWhatWaitsForTwoCountsOnce(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), LeavesOut: func(*forge.Item) bool { return false }, Unread: func(*forge.Repo) bool { return false }}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), LeavesOut: func(string, *forge.Item) bool { return false }, Unread: func(string, *forge.Repo) bool { return false }}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	it := forge.Item{RepoRef: "r", Repo: "them/app", RepoID: 11, Kind: forge.KindPullRequest, Number: 1, Author: "her", Why: forge.Why{Review: true}, Robot: forge.No}
 	var site int64

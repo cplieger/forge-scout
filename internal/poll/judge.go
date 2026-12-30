@@ -18,8 +18,9 @@ const idleAfter = 30 * 24 * time.Hour
 // Choices are what a person chose about the reading. The zero value reads
 // everything and leaves nothing out.
 type Choices struct {
-	// Unread reports a repository nobody wants to read.
-	Unread func(r *forge.Repo) bool
+	// Unread reports a repository nobody wants to read, at the site with this web address,
+	// and NoFindings one whose findings nobody wants to.
+	Unread, NoFindings func(site string, r *forge.Repo) bool
 	// Robot reports an account that counts as a robot.
 	Robot func(login string) bool
 	// Every is the time between two rounds of one connection.
@@ -27,8 +28,6 @@ type Choices struct {
 	// Branches are those that count beside the default one, by a repository's path;
 	// nil for none.
 	Branches func(path string) []string
-	// ForksFindings reads the findings of forks too.
-	ForksFindings bool
 	// IdleAfter is how long nothing happens to an item before it waits.
 	IdleAfter time.Duration
 }

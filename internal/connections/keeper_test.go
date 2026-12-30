@@ -156,3 +156,33 @@ func TestPlainHTTPStaysAtHome(t *testing.T) {
 		t.Error("a second address over plain HTTP outside is taken")
 	}
 }
+
+// TestWhichAppASignInAsksFor connects a site with the number of its App: whoever comes
+// after signs in with that one, and at another site with none.
+func TestWhichAppASignInAsksFor(t *testing.T) {
+	s := &Service{store: keep.New(storetest.DB(t, keep.Part))}
+	for _, c := range []keep.Connection{
+		{Key: "hub", Kind: "github", Web: "https://github.com", Client: "Iv23li-ours"}, {Key: "second", Kind: "github", Web: "https://github.com"}, {Key: "lab", Kind: "gitlab", Web: "https://git.example"},
+	} {
+		if err := s.store.SaveConnection(t.Context(), &c, 0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for name, tc := range map[string]struct {
+		r      Request
+		client string
+		scopes int
+	}{
+		"the site's":              {Request{Kind: "github", WebURL: "https://github.com/"}, "Iv23li-ours", 3},
+		"another one":             {Request{Kind: "github", WebURL: "https://github.com", ClientID: "Iv23li-new"}, "Iv23li-new", 3},
+		"a site without one":      {Request{Kind: "gitlab", WebURL: "https://git.example"}, "", 1},
+		"a site nobody has added": {Request{Kind: "gitlab", WebURL: "https://gitlab.com", ClientID: "a1b2"}, "a1b2", 1},
+	} {
+		if g, err := s.grant(t.Context(), "", &tc.r); err != nil || g.ClientID != tc.client || len(g.Scopes) != tc.scopes {
+			t.Errorf("%s: grant = %+v, %v, want %q", name, g, err, tc.client)
+		}
+	}
+	if c, err := s.store.ConnectionAt(t.Context(), "second"); err != nil || c.Client != "Iv23li-ours" {
+		t.Errorf("the second connection = %+v, %v, want the site's App kept", c, err)
+	}
+}

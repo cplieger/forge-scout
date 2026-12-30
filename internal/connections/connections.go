@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"slices"
 	"strconv"
 
 	"github.com/cplieger/access/accesswire"
@@ -28,8 +27,8 @@ type Config struct {
 	// Keys seals each token.
 	Keys   *sealed.Sealer
 	Logger *slog.Logger
-	// Options are those of the clients that read by themselves.
-	Options []forgeapi.Option
+	// Options are those of the client that reads by itself through a connection, nil for none.
+	Options func(connection string) []forgeapi.Option
 	// People are the names of all who have an account here.
 	People func(ctx context.Context) (map[int64]string, error)
 }
@@ -40,7 +39,7 @@ type Service struct {
 	keys      *sealed.Sealer
 	custody   *creds.Custody
 	connector *forgewire.Connector
-	options   []forgeapi.Option
+	options   func(connection string) []forgeapi.Option
 	logger    *slog.Logger
 	people    func(ctx context.Context) (map[int64]string, error)
 	standing  func(connection int64) (poll.Standing, bool)
@@ -49,7 +48,7 @@ type Service struct {
 
 // New builds the service over the stored connections. It asks no site.
 func New(c *Config) (*Service, error) {
-	s := &Service{store: c.Store, keys: c.Keys, people: c.People, logger: c.Logger, options: append([]forgeapi.Option{forgeapi.WithLogger(c.Logger)}, c.Options...)}
+	s := &Service{store: c.Store, keys: c.Keys, people: c.People, logger: c.Logger, options: c.Options}
 	s.custody = creds.NewCustody(keeper{s}, creds.WithLogger(c.Logger))
 	var err error
 	s.connector, err = forgewire.New(forgewire.Config{Custody: s.custody, ClientOptions: []forgeapi.Option{forgeapi.WithLogger(c.Logger)}, Logger: c.Logger})
@@ -68,7 +67,11 @@ func (s *Service) Close(ctx context.Context) error {
 // Open opens a client on c that reads by itself, whose token stays the newest its
 // site gave.
 func (s *Service) Open(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error) {
-	return s.client(ctx, c, s.options)
+	var options []forgeapi.Option
+	if s.options != nil {
+		options = s.options(c.Key)
+	}
+	return s.client(ctx, c, options...)
 }
 
 // reserve is what an action leaves of an account's requests for everybody else.
@@ -76,18 +79,18 @@ const reserve = 250
 
 // OpenActing opens a client on c for what a person presses.
 func (s *Service) OpenActing(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error) {
-	return s.client(ctx, c, []forgeapi.Option{s.options[0], forgeapi.WithMutationReserve(reserve)})
+	return s.client(ctx, c, forgeapi.WithMutationReserve(reserve))
 }
 
-func (s *Service) client(ctx context.Context, c *keep.Connection, options []forgeapi.Option) (*forgeapi.Client, error) {
+func (s *Service) client(ctx context.Context, c *keep.Connection, options ...forgeapi.Option) (*forgeapi.Client, error) {
 	conn, reach := address(c)
-	opts := slices.Concat(options, []forgeapi.Option{forgeapi.WithPrivateAddresses(reach.PrivateAddresses), forgeapi.WithPlaintextHTTP(reach.PlaintextHTTP)})
-	source, err := s.custody.Source(conn, c.Key, c.Binding, opts...)
+	options = append(options, forgeapi.WithLogger(s.logger), forgeapi.WithPrivateAddresses(reach.PrivateAddresses), forgeapi.WithPlaintextHTTP(reach.PlaintextHTTP))
+	source, err := s.custody.Source(conn, c.Key, c.Binding, options...)
 	if err != nil {
 		return nil, err
 	}
 	conn.Credential = source
-	return forgeapi.Open(ctx, conn, opts...)
+	return forgeapi.Open(ctx, conn, options...)
 }
 
 // keeper gives the custody the stored tokens.
@@ -178,6 +181,32 @@ func draftOf(r *Request) (*forgewire.Draft, error) {
 	return d, nil
 }
 
+// scopes are what a sign-in by a short code asks for at a site of each kind: to read and
+// do what forge-scout offers. A GitHub App takes no notice of them, since it has its own
+// permissions.
+var scopes = map[string][]string{
+	forgeapi.FamilyGitHub.String(): {"repo", "workflow", "read:org"}, forgeapi.FamilyGitLab.String(): {"api"},
+}
+
+// grant is the App with which a person signs in by a short code: the one of the request,
+// or the site's. One without a number says that the site has none.
+func (s *Service) grant(ctx context.Context, _ string, r *Request) (creds.GrantRequest, error) {
+	g := creds.GrantRequest{ClientID: string(r.ClientID), Scopes: scopes[string(r.Kind)]}
+	if g.ClientID != "" {
+		return g, nil
+	}
+	all, err := s.store.Connections(ctx)
+	if err != nil {
+		return g, err
+	}
+	for i := range all {
+		if at(&all[i], r) {
+			g.ClientID = all[i].Client
+		}
+	}
+	return g, nil
+}
+
 func (s *Service) save(ctx context.Context, v *forgewire.Saving, r *Request) error {
 	// The site has taken its time, and another save may have changed whose it is.
 	if err := s.mayDraft(ctx, v.Key, r); err != nil {
@@ -185,7 +214,7 @@ func (s *Service) save(ctx context.Context, v *forgewire.Saving, r *Request) err
 	}
 	c := &keep.Connection{
 		Key: v.Key, Name: string(r.Name), Kind: v.Record.Family.String(), Web: v.Record.WebBaseURL, API: v.Connection.APIBaseURL,
-		Home: v.Reach.PrivateAddresses, Account: v.Record.Account, AccountID: v.Record.AccountID, Binding: v.Record.Binding, Owners: r.Owners.each(),
+		Client: string(r.ClientID), Home: v.Reach.PrivateAddresses, Account: v.Record.Account, AccountID: v.Record.AccountID, Binding: v.Record.Binding, Owners: r.Owners.each(),
 	}
 	c.Person, _ = person(ctx)
 	if v.Stored != nil {
@@ -219,6 +248,7 @@ func (s *Service) remove(ctx context.Context, v *forgewire.Removing) error {
 	if err != nil {
 		return refusal(err)
 	}
+	s.judged(ctx, was.Site)
 	v.Connection, v.Reach = address(&was)
 	return nil
 }

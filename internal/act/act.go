@@ -247,10 +247,7 @@ func refusal(err error) *httpwire.Error {
 	if err == nil {
 		return nil
 	}
-	e := &httpwire.Error{Code: codeSiteUnreachable, Reason: sites.Reason(err), Message: "the site did not answer"}
-	if httpclient.CauseOf(err) != httpclient.CauseUnknown {
-		e.Message = httpclient.Describe(err)
-	}
+	e := &httpwire.Error{Code: codeSiteUnreachable, Reason: sites.Reason(err), Message: httpclient.Describe(err)}
 	fe, ok := errors.AsType[*forgeapi.Error](err)
 	away := []forgeapi.ErrorKind{forgeapi.KindTransient, forgeapi.KindRateLimited, forgeapi.KindDeferred}
 	switch {
@@ -262,7 +259,7 @@ func refusal(err error) *httpwire.Error {
 	case slices.Contains(away, fe.Kind) || fe.Kind == forgeapi.KindUpstream && fe.Status >= 500:
 		e.RetryAfter = fe.RetryAfter
 	default:
-		e.Code, e.Message = codeSiteRefused, "the site refused it"
+		e.Code = codeSiteRefused
 	}
 	return e
 }

@@ -20,6 +20,15 @@ import (
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 )
 
+// held lets a request through once answers is closed, and tells of each.
+type held struct{ asked, answers chan struct{} }
+
+func (h held) RoundTrip(r *http.Request) (*http.Response, error) {
+	h.asked <- struct{}{}
+	<-h.answers
+	return http.DefaultTransport.RoundTrip(r)
+}
+
 // site is one GitHub that shows each account what that one sees: a fake for each token.
 type site struct {
 	behind map[string]*httputil.ReverseProxy
@@ -357,9 +366,10 @@ func TestWhatOnlyTheRightAllows(t *testing.T) {
 		"another address":              {m{"web_url": elsewhere}, "ben", "auth_right_required"},
 		"another address for programs": {m{"api_url": elsewhere + "/api/v3"}, "ben", "auth_right_required"},
 		"another reach":                {m{"home_network": false}, "ben", "auth_right_required"},
+		"another App for the site":     {m{"client_id": "Iv23li-of-ben"}, "ben", "auth_right_required"},
 		"ann's key and her token":      {m{"keep_token": true}, "team", "connection_belongs_to_somebody"},
 	} {
-		for _, call := range []string{"detect", "check", "connect"} {
+		for _, call := range []string{"detect", "test", "connect"} {
 			body := m{"connection": draft(tc.change)}
 			if call == "detect" && tc.key == "team" {
 				continue
@@ -371,7 +381,7 @@ func TestWhatOnlyTheRightAllows(t *testing.T) {
 				}
 			}
 			if call == "connect" {
-				body["check_ticket"] = "x"
+				body["test_ticket"] = "x"
 			}
 			if a := ben.do(t, http.MethodPost, "/forges/"+call, body, nil); a.status != http.StatusForbidden || a.code(t) != tc.code {
 				t.Errorf("%s with %s = %d %s, want %s", call, what, a.status, a.body, tc.code)
@@ -456,5 +466,72 @@ func TestOnePersonAloneNoticesNothing(t *testing.T) {
 	var l struct{ Items []struct{ Reasons []string } }
 	if a := p.do(t, http.MethodGet, "/issues", nil, &l); a.status != http.StatusOK || len(l.Items) != 1 || !slices.Equal(l.Items[0].Reasons, []string{"assigned", "from_someone_else", "idle"}) {
 		t.Errorf("the issue = %d %s", a.status, a.body)
+	}
+}
+
+// TestWhatWasEverybodysEndsAtOnce takes the owner off a connection, and ends one, whose
+// site does not answer any more: eve reads nothing of the team by then, though accounts of
+// ann and ben still keep some of it.
+func TestWhatWasEverybodysEndsAtOnce(t *testing.T) {
+	t.Parallel()
+	for name, end := range map[string]func(t *testing.T, ann *person) *answer{
+		"the owner is taken off": func(t *testing.T, ann *person) *answer {
+			t.Helper()
+			return ann.do(t, http.MethodPut, "/connections/team", m{"name": "x", "owners": []string{}, "whose": "mine"}, nil, "If-Match", `"`+ann.connection(t, "team").Tag+`"`)
+		},
+		"the connection is ended": func(t *testing.T, ann *person) *answer {
+			t.Helper()
+			return ann.do(t, http.MethodDelete, "/forges/team?version="+ann.connection(t, "team").Version, nil, nil)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, ann, ben, eve := teamAt(t)
+			if a := ben.connect(t, "ben", s.url, bens); a.status != http.StatusOK {
+				t.Fatalf("ben connects = %d %s", a.status, a.body)
+			}
+			for deadline := time.Now().Add(30 * time.Second); len(eve.waiting(t)) != 3 || ben.issues(t)[14] == "" || ann.issues(t)[13] == ""; time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatalf("eve has %q, ben sees %v", eve.waiting(t), ben.issues(t))
+				}
+			}
+			s.mu.Lock()
+			clear(s.behind)
+			s.mu.Unlock()
+			if a := end(t, ann); a.status != http.StatusOK {
+				t.Fatalf("%s = %d %s", name, a.status, a.body)
+			}
+			if waits, issues := eve.waiting(t), eve.issues(t); len(waits)+len(issues) != 0 {
+				t.Errorf("eve still has %q and sees %v", waits, issues)
+			}
+		})
+	}
+}
+
+// TestASaveAsksAgainWhoMay has ben connect his account while ann ends the only connection
+// at that site: nobody with the right has it connected by then.
+func TestASaveAsksAgainWhoMay(t *testing.T) {
+	t.Parallel()
+	s, ann, ben, _ := teamAt(t)
+	body := m{"key": "ben", "token": bens, "connection": m{"web_url": s.url, "kind": "github", "name": "", "owners": []string{}, "home_network": true}}
+	var tested struct {
+		Ticket string `json:"test_ticket"`
+	}
+	if a := ben.do(t, http.MethodPost, "/forges/test", body, &tested); a.status != http.StatusOK {
+		t.Fatalf("the test = %d %s", a.status, a.body)
+	}
+	body["test_ticket"] = tested.Ticket
+	asked, answers := make(chan struct{}, 100), make(chan struct{})
+	s.mu.Lock()
+	s.behind[bens].Transport = held{asked, answers}
+	s.mu.Unlock()
+	saved := make(chan *answer, 1)
+	go func() { saved <- ben.do(t, http.MethodPost, "/forges/connect", body, nil) }()
+	<-asked
+	if a := ann.do(t, http.MethodDelete, "/forges/team?version="+ann.connection(t, "team").Version, nil, nil); a.status != http.StatusOK {
+		t.Errorf("ann ends hers = %d %s", a.status, a.body)
+	}
+	close(answers)
+	if a := <-saved; a.status != http.StatusForbidden || a.code(t) != "auth_right_required" {
+		t.Errorf("ben's save = %d %s, want it refused", a.status, a.body)
 	}
 }

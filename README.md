@@ -3,40 +3,112 @@
 [![Image Size](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/forge-scout/badges/size.json)](https://github.com/cplieger/forge-scout/pkgs/container/forge-scout) [![Platforms](https://img.shields.io/badge/platforms-amd64%20%7C%20arm64-blue)](https://github.com/cplieger/forge-scout/pkgs/container/forge-scout) [![base: Distroless](https://img.shields.io/badge/base-Distroless_nonroot-4285F4?logo=google)](https://github.com/cplieger/forge-scout/blob/main/Dockerfile) [![Mutation](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/cplieger/forge-scout/badges/mutation.json)](https://github.com/cplieger/forge-scout/issues?q=label%3Agremlins-tracker) [![SBOM](https://img.shields.io/badge/SBOM-SPDX-1D4ED8)](https://github.com/cplieger/forge-scout/releases)
 
 <!-- hub-overview BEGIN -->
-forge-scout is a web UI over the open pull requests, open issues and failing CI workflows that wait on you across your repositories on GitHub, GitLab, Gitea and Forgejo, with code-scanning alerts on GitHub.
+forge-scout is a web app that shows what waits for you on GitHub, GitLab, Gitea and Forgejo: pull requests to review or merge, issues that need an answer, failing workflows and security alerts. You can act on them there too.
 
 forge-scout is free software under the GPL-3.0-or-later license.
+
+## What it does
+
+One page shows what needs you across all your repositories, and what you can leave alone.
+
+- Sorts what waits: first what is broken, then what you have to decide, then what has gone quiet.
+- Merges, closes, reopens and labels, one item or many at once.
+- Runs failed workflows again, and turns workflows on that a site switched off.
+- Shows merge queues, and how busy your runners were over time.
+- Lists open alerts for code, dependencies and secrets on GitHub.
+- Lets several people use it, each with their own accounts.
+
+## Who it is for
+
+It is for people who look after more repositories than they can open every day, on one site or on several. It reads the sites by itself every few minutes and needs no webhooks, so it can run at home without being reachable from outside. You need Docker and an account on at least one of the four.
 <!-- hub-overview END -->
 
-## Status
+## Quick start
 
-forge-scout 4 is being rebuilt as a web app, and this branch does not read any forge yet. It reads no config file, token variable or run state file of forge-scout 3, and it ships no Grafana dashboard. The quick start, configuration and documentation pages return as the features they describe land.
+forge-scout 4 is still being built on this branch. Everything above works through its [API](docs/api-reference.md), and the web pages are not here yet. It starts empty and reads no configuration file, token variable or run state of forge-scout 3.
 
-## Ports and environment
+1. Save this as `compose.yaml` in a folder of its own, with the names you open forge-scout by in `ALLOWED_HOSTS`:
 
-forge-scout listens on two ports:
+   ```yaml
+   services:
+     forge-scout:
+       image: ghcr.io/cplieger/forge-scout:v4
+       container_name: forge-scout
+       restart: unless-stopped
+       # Must own the ./data host folder. If .env sets PUID and PGID, those numbers are used.
+       user: "${PUID:-1000}:${PGID:-1000}"
 
-| Port | Setting | Serves |
+       environment:
+         # The names your browser and a Prometheus scraper use, separated by commas.
+         # An IP address needs no entry.
+         ALLOWED_HOSTS: "forge-scout,scout.example.com"
+
+       ports:
+         # Open https://<this machine's address>:29240. The certificate is forge-scout's own,
+         # so your browser asks once whether to trust it.
+         - "29240:29240"
+
+       volumes:
+         # Accounts, connected sites and what was read. Run "mkdir -p data && sudo chown 1000:1000 data"
+         # before the first start. If .env sets PUID and PGID, use those numbers.
+         - "./data:/data"
+   ```
+
+2. In that folder, run `mkdir -p data && sudo chown 1000:1000 data`.
+3. Run `docker compose up -d` and open `https://<address of the machine>:29240`. The certificate is forge-scout's own, so your browser asks once whether to trust it.
+4. Create the first account, which looks after forge-scout.
+5. Connect a site. [Connecting your accounts](docs/connecting.md) says what each of them needs.
+
+What waits for you is there after the first seconds. The first reading of 100 repositories with all their workflow runs takes up to ten minutes.
+
+## Ports
+
+| Port | Description |
+| --- | --- |
+| `29240` | The app and its API over HTTPS |
+| `29241` | `/healthz`, `/readyz` and `/metrics`, without a sign-in. The example does not publish it |
+| `29242` | Plain HTTP, which sends browsers on to HTTPS. The example does not publish it |
+
+## Configuration reference
+
+You set everything else in the app itself. An empty variable counts as unset.
+
+| Variable | Description | Default |
 | --- | --- | --- |
-| `29242` | `PLAIN_LISTEN_ADDR` | the web page and its API over plain HTTP; until they land, every path answers `404` with the code `not_found` |
-| `29241` | `OPS_LISTEN_ADDR` | `GET /healthz`, `GET /readyz` and `GET /metrics` only, for the container healthcheck, a readiness probe and a Prometheus scraper |
+| `LISTEN_ADDR` | Address of the HTTPS port, `host:port` or `:port` | `:29240` |
+| `OPS_LISTEN_ADDR` | Address of the port for health and metrics | `:29241` |
+| `PLAIN_LISTEN_ADDR` | Address of the plain HTTP port | `:29242` |
+| `ALLOWED_HOSTS` | Names forge-scout answers to, separated by commas. Any other name gets `403`, and an IP address or `localhost` always works | _(unset)_ |
+| `DATA_DIR` | Folder for everything forge-scout keeps. It must exist | `/data` |
+| `KEY_PATH` | File with the key that encrypts the tokens | `keys/forge-scout.key` in `DATA_DIR` |
+| `ADMIN_SOCKET` | Socket for the `admin` commands, in a folder of its own | `admin/admin.sock` in `DATA_DIR` |
+| `LOG_FORMAT` | Form of the log on standard error, `text` or `json` | `text` |
 
-Both ports answer only a request whose `Host` is an IP address, `localhost` or a name in `ALLOWED_HOSTS`, or one sent from inside the container over loopback; any other host gets `403` with the code `host_not_allowed`. Neither port asks for a sign-in yet, so publish them only to a network you trust.
+## Security
 
-| Variable | Default | Format |
-| --- | --- | --- |
-| `PLAIN_LISTEN_ADDR` | `:29242` | a listen address, `host:port` or `:port`; spaces at either end are ignored |
-| `OPS_LISTEN_ADDR` | `:29241` | the same; it may not bind the socket `PLAIN_LISTEN_ADDR` binds, and the start fails naming both if it would |
-| `DATA_DIR` | `/data` | an absolute path to an existing directory, which holds `forge-scout.db` |
-| `ADMIN_SOCKET` | `admin/admin.sock` in `DATA_DIR` | an absolute path to the admin socket, in a directory of its own; where it cannot be, forge-scout runs without its `admin` commands and logs why |
-| `ALLOWED_HOSTS` | empty | host names separated by commas, such as `forge-scout,scout.example.com`; an entry that is not a host name is left out, and one warning line names its position in the list, counting from 1 |
-| `LOG_FORMAT` | `text` | `text` or `json`; any other value logs text with a warning. The level is a setting in the app |
+- **Publish only port `29240`** outside your network. The port for health and metrics has no sign-in.
+- Everybody signs in with a password, a passkey or your login service. Each account and each API key has only the permissions you give it.
+- Tokens of your sites are encrypted in the data folder with the key in `KEY_PATH`. No page, answer or log line shows one, and no backup holds one: after you bring a backup back on a new server, connect each site again.
+- A person's own account shows what it can read to that person alone, except for the owners they name for everybody. It never acts for anybody else.
+- The image has no shell, runs without root and works with a read-only root filesystem.
 
-An empty variable is the same as an unset one. forge-scout logs to standard error.
+## Troubleshooting
 
-`forge-scout health` asks `/healthz` on the ops port over loopback and exits 0 when it answers `200`, which the image's `HEALTHCHECK` runs. `/healthz` answers `503` while forge-scout starts or stops, and when `forge-scout.db` cannot be opened; its `reasons` say which, and `/readyz` answers the same checks. A data file that cannot be opened does not stop the start: both ports serve, and `/healthz` names the file and why (`damaged`, `format`, `newer`, `unreadable` or `unwritable`). A data file another forge-scout process holds does: the start waits 5 seconds for it, then exits 1 naming the file.
+- The container stops at once. `docker logs forge-scout` names the variable or the folder that is wrong. The usual cause is a `data` folder that belongs to another user than the container runs as.
+- The page answers `403` with `host_not_allowed`. Add the name in the address bar to `ALLOWED_HOSTS`.
+- The container is unhealthy. `docker exec forge-scout /forge-scout health` says why.
+- Nobody can sign in. `docker exec forge-scout /forge-scout admin help` lists the commands that help.
+- The data does not open. `docker compose run --rm forge-scout store help` lists the commands that check it and bring a backup back.
 
-`forge-scout version` prints the version and `forge-scout help` lists the commands, with `forge-scout help <command>` giving one command's arguments and exit codes; neither reads a variable or needs a running server.
+## Monitoring
+
+forge-scout says what is wrong with itself in the app, at `GET /api/status`, in its log and as metrics for Prometheus. Alert rules for Prometheus and for Loki are in [`alerts/`](alerts/). [Monitoring and alerts](docs/monitoring.md) lists every condition with what to do.
+
+## Documentation
+
+- [Connecting your accounts](docs/connecting.md) is for whoever connects a site: the GitHub App, tokens and their permissions.
+- [Monitoring and alerts](docs/monitoring.md) is for whoever runs the server.
+- [API reference](docs/api-reference.md) is for whoever writes a script or an agent, with the same content as [OpenAPI](docs/openapi.json).
 
 ## Contributing
 

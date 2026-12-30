@@ -191,7 +191,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		Endpoints: []httpwire.Endpoint{{
 			Name: "actions.list", Method: http.MethodGet, Path: "/actions", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedActions},
 			Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Action]](), Summary: "List what was done here",
-			Description: "The action log, the newest first: each press with who pressed it, on what, and how it ended. unknown is one whose answer was lost. What somebody did where only their own account sees it stands there for them alone. It is kept for 90 days.",
+			Description: "The action log, the newest first: each press with who pressed it, on what, and how it ended. unknown is one whose answer was lost. What somebody did where only their own account sees it stands there for them alone. The settings say for how many days it is kept, 90 at first.",
 		}},
 		Bindings: []httpwire.Binding{httpwire.Bind("actions.list", s.list)},
 	}

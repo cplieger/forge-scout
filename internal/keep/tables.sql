@@ -4,7 +4,8 @@ create table sites(
   web        text not null unique,
   created_at   integer not null,
   counted_from integer not null,
-  runs_until   integer
+  runs_until   integer,
+  client       text    not null
 ) strict;
 
 create table connections(
@@ -318,6 +319,18 @@ create table open_counts(
   pulls      integer not null,
   issues     integer not null,
   waiting    integer not null,
+  pulls_7    integer not null,
+  pulls_30   integer not null,
+  pulls_90   integer not null,
+  issues_7   integer not null,
+  issues_30  integer not null,
+  issues_90  integer not null,
+  critical   integer not null,
+  high       integer not null,
+  medium     integer not null,
+  low        integer not null,
+  info       integer not null,
+  unknown    integer not null,
   primary key(site, counted_at)
 ) strict, without rowid;
 

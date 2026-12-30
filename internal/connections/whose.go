@@ -70,7 +70,7 @@ func (s *Service) mayDraft(ctx context.Context, key string, r *Request) error {
 		if c.Key == key {
 			it = c
 		}
-		known = known || c.Web == strings.TrimSuffix(string(r.WebURL), "/") && c.API == string(r.APIURL) && c.Home == r.HomeNetwork
+		known = known || at(c, r) && c.API == string(r.APIURL) && c.Home == r.HomeNetwork && (r.ClientID == "" || c.Client == string(r.ClientID))
 	}
 	if it.Person != 0 && it.Person != id {
 		return notYours()
@@ -82,6 +82,11 @@ func (s *Service) mayDraft(ctx context.Context, key string, r *Request) error {
 		return refused()
 	}
 	return nil
+}
+
+// at reports that c is at the address of r.
+func at(c *keep.Connection, r *Request) bool {
+	return c.Web == strings.TrimSuffix(string(r.WebURL), "/")
 }
 
 // mayChange refuses a change of the connection with key by somebody who may not.

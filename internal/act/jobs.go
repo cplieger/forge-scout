@@ -293,7 +293,7 @@ func (s *Service) jobs(a *httpwire.Adapter) {
 		},
 		httpwire.Endpoint{
 			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedJobs, keep.ChangedActions},
-			Query: reflect.TypeFor[JobQuery](), Response: reflect.TypeFor[httpwire.List[Job]](), Summary: "List the jobs", Description: "The one that runs and those that have ended, the newest first. The last 100 are kept, for 90 days.",
+			Query: reflect.TypeFor[JobQuery](), Response: reflect.TypeFor[httpwire.List[Job]](), Summary: "List the jobs", Description: "The one that runs and those that have ended, the newest first. The last 100 are kept, for as many days as the settings say of what was done here.",
 		},
 		httpwire.Endpoint{
 			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: wire.Right(access.RightView), Adapter: name, Changes: []string{keep.ChangedJobs, keep.ChangedActions},

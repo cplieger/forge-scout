@@ -81,7 +81,7 @@ func (s *Store) BeginBatch(ctx context.Context, b *Batch) error {
 			}
 		}
 		return errors.Join(
-			exec(ctx, tx, `delete from batches where began_at < ? or id <= ?`, b.Began.Add(-actionLife).UnixMilli(), b.Number-maxBatches),
+			exec(ctx, tx, `delete from batches where began_at < ? or id <= ?`, s.actionsFrom(b.Began), b.Number-maxBatches),
 			changed(ctx, tx, ChangedJobs),
 		)
 	})

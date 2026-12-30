@@ -3,6 +3,8 @@ package view
 import (
 	"cmp"
 	"context"
+	"errors"
+	"fmt"
 	"maps"
 	"math"
 	"net/http"
@@ -56,19 +58,22 @@ func (StatDays) Range() (lo, hi int64) { return 1, mostDays }
 type Counted struct {
 	// Days are the last ones, today among them, 30 where it is left out.
 	Days StatDays `json:"days,omitempty"`
-	// Zone is whose midnight a day begins at, by its IANA name such as Europe/Paris,
-	// UTC where it is left out.
+	// Zone is whose midnight a day begins at, by its IANA name such as Europe/Paris, and
+	// the one of the settings where it is left out.
 	Zone Text `json:"zone,omitempty"`
 	Site Text `json:"site,omitempty"`
 }
 
-// bounds are the first moments of the days, and of tomorrow.
-func (c *Counted) bounds(now time.Time) ([]time.Time, error) {
-	zone, err := time.LoadLocation(string(c.Zone))
+// bounds are the first moments of the days that c asks for, and of tomorrow.
+func (v *View) bounds(c *Counted) ([]time.Time, error) {
+	zone, err := v.Zone(), error(nil)
+	if c.Zone != "" {
+		zone, err = time.LoadLocation(string(c.Zone))
+	}
 	if err != nil || c.Zone == "Local" {
 		return nil, &httpwire.Error{Code: codeZoneUnknown, Message: "there is no time zone of this name"}
 	}
-	return chartdata.LastDays(now, zone, int(cmp.Or(c.Days, usualDays))), nil
+	return chartdata.LastDays(time.Now(), zone, int(cmp.Or(c.Days, usualDays))), nil
 }
 
 // SplitBy is what the runs of a day are told apart by.
@@ -124,6 +129,63 @@ func (q *RunStatsQuery) takes(t *keep.Tally) bool {
 // OpenStatsQuery is which counts to answer.
 type OpenStatsQuery struct {
 	Counted
+	// Of tells one kind apart, in place of all of them beside each other.
+	Of OpenOf `json:"of,omitempty"`
+}
+
+// OpenOf is what is told apart: pull requests and issues by their age, and findings by how
+// bad they are.
+type OpenOf string
+
+// The kinds.
+const (
+	ofPulls    OpenOf = "pulls"
+	ofIssues   OpenOf = "issues"
+	ofFindings OpenOf = "findings"
+)
+
+// Values lists the kinds.
+func (OpenOf) Values() []string {
+	return []string{string(ofPulls), string(ofIssues), string(ofFindings)}
+}
+
+// Bytes bounds an OpenOf.
+func (OpenOf) Bytes() (lo, hi int) { return 1, 40 }
+
+// openLine is one line of the chart: its key and its number in a count.
+type openLine struct {
+	of  func(*keep.OpenCount) int
+	key string
+}
+
+// lines are those of the chart.
+func (o OpenOf) lines() (all []openLine) {
+	switch o {
+	case ofPulls:
+		return byAge(func(c *keep.OpenCount) (int, *[3]int) { return c.Pulls, &c.PullAges })
+	case ofIssues:
+		return byAge(func(c *keep.OpenCount) (int, *[3]int) { return c.Issues, &c.IssueAges })
+	case ofFindings:
+		for i, s := range keep.Severities {
+			all = append(all, openLine{key: string(s), of: func(c *keep.OpenCount) int { return c.Findings[i] }})
+		}
+		return all
+	}
+	return []openLine{
+		{key: "pulls", of: func(c *keep.OpenCount) int { return c.Pulls }},
+		{key: "issues", of: func(c *keep.OpenCount) int { return c.Issues }},
+		{key: "waiting", of: func(c *keep.OpenCount) int { return c.Waiting }},
+	}
+}
+
+// ages are the days under which an item belongs to each of a count's ages.
+var ages = [3]int{7, 30, 90}
+
+func byAge(of func(*keep.OpenCount) (all int, young *[3]int)) (lines []openLine) {
+	for i, days := range ages {
+		lines = append(lines, openLine{key: fmt.Sprintf("under_%d_days", days), of: func(c *keep.OpenCount) int { _, young := of(c); return young[i] }})
+	}
+	return append(lines, openLine{key: "older", of: func(c *keep.OpenCount) int { all, young := of(c); return all - young[0] - young[1] - young[2] }})
 }
 
 // RepositoryStatsQuery is a page of the repositories.
@@ -219,7 +281,7 @@ func (v *View) runsRead(ctx context.Context, site Text, first time.Time) (measur
 }
 
 func (v *View) runStats(ctx context.Context, c httpwire.Call[none, RunStatsQuery, none, none]) (f chartdata.BinsFrame, _ error) {
-	bounds, err := c.Query.bounds(time.Now())
+	bounds, err := v.bounds(&c.Query.Counted)
 	if err != nil {
 		return f, err
 	}
@@ -266,7 +328,7 @@ func uncounted(lines []chartdata.Series, bounds []time.Time, from map[string]tim
 }
 
 func (v *View) repositoryStats(ctx context.Context, c httpwire.Call[none, RepositoryStatsQuery, none, none]) (l httpwire.List[RepositoryStats], _ error) {
-	bounds, err := c.Query.bounds(time.Now())
+	bounds, err := v.bounds(&c.Query.Counted)
 	if err != nil {
 		return l, err
 	}
@@ -368,7 +430,7 @@ func (v *View) times(ctx context.Context, bounds []time.Time, site Text, of Of) 
 }
 
 func (v *View) workflowStats(ctx context.Context, c httpwire.Call[none, WorkflowStatsQuery, none, none]) (l httpwire.List[WorkflowTimes], _ error) {
-	bounds, err := c.Query.bounds(time.Now())
+	bounds, err := v.bounds(&c.Query.Counted)
 	if err != nil {
 		return l, err
 	}
@@ -406,7 +468,7 @@ func workflowRows(all []keep.Times) []WorkflowTimes {
 }
 
 func (v *View) timeStats(ctx context.Context, c httpwire.Call[none, TimeStatsQuery, none, none]) (f chartdata.SeriesFrame, _ error) {
-	bounds, err := c.Query.bounds(time.Now())
+	bounds, err := v.bounds(&c.Query.Counted)
 	if err != nil {
 		return f, err
 	}
@@ -459,7 +521,7 @@ func timeLines(all []keep.Times, bounds []time.Time) []chartdata.Series {
 }
 
 func (v *View) openStats(ctx context.Context, c httpwire.Call[none, OpenStatsQuery, none, none]) (f chartdata.SeriesFrame, _ error) {
-	bounds, err := c.Query.bounds(time.Now())
+	bounds, err := v.bounds(&c.Query.Counted)
 	if err != nil {
 		return f, err
 	}
@@ -478,21 +540,17 @@ func (v *View) openStats(ctx context.Context, c httpwire.Call[none, OpenStatsQue
 	for i := range conns {
 		still[conns[i].Site] = true
 	}
-	return chartdata.NewSeriesFrame(openNow, starts(bounds), openLines(all, bounds, still), chartdata.WithOpen(true))
+	return chartdata.NewSeriesFrame(openNow, starts(bounds), openLines(all, bounds, still, c.Query.Of.lines()), chartdata.WithOpen(true))
 }
-
-func pullsOf(o *keep.OpenCount) int   { return o.Pulls }
-func issuesOf(o *keep.OpenCount) int  { return o.Issues }
-func waitingOf(o *keep.OpenCount) int { return o.Waiting }
 
 // openLines are what was open at the end of each day, added over the sites: the last
 // count of each until then. One whose site is no longer in still ends with its last
 // count, and a day on which nothing was counted anywhere is a gap.
-func openLines(all []keep.OpenCount, bounds []time.Time, still map[int64]bool) []chartdata.Series {
+func openLines(all []keep.OpenCount, bounds []time.Time, still map[int64]bool, wanted []openLine) []chartdata.Series {
 	n := len(bounds) - 1
-	lines := []chartdata.Series{{Key: "pulls"}, {Key: "issues"}, {Key: "waiting"}}
+	lines := make([]chartdata.Series, len(wanted))
 	for i := range lines {
-		lines[i].Values = slices.Repeat([]float64{math.NaN()}, n)
+		lines[i] = chartdata.Series{Key: wanted[i].key, Values: slices.Repeat([]float64{math.NaN()}, n)}
 	}
 	last, ends := map[int64]*keep.OpenCount{}, map[int64]time.Time{}
 	for i := range all {
@@ -507,10 +565,10 @@ func openLines(all []keep.OpenCount, bounds []time.Time, still map[int64]bool) [
 			continue
 		}
 		maps.DeleteFunc(last, func(site int64, _ *keep.OpenCount) bool { return !still[site] && ends[site].Before(bounds[day]) })
-		for i, of := range []func(*keep.OpenCount) int{pullsOf, issuesOf, waitingOf} {
+		for i := range wanted {
 			lines[i].Values[day] = 0
 			for _, o := range last {
-				lines[i].Values[day] += float64(of(o))
+				lines[i].Values[day] += float64(wanted[i].of(o))
 			}
 		}
 	}
@@ -521,33 +579,53 @@ func openLines(all []keep.OpenCount, bounds []time.Time, still map[int64]bool) [
 // together. What waits for two of them counts once.
 func (v *View) Count(ctx context.Context, site int64) error {
 	c := keep.OpenCount{At: time.Now(), Site: site}
-	for kind, n := range map[forge.Kind]*int{forge.KindPullRequest: &c.Pulls, forge.KindIssue: &c.Issues} {
-		all, err := v.Store.OpenItems(ctx, keep.Everyone, kind)
-		if err != nil {
-			return err
-		}
-		for i := range all {
-			if all[i].Site == site && !v.LeavesOut(&all[i].Item) {
-				*n++
-			}
-		}
-	}
-	all, err := v.Store.Needs(ctx, keep.Everyone)
-	if err != nil {
+	if err := errors.Join(
+		v.countItems(ctx, &c, forge.KindPullRequest, &c.Pulls, &c.PullAges), v.countItems(ctx, &c, forge.KindIssue, &c.Issues, &c.IssueAges),
+		v.countFindings(ctx, &c), v.countWaiting(ctx, &c),
+	); err != nil {
 		return err
 	}
+	return v.Store.SaveOpen(ctx, &c)
+}
+
+func (v *View) countItems(ctx context.Context, c *keep.OpenCount, kind forge.Kind, n *int, young *[3]int) error {
+	all, err := v.Store.OpenItems(ctx, keep.Everyone, kind)
+	for i := range all {
+		if all[i].Site != c.Site || v.LeavesOut(all[i].Web, &all[i].Item) {
+			continue
+		}
+		*n++
+		if age := slices.IndexFunc(ages[:], func(days int) bool { return c.At.Sub(all[i].Created) < time.Duration(days)*24*time.Hour }); age >= 0 {
+			young[age]++
+		}
+	}
+	return err
+}
+
+func (v *View) countFindings(ctx context.Context, c *keep.OpenCount) error {
+	all, err := v.Store.AllFindings(ctx)
+	for i := range all {
+		if all[i].Site == c.Site {
+			c.Findings[slices.Index(keep.Severities[:], all[i].Severity)]++
+		}
+	}
+	return err
+}
+
+func (v *View) countWaiting(ctx context.Context, c *keep.OpenCount) error {
+	all, err := v.Store.Needs(ctx, keep.Everyone)
 	counted := map[string]bool{}
 	for i := range all {
-		if all[i].Site == site && all[i].MutedAt.IsZero() && !v.leavesOut(&all[i]) {
+		if all[i].Site == c.Site && all[i].MutedAt.IsZero() && !v.leavesOut(&all[i]) {
 			counted[thing(&all[i])+string(all[i].Reason)] = true
 		}
 	}
 	c.Waiting = len(counted)
-	return v.Store.SaveOpen(ctx, &c)
+	return err
 }
 
 // keptDays says of a chart what its days are, and how many of them there can be.
-const keptDays = " A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first."
+const keptDays = " A day begins at midnight in zone, or in the time zone of the settings, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first."
 
 // stats are the calls for the charts.
 func (v *View) stats() ([]httpwire.Endpoint, []httpwire.Binding) {
@@ -567,7 +645,7 @@ func (v *View) stats() ([]httpwire.Endpoint, []httpwire.Binding) {
 		row("stats.runs", "/stats/runs", reflect.TypeFor[RunStatsQuery](), reflect.TypeFor[chartdata.BinsFrame](), "Count the runs day by day",
 			"A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on: a day before the first of them is a gap, and read says connected_later where one of the sites came later than the first day, not_kept where what is older has been dropped, and not_read_yet while the last days are still being read for the first time."),
 		row("stats.open", "/stats/open", reflect.TypeFor[OpenStatsQuery](), reflect.TypeFor[chartdata.SeriesFrame](), "Count what is open day by day",
-			"A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap."),
+			"A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. of tells one kind apart instead: pulls and issues by how long ago each was made, findings by how bad they are. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap."),
 		row("stats.times", "/stats/times", reflect.TypeFor[TimeStatsQuery](), reflect.TypeFor[chartdata.SeriesFrame](), "Say how long runs take day by day",
 			"A chart of how long the runs of a day took on the default branch and for versions: half of them no longer than median, and 95 of 100 no longer than p95. workflow is as stats.workflows has it. A day without a timed run is a gap."),
 		repositories, workflows,
