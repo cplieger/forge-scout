@@ -31,6 +31,7 @@ func TestWhatAnItemQueryTakes(t *testing.T) {
 		"one of its reasons":     {q: ItemQuery{Reason: Reasons{"pr_ready", "assigned"}}, want: true},
 		"a reason it lacks":      {q: ItemQuery{Reason: Reasons{"pr_ready"}}},
 		"a word of the title":    {q: ItemQuery{Of: Of{Q: "FIX"}}, want: true},
+		"a word with an accent":  {q: ItemQuery{Of: Of{Q: "fíx"}}, want: true},
 		"another repository":     {q: ItemQuery{Of: Of{Repository: "me/other"}}},
 		"its owner, by its path": {q: ItemQuery{Of: Of{Owner: "ME"}}, want: true},
 	} {

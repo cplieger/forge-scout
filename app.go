@@ -219,7 +219,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	a.later(func(context.Context) error { return keys.Close() })
-	a.backups, err = backups.Calls(&backups.Config{Files: files, Section: chosen.Backups(), Who: name, Restart: a.restart, Note: a.cuts})
+	a.backups, err = backups.Calls(&backups.Config{Files: files, Section: chosen.Backups(), Who: name, Restart: a.restart, Note: a.cuts, Logger: p.logger})
 	if err != nil {
 		return nil, err
 	}
@@ -507,23 +507,8 @@ func (f *faults) told(logger *slog.Logger, file, look string, err error) bool {
 	return false
 }
 
-// setupEvery is how often forge-scout looks whether somebody has set it up.
-const setupEvery = 2 * time.Second
-
-// nights makes the nightly backups from the moment on that somebody has set forge-scout
-// up. One of an empty forge-scout would have the setup ask for the code at home too, since
-// it cannot tell it from one that holds somebody's data.
+// nights makes the nightly backups until ctx ends.
 func (a *app) nights(ctx context.Context) error {
-	for a.people != nil {
-		if state, err := a.people.State(ctx, account.Client{}); err == nil && !state.SetupRequired {
-			break
-		}
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-time.After(setupEvery):
-		}
-	}
 	a.files.Backups.Nights(ctx, a.backups.Hour)
 	return nil
 }

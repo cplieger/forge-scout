@@ -78,7 +78,7 @@ type SplitBy string
 const (
 	byResult     SplitBy = "result"
 	byOwner      SplitBy = "owner"
-	byRepository SplitBy = "repository"
+	byRepository SplitBy = fieldRepository
 )
 
 // Values lists the ways.

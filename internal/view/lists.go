@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/textfold"
 )
 
 // others warns of what strangers write into a row.
@@ -28,27 +29,27 @@ func (v *View) lists() (rows []httpwire.Endpoint, calls []httpwire.Binding) {
 		rows, calls = append(rows, e), append(calls, b)
 	}
 	add(httpwire.Endpoint{
-		Name: "pulls.list", Path: "/pulls", Query: reflect.TypeFor[PullQuery](), Response: reflect.TypeFor[httpwire.List[Pull]](), Summary: "List the open pull requests",
-		Description: "Every open pull request of your owners, and those elsewhere that you opened, are assigned to or are asked to review, the last changed first. q finds every word of it in the title or the path. An item has to have each label that is asked for. left_out=true has those that a rule of the settings leaves out, in place of the others.",
+		Name: "pulls.list", Path: "/pulls", Searches: []string{fieldTitle, fieldRepository}, Query: reflect.TypeFor[PullQuery](), Response: reflect.TypeFor[httpwire.List[Pull]](), Summary: "List the open pull requests",
+		Description: "Every open pull request of your owners, and those elsewhere that you opened, are assigned to or are asked to review, the last changed first. An item has to have each label that is asked for. left_out=true has those that a rule of the settings leaves out, in place of the others.",
 	}, httpwire.Bind("pulls.list", v.pulls))
 	add(httpwire.Endpoint{
-		Name: "issues.list", Path: "/issues", Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[httpwire.List[Item]](), Summary: "List the open issues",
+		Name: "issues.list", Path: "/issues", Searches: []string{fieldTitle, fieldRepository}, Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[httpwire.List[Item]](), Summary: "List the open issues",
 		Description: "Every open issue of your owners, and those elsewhere that you opened or are assigned to, the last changed first. The conditions are those of pulls.list. left_out=true has those that a rule of the settings leaves out.",
 	}, httpwire.Bind("issues.list", v.issues))
 	add(httpwire.Endpoint{
-		Name: "runs.list", Path: "/runs", Query: reflect.TypeFor[RunQuery](), Response: reflect.TypeFor[httpwire.List[Run]](), Summary: "List the runs",
+		Name: "runs.list", Path: "/runs", Searches: []string{"name", fieldRepository}, Query: reflect.TypeFor[RunQuery](), Response: reflect.TypeFor[httpwire.List[Run]](), Summary: "List the runs",
 		Description: "The runs of the last days, the last started first. result=failing has all that failed, on any branch.",
 	}, httpwire.Bind("runs.list", v.runs))
 	add(httpwire.Endpoint{
-		Name: "workflows.list", Path: "/workflows", Query: reflect.TypeFor[WorkflowQuery](), Response: reflect.TypeFor[httpwire.List[Workflow]](), Summary: "List the workflows",
+		Name: "workflows.list", Path: "/workflows", Searches: []string{"name", "path", fieldRepository}, Query: reflect.TypeFor[WorkflowQuery](), Response: reflect.TypeFor[httpwire.List[Workflow]](), Summary: "List the workflows",
 		Description: "The workflows of every repository that is not archived, each with its newest run on the default branch: those that fail there first, then by repository and name.",
 	}, httpwire.Bind("workflows.list", v.workflows))
 	add(httpwire.Endpoint{
-		Name: "findings.list", Path: "/findings", Query: reflect.TypeFor[FindingQuery](), Response: reflect.TypeFor[httpwire.List[Finding]](), Summary: "List the security findings",
+		Name: "findings.list", Path: "/findings", Searches: []string{fieldTitle, "rule", "package", "place", fieldRepository}, Query: reflect.TypeFor[FindingQuery](), Response: reflect.TypeFor[httpwire.List[Finding]](), Summary: "List the security findings",
 		Description: "The open findings in code, dependencies and leaked secrets, the worst first. A leaked secret itself is never read.",
 	}, httpwire.Bind("findings.list", v.findings))
 	add(httpwire.Endpoint{
-		Name: "repositories.list", Path: "/repositories", Query: reflect.TypeFor[RepositoryQuery](), Response: reflect.TypeFor[httpwire.List[Repository]](), Summary: "List the repositories",
+		Name: "repositories.list", Path: "/repositories", Searches: []string{"path"}, Query: reflect.TypeFor[RepositoryQuery](), Response: reflect.TypeFor[httpwire.List[Repository]](), Summary: "List the repositories",
 		Description: "The repositories of your owners by path, each with how many pull requests, issues and findings are open there.",
 	}, httpwire.Bind("repositories.list", v.repositories))
 	return rows, calls
@@ -86,7 +87,7 @@ func newest(a, b *time.Time) int {
 }
 
 func alphabetic(a, b Text) int {
-	return cmp.Or(strings.Compare(strings.ToLower(string(a)), strings.ToLower(string(b))), strings.Compare(string(a), string(b)))
+	return cmp.Or(strings.Compare(textfold.Fold(string(a)), textfold.Fold(string(b))), strings.Compare(string(a), string(b)))
 }
 
 func number(n int64) string { return strconv.FormatInt(n, 10) }
@@ -124,16 +125,16 @@ func (q *ItemQuery) takes(r *Item) bool {
 }
 
 func (q *ItemQuery) before(a, b *Item) int {
-	by, down := strings.CutPrefix(cmp.Or(string(q.Sort), "-updated"), "-")
+	by, down := httpwire.OrderOf(q.Sort, q.Q)
 	var n int
 	switch by {
 	case "updated":
 		n = -newest(a.UpdatedAt, b.UpdatedAt)
 	case "created":
 		n = -newest(a.CreatedAt, b.CreatedAt)
-	case "title":
+	case fieldTitle:
 		n = alphabetic(a.Title, b.Title)
-	case "repository":
+	case fieldRepository:
 		n = alphabetic(a.Repository, b.Repository)
 	}
 	if down {

@@ -112,12 +112,18 @@ type Pull struct {
 	Draft bool `json:"draft"`
 }
 
+// The names of a row's title and of its repository.
+const (
+	fieldTitle      = "title"
+	fieldRepository = "repository"
+)
+
 // Sort is the order of a list of items: a name goes up, and down with - before it.
 type Sort string
 
 // Values lists the orders, the one a list has by itself first.
 func (Sort) Values() []string {
-	return []string{"-updated", "updated", "-created", "created", "title", "-title", "repository", "-repository"}
+	return httpwire.Orders("-updated", "-created", fieldTitle, fieldRepository)
 }
 
 // Bytes bounds a Sort.
@@ -126,14 +132,18 @@ func (Sort) Bytes() (lo, hi int) { return 1, 40 }
 // Of are the conditions every list has: whose repository, which one, and words to
 // find.
 type Of struct {
-	Q Search `json:"q,omitempty"`
+	Q httpwire.Search `json:"q,omitempty"`
 	// Owner is the beginning of a repository's path.
 	Owner      Text `json:"owner,omitempty"`
 	Repository Text `json:"repository,omitempty"`
 }
 
 func (o *Of) covers(repository Text, in ...Text) bool {
-	return (o.Repository == "" || same(o.Repository, repository)) && below(repository, o.Owner) && found(o.Q, append(in, repository)...)
+	fields := append(make([]string, 0, len(in)+1), string(repository))
+	for _, t := range in {
+		fields = append(fields, string(t))
+	}
+	return (o.Repository == "" || same(o.Repository, repository)) && below(repository, o.Owner) && o.Q.Finds(fields...)
 }
 
 // ItemQuery chooses among issues. Of a repeated condition any has to hold, but an

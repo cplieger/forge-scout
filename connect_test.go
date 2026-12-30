@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"maps"
 	"net/http"
@@ -167,14 +168,19 @@ func TestAPersonConnectsASite(t *testing.T) {
 
 	header, before := p.header, p.logs
 	p.stop(t)
-	files, err := filepath.Glob(filepath.Join(data, "sqlite-live", "*"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range files {
-		if b, err := os.ReadFile(f); err != nil || strings.Contains(string(b), token) {
-			t.Errorf("%s has the token in clear, or does not read: %v", filepath.Base(f), err)
+	read := 0
+	err := filepath.WalkDir(data, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
 		}
+		b, err := os.ReadFile(path)
+		if read++; strings.Contains(string(b), token) {
+			t.Errorf("%s has the token in clear", d.Name())
+		}
+		return err
+	})
+	if err != nil || read < 3 {
+		t.Errorf("%d files of the data are read, %v", read, err)
 	}
 	p = &person{daemon: start(t, local(data)), header: header}
 	var list struct {

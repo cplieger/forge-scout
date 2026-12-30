@@ -16,12 +16,6 @@ type Text string
 // Bytes bounds a Text.
 func (Text) Bytes() (lo, hi int) { return 0, 4096 }
 
-// Search is what somebody looks for: every word of it, in any place.
-type Search string
-
-// Bytes bounds a Search.
-func (Search) Bytes() (lo, hi int) { return 0, 256 }
-
 // NeedID names one reason that waits.
 type NeedID string
 

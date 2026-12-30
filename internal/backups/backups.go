@@ -4,6 +4,7 @@ package backups
 import (
 	"context"
 	"fmt"
+	"log/slog"
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/forge-scout/internal/store"
@@ -22,7 +23,8 @@ type Config struct {
 	Who     func(ctx context.Context) string
 	Restart func()
 	// Note says what a restart cuts now, or nothing.
-	Note func(ctx context.Context) (string, error)
+	Note   func(ctx context.Context) (string, error)
+	Logger *slog.Logger
 }
 
 // Calls are the calls over the backups.
@@ -30,6 +32,10 @@ func Calls(c *Config) (*backupapi.Calls, error) {
 	calls, err := backupapi.New(backupapi.Config{
 		Backups: c.Files.Backups, Open: c.Files.Set, Store: c.Files.Config, Dir: c.Files.Dir, Place: store.Place,
 		Section: c.Section, SettingsFile: store.Own, Who: c.Who, Restart: c.Restart, RestartNote: c.Note, Changes: wire.ListBackups,
+		Before: func(ctx context.Context, a backupapi.Act) error { //nolint:gocritic // hugeParam: the library's own form
+			c.Logger.Info("backups.asked", "what", a.Does, "by", c.Who(ctx), "backup", a.Run, "state", a.State, "folder", a.Folder)
+			return nil
+		},
 		Read: wire.Right(access.RightView), Make: wire.Right(access.RightSettings), Restore: wire.Replacing(access.RightUsers),
 		Counts: map[string]backupapi.Table{
 			"connections": {File: store.Own, Table: "connections"},

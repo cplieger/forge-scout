@@ -86,7 +86,7 @@ func (v *View) Calls() *httpwire.Adapter {
 			{
 				Name: "needs.list", Method: http.MethodGet, Path: "/needs", Access: wire.Right(access.RightView), List: true, Adapter: adapterName,
 				Query: reflect.TypeFor[NeedQuery](), Response: reflect.TypeFor[Needs](),
-				Summary: "List what waits for you", Description: "One row for each reason, so a pull request that fails its checks and waits for your review is there twice: what is broken first, then what somebody has to decide, then what has stood still for long, and in each the oldest first. q finds every word of it in the title or the path of the repository." + others,
+				Summary: "List what waits for you", Description: "One row for each reason, so a pull request that fails its checks and waits for your review is there twice: what is broken first, then what somebody has to decide, then what has stood still for long, and in each the oldest first." + others, Searches: []string{fieldTitle, fieldRepository},
 			},
 			{
 				Name: "needs.mute", Method: http.MethodPost, Path: "/needs/mute", Access: wire.Right(accounts.RightTriage), Adapter: adapterName,
@@ -232,16 +232,6 @@ func among[T comparable](all []T, v T) bool { return len(all) == 0 || slices.Con
 // below reports a repository of owner's, or of a group below it.
 func below(repository, owner Text) bool {
 	return owner == "" || strings.HasPrefix(strings.ToLower(string(repository)), strings.ToLower(string(owner))+"/")
-}
-
-// found reports that every word of q stands somewhere in one of in.
-func found(q Search, in ...Text) bool {
-	for word := range strings.FieldsSeq(strings.ToLower(string(q))) {
-		if !slices.ContainsFunc(in, func(t Text) bool { return strings.Contains(strings.ToLower(string(t)), word) }) {
-			return false
-		}
-	}
-	return true
 }
 
 func (v *View) mute(ctx context.Context, c httpwire.Call[none, none, MuteRequest, none]) (none, error) {
