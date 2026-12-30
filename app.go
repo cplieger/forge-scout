@@ -25,6 +25,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/server"
 	"github.com/cplieger/forge-scout/internal/settings"
+	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forge-scout/internal/wire"
@@ -35,6 +36,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 // The bounds of what waits for something outside.
@@ -73,6 +75,9 @@ type app struct {
 	ports  *server.Ports
 	// rounds is nil where a file of the store does not open.
 	rounds *poll.Rounds
+	// sites are the connections, or nil where a file of the store does not open.
+	sites *connections.Service
+	watch *status.Watch
 	// people are the accounts, or nil where their file does not open.
 	people  *account.Service
 	closers []func(context.Context) error
@@ -125,15 +130,12 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
-	metrics := obs.New(version)
+	a.watch = &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) { return a.facts(ctx, files, c.Certs) }}
+	metrics := obs.New(version, &obs.Source{Conditions: a.watch.All, Readings: a.readings})
 	c.Record = metrics.RecordHTTP
 	checks := []health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}
-	for _, name := range []string{store.Accounts, store.Own} {
-		metrics.SetStoreFile(name, true)
-	}
 	for _, b := range files.Broken() {
 		p.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err)
-		metrics.SetStoreFile(b.File, false)
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
 	}
 	if files.Accounts == nil {
@@ -260,6 +262,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		return nil, err
 	}
 	a.later(conns.Close)
+	a.sites = conns
 	var lists *view.View
 	a.rounds = poll.NewRounds(&poll.Config{
 		Store: own, Open: conns.Open, Modules: modules, Gate: gate, Logger: c.Logger, Choices: func() poll.Choices { return choicesOf(chosen.Now()) },
@@ -270,7 +273,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		},
 	})
 	lists = &view.View{
-		Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble },
+		Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, Wrong: a.watch.Now,
 		LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) },
 	}
 	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
@@ -320,6 +323,46 @@ func (a *app) runs(ctx context.Context, what string, run func(ctx context.Contex
 			return errors.New(what + " did not end in time")
 		}
 	})
+}
+
+// facts are what a condition can come from.
+func (a *app) facts(ctx context.Context, files *store.Files, certs *httpserver.Certs) (_ *status.Facts, err error) {
+	f := &status.Facts{Files: map[string]sqlitestore.State{}, Certs: new(certs.Facts())}
+	for _, b := range files.Broken() {
+		f.Closed = append(f.Closed, b.File)
+	}
+	for name, db := range map[string]*sqlitestore.DB{store.Accounts: files.Accounts, store.Own: files.Own} {
+		if db == nil {
+			continue
+		}
+		if f.Files[name], err = db.State(ctx); err != nil {
+			return nil, err
+		}
+	}
+	if a.sites != nil {
+		f.Connections, err = a.sites.Docs(ctx)
+	}
+	return f, err
+}
+
+// readings are when each connection was read, and by when it is read again.
+func (a *app) readings(ctx context.Context) ([]obs.Reading, error) {
+	if a.sites == nil {
+		return nil, nil
+	}
+	all, err := a.sites.Docs(ctx)
+	out := make([]obs.Reading, len(all))
+	for i := range all {
+		r := &out[i]
+		r.Connection = string(all[i].ID)
+		if at := all[i].Reading.ReadAt; at != nil {
+			r.Last = *at
+		}
+		if at := all[i].Reading.NextAt; at != nil {
+			r.Deadline = at.Add(poll.Longest)
+		}
+	}
+	return out, err
 }
 
 // choicesOf is what of the settings v concerns the reading.

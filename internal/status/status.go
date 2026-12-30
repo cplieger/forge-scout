@@ -1,0 +1,181 @@
+package status
+
+import (
+	"cmp"
+	"context"
+	"encoding/hex"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/connections"
+	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
+)
+
+// Facts are what is looked at.
+type Facts struct {
+	// Files are the open files of the store by their names, and Closed those that do
+	// not open.
+	Files  map[string]sqlitestore.State
+	Certs  *httpserver.CertFacts
+	Closed []string
+	// Connections are nil where they cannot be read.
+	Connections []connections.Doc
+}
+
+// Watch answers what is wrong now, and remembers since when.
+type Watch struct {
+	// Read reads the facts.
+	Read  func(ctx context.Context) (*Facts, error)
+	began map[of]time.Time
+	mu    sync.Mutex
+}
+
+type of struct{ code, id string }
+
+// Now answers what is wrong, by code and id.
+func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
+	all, _, err := w.All(ctx)
+	return all, err
+}
+
+// All answers the same with the ids of everything a code can be about, so that each has
+// a series.
+func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[string][]string, _ error) {
+	w.mu.Lock() // also while it reads: an older look must not end after a newer one
+	defer w.mu.Unlock()
+	f, err := w.Read(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	all, now, began := derive(f), time.Now(), map[of]time.Time{}
+	slices.SortFunc(all, func(a, b health.Condition) int {
+		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.ID, b.ID))
+	})
+	for i := range all {
+		c := &all[i]
+		if c.Since.IsZero() {
+			at := of{c.Code, c.ID}
+			c.Since = cmp.Or(w.began[at], now)
+			began[at] = c.Since
+		}
+		c.Since = c.Since.UTC().Truncate(time.Second)
+	}
+	w.began = began
+	return all, f.things(), nil
+}
+
+// things are the ids by what a code is about.
+func (f *Facts) things() map[string][]string {
+	files := slices.Clone(f.Closed)
+	for name := range f.Files {
+		files = append(files, name)
+	}
+	ids := make([]string, len(f.Connections))
+	for i := range f.Connections {
+		ids[i] = string(f.Connections[i].ID)
+	}
+	return map[string][]string{subjectFile: files, subjectConnection: ids}
+}
+
+// conditions collects them.
+type conditions []health.Condition
+
+// add adds one of the kind c of the thing with id, and answers its facts. A zero since
+// is one that nobody knows.
+func (cs *conditions) add(c ConditionCode, id string, since time.Time) *health.Facts {
+	i := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == string(c) })
+	*cs = append(*cs, health.Condition{Code: string(c), ID: id, Level: Codes[i].Level, Since: since})
+	return &(*cs)[len(*cs)-1].Facts
+}
+
+func derive(f *Facts) conditions {
+	cs := conditions{}
+	for i := range f.Connections {
+		cs.connection(&f.Connections[i])
+	}
+	for _, name := range f.Closed {
+		cs.add(storeUnavailable, name, time.Time{})
+	}
+	cs.files(f.Files)
+	if f.Certs != nil {
+		cs.certificates(f.Certs)
+	}
+	return cs
+}
+
+func (cs *conditions) connection(d *connections.Doc) {
+	id, r := string(d.ID), &d.Reading
+	if strings.HasPrefix(string(d.WebURL), "http://") {
+		cs.add(connectionPlain, id, d.CreatedAt)
+	}
+	if d.Token != connections.CredentialSet {
+		cs.add(connectionTokenLost, id, time.Time{})
+		return
+	}
+	since := time.Time{}
+	if r.Since != nil {
+		since = *r.Since
+	}
+	why := health.Text(r.Reason)
+	instant := func(f *health.Facts, name string, at *time.Time) {
+		if at != nil {
+			f.SetInstant(name, *at)
+		}
+	}
+	switch {
+	case r.State == connections.StatePartial:
+		cs.add(connectionPartial, id, time.Time{})
+	case r.State != connections.StateFailing && r.State != connections.StateStopped:
+	case r.State == connections.StateStopped || poll.Refused(string(r.Reason)):
+		f := cs.add(connectionRefused, id, since)
+		f.SetText(factReason, why)
+		instant(f, factRead, r.ReadAt)
+	case r.Reason == sites.HalfUsed:
+		instant(cs.add(allowanceUsed, id, since), factNext, r.NextAt)
+	default:
+		f := cs.add(connectionUnread, id, since)
+		f.SetText(factReason, why)
+		instant(f, factRead, r.ReadAt)
+		instant(f, factNext, r.NextAt)
+	}
+}
+
+func (cs *conditions) files(files map[string]sqlitestore.State) {
+	for name := range files {
+		s := files[name]
+		for _, c := range s.Conditions() {
+			f := cs.add(ConditionCode(c), name, time.Time{})
+			switch ConditionCode(c) {
+			case storeFull, storeNearFull:
+				f.SetNumber(factInUse, float64(s.Bytes-s.FreeBytes))
+				f.SetNumber(factMax, float64(s.MaxBytes))
+			case storeDiskLow:
+				f.SetNumber(factFree, float64(s.DiskBytes))
+			case storeLogLong:
+				f.SetNumber(factLog, float64(s.LogBytes))
+			}
+		}
+	}
+}
+
+func (cs *conditions) certificates(c *httpserver.CertFacts) {
+	if !c.RootFinalWindowSince.IsZero() {
+		f := cs.add(rootExpiring, "", c.RootFinalWindowSince)
+		f.SetInstant(factNotAfter, c.RootNotAfter)
+		f.SetText(factFingerprint, health.Text(hex.EncodeToString(c.RootFingerprint[:])))
+	}
+	for _, x := range []struct {
+		since time.Time
+		code  ConditionCode
+	}{{c.ReissueFailedSince, reissueFailed}, {c.LeafFileUnwrittenSince, leafUnwritten}, {c.CandidateInvalidSince, candidateInvalid}} {
+		if !x.since.IsZero() {
+			cs.add(x.code, "", x.since)
+		}
+	}
+}

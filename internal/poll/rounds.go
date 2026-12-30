@@ -23,8 +23,8 @@ const (
 	// changed.
 	wholeEvery = 15 * time.Minute
 	day        = 24 * time.Hour
-	// longest is what one round may take.
-	longest = 30 * time.Minute
+	// Longest is what one round may take.
+	Longest = 30 * time.Minute
 	// storeWait is how long after a failed read of the store it is tried again.
 	storeWait = time.Minute
 )
@@ -190,7 +190,7 @@ func (r *Rounds) Stuck() bool {
 		d.mu.Lock()
 		began := d.began
 		d.mu.Unlock()
-		if !began.IsZero() && time.Since(began) > longest+longest/2 {
+		if !began.IsZero() && time.Since(began) > Longest+Longest/2 {
 			return true
 		}
 	}
@@ -282,7 +282,7 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 	now := time.Now()
 	d.mark(now)
 	defer d.mark(time.Time{})
-	round, cancel := context.WithTimeout(ctx, longest)
+	round, cancel := context.WithTimeout(ctx, Longest)
 	defer cancel()
 	all = all || now.Sub(d.whole) >= wholeEvery
 	var told Told
@@ -382,6 +382,9 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 
 func (d *reader) judge(ctx context.Context) error { return d.r.Judge(ctx, d.at.Site) }
 
+// Refused reports the reason of a site that does not take the token.
+func Refused(reason string) bool { return slices.Contains(refusedReasons, reason) }
+
 // refusedReasons are those of a site that does not take the token.
 var refusedReasons = []string{forgeapi.CodeReconnectRequired, forgeapi.CodeCredentialChanged, forgeapi.KindUnauthorized.String()}
 
@@ -393,7 +396,7 @@ func trouble(told *Told, err error) string {
 	}
 	reasons := slices.Sorted(maps.Values(told.Cut))
 	for _, why := range reasons {
-		if slices.Contains(refusedReasons, why) {
+		if Refused(why) {
 			return why
 		}
 	}
@@ -409,7 +412,7 @@ func (d *reader) wait(why string, err error) time.Duration {
 		d.refused, d.failed = 0, 0
 		return time.Duration(float64(d.r.c.Choices().Every) * (0.9 + rand.Float64()/5)) //nolint:gosec // G404: only spreads the rounds
 	}
-	if slices.Contains(refusedReasons, why) {
+	if Refused(why) {
 		d.drop()
 		d.refused++
 		switch d.refused {

@@ -61,14 +61,23 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool)) (
 	return []*httpwire.Adapter{own, forge}, nil
 }
 
-func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[Doc], err error) {
+// Docs are the connections as connections.list has them.
+func (s *Service) Docs(ctx context.Context) ([]Doc, error) {
 	all, err := s.store.Connections(ctx)
 	if err != nil {
-		return l, err
+		return nil, err
 	}
 	docs := make([]Doc, len(all))
 	for i := range all {
 		docs[i] = s.doc(&all[i])
+	}
+	return docs, nil
+}
+
+func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[Doc], err error) {
+	docs, err := s.Docs(ctx)
+	if err != nil {
+		return l, err
 	}
 	return wire.Short(&c, docs, func(d *Doc) string { return string(d.ID) })
 }

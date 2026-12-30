@@ -16,6 +16,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire"
 )
@@ -42,6 +43,8 @@ type View struct {
 	Offers func(connection int64) (map[forge.Feature]forge.Offer, bool)
 	// Trouble is why the last round of a connection read nothing, or empty.
 	Trouble func(connection int64) string
+	// Wrong is what is wrong with forge-scout or a site now.
+	Wrong func(ctx context.Context) ([]health.Condition, error)
 	// Version is forge-scout's own.
 	Version string
 }

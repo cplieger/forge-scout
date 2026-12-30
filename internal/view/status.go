@@ -11,7 +11,9 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/needs"
+	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/forge-scout/internal/wire"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 )
 
@@ -33,7 +35,15 @@ type Status struct {
 	// answer nothing now or refuse their token.
 	Connections Number `json:"connections"`
 	Troubled    Number `json:"troubled"`
+	// Conditions are what is wrong now. status.codes.all says what each code means.
+	Conditions Conditions `json:"conditions"`
 }
+
+// Conditions are several.
+type Conditions []health.Condition
+
+// Count bounds the list.
+func (Conditions) Count() (lo, hi int) { return 0, 1000 }
 
 // OwnerRow is an account, an organisation or a group whose repositories are read.
 type OwnerRow struct {
@@ -74,7 +84,10 @@ func (v *View) status(ctx context.Context, _ httpwire.Call[none, none, none, non
 			s.Troubled++
 		}
 	}
-	return s, nil
+	if s.Conditions, err = v.Wrong(ctx); s.Conditions == nil {
+		s.Conditions = Conditions{}
+	}
+	return s, err
 }
 
 func owners(all []keep.ListedRepository) []OwnerRow {
@@ -107,7 +120,10 @@ func (v *View) overview() ([]httpwire.Endpoint, []httpwire.Binding) {
 	return []httpwire.Endpoint{
 		{
 			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: wire.Right(access.RightView), Adapter: adapterName,
-			Response: reflect.TypeFor[Status](), Summary: "Read how it stands", Description: "How much waits, how much of it is new, and whether every connected site answers. connections.list says what is wrong with one.",
+			Response: reflect.TypeFor[Status](), Summary: "Read how it stands", Description: "How much waits, how much of it is new, and what is wrong with forge-scout or with a site it reads.",
+		}, {
+			Name: "status.codes.all", Method: http.MethodGet, Path: "/status/codes/all", Access: wire.Right(access.RightView), Adapter: adapterName,
+			Response: reflect.TypeFor[health.Codes](), Summary: "List what can be wrong", Description: "Every code a condition can have, with how bad it is, what its id names and what its facts mean. A client that meets a code it does not know shows it by this.",
 		}, {
 			Name: "owners.list", Method: http.MethodGet, Path: "/owners", Access: wire.Right(access.RightView), List: true, Adapter: adapterName,
 			Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[OwnerRow]](), Summary: "List the owners",
@@ -115,6 +131,9 @@ func (v *View) overview() ([]httpwire.Endpoint, []httpwire.Binding) {
 		},
 	}, []httpwire.Binding{
 		httpwire.Bind("status.get", v.status),
+		httpwire.Bind("status.codes.all", func(context.Context, httpwire.Call[none, none, none, none]) (health.Codes, error) {
+			return status.Codes, nil
+		}),
 		httpwire.Bind("owners.list", func(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[OwnerRow], _ error) {
 			all, err := v.Store.AllRepositories(ctx)
 			if err != nil {

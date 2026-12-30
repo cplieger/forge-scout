@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="bcc88695b0b88905">
+<meta name="document-digest" content="9bf06834c5e382fe">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -209,6 +209,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaStatus">Area <code>status</code></a>
 <ul>
+<li><a href="#opStatusCodesAll"><code>GET /api/status/codes/all</code> status.codes.all</a></li>
 <li><a href="#opStatusGet"><code>GET /api/status</code> status.get</a></li>
 </ul>
 </li>
@@ -238,6 +239,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeCheckedField">Shape <code>CheckedField</code></a></li>
 <li><a href="#shapeCheckedWarning">Shape <code>CheckedWarning</code></a></li>
 <li><a href="#shapeClosedValue">Shape <code>ClosedValue</code></a></li>
+<li><a href="#shapeCode">Shape <code>Code</code></a></li>
+<li><a href="#shapeCondition">Shape <code>Condition</code></a></li>
+<li><a href="#shapeConditionCode">Shape <code>ConditionCode</code></a></li>
 <li><a href="#shapeCounts">Shape <code>Counts</code></a></li>
 <li><a href="#shapeCredential">Shape <code>Credential</code></a></li>
 <li><a href="#shapeDetectRequestRequest">Shape <code>DetectRequest_Request</code></a></li>
@@ -266,6 +270,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeRange">Shape <code>EnvelopeRange</code></a></li>
 <li><a href="#shapeEvidence">Shape <code>Evidence</code></a></li>
 <li><a href="#shapeEvidenceSource">Shape <code>EvidenceSource</code></a></li>
+<li><a href="#shapeFactKind">Shape <code>FactKind</code></a></li>
+<li><a href="#shapeFactSpec">Shape <code>FactSpec</code></a></li>
+<li><a href="#shapeFacts">Shape <code>Facts</code></a></li>
 <li><a href="#shapeFamily">Shape <code>Family</code></a></li>
 <li><a href="#shapeFault">Shape <code>Fault</code></a></li>
 <li><a href="#shapeFeature">Shape <code>Feature</code></a></li>
@@ -309,6 +316,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListWorkflow">Shape <code>List_Workflow</code></a></li>
 <li><a href="#shapeLog">Shape <code>Log</code></a></li>
 <li><a href="#shapeLogInput">Shape <code>LogInput</code></a></li>
+<li><a href="#shapeLogLevel">Shape <code>LogLevel</code></a></li>
 <li><a href="#shapeManyRequest">Shape <code>ManyRequest</code></a></li>
 <li><a href="#shapeMergeManyRequest">Shape <code>MergeManyRequest</code></a></li>
 <li><a href="#shapeMergeRequest">Shape <code>MergeRequest</code></a></li>
@@ -3815,9 +3823,44 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaStatus">
 <h2 id="areaStatus">Area <code>status</code></h2>
 <p>How it stands, in a few numbers.</p>
+<h3 id="opStatusCodesAll"><code>GET /api/status/codes/all</code> status.codes.all</h3>
+<p>List what can be wrong</p>
+<p>Every code a condition can have, with how bad it is, what its id names and what its facts mean. A client that meets a code it does not know shows it by this.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Adapter</dt>
+<dd><code>view</code></dd>
+</dl>
+<table>
+<caption>Answers of status.codes.all</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON array of <a href="#shapeCode"><code>Code</code></a> or null</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of status.codes.all</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opStatusGet"><code>GET /api/status</code> status.get</h3>
 <p>Read how it stands</p>
-<p>How much waits, how much of it is new, and whether every connected site answers. connections.list says what is wrong with one.</p>
+<p>How much waits, how much of it is new, and what is wrong with forge-scout or with a site it reads.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -4283,6 +4326,41 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>value</code></td><td>any JSON value</td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeCode">Shape <code>Code</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Code</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>facts</code></td><td>array of <a href="#shapeFactSpec"><code>FactSpec</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>meaning</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>seen</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>subject</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>urgent</code></td><td>boolean</td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeCondition">Shape <code>Condition</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Condition</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>facts</code></td><td><a href="#shapeFacts"><code>Facts</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>seen</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>since</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeConditionCode">Shape <code>ConditionCode</code></h3>
+<p>Type: one of <code>&#34;connection_refused&#34;</code>, <code>&#34;connection_token_lost&#34;</code>, <code>&#34;connection_unread&#34;</code>, <code>&#34;connection_allowance_used&#34;</code>, <code>&#34;connection_partial&#34;</code>, <code>&#34;connection_without_encryption&#34;</code>, <code>&#34;store_unavailable&#34;</code>, <code>&#34;store_end_unknown&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code></p>
 <h3 id="shapeCounts">Shape <code>Counts</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -4726,6 +4804,26 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeEvidenceSource">Shape <code>EvidenceSource</code></h3>
 <p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;default&#34;</code>, <code>&#34;metadata&#34;</code>, <code>&#34;probe&#34;</code>, <code>&#34;response-body&#34;</code>, <code>&#34;response-header&#34;</code>, <code>&#34;swagger&#34;</code>, <code>&#34;version&#34;</code>, or a value a later version adds</p>
+<h3 id="shapeFactKind">Shape <code>FactKind</code></h3>
+<p>Type: one of <code>&#34;number&#34;</code>, <code>&#34;text&#34;</code>, <code>&#34;instant&#34;</code></p>
+<h3 id="shapeFactSpec">Shape <code>FactSpec</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of FactSpec</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>kind</code></td><td><a href="#shapeFactKind"><code>FactKind</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>meaning</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>optional</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>reading</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>values</code></td><td>array of string</td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeFacts">Shape <code>Facts</code></h3>
+<p>Type: map of string to any JSON value</p>
 <h3 id="shapeFamily">Shape <code>Family</code></h3>
 <p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;github&#34;</code>, <code>&#34;gitlab&#34;</code>, <code>&#34;gitea&#34;</code></p>
 <h3 id="shapeFault">Shape <code>Fault</code></h3>
@@ -5009,7 +5107,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeLevel">Shape <code>Level</code></h3>
-<p>Type: one of <code>&#34;debug&#34;</code>, <code>&#34;info&#34;</code>, <code>&#34;warn&#34;</code>, <code>&#34;error&#34;</code></p>
+<p>Type: one of <code>&#34;problem&#34;</code>, <code>&#34;warning&#34;</code></p>
 <h3 id="shapeListAction">Shape <code>List_Action</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -5213,7 +5311,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLogLevel"><code>LogLevel</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
 <h3 id="shapeLogInput">Shape <code>LogInput</code></h3>
@@ -5224,9 +5322,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>level</code></td><td><a href="#shapeLogLevel"><code>LogLevel</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeLogLevel">Shape <code>LogLevel</code></h3>
+<p>Type: one of <code>&#34;debug&#34;</code>, <code>&#34;info&#34;</code>, <code>&#34;warn&#34;</code>, <code>&#34;error&#34;</code></p>
 <h3 id="shapeManyRequest">Shape <code>ManyRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -5875,6 +5975,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
+<tr><td><code>conditions</code></td><td>array of <a href="#shapeCondition"><code>Condition</code></a> or null</td><td>yes</td><td><code>0</code> to <code>1000</code> items</td></tr>
 <tr><td><code>connections</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>troubled</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>version</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>

@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -366,6 +367,7 @@ func TestWhatWaitsIsListed(t *testing.T) {
 		Version               string
 		Waiting               struct{ Broken, Decide, Stale, New int }
 		Connections, Troubled int
+		Conditions            []struct{ Code, ID, Level string }
 	}
 	stands := func() (s status) {
 		t.Helper()
@@ -374,7 +376,7 @@ func TestWhatWaitsIsListed(t *testing.T) {
 		}
 		return s
 	}
-	if s := stands(); s.Version != version || s.Waiting.Decide != 2 || s.Waiting.Broken+s.Waiting.Stale != 0 || s.Connections != 1 || s.Troubled != 0 {
+	if s := stands(); s.Version != version || s.Waiting.Decide != 2 || s.Waiting.Broken+s.Waiting.Stale != 0 || s.Connections != 1 || s.Troubled != 0 || slices.ContainsFunc(s.Conditions, func(c struct{ Code, ID, Level string }) bool { return c.ID == "home" && c.Level == "problem" }) {
 		t.Errorf("the status = %+v", s)
 	}
 	opened := func(what string, issues, waiting float64) {

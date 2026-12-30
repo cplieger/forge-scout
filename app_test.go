@@ -88,7 +88,7 @@ func TestTheHealthPort(t *testing.T) {
 	t.Parallel()
 	d := start(t, local(t.TempDir()))
 	for path, want := range map[string]string{
-		"/healthz": `"ok"`, "/readyz": `"ok"`, "/metrics": `forge_scout_store_open_failed{file="accounts"} 0`,
+		"/healthz": `"ok"`, "/readyz": `"ok"`, "/metrics": `forge_scout_condition{code="store_unavailable",id="accounts"} 0`,
 	} {
 		if a := d.call(t, http.MethodGet, "http://"+d.ops+path, "", nil); a.status != http.StatusOK || !strings.Contains(a.body, want) {
 			t.Errorf("%s = %d %s, want %s in it", path, a.status, a.body, want)
@@ -124,7 +124,7 @@ func TestADamagedFileIsNamed(t *testing.T) {
 			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, file+".db does not open") {
 				t.Errorf("/healthz = %d %s", a.status, a.body)
 			}
-			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_store_open_failed{file="`+file+`"} 1`) {
+			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_condition{code="store_unavailable",id="`+file+`"} 1`) {
 				t.Error("/metrics does not name the file")
 			}
 			// People still sign in while the app's own file is damaged.

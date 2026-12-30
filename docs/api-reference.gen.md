@@ -93,6 +93,7 @@ Version\: `1.0`
   - [`GET /api/stats/repositories` stats.repositories](#get-apistatsrepositories-statsrepositories)
   - [`GET /api/stats/runs` stats.runs](#get-apistatsruns-statsruns)
 - [Area `status`](#area-status)
+  - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall)
   - [`GET /api/status` status.get](#get-apistatus-statusget)
 - [Area `workflows`](#area-workflows)
   - [`POST /api/workflows/{id}/enable` workflows.enable](#post-apiworkflowsidenable-workflowsenable)
@@ -116,6 +117,9 @@ Version\: `1.0`
   - [Shape `CheckedField`](#shape-checkedfield)
   - [Shape `CheckedWarning`](#shape-checkedwarning)
   - [Shape `ClosedValue`](#shape-closedvalue)
+  - [Shape `Code`](#shape-code)
+  - [Shape `Condition`](#shape-condition)
+  - [Shape `ConditionCode`](#shape-conditioncode)
   - [Shape `Counts`](#shape-counts)
   - [Shape `Credential`](#shape-credential)
   - [Shape `DetectRequest_Request`](#shape-detectrequest_request)
@@ -144,6 +148,9 @@ Version\: `1.0`
   - [Shape `EnvelopeRange`](#shape-enveloperange)
   - [Shape `Evidence`](#shape-evidence)
   - [Shape `EvidenceSource`](#shape-evidencesource)
+  - [Shape `FactKind`](#shape-factkind)
+  - [Shape `FactSpec`](#shape-factspec)
+  - [Shape `Facts`](#shape-facts)
   - [Shape `Family`](#shape-family)
   - [Shape `Fault`](#shape-fault)
   - [Shape `Feature`](#shape-feature)
@@ -187,6 +194,7 @@ Version\: `1.0`
   - [Shape `List_Workflow`](#shape-list_workflow)
   - [Shape `Log`](#shape-log)
   - [Shape `LogInput`](#shape-loginput)
+  - [Shape `LogLevel`](#shape-loglevel)
   - [Shape `ManyRequest`](#shape-manyrequest)
   - [Shape `MergeManyRequest`](#shape-mergemanyrequest)
   - [Shape `MergeRequest`](#shape-mergerequest)
@@ -3225,11 +3233,41 @@ Errors of stats.runs
 
 How it stands, in a few numbers.
 
+### `GET /api/status/codes/all` status.codes.all
+
+List what can be wrong
+
+Every code a condition can have, with how bad it is, what its id names and what its facts mean. A client that meets a code it does not know shows it by this.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `view`
+
+Answers of status.codes.all
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON array of [`Code`](#shape-code) or null |
+
+Errors of status.codes.all
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
 ### `GET /api/status` status.get
 
 Read how it stands
 
-How much waits, how much of it is new, and whether every connected site answers. connections.list says what is wrong with one.
+How much waits, how much of it is new, and what is wrong with forge-scout or with a site it reads.
 
 Access\: an API key with scope `view`
 
@@ -3649,6 +3687,41 @@ Members of ClosedValue
 | --- | --- | --- | --- |
 | `code` | string | yes | |
 | `value` | any JSON value | yes | |
+
+### Shape `Code`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Code
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `facts` | array of [`FactSpec`](#shape-factspec) or null | yes | |
+| `level` | [`Level`](#shape-level) | yes | |
+| `meaning` | string | yes | |
+| `name` | string | yes | |
+| `seen` | boolean | yes | |
+| `subject` | string | no | |
+| `urgent` | boolean | yes | |
+
+### Shape `Condition`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Condition
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | string | yes | |
+| `facts` | [`Facts`](#shape-facts) | no | |
+| `id` | string | yes | |
+| `level` | [`Level`](#shape-level) | yes | |
+| `seen` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
+### Shape `ConditionCode`
+
+Type\: one of `"connection_refused"`, `"connection_token_lost"`, `"connection_unread"`, `"connection_allowance_used"`, `"connection_partial"`, `"connection_without_encryption"`, `"store_unavailable"`, `"store_end_unknown"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`
 
 ### Shape `Counts`
 
@@ -4074,6 +4147,29 @@ Members of Evidence
 
 Type\: one of `"unknown"`, `"default"`, `"metadata"`, `"probe"`, `"response-body"`, `"response-header"`, `"swagger"`, `"version"`, or a value a later version adds
 
+### Shape `FactKind`
+
+Type\: one of `"number"`, `"text"`, `"instant"`
+
+### Shape `FactSpec`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of FactSpec
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `kind` | [`FactKind`](#shape-factkind) | yes | |
+| `meaning` | string | yes | |
+| `name` | string | yes | |
+| `optional` | boolean | no | |
+| `reading` | boolean | no | |
+| `values` | array of string | no | |
+
+### Shape `Facts`
+
+Type\: map of string to any JSON value
+
 ### Shape `Family`
 
 Type\: one of `"unknown"`, `"github"`, `"gitlab"`, `"gitea"`
@@ -4361,7 +4457,7 @@ Members of LeftOutInput
 
 ### Shape `Level`
 
-Type\: one of `"debug"`, `"info"`, `"warn"`, `"error"`
+Type\: one of `"problem"`, `"warning"`
 
 ### Shape `List_Action`
 
@@ -4553,7 +4649,7 @@ Members of Log
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `level` | [`Level`](#shape-level) | yes | |
+| `level` | [`LogLevel`](#shape-loglevel) | yes | |
 
 ### Shape `LogInput`
 
@@ -4563,7 +4659,11 @@ Members of LogInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `level` | [`Level`](#shape-level) | yes | |
+| `level` | [`LogLevel`](#shape-loglevel) | yes | |
+
+### Shape `LogLevel`
+
+Type\: one of `"debug"`, `"info"`, `"warn"`, `"error"`
 
 ### Shape `ManyRequest`
 
@@ -5213,6 +5313,7 @@ Members of Status
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `conditions` | array of [`Condition`](#shape-condition) or null | yes | `0` to `1000` items |
 | `connections` | integer | yes | `0` to `1099511627776` |
 | `troubled` | integer | yes | `0` to `1099511627776` |
 | `version` | string | yes | at most `4096` bytes |

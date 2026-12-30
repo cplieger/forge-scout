@@ -1,0 +1,100 @@
+// Package status derives what is wrong with forge-scout now, from its connections,
+// its files and its certificates. It keeps nothing but when each condition began.
+package status
+
+import (
+	"slices"
+
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/sqlitestore"
+)
+
+// ConditionCode is the kind of a condition.
+type ConditionCode string
+
+// Values are the names of [Codes].
+func (ConditionCode) Values() []string { return Codes.Names() }
+
+// The conditions.
+const (
+	connectionRefused   ConditionCode = "connection_refused"
+	connectionTokenLost ConditionCode = "connection_token_lost"
+	connectionUnread    ConditionCode = "connection_unread"
+	connectionPartial   ConditionCode = "connection_partial"
+	connectionPlain     ConditionCode = "connection_without_encryption"
+	allowanceUsed       ConditionCode = "connection_allowance_used"
+	storeUnavailable    ConditionCode = "store_unavailable"
+	storeEndUnknown     ConditionCode = sqlitestore.CondUnknown
+	storeFull           ConditionCode = sqlitestore.CondFull
+	storeNearFull       ConditionCode = sqlitestore.CondNearFull
+	storeDiskLow        ConditionCode = sqlitestore.CondDiskLow
+	storeLogLong        ConditionCode = sqlitestore.CondLogLong
+	rootExpiring        ConditionCode = "tls_root_expiring"
+	reissueFailed       ConditionCode = "tls_reissue_failed"
+	leafUnwritten       ConditionCode = "tls_leaf_file_unwritten"
+	candidateInvalid    ConditionCode = "tls_candidate_root_invalid"
+)
+
+// What an id names.
+const (
+	subjectConnection = "connection"
+	subjectFile       = "file"
+)
+
+// The facts.
+const (
+	factReason      = "reason"
+	factRead        = "read_at"
+	factNext        = "next_at"
+	factNotAfter    = "not_after_at"
+	factFingerprint = "root_fingerprint"
+	factInUse       = "in_use_bytes"
+	factMax         = "max_bytes"
+	factFree        = "free_bytes"
+	factLog         = "log_bytes"
+)
+
+func code(name ConditionCode, subject string, level health.Level, meaning string, facts ...health.FactSpec) health.Code {
+	return health.Code{Name: string(name), Subject: subject, Level: level, Meaning: meaning, Facts: facts}
+}
+
+// urgent is c for every screen: nothing works until somebody acts.
+func urgent(c health.Code) health.Code {
+	c.Urgent = true
+	return c
+}
+
+func reading(name, meaning string) health.FactSpec {
+	return health.FactSpec{Name: name, Kind: health.FactNumber, Reading: true, Meaning: meaning}
+}
+
+var (
+	reason = health.FactSpec{Name: factReason, Kind: health.FactText, Meaning: "Why, a code as connections.list has it."}
+	readAt = health.FactSpec{Name: factRead, Kind: health.FactInstant, Optional: true, Meaning: "When something was read there last. Absent where nothing ever was."}
+	nextAt = health.FactSpec{Name: factNext, Kind: health.FactInstant, Optional: true, Reading: true, Meaning: "When it is tried again."}
+	limit  = health.FactSpec{Name: factMax, Kind: health.FactNumber, Meaning: "The limit."}
+)
+
+// Codes is the closed list of what can be wrong.
+var Codes = slices.Concat(health.Codes{
+	urgent(code(connectionRefused, subjectConnection, health.LevelProblem, "A site does not take the token of a connection any more, so nothing is read or done there until somebody connects it again.", reason, readAt)),
+	urgent(code(connectionTokenLost, subjectConnection, health.LevelProblem, "The stored token of a connection does not open, since the key file is another one. Put the old key file back, or connect the site again.")),
+	code(connectionUnread, subjectConnection, health.LevelProblem, "Nothing can be read at a site, so what is shown of it is old. It is tried again by itself.", reason, readAt, nextAt),
+	code(allowanceUsed, subjectConnection, health.LevelWarning, "forge-scout has used half of what a site allows the account in an hour, and reads on when that hour is over. What a person presses still goes through.", nextAt),
+	code(connectionPartial, subjectConnection, health.LevelWarning, "A site did not give some lists whole, so something can be missing. capabilities.list says what it does not offer."),
+	code(connectionPlain, subjectConnection, health.LevelWarning, "The token of a connection goes over the network without encryption, since its address begins with http://."),
+	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open, so what is in it is not served. The log says why. Only the metric has this, since the API cannot answer then.")),
+	urgent(code(storeEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, and the file takes no more until forge-scout starts again.")),
+	urgent(code(storeFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.", reading(factInUse, "What the file holds."), limit)),
+	code(storeNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.", reading(factInUse, "What the file holds."), limit),
+	code(storeDiskLow, subjectFile, health.LevelWarning, "The disk has less room than a file of the store is large, so an update or a backup may not fit.", reading(factFree, "The room left on the disk.")),
+	code(storeLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.", reading(factLog, "How long the log is.")),
+}, certificates())
+
+// certificates are those of httpserver's codes that are about the certificates.
+func certificates() health.Codes {
+	return slices.DeleteFunc(httpserver.ConditionCodes(), func(c health.Code) bool {
+		return !slices.Contains([]ConditionCode{rootExpiring, reissueFailed, leafUnwritten, candidateInvalid}, ConditionCode(c.Name))
+	})
+}
