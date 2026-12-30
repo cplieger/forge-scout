@@ -11,7 +11,7 @@ import (
 
 func open(t *testing.T, data string) (*store.Files, error) {
 	t.Helper()
-	return store.Open(t.Context(), data, "4.0.0", slog.New(slog.DiscardHandler))
+	return store.Open(t.Context(), &store.Config{Data: data, Version: "4.0.0", Logger: slog.New(slog.DiscardHandler)})
 }
 
 func TestWhereTheAppHasNeverStarted(t *testing.T) {
@@ -21,7 +21,7 @@ func TestWhereTheAppHasNeverStarted(t *testing.T) {
 	}{
 		"an empty folder":     {},
 		"a lock alone":        {files: []string{"sqlite-live/lock"}},
-		"a backup":            {files: []string{"backups/forge-scout-1.db"}, fails: true},
+		"a backup":            {files: []string{"backups/forge-scout-20261227T010000Z.db"}},
 		"a log without files": {files: []string{"sqlite-live/forge-scout.db-wal"}, fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {

@@ -16,9 +16,10 @@ var tables string
 
 // Part is the app's own tables.
 var Part = sqlitestore.Part{
-	Name:   "app",
-	Steps:  []sqlitestore.Step{{SQL: tables}},
-	Secret: []string{"connections.token"},
+	Name:     "app",
+	Steps:    []sqlitestore.Step{{SQL: tables}},
+	Secret:   []string{"connections.token"},
+	Restored: restored, WentBack: wentBack,
 	// What a reading gives again.
 	NoBackup: []string{"repositories", "repository_owners", "items", "ended", "item_labels", "kept", "reads", "runs", "run_walks", "workflows", "findings", "waiting", "usage"},
 }

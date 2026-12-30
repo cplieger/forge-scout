@@ -14,8 +14,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/settings"
+	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/storecmd"
 )
 
 // version is set at build time with -ldflags "-X main.version=...".
@@ -65,6 +69,15 @@ Exit codes: 0 when /healthz answers 2xx, 1 otherwise, 2 on a usage error.`, defa
 	},
 	{name: "admin", args: "<command>", summary: "help somebody who cannot sign in", maxArgs: -1, detail: adminDetail()},
 	{
+		name: "store", args: "<command>", summary: "check the data, or bring a backup back, while forge-scout is stopped", maxArgs: -1,
+		detail: `Looks after the data in DATA_DIR while forge-scout is stopped, above all on the
+day it does not start. forge-scout store help lists its commands, such as check,
+backups, restore and back.
+
+Exit codes: 0 when it is done, 1 when it could not be done or something was
+found, 2 on a usage error.`,
+	},
+	{
 		name: "version", summary: "print the build's version",
 		detail: `Prints the build's version to standard output, the version label of
 forge_scout_build_info. It reads no variable and needs no running server.
@@ -102,6 +115,8 @@ func run(ctx context.Context, p *proc) int {
 		return probeHealth(p)
 	case "admin":
 		return adminCommand(ctx, p, rest)
+	case "store":
+		return storeCommand(ctx, p, rest)
 	case "version":
 		fmt.Fprintln(p.stdout, version)
 		return 0
@@ -164,4 +179,20 @@ func usageLine(c command) string {
 // answers 2xx, 1 otherwise, the reason on stderr.
 func probeHealth(p *proc) int {
 	return probe.CheckSetting(p.stderr, probeTimeout, envOps.String(), readOpsAddr(p.lookup), "/healthz")
+}
+
+// storeCommand is store, over the files that forge-scout itself opens.
+func storeCommand(ctx context.Context, p *proc, args []string) int {
+	e, err := readEnv(p.lookup)
+	if err != nil {
+		fmt.Fprintf(p.stderr, "forge-scout: %v\n", err)
+		return 2
+	}
+	chosen, err := settings.New()
+	if err != nil {
+		fmt.Fprintf(p.stderr, "forge-scout: %v\n", err)
+		return 1
+	}
+	c := store.Config{Data: e.dataDir, Version: version, Logger: p.logger, Parts: []sqlitestore.Part{chosen.Part()}}
+	return storecmd.Run(ctx, c.Backups(), args, p.stdout, p.stderr)
 }

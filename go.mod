@@ -17,7 +17,7 @@ require (
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.8
 	github.com/cplieger/go/ownersock v1.1.0-dev.23
 	github.com/cplieger/go/sqlitestore v1.0.0-dev.19
-	github.com/cplieger/go/storewire v1.0.0-dev.11
+	github.com/cplieger/go/storewire v1.0.0-dev.12
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.105
 	golang.org/x/mod v0.44.0
 )

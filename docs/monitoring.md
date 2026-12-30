@@ -47,6 +47,10 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | `store_limit_near` | A file of the store holds more than four fifths of its limit | The same, before it is full |
 | `store_disk_low` | The disk has less room than the file is large | Free some room |
 | `store_log_long` | The log of a file does not get shorter | Check whether the disk is slow, then restart forge-scout |
+| `backup_failed` | The last try to make a backup failed. The next one is an hour later | Read the log for the cause |
+| `backup_folder_gone` | The folder for the backups was not there, such as a share that is not mounted. No backup is made elsewhere | Mount it again, or choose another folder in the app |
+| `backup_late` | The nightly backup is two hours late | Read the log for the cause |
+| `backup_old_stay` | A backup that is too old could not be removed, so the folder grows | Look at who may write to the folder |
 | `tls_root_expiring` | The local root certificate ends within 90 days | Make a new root and trust it on your devices |
 | `tls_reissue_failed` | A new serving certificate could not be made. The old one is still served | Read the log for the cause |
 | `tls_leaf_file_unwritten` | The serving certificate could not be written to its file | Check the folder `tls` in the data folder |

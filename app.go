@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/act"
+	"github.com/cplieger/forge-scout/internal/backups"
 	"github.com/cplieger/forge-scout/internal/connections"
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/half"
@@ -39,6 +40,8 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/storecmd"
+	"github.com/cplieger/go/storewire/backupapi"
 )
 
 // The bounds of what waits for something outside.
@@ -57,13 +60,17 @@ const tlsName = "forge-scout.internal"
 func serve(ctx context.Context, p *proc) int {
 	a, err := open(ctx, p)
 	if err != nil {
-		p.logger.Error("app.server.start_failed", "error", err)
+		p.logger.Error("app.server.start_failed", "error", err, "hint", storecmd.Explain(program, err))
 		return 1
 	}
 	a.status.Set(true)
 	https, plain, ops := a.ports.Addrs()
 	p.logger.Info("forge-scout started", "version", version, "https", https, "plain", plain, "ops", ops)
 	err = a.run(ctx)
+	if errors.Is(err, errAgain) {
+		p.logger.Info("app.restart.wanted", "ended", err)
+		return 1 // so that a policy such as on-failure starts it again too
+	}
 	if err != nil {
 		p.logger.Error("app.server.stopped", "error", err)
 		return 1
@@ -79,6 +86,11 @@ var errLost = errors.New("nobody knows how a save ended, so forge-scout ends and
 type app struct {
 	files  *store.Files
 	faults faults
+	// backups are the calls over them, and acts what a restart would cut. again has
+	// forge-scout end for a restart.
+	backups *backupapi.Calls
+	acts    *act.Service
+	again   chan struct{}
 	// own is the app's own file with its tables, or nil where one does not open.
 	own    *keep.Store
 	logger *slog.Logger
@@ -96,10 +108,38 @@ type app struct {
 	closers []func(context.Context) error
 }
 
-// run serves until ctx ends or a file of the store has stopped, and closes everything.
+// errAgain ends forge-scout so that whoever runs it starts it again: a person wants a
+// backup back, which the next start sees to before it opens the store.
+var errAgain = errors.New("forge-scout ends and has to start again to bring a backup back")
+
+// restart begins to end forge-scout, and returns at once.
+func (a *app) restart() {
+	select {
+	case a.again <- struct{}{}:
+	default: // it does already
+	}
+}
+
+// cuts says what a restart cuts now.
+func (a *app) cuts(context.Context) (string, error) {
+	if a.acts != nil && a.acts.Busy() {
+		return "What you started for several things at once ends with the restart, and does not go on by itself.", nil
+	}
+	return "", nil
+}
+
+// run serves until ctx ends, a file of the store has stopped or a person wants a
+// restart, and closes everything.
 func (a *app) run(ctx context.Context) error {
 	ctx, end := context.WithCancelCause(ctx)
 	defer end(nil)
+	go func() {
+		select {
+		case <-a.again:
+			end(errAgain)
+		case <-ctx.Done():
+		}
+	}()
 	for _, db := range a.stores() {
 		go func() {
 			select {
@@ -110,8 +150,8 @@ func (a *app) run(ctx context.Context) error {
 		}()
 	}
 	err := errors.Join(a.ports.Run(ctx, a.drain), a.close(ctx))
-	if errors.Is(context.Cause(ctx), errLost) {
-		return errors.Join(errLost, err)
+	if cause := context.Cause(ctx); errors.Is(cause, errLost) || errors.Is(cause, errAgain) {
+		return errors.Join(cause, err)
 	}
 	return err
 }
@@ -149,7 +189,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &app{status: health.NewStatus(health.WithLogger(p.logger)), logger: p.logger}
+	a := &app{status: health.NewStatus(health.WithLogger(p.logger)), logger: p.logger, again: make(chan struct{}, 1)}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, a.close(ctx))
@@ -159,17 +199,30 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
-	files, err := store.Open(ctx, e.dataDir, version, p.logger, chosen.Part())
+	var keys *sealed.KeyFile
+	files, err := store.Open(ctx, &store.Config{
+		Data: e.dataDir, Version: version, Logger: p.logger, Parts: []sqlitestore.Part{chosen.Part()}, Changed: func() { a.backups.Changed() },
+		KeyID: func() string {
+			if keys == nil {
+				return ""
+			}
+			return keys.Sealer().KeyIDs().Current
+		},
+	})
 	if err != nil {
 		return nil, err
 	}
 	a.files = files
 	a.later(files.Close)
-	keys, err := openKeys(ctx, e.keyPath, files.New, p.logger)
+	keys, err = openKeys(ctx, e.keyPath, files.New, p.logger)
 	if err != nil {
 		return nil, err
 	}
 	a.later(func(context.Context) error { return keys.Close() })
+	a.backups, err = backups.Calls(&backups.Config{Files: files, Section: chosen.Backups(), Who: name, Restart: a.restart, Note: a.cuts})
+	if err != nil {
+		return nil, err
+	}
 	c := &server.Config{
 		HTTPS: e.https, Plain: e.plain, Logger: p.logger, Errors: httpwire.ListenerResponder(wirespec.Catalog),
 		Credentials: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
@@ -183,15 +236,16 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	c.Record = metrics.RecordHTTP
 	checks := []health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}
 	for _, b := range files.Broken() {
-		p.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err)
+		p.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err, "hint", storecmd.Explain(program, b.Err))
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
 	}
 	if files.Accounts == nil {
 		c.API = refuse(c.Errors, httpwire.CodeAccountsUnavailable)
-	} else if c.API, err = a.api(ctx, c, files, keys.Sealer(), chosen, p.level, e); err != nil {
+	} else if c.API, err = a.api(ctx, c, files, keys.Sealer(), chosen, p.level); err != nil {
 		return nil, err
 	}
 	a.admin(ctx, e.dataDir, p.logger)
+	a.runs(ctx, "the nightly backups", a.nights)
 	a.runs(ctx, "a check of the files", a.check)
 	a.runs(ctx, "a look at what is wrong", func(ctx context.Context) error { a.watch.Follow(ctx, p.logger); return nil })
 	if a.rounds != nil {
@@ -253,10 +307,10 @@ func (a *app) transport(ctx context.Context, c *server.Config, e *env) (err erro
 
 // api builds the accounts and the API over the open files, and tells the ports
 // what it takes for a credential.
-func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar, e *env) (http.Handler, error) {
+func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (http.Handler, error) {
 	accts, err := accounts.New(ctx, &accounts.Config{
 		DB: files.Accounts, Keys: keys, Logger: c.Logger,
-		Copy: func(context.Context) bool { return store.HasBackup(e.dataDir) },
+		Copy: a.backups.Found,
 	})
 	if err != nil {
 		return nil, err
@@ -342,25 +396,31 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		return nil, err
 	}
 	a.later(chosen.Close)
+	err = a.backups.Apply(ctx)
+	if err != nil {
+		return nil, err
+	}
 	a.runs(ctx, "a reading", a.rounds.Run)
 	calls, err := conns.Calls(a.rounds.Standing)
 	if err != nil {
 		return nil, err
 	}
-	choices, err := chosen.Calls(func(ctx context.Context) string { _, name := caller(ctx); return name })
+	may := func(ctx context.Context, right string) (bool, error) {
+		has, failed := guard.MayRead(ctx, httpwire.PrincipalOf(ctx), []httpwire.Access{wire.Right(right)})
+		return failed == nil && has[0], failed
+	}
+	choices, err := chosen.Calls(name, func(ctx context.Context, right string) bool { has, _ := may(ctx, right); return has }, a.backups)
 	if err != nil {
 		return nil, err
 	}
 	acts := act.New(ctx, &act.Service{
-		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: c.Logger, Who: func(ctx context.Context) string { _, name := caller(ctx); return name },
-		May: func(ctx context.Context, right string) (bool, error) {
-			may, err := guard.MayRead(ctx, httpwire.PrincipalOf(ctx), []httpwire.Access{wire.Right(right)})
-			return err == nil && may[0], err
-		},
+		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: c.Logger, Who: name,
+		May: may,
 	})
 	a.runs(ctx, "a merge", acts.Run)
 	a.runs(ctx, "a batch", acts.RunBatches)
-	return append(calls, a.rounds.Calls(), lists.Calls(), choices, acts.Calls()), nil
+	a.acts = acts
+	return append(calls, a.rounds.Calls(), lists.Calls(), choices, acts.Calls(), a.backups.Adapter()), nil
 }
 
 // runs has run go on until forge-scout is told to stop. The app closes once it has
@@ -382,7 +442,7 @@ func (a *app) runs(ctx context.Context, what string, run func(ctx context.Contex
 
 // facts are what a condition can come from. A file that cannot be read is one of them.
 func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts, error) {
-	f := &status.Facts{Files: map[string]sqlitestore.State{}, Certs: new(certs.Facts()), Readings: a.readings()}
+	f := &status.Facts{Files: map[string]sqlitestore.State{}, Certs: new(certs.Facts()), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
 	for _, b := range a.files.Broken() {
 		f.Closed = append(f.Closed, b.File)
 	}
@@ -446,6 +506,27 @@ func (f *faults) told(logger *slog.Logger, file, look string, err error) bool {
 	return false
 }
 
+// setupEvery is how often forge-scout looks whether somebody has set it up.
+const setupEvery = 2 * time.Second
+
+// nights makes the nightly backups from the moment on that somebody has set forge-scout
+// up. One of an empty forge-scout would have the setup ask for the code at home too, since
+// it cannot tell it from one that holds somebody's data.
+func (a *app) nights(ctx context.Context) error {
+	for a.people != nil {
+		if state, err := a.people.State(ctx, account.Client{}); err == nil && !state.SetupRequired {
+			break
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(setupEvery):
+		}
+	}
+	a.files.Backups.Nights(ctx, a.backups.Hour)
+	return nil
+}
+
 const (
 	// checkEvery is how often the accounts are read whole. Nothing else notices
 	// that a page of them is damaged and nobody can sign in.
@@ -498,6 +579,12 @@ func caller(ctx context.Context) (id int64, name string) {
 		return 0, ""
 	}
 	return p.User.ID, p.User.Username
+}
+
+// name is what the person behind a request is called.
+func name(ctx context.Context) string {
+	_, name := caller(ctx)
+	return name
 }
 
 // modules are what a client's site has beside items and runs.

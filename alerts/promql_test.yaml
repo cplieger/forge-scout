@@ -47,6 +47,12 @@ tests:
   - name: ForgeScoutProblem for each problem, and not for one that ends in time
     interval: 1m
     input_series:
+      - series: 'forge_scout_condition{code="backup_failed", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="backup_folder_gone", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="backup_late", job="forge-scout"}'
+        values: 1x40
       - series: 'forge_scout_condition{code="connection_refused", id="home", job="forge-scout"}'
         values: 1x40
       - series: 'forge_scout_condition{code="connection_token_lost", id="home", job="forge-scout"}'
@@ -70,6 +76,36 @@ tests:
       - eval_time: 31m
         alertname: ForgeScoutProblem
         exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: backup_failed
+            exp_annotations:
+              summary: "forge-scout: backup_failed "
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: backup_folder_gone
+            exp_annotations:
+              summary: "forge-scout: backup_folder_gone "
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: backup_late
+            exp_annotations:
+              summary: "forge-scout: backup_late "
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
           - exp_labels:
               severity: warning
               job: forge-scout
@@ -150,6 +186,8 @@ tests:
   - name: ForgeScoutWarning for each warning
     interval: 1m
     input_series:
+      - series: 'forge_scout_condition{code="backup_old_stay", job="forge-scout"}'
+        values: 1x70
       - series: 'forge_scout_condition{code="connection_partial", id="home", job="forge-scout"}'
         values: 1x70
       - series: 'forge_scout_condition{code="store_disk_low", id="accounts", job="forge-scout"}'
@@ -171,6 +209,16 @@ tests:
       - eval_time: 61m
         alertname: ForgeScoutWarning
         exp_alerts:
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: backup_old_stay
+            exp_annotations:
+              summary: "forge-scout: backup_old_stay "
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
           - exp_labels:
               severity: info
               job: forge-scout

@@ -12,6 +12,10 @@ import (
 // ChangedConnections is the kind of a change of the connections.
 const ChangedConnections = "connections"
 
+// anew is a revision no state of a connection has had, also none from before a backup
+// was brought back, so a page that is older than its row saves over nothing.
+const anew = `(random() & 0x7fffffffffffffff)`
+
 // Connection is one account at one site.
 type Connection struct {
 	Created time.Time
@@ -119,9 +123,9 @@ func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int6
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, `insert into connections(key, site, name, api, home, account, account_id, binding, token, revision, created_at)
-				values(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, nullif(?9, ''), 1, ?10)
+				values(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, nullif(?9, ''), `+anew+`, ?10)
 			on conflict(key) do update set site = ?2, name = ?3, api = ?4, home = ?5, account = ?6, account_id = ?7,
-				binding = ?8, token = coalesce(nullif(?9, ''), token), revision = revision + 1
+				binding = ?8, token = coalesce(nullif(?9, ''), token), revision = `+anew+`
 			returning id`,
 			c.Key, c.Site, c.Name, c.API, c.Home, c.Account, c.AccountID, c.Binding, c.Token, time.Now().UnixMilli()).Scan(&c.ID); err != nil {
 			return err
@@ -206,7 +210,7 @@ func (s *Store) ChangeConnection(ctx context.Context, key string, revision int64
 			return ErrChangedConnection
 		}
 		err = errors.Join(
-			exec(ctx, tx, `update connections set name = ?, revision = revision + 1 where id = ?`, name, was.ID),
+			exec(ctx, tx, `update connections set name = ?, revision = `+anew+` where id = ?`, name, was.ID),
 			saveOwners(ctx, tx, was.ID, owners),
 		)
 		if err != nil {

@@ -29,6 +29,8 @@ type Facts struct {
 	Connections []connections.Doc
 	// Readings are when each has to have been read again.
 	Readings []poll.Reading
+	// Backups are what is wrong with them.
+	Backups []string
 }
 
 // Unread tells of file that a read of it failed. What it says of itself is left to
@@ -132,6 +134,9 @@ func derive(f *Facts) conditions {
 		if over := r.Deadline.Add(stalledFor); !r.Deadline.IsZero() && time.Now().After(over) {
 			cs.add(connectionStalled, r.Connection, over)
 		}
+	}
+	for _, c := range f.Backups {
+		cs.add(ConditionCode(c), "", time.Time{})
 	}
 	for _, name := range f.Closed {
 		cs.add(storeUnavailable, name, time.Time{})

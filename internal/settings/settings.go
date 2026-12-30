@@ -24,6 +24,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 )
 
@@ -175,6 +176,7 @@ type Settings struct {
 	leftOut *settings.Section[LeftOut]
 	log     *settings.Section[Log]
 	space   *settings.Section[Space]
+	backups *settings.Section[backupapi.Settings]
 	now     atomic.Pointer[Values]
 	logger  *slog.Logger
 	db      *sqlitestore.DB
@@ -191,9 +193,10 @@ func New() (*Settings, error) {
 		leftOut: &settings.Section[LeftOut]{Name: "left_out", Default: func() LeftOut { return LeftOut{Rules: Rules{}} }, Check: checkLeftOut},
 		log:     &settings.Section[Log]{Name: "log", Default: func() Log { return Log{Level: "info"} }},
 		space:   &settings.Section[Space]{Name: "store", Default: func() Space { return Space{MaxMiB: 512} }},
+		backups: backupapi.Section(),
 	}
 	var err error
-	if s.all, err = settings.New("forge-scout", &sealed.Sealer{}, s.reading, s.leftOut, s.space, s.log); err != nil {
+	if s.all, err = settings.New("forge-scout", &sealed.Sealer{}, s.reading, s.leftOut, s.space, s.backups, s.log); err != nil {
 		return nil, fmt.Errorf("settings: %w", err)
 	}
 	return s, nil
@@ -201,6 +204,9 @@ func New() (*Settings, error) {
 
 // Part is the tables of the settings.
 func (s *Settings) Part() sqlitestore.Part { return s.all.Part() }
+
+// Backups are when backups are made and how many stay.
+func (s *Settings) Backups() *settings.Section[backupapi.Settings] { return s.backups }
 
 // oneLine reports a text of one line without space around it.
 func oneLine(t Text) bool {
@@ -293,16 +299,17 @@ func (s *Settings) read(ctx context.Context) error {
 // Now are the settings in force.
 func (s *Settings) Now() *Values { return s.now.Load() }
 
-// Calls are the calls that read and change the settings. who names the person
-// behind a request.
-func (s *Settings) Calls(who func(ctx context.Context) string) (*httpwire.Adapter, error) {
+// Calls are the calls that read and change the settings, those of the backups among
+// them. who names the person behind a request, and may says whether they have a right.
+func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx context.Context, right string) bool, backups *backupapi.Calls) (*httpwire.Adapter, error) {
 	right := wire.Right(access.RightSettings)
 	a, err := settingsapi.Adapter(settingsapi.Set{
-		Name: "settings", Settings: s.all, File: func() (*sqlitestore.DB, error) { return s.db, nil }, Read: right, Save: right, Who: who,
+		Name: "settings", Settings: s.all, File: func() (*sqlitestore.DB, error) { return s.db, nil }, Read: right, Save: right, Who: who, May: may, Landed: backups.Apply,
 		Rows: []settingsapi.Row{
 			&settingsapi.Section[Reading, settingsapi.NoSecrets]{Section: s.reading, Title: "Reading"},
 			&settingsapi.Section[LeftOut, settingsapi.NoSecrets]{Section: s.leftOut, Title: "Left out"},
 			&settingsapi.Section[Space, settingsapi.NoSecrets]{Section: s.space, Title: "Size of the store"},
+			backups.Row(),
 			&settingsapi.Section[Log, settingsapi.NoSecrets]{Section: s.log, Title: "Log"},
 		},
 	})

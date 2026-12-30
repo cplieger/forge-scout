@@ -1,0 +1,50 @@
+package keep
+
+import (
+	"context"
+	"database/sql"
+
+	"github.com/cplieger/go/sqlitestore"
+)
+
+// restored takes the token of each connection over from today, since no backup holds
+// one: where it leads to the same address and the same account. With it comes the
+// number it is sealed for. Every other connection stays as the backup has it, and a
+// person has to sign in there again.
+func restored(ctx context.Context, today, tx *sqlitestore.Tx) error {
+	if today == nil {
+		return nil
+	}
+	type signIn struct {
+		key, kind, web, api, token string
+		account, binding           int64
+		home                       bool
+	}
+	all, err := sqlitestore.All(ctx, today, func(r *sql.Rows) (v signIn, err error) {
+		err = r.Scan(&v.key, &v.kind, &v.web, &v.api, &v.home, &v.account, &v.binding, &v.token)
+		return v, err
+	}, `select c.key, s.kind, s.web, c.api, c.home, c.account_id, c.binding, c.token from connections c join sites s on s.id = c.site where c.token is not null`)
+	if err != nil {
+		return err
+	}
+	for i := range all {
+		v := &all[i]
+		if err := exec(ctx, tx, `update connections set token = ?, binding = ? where key = ? and api = ? and home = ? and account_id = ?
+			and exists(select 1 from sites s where s.id = connections.site and s.kind = ? and s.web = ?)`, v.token, v.binding, v.key, v.api, v.home, v.account, v.kind, v.web); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// wentBack does the same after a way back to an earlier state, whose own tokens are
+// from then: one that was renewed or taken away since does not come back.
+func wentBack(ctx context.Context, today, tx *sqlitestore.Tx) error {
+	if today == nil {
+		return nil
+	}
+	if err := exec(ctx, tx, `update connections set token = null`); err != nil {
+		return err
+	}
+	return restored(ctx, today, tx)
+}

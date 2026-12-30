@@ -25,6 +25,17 @@ func Confirmed(name string) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Session, Scope: name, Schemes: []string{accesswire.SchemeSession}, PersonOnly: true, RecentAuth: httpwire.RecentStepUp}
 }
 
+// Replacing is a call for a person alone that replaces everything: they have the right
+// and have just signed in in full.
+func Replacing(name string) httpwire.Access {
+	a := Confirmed(name)
+	a.RecentAuth = httpwire.RecentFullSignIn
+	return a
+}
+
+// ListBackups is the live list of the backups and how they stand.
+const ListBackups = "backups"
+
 // ListSettings is the live list that moves when a changed setting holds.
 const ListSettings = "settings"
 

@@ -13,10 +13,12 @@ import (
 	"github.com/cplieger/access/accesswire/accesswiretest"
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/act"
+	"github.com/cplieger/forge-scout/internal/backups"
 	"github.com/cplieger/forge-scout/internal/connections"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/settings"
+	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forge-scout/internal/wirespec"
 	"github.com/cplieger/go/core/sealed"
@@ -42,11 +44,20 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	choices, err := chosen.Calls(func(context.Context) string { return "" })
+	files, err := store.Closed(&store.Config{Data: t.TempDir(), Version: "4.0.0", Logger: slog.New(slog.DiscardHandler)})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{Store: keep.New(storetest.DB(t, keep.Part))}).Calls(), choices, (&act.Service{}).Calls())...)
+	nobody := func(context.Context) string { return "" }
+	kept, err := backups.Calls(&backups.Config{Files: files, Section: chosen.Backups(), Who: nobody, Restart: func() {}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	choices, err := chosen.Calls(nobody, func(context.Context, string) bool { return false }, kept)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{Store: keep.New(storetest.DB(t, keep.Part))}).Calls(), choices, (&act.Service{}).Calls(), kept.Adapter())...)
 }
 
 // TestWhoMayCallWhat sends every call as every kind of caller: nobody, people and
@@ -83,6 +94,9 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 		"runs.rerun_failed": "triage", "workflows.enable": "triage", "batches.act": "triage", "batches.merge": "merge", "jobs.cancel": "view", "pulls.merge": "merge", "pulls.arm": "merge", "pulls.cancel_auto_merge": "merge",
 		"connections.save": "connections", "connections.refresh": "triage", "needs.mute": "triage", "needs.unmute": "triage", "needs.seen": "view, a person",
 		"forge.detect": "connections, a person, confirmed", "forge.check": "connections, a person, confirmed", "forge.connect": "connections, a person, confirmed", "forge.delete": "connections, a person, confirmed",
+		"backups.make": "settings", "backups.attempts.get": "settings", "backups.runs.delete": "users, a person, signed in anew", "backups.restore": "users, a person, signed in anew",
+		"backups.back": "users, a person, signed in anew", "backups.withdraw": "users, a person, signed in anew", "backups.folders": "users, a person, signed in anew", "backups.move": "users, a person, signed in anew",
+		"settings.backups.get": "users", "settings.backups.save": "users, a person, signed in anew", "settings.backups.save.check": "users, a person",
 		"forge.device.begin": "connections, a person, confirmed", "forge.device.read": "connections, a person, confirmed", "forge.device.cancel": "connections, a person, confirmed",
 	}
 	for i := range derived.Endpoints {
@@ -97,11 +111,14 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 		if e.Access.Class == httpwire.Session {
 			got = append(got, "a person")
 		}
-		if e.Access.RecentAuth != 0 {
+		switch e.Access.RecentAuth {
+		case httpwire.RecentStepUp:
 			got = append(got, "confirmed")
+		case httpwire.RecentFullSignIn:
+			got = append(got, "signed in anew")
 		}
 		right := cmp.Or(want[e.Name], "view")
-		if strings.HasPrefix(e.Name, "settings.") {
+		if strings.HasPrefix(e.Name, "settings.") && want[e.Name] == "" {
 			right = "settings"
 		}
 		if text := strings.Join(got, ", "); text != right {

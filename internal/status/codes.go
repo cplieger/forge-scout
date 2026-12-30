@@ -8,6 +8,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 )
 
 // ConditionCode is the kind of a condition.
@@ -31,6 +32,10 @@ const (
 	storeNearFull       ConditionCode = sqlitestore.CondNearFull
 	storeDiskLow        ConditionCode = sqlitestore.CondDiskLow
 	storeLogLong        ConditionCode = sqlitestore.CondLogLong
+	backupGone          ConditionCode = backup.CondFolderGone
+	backupFailed        ConditionCode = backup.CondFailed
+	backupLate          ConditionCode = backup.CondLate
+	backupStays         ConditionCode = backup.CondOldStay
 	rootExpiring        ConditionCode = "tls_root_expiring"
 	reissueFailed       ConditionCode = "tls_reissue_failed"
 	leafUnwritten       ConditionCode = "tls_leaf_file_unwritten"
@@ -92,6 +97,10 @@ var Codes = slices.Concat(health.Codes{
 	code(storeNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.", reading(factInUse, "What the file holds."), limit),
 	code(storeDiskLow, subjectFile, health.LevelWarning, "The disk has less room than a file of the store is large, so an update or a backup may not fit.", reading(factFree, "The room left on the disk.")),
 	code(storeLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.", reading(factLog, "How long the log is.")),
+	code(backupGone, "", health.LevelProblem, "The folder for the backups was not there at the last try, such as a share that is not mounted, so no backup is made."),
+	code(backupFailed, "", health.LevelProblem, "The last try to make a backup has failed. The next one is an hour later."),
+	code(backupLate, "", health.LevelProblem, "The nightly backup is two hours late."),
+	code(backupStays, "", health.LevelWarning, "A backup that is too old could not be removed, so the folder grows."),
 }, certificates())
 
 // certificates are those of httpserver's codes that are about the certificates.

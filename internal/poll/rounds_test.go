@@ -82,10 +82,10 @@ func TestRoundsFollowTheConnections(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ChangeConnection(t.Context(), "home", v.Revision, "another name", []string{"me"}); err != nil {
+	if v, err = s.ChangeConnection(t.Context(), "home", v.Revision, "another name", []string{"me"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.ChangeConnection(t.Context(), "home", v.Revision+1, "another name", []string{"somebody"}); err != nil {
+	if _, err := s.ChangeConnection(t.Context(), "home", v.Revision, "another name", []string{"somebody"}); err != nil {
 		t.Fatal(err)
 	}
 	until(t, "a new reading for the new owner", func() bool { return opened.Load() == before+1 })

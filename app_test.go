@@ -185,6 +185,24 @@ func TestAFileThatLostTrackEndsForgeScout(t *testing.T) {
 	}
 }
 
+// TestAnEmptyAppAsksForNoCodeAtHome waits before it is set up: a backup of nothing would
+// have it ask.
+func TestAnEmptyAppAsksForNoCodeAtHome(t *testing.T) {
+	t.Parallel()
+	d := start(t, local(t.TempDir()))
+	time.Sleep(3 * time.Second)
+	a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page)
+	if a.status/100 != 2 {
+		t.Fatalf("the setup = %d %s", a.status, a.body)
+	}
+	p := &person{daemon: d, header: cookie(t, a, page)}
+	for deadline := time.Now().Add(20 * time.Second); len(p.runs(t)) == 0; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the first night makes no backup once somebody has set it up")
+		}
+	}
+}
+
 // TestDamagedAccountsAreTold damages the last page of the accounts, which the start does
 // not look at.
 func TestDamagedAccountsAreTold(t *testing.T) {

@@ -26,6 +26,13 @@ type underWay struct {
 	number int64
 }
 
+// Busy reports a batch that is under way.
+func (s *Service) Busy() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.runs.stop != nil
+}
+
 // RunBatches does what [Service.start] hands over, one batch after the other, until
 // ctx ends.
 func (s *Service) RunBatches(ctx context.Context) error {
