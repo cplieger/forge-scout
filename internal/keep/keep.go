@@ -32,6 +32,8 @@ const reserve = 8 << 20
 type Store struct {
 	db    *sqlitestore.DB
 	limit atomic.Int64
+	// history is how long the statistics keep what they count, 0 for as long as usual.
+	history atomic.Int64
 }
 
 // New is the store over db, which has Part.

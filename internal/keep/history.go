@@ -15,11 +15,8 @@ import (
 const ChangedHistory = "history"
 
 const (
-	// HistoryLife is how long the statistics keep what they count.
-	HistoryLife = 90 * 24 * time.Hour
-	// historyEnds is when it goes. The first of so many days in some time zone began up
-	// to a day and an hour earlier.
-	historyEnds = HistoryLife + 25*time.Hour
+	// zones is how much earlier the first of so many days began in some time zone.
+	zones = 25 * time.Hour
 	// FirstDays is how far back the first reading of a repository's runs goes.
 	FirstDays = 8
 	// countEvery is how often a count is kept. A day begins at a quarter of an hour in
@@ -30,13 +27,39 @@ const (
 // beganAt is when a run r counts as started.
 const beganAt = `coalesce(r.started_at, r.created_at, r.asked_at)`
 
-// countRun keeps of the stored run r, where it has ended, what the statistics count,
-// for longer than the run itself. While it runs once more it counts as before.
-func countRun(ctx context.Context, tx *sqlitestore.Tx, site, repository, id int64) error {
-	return exec(ctx, tx, `insert into counted_runs(site, repository, id, started_at, verdict, judges)
-		select r.site, r.repository, r.id, `+beganAt+`, r.verdict, r.started_by = 'other' and (r.version = 1 or r.branch = p.default_branch)
-		from runs r join repositories p on p.site = r.site and p.number = r.repository where r.site = ? and r.repository = ? and r.id = ? and r.verdict <> 'pending'
-		on conflict(site, repository, id) do update set started_at = excluded.started_at, verdict = excluded.verdict, judges = excluded.judges`, site, repository, id)
+// KeepHistory sets how long the statistics keep what they count. Until then nothing of
+// it is dropped.
+func (s *Store) KeepHistory(d time.Duration) { s.history.Store(int64(d)) }
+
+// History is how long that is, 0 while nobody has said.
+func (s *Store) History() time.Duration { return time.Duration(s.history.Load()) }
+
+// historyFrom is from when on it is kept at now.
+func (s *Store) historyFrom(now time.Time) int64 {
+	if s.History() == 0 {
+		return 0
+	}
+	return now.Add(-s.History() - zones).UnixMilli()
+}
+
+// countRun keeps of the stored run v, where it has ended, what the statistics count,
+// for longer than the run itself. While it runs once more it counts as before. One
+// that failed before and passes now is repaired.
+func countRun(ctx context.Context, tx *sqlitestore.Tx, site int64, v *forge.Run) error {
+	if v.Verdict == forge.VerdictPending {
+		return nil
+	}
+	if err := exec(ctx, tx, `insert into counted_workflows(site, repository, path, name) values(?, ?, ?, ?)
+		on conflict(site, repository, path) do update set name = excluded.name where name <> excluded.name`, site, v.RepoID, v.Workflow, v.Name); err != nil {
+		return err
+	}
+	return exec(ctx, tx, `insert into counted_runs(site, repository, id, started_at, verdict, judges, workflow, took_ms, repaired)
+		select r.site, r.repository, r.id, `+beganAt+`, r.verdict, r.started_by = 'other' and (r.version = 1 or r.branch = p.default_branch), w.id, nullif(?, 0), 0
+		from runs r join repositories p on p.site = r.site and p.number = r.repository join counted_workflows w on w.site = r.site and w.repository = r.repository and w.path = r.workflow
+		where r.site = ? and r.repository = ? and r.id = ?
+		on conflict(site, repository, id) do update set started_at = excluded.started_at, verdict = excluded.verdict, judges = excluded.judges, workflow = excluded.workflow,
+			took_ms = excluded.took_ms, repaired = excluded.verdict = 'passing' and (verdict = 'failing' or repaired and verdict = 'passing')`,
+		v.Took.Milliseconds(), site, v.RepoID, v.ID)
 }
 
 // Tally is how many runs of a repository that began in one stretch of time ended the
@@ -86,6 +109,54 @@ func (s *Store) Tallies(ctx context.Context, bounds []time.Time) (all []Tally, _
 	return all, err
 }
 
+// Times are how long the runs of a workflow took that ran on the default branch or for a
+// version, those of which the site says it.
+type Times struct {
+	Web, Repo, Path, Name string
+	Runs                  []Time
+	// Repaired is how many passed only after they were started again.
+	Repaired int
+}
+
+// Time is how long a run took that began at At, in milliseconds.
+type Time struct{ At, Took int64 }
+
+// RunTimes are the times of the runs that began from from on and before to, by workflow.
+func (s *Store) RunTimes(ctx context.Context, from, to time.Time) ([]Times, error) {
+	at, all := map[int64]int{}, []Times{}
+	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return errors.Join(
+			sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
+				var id int64
+				var v Times
+				failed := r.Scan(&id, &v.Web, &v.Repo, &v.Path, &v.Name)
+				at[id] = len(all)
+				all = append(all, v)
+				return failed
+			}, `select w.id, s.web, p.path, w.path, w.name from counted_workflows w join sites s on s.id = w.site join counted_repositories p on p.site = w.site and p.number = w.repository`),
+			sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
+				var id int64
+				var v Time
+				var took sql.NullInt64
+				var repaired bool
+				failed := r.Scan(&id, &v.At, &took, &repaired)
+				i, known := at[id]
+				if !known {
+					return failed
+				}
+				if repaired {
+					all[i].Repaired++
+				}
+				if v.Took = took.Int64; took.Valid {
+					all[i].Runs = append(all[i].Runs, v)
+				}
+				return failed
+			}, `select workflow, started_at, took_ms, repaired from counted_runs where judges = 1 and started_at >= ? and started_at < ?`, from.UnixMilli(), to.UnixMilli()),
+		)
+	})
+	return all, err
+}
+
 // OpenCount is how much was open at a site.
 type OpenCount struct {
 	At                     time.Time
@@ -109,7 +180,7 @@ func (s *Store) SaveOpen(ctx context.Context, c *OpenCount) error {
 			return err
 		}
 		return errors.Join(
-			exec(ctx, tx, `delete from open_counts where counted_at < ?`, c.At.Add(-historyEnds).UnixMilli()),
+			exec(ctx, tx, `delete from open_counts where counted_at < ?`, s.historyFrom(c.At)),
 			changed(ctx, tx, ChangedHistory),
 		)
 	})
@@ -127,18 +198,18 @@ func (s *Store) OpenCounts(ctx context.Context, since time.Time) ([]OpenCount, e
 		and c.counted_at >= coalesce((select max(b.counted_at) from open_counts b where b.site = s.id and b.counted_at < ?1), ?1) order by c.counted_at, c.site`, since.UnixMilli())
 }
 
-// CountedFrom is since when each site's runs are counted, by its address: the first
-// reading went that far back when somebody connected it first.
+// CountedFrom is since when each site's runs are counted, by its address: from where
+// the first reading began, or since what is older was dropped.
 func (s *Store) CountedFrom(ctx context.Context) (map[string]time.Time, error) {
 	from := map[string]time.Time{}
 	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
 			var web string
-			var made int64
-			err := r.Scan(&web, &made)
-			from[web] = RunsFrom(time.UnixMilli(made))
+			var at int64
+			err := r.Scan(&web, &at)
+			from[web] = time.UnixMilli(at).UTC()
 			return err
-		}, `select web, created_at from sites`)
+		}, `select web, counted_from from sites`)
 	})
 	return from, err
 }

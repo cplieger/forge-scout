@@ -96,6 +96,9 @@ Version\: `1.0`
   - [`POST /api/settings/backups/check` settings.backups.save.check](#post-apisettingsbackupscheck-settingsbackupssavecheck)
   - [`GET /api/settings/changes` settings.changes](#get-apisettingschanges-settingschanges)
   - [`GET /api/settings/export` settings.export](#get-apisettingsexport-settingsexport)
+  - [`GET /api/settings/history` settings.history.get](#get-apisettingshistory-settingshistoryget)
+  - [`PUT /api/settings/history` settings.history.save](#put-apisettingshistory-settingshistorysave)
+  - [`POST /api/settings/history/check` settings.history.save.check](#post-apisettingshistorycheck-settingshistorysavecheck)
   - [`POST /api/settings/import` settings.import](#post-apisettingsimport-settingsimport)
   - [`GET /api/settings/left_out` settings.left\_out.get](#get-apisettingsleft_out-settingsleft_outget)
   - [`PUT /api/settings/left_out` settings.left\_out.save](#put-apisettingsleft_out-settingsleft_outsave)
@@ -114,6 +117,8 @@ Version\: `1.0`
   - [`GET /api/stats/open` stats.open](#get-apistatsopen-statsopen)
   - [`GET /api/stats/repositories` stats.repositories](#get-apistatsrepositories-statsrepositories)
   - [`GET /api/stats/runs` stats.runs](#get-apistatsruns-statsruns)
+  - [`GET /api/stats/times` stats.times](#get-apistatstimes-statstimes)
+  - [`GET /api/stats/workflows` stats.workflows](#get-apistatsworkflows-statsworkflows)
 - [Area `status`](#area-status)
   - [`GET /api/status/codes/all` status.codes.all](#get-apistatuscodesall-statuscodesall)
   - [`GET /api/status` status.get](#get-apistatus-statusget)
@@ -198,6 +203,8 @@ Version\: `1.0`
   - [Shape `FrameRef`](#shape-frameref)
   - [Shape `FrameSeries`](#shape-frameseries)
   - [Shape `FrameType`](#shape-frametype)
+  - [Shape `History`](#shape-history)
+  - [Shape `HistoryInput`](#shape-historyinput)
   - [Shape `Imported`](#shape-imported)
   - [Shape `Item`](#shape-item)
   - [Shape `ItemState`](#shape-itemstate)
@@ -229,6 +236,7 @@ Version\: `1.0`
   - [Shape `List_RepositoryStats`](#shape-list_repositorystats)
   - [Shape `List_Run`](#shape-list_run)
   - [Shape `List_Workflow`](#shape-list_workflow)
+  - [Shape `List_WorkflowTimes`](#shape-list_workflowtimes)
   - [Shape `ListsWord`](#shape-listsword)
   - [Shape `Log`](#shape-log)
   - [Shape `LogInput`](#shape-loginput)
@@ -285,6 +293,7 @@ Version\: `1.0`
   - [Shape `SaveRequest_Request`](#shape-saverequest_request)
   - [Shape `SaveResult`](#shape-saveresult)
   - [Shape `Save_BackupSettings_NoSecrets`](#shape-save_backupsettings_nosecrets)
+  - [Shape `Save_History_NoSecrets`](#shape-save_history_nosecrets)
   - [Shape `Save_LeftOut_NoSecrets`](#shape-save_leftout_nosecrets)
   - [Shape `Save_Log_NoSecrets`](#shape-save_log_nosecrets)
   - [Shape `Save_Reading_NoSecrets`](#shape-save_reading_nosecrets)
@@ -318,6 +327,7 @@ Version\: `1.0`
   - [Shape `Verb`](#shape-verb)
   - [Shape `VersionAnswer`](#shape-versionanswer)
   - [Shape `View_BackupSettings`](#shape-view_backupsettings)
+  - [Shape `View_History`](#shape-view_history)
   - [Shape `View_LeftOut`](#shape-view_leftout)
   - [Shape `View_Log`](#shape-view_log)
   - [Shape `View_Reading`](#shape-view_reading)
@@ -325,6 +335,7 @@ Version\: `1.0`
   - [Shape `Waiting`](#shape-waiting)
   - [Shape `Why`](#shape-why)
   - [Shape `Workflow`](#shape-workflow)
+  - [Shape `WorkflowTimes`](#shape-workflowtimes)
 
 ## Overview
 
@@ -3338,6 +3349,141 @@ Errors of settings.export
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+### `GET /api/settings/history` settings.history.get
+
+Read the settings History
+
+Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `settingsapi`
+
+Answers of settings.history.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_History`](#shape-view_history) |
+
+Errors of settings.history.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `PUT /api/settings/history` settings.history.save
+
+Save the settings History
+
+Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
+
+Check\: [`settings.history.save.check`](#post-apisettingshistorycheck-settingshistorysavecheck) takes the same request, changes nothing and says what this call would refuse
+
+Request body\: JSON [`Save_History_NoSecrets`](#shape-save_history_nosecrets)
+
+Parameters of settings.history.save
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `If-Match` | header | yes | string | | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of settings.history.save
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`View_History`](#shape-view_history) |
+
+Errors of settings.history.save
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
+| 428 Precondition Required | [`if_match_required`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
+### `POST /api/settings/history/check` settings.history.save.check
+
+Check settings.history.save
+
+Takes what settings.history.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.
+
+Access\: an API key with scope `settings`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Adapter\: `settingsapi`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`Save_History_NoSecrets`](#shape-save_history_nosecrets)
+
+Parameters of settings.history.save.check
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of settings.history.save.check
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Checked`](#shape-checked) |
+
+Errors of settings.history.save.check
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 412 Precondition Failed | [`stale_version`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`outcome_unknown`](#errors) |
+| 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
+| 507 Insufficient Storage | [`store_full`](#errors) |
+
 ### `POST /api/settings/import` settings.import
 
 Bring a file of settings in
@@ -3969,7 +4115,7 @@ The runs and what is open, day by day, as charts take them.
 
 Count what is open day by day
 
-A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
+A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.
 
 Access\: an API key with scope `view`
 
@@ -3981,7 +4127,7 @@ Parameters of stats.open
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `days` | query | no | integer | `1` to `90` | |
+| `days` | query | no | integer | `1` to `1096` | |
 | `zone` | query | no | string | at most `4096` bytes | |
 | `site` | query | no | string | at most `4096` bytes | |
 
@@ -4007,7 +4153,7 @@ Errors of stats.open
 
 Count the runs of each repository
 
-How often the workflows of each repository ran and failed, those with the most failures on the default branch first. counted\_from says since when, where a site was connected later than the first day. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
+How often the workflows of each repository ran and failed, those with the most failures on the default branch first. counted\_from says since when, where a site was connected later than the first day. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.
 
 Access\: an API key with scope `view`
 
@@ -4019,7 +4165,7 @@ Parameters of stats.repositories
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
-| `days` | query | no | integer | `1` to `90` | |
+| `days` | query | no | integer | `1` to `1096` | |
 | `zone` | query | no | string | at most `4096` bytes | |
 | `site` | query | no | string | at most `4096` bytes | |
 | `owner` | query | no | string | at most `4096` bytes | |
@@ -4049,7 +4195,7 @@ Errors of stats.repositories
 
 Count the runs day by day
 
-A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on\: a day before the first of them is a gap, and read says connected\_later where one of the sites came later than the first day, and not\_read\_yet while the last days are still being read for the first time. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.
+A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on\: a day before the first of them is a gap, and read says connected\_later where one of the sites came later than the first day, not\_kept where what is older has been dropped, and not\_read\_yet while the last days are still being read for the first time. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.
 
 Access\: an API key with scope `view`
 
@@ -4063,7 +4209,7 @@ Parameters of stats.runs
 | --- | --- | --- | --- | --- | --- |
 | `by` | query | no | [`SplitBy`](#shape-splitby) | | |
 | `result` | query | no | array of [`Result`](#shape-result) | `0` to `20` items; one name=value per element | |
-| `days` | query | no | integer | `1` to `90` | |
+| `days` | query | no | integer | `1` to `1096` | |
 | `zone` | query | no | string | at most `4096` bytes | |
 | `site` | query | no | string | at most `4096` bytes | |
 | `owner` | query | no | string | at most `4096` bytes | |
@@ -4086,6 +4232,90 @@ Errors of stats.runs
 | 409 Conflict | [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `GET /api/stats/times` stats.times
+
+Say how long runs take day by day
+
+A chart of how long the runs of a day took on the default branch and for versions\: half of them no longer than median, and 95 of 100 no longer than p95. workflow is as stats.workflows has it. A day without a timed run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `view`
+
+Parameters of stats.times
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `days` | query | no | integer | `1` to `1096` | |
+| `zone` | query | no | string | at most `4096` bytes | |
+| `site` | query | no | string | at most `4096` bytes | |
+| `owner` | query | no | string | at most `4096` bytes | |
+| `repository` | query | no | string | at most `4096` bytes | |
+| `workflow` | query | no | string | at most `4096` bytes | |
+
+Answers of stats.times
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`SeriesFrame`](#shape-seriesframe) |
+
+Errors of stats.times
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
+### `GET /api/stats/workflows` stats.workflows
+
+Say how long each workflow runs
+
+How long the runs of each workflow took on the default branch and for versions, the slowest first, and how many passed only once they were started again. One with less than three timed runs is left out. GitLab tells no times in its list of runs, so its workflows are missing. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `view`
+
+Parameters of stats.workflows
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `days` | query | no | integer | `1` to `1096` | |
+| `zone` | query | no | string | at most `4096` bytes | |
+| `site` | query | no | string | at most `4096` bytes | |
+| `owner` | query | no | string | at most `4096` bytes | |
+| `repository` | query | no | string | at most `4096` bytes | |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of stats.workflows
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_WorkflowTimes`](#shape-list_workflowtimes) |
+
+Errors of stats.workflows
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`zone_unknown`](#errors), [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
 
 ## Area `status`
 
@@ -5311,6 +5541,26 @@ Members of FrameSeries
 
 Type\: one of `"series"`, `"bins"`, `"categories"`, `"boxes"`, `"points"`, `"grid"`, `"calendar"`, `"tree"`, `"flow"`, `"events"`, `"states"`, `"value"`
 
+### Shape `History`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of History
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `runs_days` | integer | yes | `7` to `1096` |
+
+### Shape `HistoryInput`
+
+A member not listed here is refused.
+
+Members of HistoryInput
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `runs_days` | integer | yes | `7` to `1096` |
+
 ### Shape `Imported`
 
 An answer may carry members not listed here; a client ignores them.
@@ -5687,6 +5937,20 @@ Members of List\_Workflow
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`Workflow`](#shape-workflow) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_WorkflowTimes`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_WorkflowTimes
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`WorkflowTimes`](#shape-workflowtimes) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -6319,6 +6583,18 @@ Members of Save\_BackupSettings\_NoSecrets
 | `secrets` | [`NoSecrets`](#shape-nosecrets) | no | |
 | `value` | [`BackupSettingsInput`](#shape-backupsettingsinput) | yes | |
 
+### Shape `Save_History_NoSecrets`
+
+A member not listed here is refused.
+
+Members of Save\_History\_NoSecrets
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `clear` | array of string or null | no | |
+| `secrets` | [`NoSecrets`](#shape-nosecrets) | no | |
+| `value` | [`HistoryInput`](#shape-historyinput) | yes | |
+
 ### Shape `Save_LeftOut_NoSecrets`
 
 A member not listed here is refused.
@@ -6614,6 +6890,21 @@ Members of View\_BackupSettings
 | `tag` | string | yes | |
 | `value` | [`BackupSettings`](#shape-backupsettings) | yes | |
 
+### Shape `View_History`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of View\_History
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `invalid` | array of [`Fault`](#shape-fault) | no | |
+| `offered` | [`History`](#shape-history) | no | |
+| `saved` | [`Saved`](#shape-saved) | no | |
+| `secrets` | map of string to [`SecretState`](#shape-secretstate) or null | yes | |
+| `tag` | string | yes | |
+| `value` | [`History`](#shape-history) | yes | |
+
 ### Shape `View_LeftOut`
 
 An answer may carry members not listed here; a client ignores them.
@@ -6712,5 +7003,22 @@ Members of Workflow
 | `site` | string | yes | at most `4096` bytes |
 | `state` | [`Switch`](#shape-switch) | yes | |
 | `url` | string | yes | at most `4096` bytes |
+
+### Shape `WorkflowTimes`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of WorkflowTimes
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `median_ms` | integer | yes | `0` to `1099511627776` |
+| `name` | string | yes | at most `4096` bytes |
+| `p95_ms` | integer | yes | `0` to `1099511627776` |
+| `repaired` | integer | yes | `0` to `1099511627776` |
+| `repository` | string | yes | at most `4096` bytes |
+| `runs` | integer | yes | `0` to `1099511627776` |
+| `site` | string | yes | at most `4096` bytes |
+| `workflow` | string | yes | at most `4096` bytes |
 
 Generated by wiregen from the OpenAPI document of version `1.0`.

@@ -2,6 +2,7 @@ package view
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -179,7 +180,7 @@ func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
 				t.Fatal(err)
 			}
 			if err := v.Store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-				_, err := tx.ExecContext(ctx, `update sites set created_at = ? where web = 'https://github.com'`, now.AddDate(0, 0, -100).UnixMilli())
+				_, err := tx.ExecContext(ctx, `update sites set counted_from = ? where web = 'https://github.com'`, now.AddDate(0, 0, -100).UnixMilli())
 				return err
 			}); err != nil {
 				t.Fatal(err)
@@ -238,5 +239,99 @@ func TestASiteThatIsAwayStillCounts(t *testing.T) {
 	}
 	if p := f.Series[0].Values; len(p) != 2 || p[0] == nil || p[1] == nil || *p[0] != 111 || *p[1] != 11 {
 		t.Errorf("the pull requests = %v, want 111 and then 11", p)
+	}
+}
+
+// TestHowLongWorkflowsRun has one with enough runs, a slower one, and one with too few.
+func TestHowLongWorkflowsRun(t *testing.T) {
+	day := func(d int) int64 { return time.Date(2026, 12, d, 5, 0, 0, 0, time.UTC).UnixMilli() }
+	twenty := keep.Times{Web: "s", Repo: "a/quick", Path: "ci", Name: "CI", Repaired: 2}
+	for i := range 20 {
+		twenty.Runs = append(twenty.Runs, keep.Time{At: day(28), Took: int64(20-i) * 1000})
+	}
+	all := []keep.Times{
+		twenty,
+		{Web: "s", Repo: "a/few", Path: "ci", Runs: []keep.Time{{At: day(28), Took: 1}, {At: day(28), Took: 1}}},
+		{Web: "s", Repo: "a/slow", Path: "nightly", Name: "Nightly", Runs: []keep.Time{{At: day(28), Took: 60_000}, {At: day(30), Took: 50_000}, {At: day(30), Took: 70_000}}},
+	}
+	want := []WorkflowTimes{
+		{Site: "s", Repository: "a/slow", Workflow: "nightly", Name: "Nightly", Runs: 3, MedianMS: 60_000, P95MS: 70_000},
+		{Site: "s", Repository: "a/quick", Workflow: "ci", Name: "CI", Runs: 20, MedianMS: 10_000, P95MS: 19_000, Repaired: 2},
+	}
+	if got := workflowRows(all); !slices.Equal(got, want) {
+		t.Errorf("the workflows = %+v, want %+v", got, want)
+	}
+	bounds := []time.Time{time.UnixMilli(day(28)), time.UnixMilli(day(29)), time.UnixMilli(day(30)), time.UnixMilli(day(31))}
+	got := timeLines(all[2:], bounds)
+	if text := fmt.Sprint(got); text != "[{median [60 NaN 50]} {p95 [60 NaN 70]}]" {
+		t.Errorf("the days = %s", text)
+	}
+}
+
+// TestDaysThatAreNoLongerKeptAreNotNone keeps a week of an account that is counted for
+// long, and asks for a month.
+func TestDaysThatAreNoLongerKeptAreNotNone(t *testing.T) {
+	v := &View{Store: keep.New(storetest.DB(t, keep.Part))}
+	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com"}
+	now := time.Now()
+	if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := v.Store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err1 := tx.ExecContext(ctx, `update sites set counted_from = ?`, now.AddDate(0, 0, -100).UnixMilli())
+		_, err2 := tx.ExecContext(ctx, `update connections set created_at = ?`, now.AddDate(0, 0, -100).UnixMilli())
+		return errors.Join(err1, err2)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	repo := forge.Repo{ForgeID: 1, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main"}
+	run := forge.Run{RepoID: 1, ID: 1, Workflow: "ci", Branch: "main", Trigger: forge.TriggerOther, Verdict: forge.VerdictPassing, Started: now.AddDate(0, 0, -5), Took: time.Minute}
+	_, err := v.Store.SaveRuns(t.Context(), c.Site, now, nil)
+	err = errors.Join(err, v.Store.SaveRepositories(t.Context(), c.Site, c.ID, "me", now, []forge.Repo{repo}), v.Store.SaveRead(t.Context(), c.ID, keep.DaysOfRuns, now, true, ""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.Store.SaveRuns(t.Context(), c.Site, now, []forge.Run{run}); err != nil {
+		t.Fatal(err)
+	}
+	v.Store.KeepHistory(7 * 24 * time.Hour)
+	if err := v.Store.DropOldRuns(t.Context(), c.Site, now); err != nil {
+		t.Fatal(err)
+	}
+	for days, want := range map[StatDays]struct {
+		gaps int
+		read string
+	}{7: {0, ""}, 30: {21, "not_kept"}} {
+		f, err := v.runStats(t.Context(), httpwire.Call[none, RunStatsQuery, none, none]{Query: RunStatsQuery{Counted: Counted{Days: days}}})
+		if err != nil || len(f.Series) != 1 {
+			t.Fatalf("the chart = %+v, %v", f, err)
+		}
+		gaps, read := 0, ""
+		for _, n := range f.Series[0].Values {
+			if n == nil {
+				gaps++
+			}
+		}
+		if f.Read != nil {
+			read = f.Read.Reason
+		}
+		if gaps != want.gaps || read != want.read {
+			t.Errorf("%d days: %d gaps, %q, want %d, %q", days, gaps, read, want.gaps, want.read)
+		}
+	}
+	for workflow, want := range map[Text]int{"": 1, "ci": 1, "nightly": 0} {
+		f, err := v.timeStats(t.Context(), httpwire.Call[none, TimeStatsQuery, none, none]{Query: TimeStatsQuery{Counted: Counted{Days: 7}, Workflow: workflow}})
+		if err != nil || len(f.Series) != 2 {
+			t.Fatalf("the times of %q = %+v, %v", workflow, f, err)
+		}
+		timed := 0
+		for _, n := range f.Series[0].Values {
+			if n != nil {
+				timed++
+			}
+		}
+		if timed != want {
+			t.Errorf("%q has times on %d days, want %d", workflow, timed, want)
+		}
 	}
 }

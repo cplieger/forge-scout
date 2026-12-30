@@ -133,6 +133,8 @@ var shows = map[string][]string{
 	"capabilities.list":  {keep.ChangedConnections, keep.ChangedRepositories},
 	"stats.runs":         {keep.ChangedRuns, keep.ChangedHistory, keep.ChangedRepositories, keep.ChangedConnections},
 	"stats.repositories": {keep.ChangedRuns, keep.ChangedHistory, keep.ChangedRepositories},
+	"stats.workflows":    {keep.ChangedRuns, keep.ChangedHistory, keep.ChangedRepositories},
+	"stats.times":        {keep.ChangedRuns, keep.ChangedHistory, keep.ChangedRepositories, keep.ChangedConnections},
 	"stats.open":         {keep.ChangedHistory, keep.ChangedConnections},
 }
 

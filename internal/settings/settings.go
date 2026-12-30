@@ -161,9 +161,23 @@ type Space struct {
 	MaxMiB MiB `json:"max_mib"`
 }
 
+// HistoryDays are how many days are counted.
+type HistoryDays int
+
+// Range bounds HistoryDays: up to three years.
+func (HistoryDays) Range() (lo, hi int64) { return 7, 1096 }
+
+// History is how long the statistics reach back.
+type History struct {
+	// Runs is for how many days runs and what was open are counted. 100,000 runs take
+	// about 20 MiB.
+	Runs HistoryDays `json:"runs_days"`
+}
+
 // Values are all settings of one moment.
 type Values struct {
 	Space   Space
+	History History
 	LeftOut LeftOut
 	Log     Log
 	Reading Reading
@@ -176,6 +190,7 @@ type Settings struct {
 	leftOut *settings.Section[LeftOut]
 	log     *settings.Section[Log]
 	space   *settings.Section[Space]
+	history *settings.Section[History]
 	backups *settings.Section[backupapi.Settings]
 	now     atomic.Pointer[Values]
 	logger  *slog.Logger
@@ -193,10 +208,11 @@ func New() (*Settings, error) {
 		leftOut: &settings.Section[LeftOut]{Name: "left_out", Default: func() LeftOut { return LeftOut{Rules: Rules{}} }, Check: checkLeftOut},
 		log:     &settings.Section[Log]{Name: "log", Default: func() Log { return Log{Level: "info"} }},
 		space:   &settings.Section[Space]{Name: "store", Default: func() Space { return Space{MaxMiB: 512} }},
+		history: &settings.Section[History]{Name: "history", Default: func() History { return History{Runs: 90} }},
 		backups: backupapi.Section(),
 	}
 	var err error
-	if s.all, err = settings.New("forge-scout", &sealed.Sealer{}, s.reading, s.leftOut, s.space, s.backups, s.log); err != nil {
+	if s.all, err = settings.New("forge-scout", &sealed.Sealer{}, s.reading, s.leftOut, s.space, s.history, s.backups, s.log); err != nil {
 		return nil, fmt.Errorf("settings: %w", err)
 	}
 	return s, nil
@@ -282,8 +298,9 @@ func (s *Settings) read(ctx context.Context) error {
 		leftOut, err2 := s.leftOut.Get(ctx, tx)
 		log, err3 := s.log.Get(ctx, tx)
 		space, err4 := s.space.Get(ctx, tx)
-		v.Reading, v.LeftOut, v.Log, v.Space = reading.Value, leftOut.Value, log.Value, space.Value
-		return errors.Join(err1, err2, err3, err4)
+		history, err5 := s.history.Get(ctx, tx)
+		v.Reading, v.LeftOut, v.Log, v.Space, v.History = reading.Value, leftOut.Value, log.Value, space.Value, history.Value
+		return errors.Join(err1, err2, err3, err4, err5)
 	})
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
@@ -309,6 +326,7 @@ func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx cont
 			&settingsapi.Section[Reading, settingsapi.NoSecrets]{Section: s.reading, Title: "Reading"},
 			&settingsapi.Section[LeftOut, settingsapi.NoSecrets]{Section: s.leftOut, Title: "Left out"},
 			&settingsapi.Section[Space, settingsapi.NoSecrets]{Section: s.space, Title: "Size of the store"},
+			&settingsapi.Section[History, settingsapi.NoSecrets]{Section: s.history, Title: "History"},
 			backups.Row(),
 			&settingsapi.Section[Log, settingsapi.NoSecrets]{Section: s.log, Title: "Log"},
 		},
@@ -325,6 +343,9 @@ func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx cont
 
 // MaxBytes is how large the app's own file may grow.
 func (v *Values) MaxBytes() int64 { return int64(v.Space.MaxMiB) << 20 }
+
+// HistoryFor is how long the statistics keep what they count.
+func (v *Values) HistoryFor() time.Duration { return time.Duration(v.History.Runs) * 24 * time.Hour }
 
 // Every is the time between two rounds.
 func (v *Values) Every() time.Duration { return time.Duration(v.Reading.EveryMinutes) * time.Minute }

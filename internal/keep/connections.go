@@ -155,7 +155,8 @@ func siteOf(ctx context.Context, tx *sqlitestore.Tx, was, c *Connection) (id int
 		}
 		return id, nil
 	case was.Site == 0:
-		err = tx.QueryRowContext(ctx, `insert into sites(kind, web, created_at) values(?, ?, ?) returning id`, c.Kind, c.Web, time.Now().UnixMilli()).Scan(&id)
+		err = tx.QueryRowContext(ctx, `insert into sites(kind, web, created_at, counted_from) values(?, ?, ?, ?) returning id`,
+			c.Kind, c.Web, time.Now().UnixMilli(), RunsFrom(time.Now()).UnixMilli()).Scan(&id)
 		return id, err
 	case was.Kind != c.Kind:
 		return 0, ErrOtherSite

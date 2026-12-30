@@ -111,7 +111,7 @@ func saveRun(ctx context.Context, tx *sqlitestore.Tx, site int64, asked time.Tim
 	if err != nil || n == 0 {
 		return n, err
 	}
-	return n, countRun(ctx, tx, site, v.RepoID, v.ID)
+	return n, countRun(ctx, tx, site, v)
 }
 
 // DropRun ends a run its site no longer has.
@@ -145,7 +145,9 @@ func (s *Store) DropOldRuns(ctx context.Context, site int64, now time.Time) erro
 			exec(ctx, tx, `delete from runs as r where r.site = ?1 and (`+beganAt+` < ?2 or `+beganAt+` < ?3 and r.verdict <> 'pending'
 				and not (r.started_by = 'other' and exists(select 1 from repositories p where p.site = r.site and p.number = r.repository and `+counting+`)))`,
 				site, now.Add(-judgingLife).UnixMilli(), now.Add(-runLife).UnixMilli()),
-			exec(ctx, tx, `delete from counted_runs where started_at < ?`, now.Add(-historyEnds).UnixMilli()),
+			exec(ctx, tx, `delete from counted_runs where started_at < ?`, s.historyFrom(now)),
+			exec(ctx, tx, `update sites set counted_from = max(counted_from, ?)`, s.historyFrom(now)),
+			exec(ctx, tx, `delete from counted_workflows as w where not exists(select 1 from counted_runs h where h.workflow = w.id)`),
 			exec(ctx, tx, `delete from counted_repositories as p where not exists(select 1 from counted_runs h where h.site = p.site and h.repository = p.number)
 				and not exists(select 1 from repositories r where r.site = p.site and r.number = p.number)`),
 			changed(ctx, tx, ChangedHistory),

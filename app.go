@@ -384,6 +384,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	}
 	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
 		level.Set(v.Slog())
+		own.KeepHistory(v.HistoryFor())
 		if failed := own.Limit(context.WithoutCancel(ctx), v.MaxBytes()); failed != nil {
 			c.Logger.Error("store.limit.unset", "error", failed)
 		}

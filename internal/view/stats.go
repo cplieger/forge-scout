@@ -28,6 +28,7 @@ const codeZoneUnknown errcode.Code = "zone_unknown"
 // The numbers of the charts. Only charts have them, and /metrics serves none.
 var (
 	runsEnded = measure.NewGaugeDesc("runs_ended", "Runs that ended, by the day they began.", measure.UnitCount, nil, measure.WithExport(measure.ExportChartdata))
+	runTime   = measure.NewGaugeDesc("run_time", "How long a run on the default branch or for a version took, by the day it began.", measure.UnitSeconds, nil, measure.WithExport(measure.ExportChartdata))
 	openNow   = measure.NewGaugeDesc("open", "What was open at the end of a day.", measure.UnitCount, nil, measure.WithExport(measure.ExportChartdata))
 )
 
@@ -38,13 +39,18 @@ const (
 	// othersKey is no repository's name and no result.
 	othersKey = "(others)"
 	usualDays = 30
+	// mostDays is as long as the settings let the history be.
+	mostDays = 1096
+	// fewestTimed is how many timed runs a workflow needs for its times to say
+	// something.
+	fewestTimed = 3
 )
 
 // StatDays is how many days are counted.
 type StatDays int32
 
-// Range is up to as long as what is counted is kept.
-func (StatDays) Range() (lo, hi int64) { return 1, int64(keep.HistoryLife / (24 * time.Hour)) }
+// Range is up to as long as what is counted can be kept.
+func (StatDays) Range() (lo, hi int64) { return 1, mostDays }
 
 // Counted says which days, and whose.
 type Counted struct {
@@ -175,9 +181,12 @@ func series(of map[string][]float64, n int) []chartdata.Series {
 	return out
 }
 
-// notCountedYet is why what is counted lacks something: a connection was made later than
-// the first of the days.
-const notCountedYet = "connected_later"
+// Why what is counted lacks something: a connection was made later than the first of
+// the days, or what is older was dropped since.
+const (
+	notCountedYet = "connected_later"
+	notKept       = "not_kept"
+)
 
 // runsRead is whether the runs since first were read whole at every connection to site,
 // or at every one at all.
@@ -188,8 +197,8 @@ func (v *View) runsRead(ctx context.Context, site Text, first time.Time) (measur
 	}
 	all = slices.DeleteFunc(all, func(c keep.Connection) bool { return site != "" && !same(site, Text(c.Web)) })
 	for i := range all {
-		reads, err := v.Store.Reads(ctx, all[i].ID)
-		if err != nil {
+		var reads map[string]keep.Read
+		if reads, err = v.Store.Reads(ctx, all[i].ID); err != nil {
 			return measure.Read{}, err
 		}
 		if reads[keep.DaysOfRuns].FirstWhole.IsZero() {
@@ -198,6 +207,13 @@ func (v *View) runsRead(ctx context.Context, site Text, first time.Time) (measur
 	}
 	if slices.ContainsFunc(all, func(c keep.Connection) bool { return keep.RunsFrom(c.Created).After(first) }) {
 		return measure.Read{State: measure.ReadPartial, Reason: notCountedYet}, nil
+	}
+	from, err := v.Store.CountedFrom(ctx)
+	if err != nil {
+		return measure.Read{}, err
+	}
+	if slices.ContainsFunc(all, func(c keep.Connection) bool { return from[c.Web].After(first) }) {
+		return measure.Read{State: measure.ReadPartial, Reason: notKept}, nil
 	}
 	return measure.Read{State: measure.ReadComplete}, nil
 }
@@ -215,6 +231,7 @@ func (v *View) runStats(ctx context.Context, c httpwire.Call[none, RunStatsQuery
 	if err != nil {
 		return f, err
 	}
+	maps.DeleteFunc(from, func(web string, _ time.Time) bool { return c.Query.Site != "" && !same(c.Query.Site, Text(web)) })
 	read, err := v.runsRead(ctx, c.Query.Site, bounds[0])
 	if err != nil {
 		return f, err
@@ -230,7 +247,6 @@ func (v *View) runStats(ctx context.Context, c httpwire.Call[none, RunStatsQuery
 		}
 	}
 	lines := series(of, n)
-	maps.DeleteFunc(from, func(web string, _ time.Time) bool { return c.Query.Site != "" && !same(c.Query.Site, Text(web)) })
 	uncounted(lines, bounds, from)
 	return chartdata.NewBinsFrame(runsEnded, chartdata.AxisTime, dayBins(bounds), lines, chartdata.WithOpen(true), chartdata.WithRead(read))
 }
@@ -308,6 +324,140 @@ func repositoryRows(all []keep.Tally, takes func(*keep.Tally) bool) []Repository
 	return rows
 }
 
+// WorkflowTimes is how long the runs of a workflow took on the default branch and for
+// versions.
+type WorkflowTimes struct {
+	Site       Text `json:"site"`
+	Repository Text `json:"repository"`
+	// Workflow is its file, or its name where the site tells no file.
+	Workflow Text `json:"workflow"`
+	Name     Text `json:"name"`
+	// Runs is how many are timed. Half of them took no longer than MedianMS, and 95 of
+	// 100 no longer than P95MS.
+	Runs     Number `json:"runs"`
+	MedianMS Number `json:"median_ms"`
+	P95MS    Number `json:"p95_ms"`
+	// Repaired is how many failed first and passed once they were started again.
+	Repaired Number `json:"repaired"`
+}
+
+// WorkflowStatsQuery is a page of the workflows.
+type WorkflowStatsQuery struct {
+	Counted
+	Owner      Text `json:"owner,omitempty"`
+	Repository Text `json:"repository,omitempty"`
+	httpwire.Page
+}
+
+// TimeStatsQuery is whose runs to time.
+type TimeStatsQuery struct {
+	Counted
+	Owner      Text `json:"owner,omitempty"`
+	Repository Text `json:"repository,omitempty"`
+	Workflow   Text `json:"workflow,omitempty"`
+}
+
+// quantile is the smallest of times, in order, that q of 100 do not exceed.
+func quantile(times []int64, q int) int64 { return times[(len(times)*q+99)/100-1] }
+
+// times are the workflows of site and what of covers, with the times of the runs that
+// began between the first and the last of bounds.
+func (v *View) times(ctx context.Context, bounds []time.Time, site Text, of Of) ([]keep.Times, error) {
+	all, err := v.Store.RunTimes(ctx, bounds[0], bounds[len(bounds)-1])
+	return slices.DeleteFunc(all, func(t keep.Times) bool { return site != "" && !same(site, Text(t.Web)) || !of.covers(Text(t.Repo)) }), err
+}
+
+func (v *View) workflowStats(ctx context.Context, c httpwire.Call[none, WorkflowStatsQuery, none, none]) (l httpwire.List[WorkflowTimes], _ error) {
+	bounds, err := c.Query.bounds(time.Now())
+	if err != nil {
+		return l, err
+	}
+	all, err := v.times(ctx, bounds, c.Query.Site, Of{Owner: c.Query.Owner, Repository: c.Query.Repository})
+	if err != nil {
+		return l, err
+	}
+	return wire.Short(&c, workflowRows(all), func(r *WorkflowTimes) string {
+		return string(r.Site) + " " + string(r.Repository) + " " + string(r.Workflow)
+	})
+}
+
+// workflowRows are the workflows with enough timed runs, the slowest first.
+func workflowRows(all []keep.Times) []WorkflowTimes {
+	rows := []WorkflowTimes{}
+	for i := range all {
+		t := &all[i]
+		if len(t.Runs) < fewestTimed {
+			continue
+		}
+		took := make([]int64, len(t.Runs))
+		for j := range took {
+			took[j] = t.Runs[j].Took
+		}
+		slices.Sort(took)
+		rows = append(rows, WorkflowTimes{
+			Site: Text(t.Web), Repository: Text(t.Repo), Workflow: Text(t.Path), Name: Cut(t.Name), Runs: Number(len(took)), Repaired: Number(t.Repaired),
+			MedianMS: Number(quantile(took, 50)), P95MS: Number(quantile(took, 95)),
+		})
+	}
+	slices.SortFunc(rows, func(a, b WorkflowTimes) int {
+		return cmp.Or(cmp.Compare(b.P95MS, a.P95MS), cmp.Compare(b.MedianMS, a.MedianMS), alphabetic(a.Repository, b.Repository), alphabetic(a.Workflow, b.Workflow), alphabetic(a.Site, b.Site))
+	})
+	return rows
+}
+
+func (v *View) timeStats(ctx context.Context, c httpwire.Call[none, TimeStatsQuery, none, none]) (f chartdata.SeriesFrame, _ error) {
+	bounds, err := c.Query.bounds(time.Now())
+	if err != nil {
+		return f, err
+	}
+	all, err := v.times(ctx, bounds, c.Query.Site, Of{Owner: c.Query.Owner, Repository: c.Query.Repository})
+	if err != nil {
+		return f, err
+	}
+	read, err := v.runsRead(ctx, c.Query.Site, bounds[0])
+	if err != nil {
+		return f, err
+	}
+	if w := c.Query.Workflow; w != "" {
+		all = slices.DeleteFunc(all, func(t keep.Times) bool { return Text(t.Path) != w })
+	}
+	return chartdata.NewSeriesFrame(runTime, starts(bounds), timeLines(all, bounds), chartdata.WithOpen(true), chartdata.WithRead(read))
+}
+
+// starts are where the days between bounds begin, as a chart has them.
+func starts(bounds []time.Time) []float64 {
+	x := make([]float64, len(bounds)-1)
+	for i := range x {
+		x[i] = float64(bounds[i].UnixMilli())
+	}
+	return x
+}
+
+// timeLines are the times of each day over all runs. A day without a run is a gap.
+func timeLines(all []keep.Times, bounds []time.Time) []chartdata.Series {
+	days := make([][]int64, len(bounds)-1)
+	for i := range all {
+		for _, r := range all[i].Runs {
+			day, _ := slices.BinarySearchFunc(bounds, time.UnixMilli(r.At+1), time.Time.Compare)
+			day--
+			if day >= 0 && day < len(days) {
+				days[day] = append(days[day], r.Took)
+			}
+		}
+	}
+	lines := []chartdata.Series{{Key: "median", Values: make([]float64, len(days))}, {Key: "p95", Values: make([]float64, len(days))}}
+	for day, took := range days {
+		slices.Sort(took)
+		for i, q := range []int{50, 95} {
+			lines[i].Values[day] = math.NaN()
+			if len(took) > 0 {
+				lines[i].Values[day] = float64(quantile(took, q)) / 1000
+			}
+		}
+	}
+	return lines
+}
+
 func (v *View) openStats(ctx context.Context, c httpwire.Call[none, OpenStatsQuery, none, none]) (f chartdata.SeriesFrame, _ error) {
 	bounds, err := c.Query.bounds(time.Now())
 	if err != nil {
@@ -328,11 +478,7 @@ func (v *View) openStats(ctx context.Context, c httpwire.Call[none, OpenStatsQue
 	for i := range conns {
 		still[conns[i].Site] = true
 	}
-	x := make([]float64, len(bounds)-1)
-	for i := range x {
-		x[i] = float64(bounds[i].UnixMilli())
-	}
-	return chartdata.NewSeriesFrame(openNow, x, openLines(all, bounds, still), chartdata.WithOpen(true))
+	return chartdata.NewSeriesFrame(openNow, starts(bounds), openLines(all, bounds, still), chartdata.WithOpen(true))
 }
 
 func pullsOf(o *keep.OpenCount) int   { return o.Pulls }
@@ -399,7 +545,7 @@ func (v *View) Count(ctx context.Context, site int64) error {
 
 // stats are the calls for the charts.
 func (v *View) stats() ([]httpwire.Endpoint, []httpwire.Binding) {
-	const kept = " A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days."
+	const kept = " A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first."
 	row := func(name, path string, query, response reflect.Type, summary, description string) httpwire.Endpoint {
 		return httpwire.Endpoint{
 			Name: name, Method: http.MethodGet, Path: path, Access: wire.Right(access.RightView), Adapter: adapterName, Codes: []errcode.Code{codeZoneUnknown},
@@ -409,13 +555,19 @@ func (v *View) stats() ([]httpwire.Endpoint, []httpwire.Binding) {
 	repositories := row("stats.repositories", "/stats/repositories", reflect.TypeFor[RepositoryStatsQuery](), reflect.TypeFor[httpwire.List[RepositoryStats]](), "Count the runs of each repository",
 		"How often the workflows of each repository ran and failed, those with the most failures on the default branch first. counted_from says since when, where a site was connected later than the first day.")
 	repositories.List = true
+	workflows := row("stats.workflows", "/stats/workflows", reflect.TypeFor[WorkflowStatsQuery](), reflect.TypeFor[httpwire.List[WorkflowTimes]](), "Say how long each workflow runs",
+		"How long the runs of each workflow took on the default branch and for versions, the slowest first, and how many passed only once they were started again. One with less than three timed runs is left out. GitLab tells no times in its list of runs, so its workflows are missing.")
+	workflows.List = true
 	return []httpwire.Endpoint{
 		row("stats.runs", "/stats/runs", reflect.TypeFor[RunStatsQuery](), reflect.TypeFor[chartdata.BinsFrame](), "Count the runs day by day",
-			"A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on: a day before the first of them is a gap, and read says connected_later where one of the sites came later than the first day, and not_read_yet while the last days are still being read for the first time."),
+			"A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on: a day before the first of them is a gap, and read says connected_later where one of the sites came later than the first day, not_kept where what is older has been dropped, and not_read_yet while the last days are still being read for the first time."),
 		row("stats.open", "/stats/open", reflect.TypeFor[OpenStatsQuery](), reflect.TypeFor[chartdata.SeriesFrame](), "Count what is open day by day",
 			"A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap."),
-		repositories,
+		row("stats.times", "/stats/times", reflect.TypeFor[TimeStatsQuery](), reflect.TypeFor[chartdata.SeriesFrame](), "Say how long runs take day by day",
+			"A chart of how long the runs of a day took on the default branch and for versions: half of them no longer than median, and 95 of 100 no longer than p95. workflow is as stats.workflows has it. A day without a timed run is a gap."),
+		repositories, workflows,
 	}, []httpwire.Binding{
 		httpwire.Bind("stats.runs", v.runStats), httpwire.Bind("stats.open", v.openStats), httpwire.Bind("stats.repositories", v.repositoryStats),
+		httpwire.Bind("stats.workflows", v.workflowStats), httpwire.Bind("stats.times", v.timeStats),
 	}
 }

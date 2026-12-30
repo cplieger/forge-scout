@@ -2,7 +2,8 @@ create table sites(
   id         integer primary key autoincrement,
   kind       text not null check(kind in ('github', 'gitlab', 'gitea')),
   web        text not null unique,
-  created_at integer not null
+  created_at   integer not null,
+  counted_from integer not null
 ) strict;
 
 create table connections(
@@ -270,6 +271,15 @@ create table actions(
 ) strict;
 create index actions_by_target on actions(site, repository, kind, number, id);
 
+create table counted_workflows(
+  id         integer primary key autoincrement,
+  site       integer not null references sites on delete cascade,
+  repository integer not null,
+  path       text    not null,
+  name       text    not null,
+  unique(site, repository, path)
+) strict;
+
 create table counted_runs(
   site       integer not null references sites on delete cascade,
   repository integer not null,
@@ -277,9 +287,14 @@ create table counted_runs(
   started_at integer not null,
   verdict    text    not null,
   judges     integer not null check(judges in (0, 1)),
+  workflow   integer not null references counted_workflows on delete restrict,
+  took_ms    integer,
+  repaired   integer not null check(repaired in (0, 1)),
   primary key(site, repository, id)
 ) strict, without rowid;
 create index counted_runs_by_time on counted_runs(started_at, site, repository, verdict, judges);
+create index counted_runs_timed on counted_runs(started_at, workflow, took_ms, repaired) where judges = 1;
+create index counted_runs_by_workflow on counted_runs(workflow);
 
 create table counted_repositories(
   site   integer not null references sites on delete cascade,

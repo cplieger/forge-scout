@@ -571,11 +571,20 @@ func RunOf(v *forgeapi.Run, repo int64) forge.Run {
 	}
 	switch v.State {
 	case forgeapi.RunCompleted:
-		out.Verdict = verdictOf(v.Conclusion)
+		out.Verdict, out.Took = verdictOf(v.Conclusion), tookOf(v)
 	case forgeapi.RunWaiting:
 		out.Waiting = v.WaitingOn != forgeapi.WaitTimer
 	case forgeapi.RunUnknown:
 		out.Verdict = forge.VerdictUnknown
 	}
 	return out
+}
+
+// tookOf is how long the latest attempt of v ran, which has ended. GitHub tells no
+// end, but when it last changed, and that is its end.
+func tookOf(v *forgeapi.Run) time.Duration {
+	if v.Duration > 0 || v.StartedAt.IsZero() {
+		return v.Duration
+	}
+	return max(0, cmp.Or(v.FinishedAt, v.UpdatedAt).Sub(v.StartedAt))
 }

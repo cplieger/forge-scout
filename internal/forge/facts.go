@@ -205,8 +205,10 @@ type Run struct {
 	Trigger  Trigger
 	// Verdict is VerdictPending while the run has not ended.
 	Verdict Verdict
-	RepoID  int64
-	ID      int64
+	// Took is how long the latest attempt ran, zero where the site does not say.
+	Took   time.Duration
+	RepoID int64
+	ID     int64
 	// Waiting is a run that goes on only after a person did something, so not
 	// one that waits for a timer.
 	Waiting bool

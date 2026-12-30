@@ -93,6 +93,9 @@ func TestARunIsCountedOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("without the repository", restarted)
+	drop(300)
+	check("with no word on how long", restarted)
+	s.KeepHistory(90 * 24 * time.Hour)
 	drop(91)
 	check("91 days on", restarted)
 	drop(92)
@@ -161,6 +164,7 @@ func TestTheRunsOfWhatGoesAreCountedStill(t *testing.T) {
 // takes it away, and waits until nothing of it is counted.
 func TestWhatIsGoneIsCountedUnderItsLastName(t *testing.T) {
 	s, site, first, _ := store(t)
+	s.KeepHistory(90 * 24 * time.Hour)
 	app(t, s, site, first)
 	if _, err := s.SaveRuns(t.Context(), site, at(1), []forge.Run{ran(1, "main", forge.VerdictFailing, forge.TriggerOther)}); err != nil {
 		t.Fatal(err)
@@ -199,10 +203,91 @@ func TestWhatIsGoneIsCountedUnderItsLastName(t *testing.T) {
 	}
 }
 
+// TestHowLongRunsTook times runs, one of which fails, is started again and passes, and
+// keeps the history for a week alone.
+func TestHowLongRunsTook(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	const pass, fail, pending = forge.VerdictPassing, forge.VerdictFailing, forge.VerdictPending
+	save := func(minute int, r forge.Run, took time.Duration) {
+		t.Helper()
+		r.Started, r.Took = at(minute), took
+		if _, err := s.SaveRuns(t.Context(), site, at(minute), []forge.Run{r}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(10, ran(1, "main", pass, forge.TriggerOther), 3*time.Minute)
+	save(11, ran(2, "main", fail, forge.TriggerOther), time.Minute)
+	save(12, ran(2, "main", pending, forge.TriggerOther), 0)
+	save(13, ran(2, "main", pass, forge.TriggerOther), 2*time.Minute)
+	save(14, ran(3, "main", pass, forge.TriggerOther), 0)
+	save(15, ran(4, "next", pass, forge.TriggerPullRequest), time.Hour)
+	save(16, ran(5, "v1.2.3", pass, forge.TriggerOther), 4*time.Minute)
+	save(17, ran(6, "v1.2.3", fail, forge.TriggerOther), 5*time.Minute)
+	save(18, ran(6, "v1.2.3", fail, forge.TriggerOther), 6*time.Minute)
+	save(19, ran(6, "v1.2.3", pass, forge.TriggerOther), 7*time.Minute)
+	save(20, ran(6, "v1.2.3", pass, forge.TriggerOther), 8*time.Minute)
+	times := func(from, to int) []keep.Times {
+		t.Helper()
+		all, err := s.RunTimes(t.Context(), at(from), at(to))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}
+	all := times(0, 60)
+	if len(all) != 1 || all[0].Repo != "me/app" || all[0].Web != "https://github.com" || all[0].Path != "ci.yaml" || all[0].Name != "ci" || all[0].Repaired != 2 {
+		t.Fatalf("the times = %+v, want those of one workflow with two runs repaired", all)
+	}
+	var took []time.Duration
+	for _, r := range all[0].Runs {
+		took = append(took, time.Duration(r.Took)*time.Millisecond)
+	}
+	slices.Sort(took)
+	if want := []time.Duration{2 * time.Minute, 3 * time.Minute, 4 * time.Minute, 8 * time.Minute}; !slices.Equal(took, want) {
+		t.Errorf("the runs took %v, want %v", took, want)
+	}
+	if all = times(12, 14); len(all) != 1 || len(all[0].Runs) != 1 || all[0].Runs[0].At != at(13).UnixMilli() {
+		t.Errorf("between two times: %+v, want the one that began there", all)
+	}
+	from := func() time.Time {
+		t.Helper()
+		all, err := s.CountedFrom(t.Context())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all["https://github.com"]
+	}
+	if got := from(); !got.Equal(keep.RunsFrom(time.Now())) {
+		t.Errorf("at first runs are counted from %v", got)
+	}
+	s.KeepHistory(7 * 24 * time.Hour)
+	for _, tc := range []struct{ day, want int }{{8, 1}, {9, 0}} {
+		if err := s.DropOldRuns(t.Context(), site, at(tc.day*daysOf)); err != nil {
+			t.Fatal(err)
+		}
+		if all = times(0, 60); len(all) != tc.want {
+			t.Errorf("%d days on: %+v, want %d workflows", tc.day, all, tc.want)
+		}
+	}
+	// What was dropped does not come back when more is kept later.
+	later := time.Now().AddDate(0, 0, 100)
+	for _, days := range []int{7, 365} {
+		s.KeepHistory(time.Duration(days) * 24 * time.Hour)
+		if err := s.DropOldRuns(t.Context(), site, later); err != nil {
+			t.Fatal(err)
+		}
+		if got, want := from(), later.Add(-8*24*time.Hour-time.Hour); got.Sub(want).Abs() > time.Second {
+			t.Errorf("with %d days kept runs are counted from %v, want %v", days, got, want)
+		}
+	}
+}
+
 // TestTheLastCountOfAQuarterOfAnHourStays counts what is open twice in one and once in
 // the next, and again 92 days later.
 func TestTheLastCountOfAQuarterOfAnHourStays(t *testing.T) {
 	s, site, _, _ := store(t)
+	s.KeepHistory(90 * 24 * time.Hour)
 	counts := func(all ...keep.OpenCount) (kept []keep.OpenCount) {
 		t.Helper()
 		for i := range all {

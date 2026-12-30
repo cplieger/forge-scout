@@ -269,6 +269,9 @@ func TestAFileThatCannotBeReadIsNamed(t *testing.T) {
 	if state, err := a.own.State(ctx); err != nil || state.MaxBytes != 512<<20 {
 		t.Errorf("the store may have %d bytes, %v, want the 512 MiB of the settings", state.MaxBytes, err)
 	}
+	if kept := a.own.History(); kept != 90*24*time.Hour {
+		t.Errorf("the statistics are kept for %v, want the 90 days of the settings", kept)
+	}
 	undo := storetest.FailReads(t, a.files.Own, errors.New("the disk is gone"))
 	all, things, err := a.watch.All(t.Context())
 	if err != nil || len(all) != 1 || all[0].Code != "store_unavailable" || all[0].ID != "forge-scout" || len(things["file"]) != 2 {

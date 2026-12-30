@@ -2,6 +2,7 @@ package sites
 
 import (
 	"testing"
+	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forgeapi/v3"
@@ -26,6 +27,26 @@ func TestARobotNeverHasTheLastWord(t *testing.T) {
 	for want, r := range map[string]*Reader{"Tidy": {}, "her": {Robot: func(login string) bool { return login == "Tidy" }}} {
 		if w := r.lastWord(words, false); w == nil || w.By != want {
 			t.Errorf("the last word = %+v, want %s's", w, want)
+		}
+	}
+}
+
+// TestHowLongARunTook takes what each site tells of it.
+func TestHowLongARunTook(t *testing.T) {
+	at := func(minute int) time.Time { return time.Date(2026, 12, 30, 8, minute, 0, 0, time.UTC) }
+	for name, tc := range map[string]struct {
+		run  forgeapi.Run
+		want time.Duration
+	}{
+		"GitHub, by its last change":   {forgeapi.Run{State: forgeapi.RunCompleted, StartedAt: at(1), UpdatedAt: at(5)}, 4 * time.Minute},
+		"Gitea, by its end":            {forgeapi.Run{State: forgeapi.RunCompleted, StartedAt: at(1), FinishedAt: at(3), UpdatedAt: at(50)}, 2 * time.Minute},
+		"a site that says it":          {forgeapi.Run{State: forgeapi.RunCompleted, StartedAt: at(1), FinishedAt: at(3), Duration: time.Second}, time.Second},
+		"GitLab's list, with no start": {forgeapi.Run{State: forgeapi.RunCompleted, CreatedAt: at(1), UpdatedAt: at(5)}, 0},
+		"a clock that went back":       {forgeapi.Run{State: forgeapi.RunCompleted, StartedAt: at(5), UpdatedAt: at(1)}, 0},
+		"one that still runs":          {forgeapi.Run{State: forgeapi.RunInProgress, StartedAt: at(1), UpdatedAt: at(5)}, 0},
+	} {
+		if got := RunOf(&tc.run, 1).Took; got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
 	}
 }

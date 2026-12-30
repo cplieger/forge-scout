@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/go/core/errcode"
@@ -151,6 +152,10 @@ func TestOnlyWhatCountsIsReadAnew(t *testing.T) {
 			_, err := s.space.Change(ctx, tx, "kim", func(v *Space) error { v.MaxMiB = 1024; return nil })
 			return err
 		}},
+		"history": {save: func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := s.history.Change(ctx, tx, "kim", func(v *History) error { v.Runs = 365; return nil })
+			return err
+		}},
 		"left out": {counts: true, save: func(ctx context.Context, tx *sqlitestore.Tx) error {
 			_, err := s.leftOut.Change(ctx, tx, "kim", func(v *LeftOut) error {
 				v.Rules = Rules{{Kind: Any, Draft: EitherWay, Author: "x"}}
@@ -165,6 +170,9 @@ func TestOnlyWhatCountsIsReadAnew(t *testing.T) {
 		if counts := <-heard; counts != step.counts {
 			t.Errorf("%s: counts %v, want %v", name, counts, step.counts)
 		}
+	}
+	if d := s.Now().HistoryFor(); d != 365*24*time.Hour {
+		t.Errorf("the history reaches %v back, want a year", d)
 	}
 	if n := s.Now().MaxBytes(); n != 1<<30 {
 		t.Errorf("the store may have %d bytes, want a GiB", n)

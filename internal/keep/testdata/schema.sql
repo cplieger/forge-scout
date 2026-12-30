@@ -62,8 +62,19 @@ CREATE TABLE counted_runs(
   started_at integer not null,
   verdict    text    not null,
   judges     integer not null check(judges in (0, 1)),
+  workflow   integer not null references counted_workflows on delete restrict,
+  took_ms    integer,
+  repaired   integer not null check(repaired in (0, 1)),
   primary key(site, repository, id)
 ) strict, without rowid;
+CREATE TABLE counted_workflows(
+  id         integer primary key autoincrement,
+  site       integer not null references sites on delete cascade,
+  repository integer not null,
+  path       text    not null,
+  name       text    not null,
+  unique(site, repository, path)
+) strict;
 CREATE TABLE ended(
   site     integer not null references sites on delete cascade,
   repo_ref text    not null,
@@ -240,7 +251,8 @@ CREATE TABLE sites(
   id         integer primary key autoincrement,
   kind       text not null check(kind in ('github', 'gitlab', 'gitea')),
   web        text not null unique,
-  created_at integer not null
+  created_at   integer not null,
+  counted_from integer not null
 ) strict;
 CREATE TABLE steps(
   batch  integer not null references batches(id) on delete cascade,
@@ -298,6 +310,8 @@ CREATE TABLE workflows(
 CREATE INDEX actions_by_target on actions(site, repository, kind, number, id);
 CREATE INDEX connections_by_site on connections(site);
 CREATE INDEX counted_runs_by_time on counted_runs(started_at, site, repository, verdict, judges);
+CREATE INDEX counted_runs_by_workflow on counted_runs(workflow);
+CREATE INDEX counted_runs_timed on counted_runs(started_at, workflow, took_ms, repaired) where judges = 1;
 CREATE INDEX items_by_repository on items(site, repo_number);
 CREATE INDEX kept_by_item on kept(item);
 CREATE INDEX kept_quiet on kept(connection) where quiet > 0;

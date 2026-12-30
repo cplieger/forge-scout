@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="7c053450f79ed618">
+<meta name="document-digest" content="1c48bd400a314c5d">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -212,6 +212,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opSettingsBackupsSaveCheck"><code>POST /api/settings/backups/check</code> settings.backups.save.check</a></li>
 <li><a href="#opSettingsChanges"><code>GET /api/settings/changes</code> settings.changes</a></li>
 <li><a href="#opSettingsExport"><code>GET /api/settings/export</code> settings.export</a></li>
+<li><a href="#opSettingsHistoryGet"><code>GET /api/settings/history</code> settings.history.get</a></li>
+<li><a href="#opSettingsHistorySave"><code>PUT /api/settings/history</code> settings.history.save</a></li>
+<li><a href="#opSettingsHistorySaveCheck"><code>POST /api/settings/history/check</code> settings.history.save.check</a></li>
 <li><a href="#opSettingsImport"><code>POST /api/settings/import</code> settings.import</a></li>
 <li><a href="#opSettingsLeftOutGet"><code>GET /api/settings/left_out</code> settings.left_out.get</a></li>
 <li><a href="#opSettingsLeftOutSave"><code>PUT /api/settings/left_out</code> settings.left_out.save</a></li>
@@ -233,6 +236,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opStatsOpen"><code>GET /api/stats/open</code> stats.open</a></li>
 <li><a href="#opStatsRepositories"><code>GET /api/stats/repositories</code> stats.repositories</a></li>
 <li><a href="#opStatsRuns"><code>GET /api/stats/runs</code> stats.runs</a></li>
+<li><a href="#opStatsTimes"><code>GET /api/stats/times</code> stats.times</a></li>
+<li><a href="#opStatsWorkflows"><code>GET /api/stats/workflows</code> stats.workflows</a></li>
 </ul>
 </li>
 <li><a href="#areaStatus">Area <code>status</code></a>
@@ -326,6 +331,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeFrameRef">Shape <code>FrameRef</code></a></li>
 <li><a href="#shapeFrameSeries">Shape <code>FrameSeries</code></a></li>
 <li><a href="#shapeFrameType">Shape <code>FrameType</code></a></li>
+<li><a href="#shapeHistory">Shape <code>History</code></a></li>
+<li><a href="#shapeHistoryInput">Shape <code>HistoryInput</code></a></li>
 <li><a href="#shapeImported">Shape <code>Imported</code></a></li>
 <li><a href="#shapeItem">Shape <code>Item</code></a></li>
 <li><a href="#shapeItemState">Shape <code>ItemState</code></a></li>
@@ -357,6 +364,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListRepositoryStats">Shape <code>List_RepositoryStats</code></a></li>
 <li><a href="#shapeListRun">Shape <code>List_Run</code></a></li>
 <li><a href="#shapeListWorkflow">Shape <code>List_Workflow</code></a></li>
+<li><a href="#shapeListWorkflowTimes">Shape <code>List_WorkflowTimes</code></a></li>
 <li><a href="#shapeListsWord">Shape <code>ListsWord</code></a></li>
 <li><a href="#shapeLog">Shape <code>Log</code></a></li>
 <li><a href="#shapeLogInput">Shape <code>LogInput</code></a></li>
@@ -413,6 +421,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSaveRequestRequest">Shape <code>SaveRequest_Request</code></a></li>
 <li><a href="#shapeSaveResult">Shape <code>SaveResult</code></a></li>
 <li><a href="#shapeSaveBackupSettingsNoSecrets">Shape <code>Save_BackupSettings_NoSecrets</code></a></li>
+<li><a href="#shapeSaveHistoryNoSecrets">Shape <code>Save_History_NoSecrets</code></a></li>
 <li><a href="#shapeSaveLeftOutNoSecrets">Shape <code>Save_LeftOut_NoSecrets</code></a></li>
 <li><a href="#shapeSaveLogNoSecrets">Shape <code>Save_Log_NoSecrets</code></a></li>
 <li><a href="#shapeSaveReadingNoSecrets">Shape <code>Save_Reading_NoSecrets</code></a></li>
@@ -446,6 +455,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeVerb">Shape <code>Verb</code></a></li>
 <li><a href="#shapeVersionAnswer">Shape <code>VersionAnswer</code></a></li>
 <li><a href="#shapeViewBackupSettings">Shape <code>View_BackupSettings</code></a></li>
+<li><a href="#shapeViewHistory">Shape <code>View_History</code></a></li>
 <li><a href="#shapeViewLeftOut">Shape <code>View_LeftOut</code></a></li>
 <li><a href="#shapeViewLog">Shape <code>View_Log</code></a></li>
 <li><a href="#shapeViewReading">Shape <code>View_Reading</code></a></li>
@@ -453,6 +463,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeWaiting">Shape <code>Waiting</code></a></li>
 <li><a href="#shapeWhy">Shape <code>Why</code></a></li>
 <li><a href="#shapeWorkflow">Shape <code>Workflow</code></a></li>
+<li><a href="#shapeWorkflowTimes">Shape <code>WorkflowTimes</code></a></li>
 </ul>
 </li>
 </ul>
@@ -3947,6 +3958,162 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
 </tbody>
 </table>
+<h3 id="opSettingsHistoryGet"><code>GET /api/settings/history</code> settings.history.get</h3>
+<p>Read the settings History</p>
+<p>Answers the section as it is, with the tag for its next save. Of each secret it says how it is, never what it is.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>settingsapi</code></dd>
+</dl>
+<table>
+<caption>Answers of settings.history.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeViewHistory"><code>View_History</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of settings.history.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSettingsHistorySave"><code>PUT /api/settings/history</code> settings.history.save</h3>
+<p>Save the settings History</p>
+<p>Saves the section whole and answers it as it is then. A secret that is left out or empty stays, and clear removes one.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>settingsapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> a client sends it again by itself, with the same tag</dd>
+<dt>Check</dt>
+<dd><a href="#opSettingsHistorySaveCheck"><code>settings.history.save.check</code></a> takes the same request, changes nothing and says what this call would refuse</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSaveHistoryNoSecrets"><code>Save_History_NoSecrets</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of settings.history.save</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>If-Match</code></td><td>header</td><td>yes</td><td>string</td><td></td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of settings.history.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeViewHistory"><code>View_History</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of settings.history.save</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>if_match_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>428 Precondition Required</td><td><a href="#errors"><code>if_match_required</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opSettingsHistorySaveCheck"><code>POST /api/settings/history/check</code> settings.history.save.check</h3>
+<p>Check settings.history.save</p>
+<p>Takes what settings.history.save takes and saves nothing. It answers which fields that call would refuse, which values cannot be chosen now, and what it warns of.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>settings</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>settings</code> or <code>key</code> (HTTP bearer) with scope <code>settings</code></dd>
+<dt>Adapter</dt>
+<dd><code>settingsapi</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeSaveHistoryNoSecrets"><code>Save_History_NoSecrets</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of settings.history.save.check</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of settings.history.save.check</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeChecked"><code>Checked</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of settings.history.save.check</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>412 Precondition Failed</td><td><a href="#errors"><code>stale_version</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>secret_in_the_open</code></a>, <a href="#errors"><code>settings_file_foreign</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>outcome_unknown</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_damaged</code></a>, <a href="#errors"><code>store_unavailable</code></a></td></tr>
+<tr><td>507 Insufficient Storage</td><td><a href="#errors"><code>store_full</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opSettingsImport"><code>POST /api/settings/import</code> settings.import</h3>
 <p>Bring a file of settings in</p>
 <p>Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered. A field that is refused is named by its section, such as mail.port. It asks for the right of each section.</p>
@@ -4673,7 +4840,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The runs and what is open, day by day, as charts take them.</p>
 <h3 id="opStatsOpen"><code>GET /api/stats/open</code> stats.open</h3>
 <p>Count what is open day by day</p>
-<p>A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.</p>
+<p>A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -4688,7 +4855,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>90</code></td><td></td></tr>
+<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>1096</code></td><td></td></tr>
 <tr><td><code>zone</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
 <tr><td><code>site</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
 </tbody>
@@ -4719,7 +4886,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opStatsRepositories"><code>GET /api/stats/repositories</code> stats.repositories</h3>
 <p>Count the runs of each repository</p>
-<p>How often the workflows of each repository ran and failed, those with the most failures on the default branch first. counted_from says since when, where a site was connected later than the first day. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.</p>
+<p>How often the workflows of each repository ran and failed, those with the most failures on the default branch first. counted_from says since when, where a site was connected later than the first day. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -4734,7 +4901,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
 </thead>
 <tbody>
-<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>90</code></td><td></td></tr>
+<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>1096</code></td><td></td></tr>
 <tr><td><code>zone</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
 <tr><td><code>site</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
 <tr><td><code>owner</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
@@ -4769,7 +4936,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opStatsRuns"><code>GET /api/stats/runs</code> stats.runs</h3>
 <p>Count the runs day by day</p>
-<p>A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on: a day before the first of them is a gap, and read says connected_later where one of the sites came later than the first day, and not_read_yet while the last days are still being read for the first time. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for 90 days.</p>
+<p>A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on: a day before the first of them is a gap, and read says connected_later where one of the sites came later than the first day, not_kept where what is older has been dropped, and not_read_yet while the last days are still being read for the first time. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -4786,7 +4953,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>by</code></td><td>query</td><td>no</td><td><a href="#shapeSplitBy"><code>SplitBy</code></a></td><td></td><td></td></tr>
 <tr><td><code>result</code></td><td>query</td><td>no</td><td>array of <a href="#shapeResult"><code>Result</code></a></td><td><code>0</code> to <code>20</code> items; one name=value per element</td><td></td></tr>
-<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>90</code></td><td></td></tr>
+<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>1096</code></td><td></td></tr>
 <tr><td><code>zone</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
 <tr><td><code>site</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
 <tr><td><code>owner</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
@@ -4815,6 +4982,106 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opStatsTimes"><code>GET /api/stats/times</code> stats.times</h3>
+<p>Say how long runs take day by day</p>
+<p>A chart of how long the runs of a day took on the default branch and for versions: half of them no longer than median, and 95 of 100 no longer than p95. workflow is as stats.workflows has it. A day without a timed run is a gap. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Adapter</dt>
+<dd><code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of stats.times</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>1096</code></td><td></td></tr>
+<tr><td><code>zone</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>site</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>owner</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>workflow</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of stats.times</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeSeriesFrame"><code>SeriesFrame</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of stats.times</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>zone_unknown</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opStatsWorkflows"><code>GET /api/stats/workflows</code> stats.workflows</h3>
+<p>Say how long each workflow runs</p>
+<p>How long the runs of each workflow took on the default branch and for versions, the slowest first, and how many passed only once they were started again. One with less than three timed runs is left out. GitLab tells no times in its list of runs, so its workflows are missing. A day begins at midnight in zone, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Adapter</dt>
+<dd><code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of stats.workflows</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>days</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>1096</code></td><td></td></tr>
+<tr><td><code>zone</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>site</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>owner</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>repository</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>4096</code> bytes</td><td></td></tr>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of stats.workflows</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListWorkflowTimes"><code>List_WorkflowTimes</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of stats.workflows</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>zone_unknown</code></a>, <a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
 </tbody>
 </table>
 </section>
@@ -6109,6 +6376,28 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeFrameType">Shape <code>FrameType</code></h3>
 <p>Type: one of <code>&#34;series&#34;</code>, <code>&#34;bins&#34;</code>, <code>&#34;categories&#34;</code>, <code>&#34;boxes&#34;</code>, <code>&#34;points&#34;</code>, <code>&#34;grid&#34;</code>, <code>&#34;calendar&#34;</code>, <code>&#34;tree&#34;</code>, <code>&#34;flow&#34;</code>, <code>&#34;events&#34;</code>, <code>&#34;states&#34;</code>, <code>&#34;value&#34;</code></p>
+<h3 id="shapeHistory">Shape <code>History</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of History</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>runs_days</code></td><td>integer</td><td>yes</td><td><code>7</code> to <code>1096</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeHistoryInput">Shape <code>HistoryInput</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of HistoryInput</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>runs_days</code></td><td>integer</td><td>yes</td><td><code>7</code> to <code>1096</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeImported">Shape <code>Imported</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -6497,6 +6786,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>items</code></td><td>array of <a href="#shapeWorkflow"><code>Workflow</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
+<h3 id="shapeListWorkflowTimes">Shape <code>List_WorkflowTimes</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_WorkflowTimes</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeWorkflowTimes"><code>WorkflowTimes</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 <tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
@@ -7132,6 +7436,19 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>value</code></td><td><a href="#shapeBackupSettingsInput"><code>BackupSettingsInput</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeSaveHistoryNoSecrets">Shape <code>Save_History_NoSecrets</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of Save_History_NoSecrets</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>clear</code></td><td>array of string or null</td><td>no</td><td></td></tr>
+<tr><td><code>secrets</code></td><td><a href="#shapeNoSecrets"><code>NoSecrets</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>value</code></td><td><a href="#shapeHistoryInput"><code>HistoryInput</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeSaveLeftOutNoSecrets">Shape <code>Save_LeftOut_NoSecrets</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -7421,6 +7738,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>value</code></td><td><a href="#shapeBackupSettings"><code>BackupSettings</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeViewHistory">Shape <code>View_History</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of View_History</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>invalid</code></td><td>array of <a href="#shapeFault"><code>Fault</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>offered</code></td><td><a href="#shapeHistory"><code>History</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>saved</code></td><td><a href="#shapeSaved"><code>Saved</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>secrets</code></td><td>map of string to <a href="#shapeSecretState"><code>SecretState</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>value</code></td><td><a href="#shapeHistory"><code>History</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeViewLeftOut">Shape <code>View_LeftOut</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -7522,6 +7855,24 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>site</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 <tr><td><code>state</code></td><td><a href="#shapeSwitch"><code>Switch</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeWorkflowTimes">Shape <code>WorkflowTimes</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of WorkflowTimes</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>median_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>name</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>p95_ms</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>repaired</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>repository</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>runs</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>site</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>workflow</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 </tbody>
 </table>
 </section>
