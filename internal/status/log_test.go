@@ -1,0 +1,116 @@
+package status_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+	"testing"
+	"testing/synctest"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/connections"
+	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/status"
+	"github.com/cplieger/go/apptest/alertrules"
+	"github.com/cplieger/go/core/slogx"
+)
+
+// followed is what a watch writes while each of steps holds for some minutes, one text
+// for each line.
+func followed(t *testing.T, handler func(*bytes.Buffer) slog.Handler, steps ...func(f *status.Facts) error) (lines []string) {
+	t.Helper()
+	synctest.Test(t, func(t *testing.T) {
+		var log bytes.Buffer
+		step := steps[0]
+		w := &status.Watch{Read: func(context.Context) (*status.Facts, error) { f := &status.Facts{}; return f, step(f) }}
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); w.Follow(ctx, slog.New(handler(&log))) }()
+		time.Sleep(30 * time.Second) // so that each step begins between two looks
+		for _, step = range steps {
+			time.Sleep(4 * time.Minute)
+			synctest.Wait()
+		}
+		stop()
+		<-done
+		lines = strings.Split(strings.TrimSpace(log.String()), "\n")
+	})
+	return lines
+}
+
+// TestWhatIsWrongIsWritten has a file closed for twelve and a half minutes, for some of
+// which nobody can look, then a list cut for four, then nothing wrong.
+func TestWhatIsWrongIsWritten(t *testing.T) {
+	closed := func(f *status.Facts) error { f.Closed = []string{"accounts"}; return nil }
+	cut := func(f *status.Facts) error {
+		d := connections.Doc{ID: "home", Token: connections.CredentialSet}
+		d.Reading.State = connections.StatePartial
+		f.Connections = []connections.Doc{d}
+		return nil
+	}
+	lines := followed(t, func(b *bytes.Buffer) slog.Handler { return slog.NewJSONHandler(b, nil) },
+		closed, func(*status.Facts) error { return errors.New("no") }, closed, cut, func(*status.Facts) error { return nil })
+	got := make([]string, len(lines))
+	for i, l := range lines {
+		var v struct {
+			Level, Msg, Code, ID, Stood string
+			Active, Problems, Warnings  int
+		}
+		if err := json.Unmarshal([]byte(l), &v); err != nil {
+			t.Fatal(err)
+		}
+		if got[i] = fmt.Sprint(v.Level, " ", v.Msg, " ", v.Problems, v.Warnings); v.Msg == "status.condition" {
+			got[i] = strings.TrimSpace(fmt.Sprint(v.Level, " ", v.Code, " ", v.ID, " ", v.Active, " ", v.Stood))
+		}
+	}
+	want := []string{
+		"ERROR store_unavailable accounts 1 0s", "INFO status.look 1 0",
+		"ERROR store_unavailable accounts 1 10m0s", "INFO status.look 1 0",
+		"WARN connection_partial home 1 0s", "INFO store_unavailable accounts 0 13m0s",
+		"INFO connection_partial home 0 4m0s", "INFO status.look 0 0",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("the log says\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// TestTheLogRulesReadWhatIsWritten holds each rule for Loki to the lines of a watch.
+func TestTheLogRulesReadWhatIsWritten(t *testing.T) {
+	lines := followed(t, func(b *bytes.Buffer) slog.Handler {
+		h, _ := slogx.NewHandler(slogx.Options{Format: slogx.JSON, Output: b})
+		return h
+	}, func(f *status.Facts) error {
+		d := connections.Doc{ID: "home", Token: connections.CredentialSet}
+		d.Reading.State = connections.StatePartial
+		f.Closed, f.Connections = []string{"accounts"}, []connections.Doc{d}
+		f.Readings = []poll.Reading{{Connection: "work", Deadline: time.Now().Add(-time.Hour)}}
+		return nil
+	})
+	alertrules.CheckLogQL(t, "../../alerts", alertrules.LogQL{
+		Lines: lines, Codes: status.Codes, Alternative: true,
+		Released: map[string]string{"ForgeScoutDown": "", "ForgeScoutProblem": "", "ForgeScoutWarning": "", "ForgeScoutReadingStalled": "", "ForgeScoutScanDegraded": "ForgeScoutProblem", "ForgeScoutScanStalled": "ForgeScoutReadingStalled"},
+	})
+}
+
+// TestBothFilesOfRulesReadTheSameCodes compares the lists of codes in the rules for a
+// metric store and in those for Loki.
+func TestBothFilesOfRulesReadTheSameCodes(t *testing.T) {
+	codes := func(file, open, end string) map[string]string {
+		all := map[string]string{}
+		for _, r := range alertrules.Load(t, "../../alerts/"+file) {
+			if _, list, ok := strings.Cut(r.Expr, open); ok {
+				all[r.Alert], _, _ = strings.Cut(list, end)
+			}
+		}
+		return all
+	}
+	metric, log := codes("promql.yaml", `code=~"`, `"`), codes("logql.yaml", "code=~`", "`")
+	if len(metric) != 2 || fmt.Sprint(metric) != fmt.Sprint(log) {
+		t.Errorf("the rules for metrics read %v, and those for the log %v", metric, log)
+	}
+}

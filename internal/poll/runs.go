@@ -2,6 +2,7 @@ package poll
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"time"
 
@@ -9,6 +10,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 const (
@@ -45,11 +47,9 @@ func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.
 	}
 	asks := runsAsks(inAnyOrder(repos), since, now)
 	for i, l := range c.Reader.Runs(ctx, asks) {
-		n, err := c.Store.SaveRuns(ctx, c.Site, l.Asked, l.Rows)
-		if err != nil {
+		if err := c.saveRuns(ctx, told, l.Asked, l.Rows, &l.Cut); err != nil {
 			return nil, err
 		}
-		told.Runs += n
 		if err := c.read(ctx, told, keep.RunsOf(l.Of), l.Asked, l.Whole(), l.Cut); err != nil {
 			return nil, err
 		}
@@ -63,6 +63,21 @@ func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.
 		}
 	}
 	return asks, nil
+}
+
+// storeFull is why a list is not whole for which the store has no room.
+const storeFull = "store_full"
+
+// saveRuns saves rows. Where the store has no room for them it sets cut, and the round
+// goes on.
+func (c *Connection) saveRuns(ctx context.Context, told *Told, asked time.Time, rows []forge.Run, cut *string) error {
+	n, err := c.Store.SaveRuns(ctx, c.Site, asked, rows)
+	told.Runs += n
+	if errors.Is(err, sqlitestore.ErrFull) {
+		*cut = storeFull
+		return nil
+	}
+	return err
 }
 
 func runsAsks(repos []forge.Repo, since map[int64]time.Time, now time.Time) []sites.RunsAsk {
@@ -108,7 +123,7 @@ func (c *Connection) mattering(ctx context.Context, now time.Time, asks []sites.
 	}
 	branches := map[int64][]string{}
 	for i := range asks {
-		branches[asks[i].Repo.ForgeID] = []string{asks[i].Repo.DefaultBranch}
+		branches[asks[i].Repo.ForgeID] = asks[i].Repo.Counting()
 	}
 	known, err := c.Store.Known(ctx, c.ID)
 	if err != nil {
@@ -157,9 +172,7 @@ func (c *Connection) saveAsked(ctx context.Context, told *Told, answers []sites.
 		case a.Gone:
 			err = c.Store.DropRun(ctx, c.Site, a.Ask.Repo.ForgeID, a.Ask.ID)
 		case a.Reason == "":
-			var n int64
-			n, err = c.Store.SaveRuns(ctx, c.Site, a.Asked, []forge.Run{a.Run})
-			told.Runs += n
+			err = c.saveRuns(ctx, told, a.Asked, []forge.Run{a.Run}, new(string))
 		}
 		if err != nil {
 			return err

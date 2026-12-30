@@ -27,9 +27,6 @@ const (
 	backups = "backups"
 )
 
-// maxBytes is how large the app's own file may grow.
-const maxBytes = 512 << 20
-
 // Files are the open files. One that does not open leaves the other usable.
 type Files struct {
 	Own, Accounts *sqlitestore.DB // nil where the file does not open
@@ -66,12 +63,7 @@ func Open(ctx context.Context, data, version string, logger *slog.Logger, more .
 	if err != nil {
 		return nil, fmt.Errorf("store: %w", err)
 	}
-	f.Accounts = f.open(Accounts)
-	if f.Own = f.open(Own); f.Own != nil {
-		if err := f.Own.Limit(ctx, maxBytes); err != nil {
-			return nil, errors.Join(fmt.Errorf("store: %w", err), f.Close(context.WithoutCancel(ctx)))
-		}
-	}
+	f.Accounts, f.Own = f.open(Accounts), f.open(Own)
 	return f, nil
 }
 

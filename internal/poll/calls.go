@@ -34,7 +34,7 @@ type RefreshRequest struct {
 func (r *Rounds) Calls() *httpwire.Adapter {
 	const name = "refresh"
 	return &httpwire.Adapter{
-		Name: name,
+		Name: name, Watch: r.watch,
 		Specs: map[errcode.Code]httpwire.Spec{
 			codeTooSoon: {Status: http.StatusTooManyRequests, RetryAfter: allAgain, Remediation: "Wait as long as Retry-After says: the last refresh has just begun.", NoEffect: true},
 		},

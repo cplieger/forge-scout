@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	_ "time/tzdata" // the image has no zones of its own
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -61,7 +62,7 @@ func (c *Counted) bounds(now time.Time) ([]time.Time, error) {
 	if err != nil || c.Zone == "Local" {
 		return nil, &httpwire.Error{Code: codeZoneUnknown, Message: "there is no time zone of this name"}
 	}
-	return lastDays(now, zone, int(cmp.Or(c.Days, usualDays))), nil
+	return chartdata.LastDays(now, zone, int(cmp.Or(c.Days, usualDays))), nil
 }
 
 // SplitBy is what the runs of a day are told apart by.
@@ -174,13 +175,13 @@ func series(of map[string][]float64, n int) []chartdata.Series {
 	return out
 }
 
-// notCountedYet is why what is counted lacks something: a site was connected later than
+// notCountedYet is why what is counted lacks something: a connection was made later than
 // the first of the days.
 const notCountedYet = "connected_later"
 
 // runsRead is whether the runs since first were read whole at every connection to site,
 // or at every one at all.
-func (v *View) runsRead(ctx context.Context, site Text, first time.Time, from map[string]time.Time) (measure.Read, error) {
+func (v *View) runsRead(ctx context.Context, site Text, first time.Time) (measure.Read, error) {
 	all, err := v.Store.Connections(ctx)
 	if err != nil {
 		return measure.Read{}, err
@@ -195,7 +196,7 @@ func (v *View) runsRead(ctx context.Context, site Text, first time.Time, from ma
 			return measure.Read{State: measure.ReadPartial, Reason: string(notReadYet)}, nil
 		}
 	}
-	if slices.ContainsFunc(all, func(c keep.Connection) bool { return from[c.Web].After(first) }) {
+	if slices.ContainsFunc(all, func(c keep.Connection) bool { return keep.RunsFrom(c.Created).After(first) }) {
 		return measure.Read{State: measure.ReadPartial, Reason: notCountedYet}, nil
 	}
 	return measure.Read{State: measure.ReadComplete}, nil
@@ -214,7 +215,7 @@ func (v *View) runStats(ctx context.Context, c httpwire.Call[none, RunStatsQuery
 	if err != nil {
 		return f, err
 	}
-	read, err := v.runsRead(ctx, c.Query.Site, bounds[0], from)
+	read, err := v.runsRead(ctx, c.Query.Site, bounds[0])
 	if err != nil {
 		return f, err
 	}

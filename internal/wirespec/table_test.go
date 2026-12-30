@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
+	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 // table is forge-scout's own calls.
@@ -45,7 +46,7 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{}).Calls(), choices, (&act.Service{}).Calls())...)
+	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{Store: keep.New(storetest.DB(t, keep.Part))}).Calls(), choices, (&act.Service{}).Calls())...)
 }
 
 // TestWhoMayCallWhat sends every call as every kind of caller: nobody, people and

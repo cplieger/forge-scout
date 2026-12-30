@@ -185,6 +185,8 @@ CREATE TABLE repositories(
   ref            text    not null,
   path           text    not null,
   default_branch text    not null,
+  branches       text    not null,
+  branches_at    integer,
   methods        text    not null,
   url            text    not null,
   archived       integer not null check(archived in (0, 1)),

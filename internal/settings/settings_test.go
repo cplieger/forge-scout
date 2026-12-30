@@ -3,6 +3,7 @@ package settings
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -81,6 +82,18 @@ func TestWhichRepositoriesAreNotRead(t *testing.T) {
 	}
 }
 
+func TestWhichBranchesCount(t *testing.T) {
+	v := &Values{Reading: Reading{Branches: Branches{{Branch: "main"}, {Repository: "Me/App", Branch: "next"}, {Repository: "me/other", Branch: "old"}}}}
+	for path, want := range map[string][]string{"me/app": {"main", "next"}, "me/other": {"main", "old"}, "x/y": {"main"}} {
+		if got := v.Branches(path); !slices.Equal(got, want) {
+			t.Errorf("of %s %q count, want %q", path, got, want)
+		}
+	}
+	if got := (&Values{}).Branches("me/app"); len(got) != 0 {
+		t.Errorf("without a choice %q count", got)
+	}
+}
+
 type refused map[string]errcode.Code
 
 func (r refused) Refuse(path string, code errcode.Code, _ ...string) { r[path] = code }
@@ -92,8 +105,11 @@ func TestWhatASaveRefuses(t *testing.T) {
 	var _ settings.Findings = refused{}
 	got := refused{}
 	checkLeftOut(got, rules(Rule{}, Rule{Kind: Pull}, Rule{Title: "a\nb"}, Rule{Title: " "}).LeftOut)
-	checkReading(got, Reading{Robots: Texts{"bot", "", "a\tb", " bot"}})
-	want := refused{"rules[0]": errcode.FieldRequired, "rules[2].title": errcode.FieldMalformed, "robots[1]": errcode.FieldMalformed, "robots[2]": errcode.FieldMalformed, "robots[3]": errcode.FieldMalformed, "rules[3].title": errcode.FieldMalformed}
+	checkReading(got, Reading{Robots: Texts{"bot", "", "a\tb", " bot"}, Branches: Branches{{Branch: "release/1"}, {Repository: "me/app"}, {Repository: "me/app\n", Branch: "two words"}}})
+	want := refused{
+		"rules[0]": errcode.FieldRequired, "rules[2].title": errcode.FieldMalformed, "robots[1]": errcode.FieldMalformed, "robots[2]": errcode.FieldMalformed, "robots[3]": errcode.FieldMalformed, "rules[3].title": errcode.FieldMalformed,
+		"branches[1].branch": errcode.FieldRequired, "branches[2].branch": errcode.FieldMalformed, "branches[2].repository": errcode.FieldMalformed,
+	}
 	for path, code := range want {
 		if got[path] != code {
 			t.Errorf("%s is refused as %q, want %q", path, got[path], code)
@@ -131,6 +147,10 @@ func TestOnlyWhatCountsIsReadAnew(t *testing.T) {
 			_, err := s.reading.Change(ctx, tx, "kim", func(v *Reading) error { v.IdleDays = 7; return nil })
 			return err
 		}},
+		"store": {counts: true, save: func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := s.space.Change(ctx, tx, "kim", func(v *Space) error { v.MaxMiB = 1024; return nil })
+			return err
+		}},
 		"left out": {counts: true, save: func(ctx context.Context, tx *sqlitestore.Tx) error {
 			_, err := s.leftOut.Change(ctx, tx, "kim", func(v *LeftOut) error {
 				v.Rules = Rules{{Kind: Any, Draft: EitherWay, Author: "x"}}
@@ -145,5 +165,8 @@ func TestOnlyWhatCountsIsReadAnew(t *testing.T) {
 		if counts := <-heard; counts != step.counts {
 			t.Errorf("%s: counts %v, want %v", name, counts, step.counts)
 		}
+	}
+	if n := s.Now().MaxBytes(); n != 1<<30 {
+		t.Errorf("the store may have %d bytes, want a GiB", n)
 	}
 }

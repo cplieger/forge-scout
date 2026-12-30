@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire"
 )
 
@@ -61,8 +62,8 @@ func (v *View) Calls() *httpwire.Adapter {
 	rows, calls = append(rows, charts...), append(calls, drawn...)
 	seen := wire.Right(access.RightView)
 	seen.Class, seen.Schemes = httpwire.Session, seen.Schemes[:1]
-	return &httpwire.Adapter{
-		Name: adapterName,
+	a := &httpwire.Adapter{
+		Name: adapterName, Watch: v.watch,
 		Specs: map[errcode.Code]httpwire.Spec{
 			codeNeedUnknown: {Status: http.StatusNotFound, Remediation: "Read needs.list again: this reason is gone, or holds for something newer.", NoEffect: true},
 			codeZoneUnknown: {Status: http.StatusBadRequest, Remediation: "Name a zone as Europe/Paris does.", NoEffect: true},
@@ -107,6 +108,42 @@ func (v *View) Calls() *httpwire.Adapter {
 			httpwire.Bind("needs.list", v.needs), httpwire.Bind("needs.mute", v.mute), httpwire.Bind("needs.unmute", v.unmute), httpwire.Bind("needs.seen", v.seen),
 		),
 	}
+	for i := range a.Endpoints {
+		a.Endpoints[i].Changes = shows[a.Endpoints[i].Name]
+	}
+	return a
+}
+
+// shows are the lists each read depends on.
+var shows = map[string][]string{
+	"needs.list": {
+		keep.ChangedWaiting, keep.ChangedMutes, keep.ChangedMarks, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedRuns,
+		keep.ChangedWorkflows, keep.ChangedFindings, keep.ChangedRepositories, wire.ListSettings,
+	},
+	"status.get": {
+		keep.ChangedWaiting, keep.ChangedMutes, keep.ChangedMarks, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings,
+	},
+	"pulls.list":         {keep.ChangedPulls, keep.ChangedWaiting, keep.ChangedRepositories, wire.ListSettings},
+	"issues.list":        {keep.ChangedIssues, keep.ChangedWaiting, keep.ChangedRepositories, wire.ListSettings},
+	"runs.list":          {keep.ChangedRuns, keep.ChangedRepositories},
+	"workflows.list":     {keep.ChangedWorkflows, keep.ChangedRuns, keep.ChangedWaiting, keep.ChangedRepositories},
+	"findings.list":      {keep.ChangedFindings, keep.ChangedRepositories},
+	"repositories.list":  {keep.ChangedRepositories, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedFindings},
+	"owners.list":        {keep.ChangedRepositories, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedFindings},
+	"capabilities.list":  {keep.ChangedConnections, keep.ChangedRepositories},
+	"stats.runs":         {keep.ChangedRuns, keep.ChangedHistory, keep.ChangedRepositories, keep.ChangedConnections},
+	"stats.repositories": {keep.ChangedRuns, keep.ChangedHistory, keep.ChangedRepositories},
+	"stats.open":         {keep.ChangedHistory, keep.ChangedConnections},
+}
+
+// watch has moved called for each list that a save changed, until stop. A setting
+// holds a moment after its save, so its own list is told of by the settings.
+func (v *View) watch(moved func(list string, persons ...string)) (stop func()) {
+	return v.Store.DB().OnSaved(func(all []sqlitestore.Change) {
+		for i := range all {
+			moved(all[i].Kind)
+		}
+	})
 }
 
 func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none, none]) (l Needs, _ error) {

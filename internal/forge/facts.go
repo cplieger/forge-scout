@@ -3,6 +3,7 @@ package forge
 import (
 	"fmt"
 	"regexp"
+	"strings"
 	"time"
 )
 
@@ -84,7 +85,10 @@ type Repo struct {
 	Ref string
 	// Methods are the [MergeMethods] it allows, with a blank between two. It is
 	// empty where the site names none.
-	Methods  string
+	Methods string
+	// Branches are those that a person wants to count beside the default one, each on
+	// a line of its own.
+	Branches string
 	ForgeID  int64
 	Archived bool
 	// LeftOut is one that a person does not want to read.
@@ -101,6 +105,11 @@ var MergeMethods = []string{"merge", "squash", "rebase", "rebase-merge", "fast-f
 // Unread reports a repository whose items, runs and findings are not read: the
 // site refuses every action in an archived one.
 func (r *Repo) Unread() bool { return r.Archived || r.LeftOut }
+
+// Counting are the branches on which a failed workflow is a failure.
+func (r *Repo) Counting() []string {
+	return append([]string{r.DefaultBranch}, strings.Fields(r.Branches)...)
+}
 
 // Word is who wrote last on an item, robots left out, By empty where nobody
 // did.

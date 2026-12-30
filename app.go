@@ -6,9 +6,11 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net/http"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/cplieger/access/accesswire"
@@ -76,6 +78,12 @@ var errLost = errors.New("nobody knows how a save ended, so forge-scout ends and
 // app is everything that runs.
 type app struct {
 	files  *store.Files
+	faults faults
+	// own is the app's own file with its tables, or nil where one does not open.
+	own    *keep.Store
+	logger *slog.Logger
+	// lines is the API, or nil where the accounts do not open.
+	lines  *httpwire.API
 	status *health.Status
 	ports  *server.Ports
 	// rounds is nil where a file of the store does not open.
@@ -92,10 +100,7 @@ type app struct {
 func (a *app) run(ctx context.Context) error {
 	ctx, end := context.WithCancelCause(ctx)
 	defer end(nil)
-	for _, db := range []*sqlitestore.DB{a.files.Accounts, a.files.Own} {
-		if db == nil {
-			continue
-		}
+	for _, db := range a.stores() {
 		go func() {
 			select {
 			case <-db.Stopped():
@@ -104,11 +109,25 @@ func (a *app) run(ctx context.Context) error {
 			}
 		}()
 	}
-	err := errors.Join(a.ports.Run(ctx, a.status.BeginDrain), a.close(ctx))
+	err := errors.Join(a.ports.Run(ctx, a.drain), a.close(ctx))
 	if errors.Is(context.Cause(ctx), errLost) {
 		return errors.Join(errLost, err)
 	}
 	return err
+}
+
+// drain says that forge-scout stops, and ends what the ports would wait for: the pages
+// that listen.
+func (a *app) drain(ctx context.Context) {
+	a.status.BeginDrain()
+	if a.lines == nil {
+		return
+	}
+	ctx, cancel := context.WithTimeout(ctx, closeWait)
+	defer cancel()
+	if err := a.lines.Shutdown(ctx); err != nil {
+		a.logger.Warn("app.lines.open", "error", err)
+	}
 }
 
 // close ends everything in the opposite order of its start.
@@ -130,7 +149,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &app{status: health.NewStatus(health.WithLogger(p.logger))}
+	a := &app{status: health.NewStatus(health.WithLogger(p.logger)), logger: p.logger}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, a.close(ctx))
@@ -173,6 +192,8 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	a.admin(ctx, e.dataDir, p.logger)
+	a.runs(ctx, "a check of the files", a.check)
+	a.runs(ctx, "a look at what is wrong", func(ctx context.Context) error { a.watch.Follow(ctx, p.logger); return nil })
 	if a.rounds != nil {
 		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
 	}
@@ -256,7 +277,8 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	}
 	var calls []*httpwire.Adapter
 	if files.Own != nil {
-		if calls, err = a.reading(ctx, c, keep.New(files.Own), keys, chosen, level, guard); err != nil {
+		a.own = keep.New(files.Own)
+		if calls, err = a.reading(ctx, c, a.own, keys, chosen, level, guard); err != nil {
 			return nil, err
 		}
 	}
@@ -267,6 +289,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	if err != nil {
 		return nil, err
 	}
+	a.lines = api
 	names := api.Table().CredentialNames()
 	names.Cookies = append(names.Cookies, accounts.CookieNames()...)
 	c.Credentials = func() httpserver.CredentialNames { return names }
@@ -307,6 +330,9 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	}
 	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
 		level.Set(v.Slog())
+		if failed := own.Limit(context.WithoutCancel(ctx), v.MaxBytes()); failed != nil {
+			c.Logger.Error("store.limit.unset", "error", failed)
+		}
 		if counts {
 			a.rounds.Rejudge(context.WithoutCancel(ctx))
 			a.rounds.Refresh(0)
@@ -356,29 +382,100 @@ func (a *app) runs(ctx context.Context, what string, run func(ctx context.Contex
 
 // facts are what a condition can come from. A file that cannot be read is one of them.
 func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts, error) {
-	f := &status.Facts{Files: map[string]sqlitestore.State{}, Certs: new(certs.Facts())}
+	f := &status.Facts{Files: map[string]sqlitestore.State{}, Certs: new(certs.Facts()), Readings: a.readings()}
 	for _, b := range a.files.Broken() {
 		f.Closed = append(f.Closed, b.File)
 	}
-	for name, db := range map[string]*sqlitestore.DB{store.Accounts: a.files.Accounts, store.Own: a.files.Own} {
-		if db == nil {
-			continue
+	unread := map[string]error{}
+	for name, db := range a.stores() {
+		look := db.State
+		if name == store.Own && a.own != nil {
+			look = a.own.State // which knows the limit a person chose
 		}
-		state, err := db.State(ctx)
-		if err != nil {
-			f.Unread(name)
-			continue
+		state, err := look(ctx)
+		if unread[name] = err; err == nil {
+			f.Files[name] = state
 		}
-		f.Files[name] = state
 	}
 	if a.sites != nil {
 		all, err := a.sites.Docs(ctx)
-		if err != nil {
-			f.Unread(store.Own)
-		}
-		f.Connections = all
+		f.Connections, unread[store.Own] = all, errors.Join(unread[store.Own], err)
 	}
-	return f, ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	for name, err := range unread {
+		if a.faults.told(a.logger, name, "read", err) {
+			f.Unread(name)
+		}
+	}
+	return f, nil
+}
+
+// stores are the open files by their names.
+func (a *app) stores() map[string]*sqlitestore.DB {
+	all := map[string]*sqlitestore.DB{store.Accounts: a.files.Accounts, store.Own: a.files.Own}
+	maps.DeleteFunc(all, func(_ string, db *sqlitestore.DB) bool { return db == nil })
+	return all
+}
+
+// faults are the files that cannot be read, by what found that out.
+type faults struct {
+	of map[[2]string]bool
+	mu sync.Mutex
+}
+
+// told keeps that a look at file ended with err, which stands in the log once, and
+// reports whether any look finds the file at fault.
+func (f *faults) told(logger *slog.Logger, file, look string, err error) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	at := [2]string{file, look}
+	if err != nil && !f.of[at] {
+		logger.Error("store.file.unread", "file", file, "look", look, "error", err)
+	}
+	if f.of == nil {
+		f.of = map[[2]string]bool{}
+	}
+	f.of[at] = err != nil
+	for k, bad := range f.of {
+		if bad && k[0] == file {
+			return true
+		}
+	}
+	return false
+}
+
+const (
+	// checkEvery is how often the accounts are read whole. Nothing else notices
+	// that a page of them is damaged and nobody can sign in.
+	checkEvery = 5 * time.Minute
+	// ownCheck is how many of these checks lie between two of the app's own file, which
+	// is large. Every round reads much of it anyway.
+	ownCheck = int(24 * time.Hour / checkEvery)
+)
+
+// check reads the files whole again and again until ctx ends.
+func (a *app) check(ctx context.Context) error {
+	for n := 0; ; n++ {
+		for name, db := range a.stores() {
+			if name == store.Own && n%ownCheck != 1 {
+				continue
+			}
+			problems, err := db.Check(ctx)
+			if len(problems) > 0 {
+				err = errors.New(problems[0])
+			}
+			if ctx.Err() == nil {
+				a.faults.told(a.logger, name, "check", err)
+			}
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(checkEvery):
+		}
+	}
 }
 
 // readings are when each connection was read, and by when it is read again.
@@ -391,7 +488,7 @@ func (a *app) readings() []poll.Reading {
 
 // choicesOf is what of the settings v concerns the reading.
 func choicesOf(v *settings.Values) poll.Choices {
-	return poll.Choices{Unread: v.Repository, Robot: v.Robot, Every: v.Every(), IdleAfter: v.IdleAfter(), ForksFindings: v.Reading.ForksFindings}
+	return poll.Choices{Unread: v.Repository, Branches: v.Branches, Robot: v.Robot, Every: v.Every(), IdleAfter: v.IdleAfter(), ForksFindings: v.Reading.ForksFindings}
 }
 
 // caller is the person behind a request, or whose key it carries.

@@ -193,3 +193,53 @@ func TestAnOldRunStartedAgainIsFoundOnceADay(t *testing.T) {
 		t.Errorf("RunWalks = %v, %v, want not before %v", after, err, walks)
 	}
 }
+
+// TestABranchThatAPersonNames has a workflow fail on two branches beside the default
+// one, of which a person names one and later none.
+func TestABranchThatAPersonNames(t *testing.T) {
+	f, c := home(t)
+	var named []string
+	c.Branches = func(path string) []string {
+		if path != "me/app" {
+			return nil
+		}
+		return named
+	}
+	fails := func(id int64, branch, workflow string) {
+		now := time.Now()
+		f.Actions.AddRun(&githubtest.WorkflowRun{
+			Repo: "me/app", RepoID: 11, ID: id, RunNumber: id, WorkflowID: 5, Path: workflow, Name: "ci", HeadBranch: branch,
+			HeadSHA: "a1", Event: "push", Status: "completed", Conclusion: "failure", CreatedAt: now, UpdatedAt: now,
+		})
+	}
+	step := func(what string, minute int, want ...string) {
+		t.Helper()
+		_, all := turn(t, c, minute)
+		got := []string{}
+		for i := range all {
+			got = append(got, all[i].Branch+" "+all[i].Workflow)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %q wait, want %q", what, got, want)
+		}
+	}
+	step("at first", 1)
+	fails(1, "next", ci)
+	fails(2, "release/1", ci)
+	step("while none is named", 2)
+	named = []string{"next", "old"}
+	step("with the one named", 3, "next "+ci)
+	const other = ".github/workflows/other.yaml"
+	fails(3, "next", other)
+	step("after another failure there", 4, "next "+ci, "next "+other)
+	// An ended run of a branch that counts is kept as long as a failure can last.
+	if err := c.Store.DropOldRuns(t.Context(), c.Site, time.Now().Add(20*24*time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := c.Store.Runs(t.Context()); err != nil || len(all) != 2 {
+		t.Errorf("20 days later %d runs are kept, %v, want the two of the named branch", len(all), err)
+	}
+	named = nil
+	step("with none named again", 5)
+}

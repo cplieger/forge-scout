@@ -129,7 +129,7 @@ func (s *Store) AllRepositories(ctx context.Context) ([]ListedRepository, error)
 	return read(ctx, s, func(r *sql.Rows) (v ListedRepository, err error) {
 		v.Repo, err = scanRepository(r, &v.Site, &v.Web, &v.Pulls, &v.Issues, &v.Findings)
 		return v, err
-	}, `select r.number, r.ref, r.path, r.default_branch, r.methods, r.url, r.archived, r.left_out, r.fork, r.private, max(o.owner), coalesce(min(nullif(o.push, 0)), 0), r.site, s.web,
+	}, `select r.number, r.ref, r.path, r.default_branch, r.branches, r.methods, r.url, r.archived, r.left_out, r.fork, r.private, max(o.owner), coalesce(min(nullif(o.push, 0)), 0), r.site, s.web,
 			(select count(*) from items i where i.site = r.site and i.repo_number = r.number and i.kind = 'pull_request'),
 			(select count(*) from items i where i.site = r.site and i.repo_number = r.number and i.kind = 'issue'),
 			(select count(*) from findings f where f.site = r.site and f.repository = r.number)

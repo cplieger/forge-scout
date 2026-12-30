@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"encoding/json"
 	"fmt"
 	"log/slog"
@@ -508,6 +509,12 @@ func TestASettingHoldsAtOnce(t *testing.T) {
 	if a := save("left_out", rule(nil)); a.status != http.StatusBadRequest || !strings.Contains(a.body, "rules[0]") {
 		t.Errorf("a rule that leaves out everything = %d %s", a.status, a.body)
 	}
+	if a := save("store", m{"max_mib": 15}); a.status != http.StatusBadRequest {
+		t.Errorf("a store of 15 MiB = %d %s", a.status, a.body)
+	}
+	if a := save("store", m{"max_mib": 16}); a.status != http.StatusOK {
+		t.Errorf("a store of 16 MiB = %d %s", a.status, a.body)
+	}
 	if a := save("log", m{"level": "warn"}); a.status != http.StatusOK {
 		t.Fatalf("the log = %d %s", a.status, a.body)
 	}
@@ -582,4 +589,95 @@ func TestAMuteOutlivesARule(t *testing.T) {
 		save()
 		wait("without the rule on "+name, 0, 1)
 	}
+}
+
+// TestAPageHearsOfAChange holds the line of the live lists open while a rule, a mute
+// and a round change what is listed, and while forge-scout ends.
+func TestAPageHearsOfAChange(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	f, web := hub(t, "me", 1)
+	f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "hers", Author: "her", AuthorType: "User", State: "open", CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	var needs struct{ Items []struct{ ID, Mark string } }
+	for deadline := time.Now().Add(20 * time.Second); len(needs.Items) == 0 || p.connection(t, "home").Reading.State != "current"; time.Sleep(20 * time.Millisecond) {
+		if p.do(t, http.MethodGet, "/needs", nil, &needs); time.Now().After(deadline) {
+			t.Fatal("nothing waits")
+		}
+	}
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+p.https+"/api/lists/live?kind=settings&kind=mutes&kind=connections&kind=other", http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	maps.Copy(req.Header, p.header)
+	words, ended := make(chan map[string]string), make(chan struct{})
+	go func() {
+		defer close(ended)
+		resp, err := p.client.Do(req)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		defer resp.Body.Close()
+		for lines := bufio.NewScanner(resp.Body); lines.Scan(); {
+			if data, ok := strings.CutPrefix(lines.Text(), "data: "); ok {
+				var word struct{ At map[string]string }
+				_ = json.Unmarshal([]byte(data), &word)
+				words <- word.At
+			}
+		}
+	}()
+	hear := func() map[string]string {
+		t.Helper()
+		select {
+		case at := <-words:
+			return at
+		case <-time.After(20 * time.Second):
+			t.Fatal("the line says nothing")
+			return nil
+		}
+	}
+	at := hear()
+	if len(at) != 3 || at["settings"] == "" || at["mutes"] == "" || at["connections"] == "" {
+		t.Fatalf("the line begins with %v", at)
+	}
+	var tag struct{ Tag string }
+	p.do(t, http.MethodGet, "/settings/left_out", nil, &tag)
+	for _, tc := range []struct {
+		list, path string
+		change     func() *answer
+	}{
+		{"mutes", "/needs", func() *answer {
+			return p.do(t, http.MethodPost, "/needs/mute", m{"id": needs.Items[0].ID, "mark": needs.Items[0].Mark}, nil)
+		}},
+		{"settings", "/issues", func() *answer {
+			rule := m{"kind": "any", "owner": "", "repository": "", "author": "her", "label": "", "title": "", "draft": "either"}
+			return p.do(t, http.MethodPut, "/settings/left_out", m{"value": m{"rules": []m{rule}}}, nil, "If-Match", `"`+tag.Tag+`"`)
+		}},
+		{"connections", "/connections", func() *answer { return p.do(t, http.MethodPost, "/connections/refresh", m{}, nil) }},
+	} {
+		if a := tc.change(); a.status/100 != 2 {
+			t.Fatalf("%s = %d %s", tc.list, a.status, a.body)
+		}
+		was := at[tc.list]
+		for at = hear(); at[tc.list] == was; at = hear() {
+		}
+		var list struct{ Total int }
+		a := p.do(t, http.MethodGet, tc.path, nil, &list)
+		if !strings.Contains(a.header.Get("List-Version"), tc.list+`="`) || tc.list == "settings" && list.Total != 0 {
+			t.Errorf("%s = %d rows of %s, want the change in it", tc.path, list.Total, a.header.Get("List-Version"))
+		}
+	}
+	go func() {
+		for range words { // what else moves
+		}
+	}()
+	began := time.Now()
+	if code := p.stop(t); code != 0 || time.Since(began) > 5*time.Second {
+		t.Errorf("forge-scout ended with %d after %v", code, time.Since(began))
+	}
+	<-ended
+	close(words)
 }

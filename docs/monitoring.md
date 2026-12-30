@@ -7,7 +7,7 @@ forge-scout serves a metrics page and ships alert rules for Prometheus. The rule
 | You run | You get | You set up |
 | --- | --- | --- |
 | Prometheus, Mimir or VictoriaMetrics, with Alertmanager | Alerts, `up` and the series below | A scrape of the ops port as job `forge-scout`, and `alerts/promql.yaml` |
-| Loki and Alertmanager, without a metric store | No alerts yet | An uptime prober on `/healthz` |
+| Loki and Alertmanager, without a metric store | The same alerts, from the log | The container's logs in Loki, the log level at `info`, and `alerts/logql.yaml` |
 | Grafana-managed alerting only | The same rules, imported into Grafana | A Prometheus data source and the rules |
 | Docker or Unraid only | The status in forge-scout, and Docker health | An uptime prober on `/healthz`, or something that watches Docker health |
 
@@ -38,11 +38,12 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | `connection_token_lost` | The stored token does not open, because the key file is another one | Put the old key file back, or connect the site again |
 | `connection_unread` | Nothing can be read at a site, so what you see of it is old | Check that the site answers. If the reason is `store_unavailable`, the site is not why: read the log. forge-scout tries again by itself |
 | `connection_allowance_used` | forge-scout used half of what the site allows your account in an hour | Nothing. Reading goes on when the hour is over, and what you press still goes through |
+| `connection_stalled` | A reading of a connection does not end, so what you see of it is old. forge-scout hangs | Restart forge-scout. The log shows what came last |
 | `connection_partial` | Some lists of a site did not come whole at the last try, so something can be missing. What the site does not offer at all is not counted | Read the log for the list and the reason. forge-scout tries again by itself |
 | `connection_without_encryption` | An address of a site begins with `http://`, so the token is sent in the clear | Give the site a certificate and connect it by `https://` |
 | `store_unavailable` | A file of the store does not open or cannot be read. `/api/status` cannot answer then, so only the metric says it | Read the log for the cause. If the file is damaged, restore the newest backup |
 | `store_saves_failing` | The disk has refused every save for two minutes or longer | Check the disk and who may write to the data folder |
-| `store_limit_reached` | A file of the store is full and takes no more | Leave out repositories you do not need |
+| `store_limit_reached` | A file of the store has reached its limit. New runs are no longer kept, everything else goes on | Give the store more room in the settings, or leave out repositories you do not need |
 | `store_limit_near` | A file of the store holds more than four fifths of its limit | The same, before it is full |
 | `store_disk_low` | The disk has less room than the file is large | Free some room |
 | `store_log_long` | The log of a file does not get shorter | Check whether the disk is slow, then restart forge-scout |
@@ -53,7 +54,10 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 
 ## Alerting
 
-Load [`alerts/promql.yaml`](../alerts/promql.yaml) as [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) describes.
+Load one of the two files, never both, or each alert comes twice:
+
+- [`alerts/promql.yaml`](../alerts/promql.yaml) for a metric store, as [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) describes.
+- [`alerts/logql.yaml`](../alerts/logql.yaml) for Loki's ruler, as [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) describes. It reads two lines that forge-scout writes every ten minutes, so it needs the log level `info` in the settings.
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
@@ -71,7 +75,7 @@ Two conditions have no alert. `connection_allowance_used` ends by itself within 
 | `/healthz` | `GET`, `HEAD` | 29241 (`OPS_LISTEN_ADDR`) | none. `ALLOWED_HOSTS` applies, and loopback is always let in | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
 | `/metrics` | `GET` | the same port | none. Keep the port on your network | Prometheus text format |
 
-**What healthy means.** The listeners serve, every file of the store opened, no reading hangs, and forge-scout is not starting or stopping. A site that does not answer never makes forge-scout unhealthy: it is the condition `connection_unread`. If nobody can know whether the disk kept a save, forge-scout ends itself with exit code 1. The next start finds the file whole, so give the container a restart policy such as `unless-stopped`.
+**What healthy means.** The listeners serve, every file of the store opened, no reading hangs, and forge-scout is not starting or stopping. A site that does not answer never makes forge-scout unhealthy: it is the condition `connection_unread`. If nobody can know whether the disk kept a save, forge-scout ends itself with exit code 1. The next start finds the file whole, so give the container a restart policy such as `unless-stopped`. Where the disk keeps failing, forge-scout ends again and again and is up in between, which none of these rules notices. The [container rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#container-rules) of the shared guide have one for restart loops.
 
 **Docker health.** The image checks itself every 30 seconds with `forge-scout health`, which reads `/healthz` on loopback. Docker marks the container unhealthy after 3 failures. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container.
 
@@ -80,7 +84,7 @@ Two conditions have no alert. `connection_allowance_used` ends by itself within 
 | You run | A dead app | A wedged app |
 | --- | --- | --- |
 | Prometheus with these rules | `ForgeScoutDown` | `ForgeScoutReadingStalled` |
-| Loki only | An uptime prober on `/healthz` | The same |
+| Loki with these rules | `ForgeScoutDown`, after 35 minutes. An uptime prober on `/healthz` is faster | `ForgeScoutReadingStalled` |
 | Docker or Unraid only | An uptime prober on `/healthz`, or something that watches Docker health | The same |
 
 **Probing from outside.** Check `GET http://<host>:29241/healthz` and pass on status 200 only. Do not match the body. Use a 5-second timeout, check every 60 seconds and alert after 3 failures. Address forge-scout by its IP address or by a name in `ALLOWED_HOSTS`, or it refuses the request with a 403. A Kubernetes liveness probe that must ignore readiness uses a `tcpSocket` probe on the port.

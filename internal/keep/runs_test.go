@@ -3,8 +3,11 @@ package keep_test
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"reflect"
 	"slices"
+	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -188,5 +191,37 @@ func TestARunStartedAgainKeepsHowItWent(t *testing.T) {
 		if !slices.Equal(got, step.want) || !all[len(all)-1].Started.Equal(r.Started) || len(all) == 2 && !all[0].Started.Before(r.Started) {
 			t.Errorf("step %d: %+v, want the attempts %v", i, all, step.want)
 		}
+	}
+}
+
+// TestAFullStoreTakesNoMoreRuns gives the file a limit it has reached. What a person
+// changes still goes in, and with more room the runs do too.
+func TestAFullStoreTakesNoMoreRuns(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	limit := func(bytes int64) {
+		t.Helper()
+		if err := s.Limit(t.Context(), bytes); err != nil {
+			t.Fatal(err)
+		}
+		if state, err := s.State(t.Context()); err != nil || state.MaxBytes != bytes || slices.Contains(state.Conditions(), sqlitestore.CondFull) != (bytes == 64<<10) {
+			t.Errorf("with %d bytes the file is %+v, %v", bytes, state, err)
+		}
+	}
+	runs := []forge.Run{ran(1, "main", forge.VerdictPassing, forge.TriggerOther)}
+	limit(64 << 10)
+	if _, err := s.SaveRuns(t.Context(), site, at(1), runs); !errors.Is(err, sqlitestore.ErrFull) {
+		t.Errorf("SaveRuns = %v, want it refused", err)
+	}
+	many := make([]forge.Repo, 500)
+	for i := range many {
+		many[i] = forge.Repo{ForgeID: int64(100 + i), Ref: "v1." + strconv.Itoa(i), Path: "me/" + strings.Repeat("long", 50) + strconv.Itoa(i), Owner: "me"}
+	}
+	if err := s.SaveRepositories(t.Context(), site, first, "me", at(1), many); err != nil {
+		t.Errorf("what else is stored = %v", err)
+	}
+	limit(64 << 20)
+	if n, err := s.SaveRuns(t.Context(), site, at(1), runs); err != nil || n != 1 {
+		t.Errorf("with more room SaveRuns = %d, %v", n, err)
 	}
 }

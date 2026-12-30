@@ -108,7 +108,10 @@ func (s *Service) do(ctx context.Context, what string, find func(ctx context.Con
 		}
 		return keep.Action{}, &httpwire.Error{Code: codeSiteUnreachable, Reason: busy, Message: "an earlier action still runs"}
 	}
-	if err := errors.Join(s.write(ctx), s.Store.Interrupted(ctx)); err != nil {
+	if err := s.write(ctx); err != nil {
+		return keep.Action{}, err // before anything calls these ends unknown
+	}
+	if err := s.Store.Interrupted(ctx); err != nil {
 		return keep.Action{}, err
 	}
 	j, err := find(ctx)

@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/cplieger/access"
@@ -65,7 +66,23 @@ type Reading struct {
 	ForksFindings bool `json:"forks_findings"`
 	// Robots are accounts that count as robots although their site does not say so.
 	Robots Texts `json:"robots"`
+	// Branches are those on which a failed workflow counts beside the default one of
+	// each repository.
+	Branches Branches `json:"branches"`
 }
+
+// Branch is a branch that counts.
+type Branch struct {
+	// Repository is a whole path, or empty for each repository that has the branch.
+	Repository Text `json:"repository"`
+	Branch     Text `json:"branch"`
+}
+
+// Branches are several.
+type Branches []Branch
+
+// Count bounds the list.
+func (Branches) Count() (lo, hi int) { return 0, 100 }
 
 // RuleKind is what a rule is about.
 type RuleKind string
@@ -131,8 +148,21 @@ type Log struct {
 	Level Level `json:"level"`
 }
 
+// MiB is a size.
+type MiB int64
+
+// Range bounds MiB: up to a TiB.
+func (MiB) Range() (lo, hi int64) { return 16, 1 << 20 }
+
+// Space is how much forge-scout may keep.
+type Space struct {
+	// MaxMiB is how large its own file may grow. A full one takes no more runs.
+	MaxMiB MiB `json:"max_mib"`
+}
+
 // Values are all settings of one moment.
 type Values struct {
+	Space   Space
 	LeftOut LeftOut
 	Log     Log
 	Reading Reading
@@ -144,22 +174,26 @@ type Settings struct {
 	reading *settings.Section[Reading]
 	leftOut *settings.Section[LeftOut]
 	log     *settings.Section[Log]
+	space   *settings.Section[Space]
 	now     atomic.Pointer[Values]
 	logger  *slog.Logger
 	db      *sqlitestore.DB
 	changed func(v *Values, counts bool)
-	stop    func()
+	// moved tells the open pages, nil while there is no API.
+	moved atomic.Pointer[func(list string, persons ...string)]
+	stop  func()
 }
 
 // New describes the sections.
 func New() (*Settings, error) {
 	s := &Settings{
-		reading: &settings.Section[Reading]{Name: "reading", Default: func() Reading { return Reading{EveryMinutes: 2, IdleDays: 30, Robots: Texts{}} }, Check: checkReading},
+		reading: &settings.Section[Reading]{Name: "reading", Default: func() Reading { return Reading{EveryMinutes: 2, IdleDays: 30, Robots: Texts{}, Branches: Branches{}} }, Check: checkReading},
 		leftOut: &settings.Section[LeftOut]{Name: "left_out", Default: func() LeftOut { return LeftOut{Rules: Rules{}} }, Check: checkLeftOut},
 		log:     &settings.Section[Log]{Name: "log", Default: func() Log { return Log{Level: "info"} }},
+		space:   &settings.Section[Space]{Name: "store", Default: func() Space { return Space{MaxMiB: 512} }},
 	}
 	var err error
-	if s.all, err = settings.New("forge-scout", &sealed.Sealer{}, s.reading, s.leftOut, s.log); err != nil {
+	if s.all, err = settings.New("forge-scout", &sealed.Sealer{}, s.reading, s.leftOut, s.space, s.log); err != nil {
 		return nil, fmt.Errorf("settings: %w", err)
 	}
 	return s, nil
@@ -178,6 +212,18 @@ func checkReading(f settings.Findings, v Reading) {
 		if r == "" || !oneLine(r) {
 			at := fmt.Sprintf("robots[%d]", i)
 			f.Refuse(at, errcode.FieldMalformed, at)
+		}
+	}
+	for i, b := range v.Branches {
+		at := fmt.Sprintf("branches[%d]", i)
+		if b.Branch == "" {
+			f.Refuse(at+".branch", errcode.FieldRequired, at+".branch")
+		}
+		// No branch has a space in its name.
+		for name, t := range map[string]Text{"repository": b.Repository, "branch": b.Branch} {
+			if !oneLine(t) || strings.ContainsFunc(string(t), unicode.IsSpace) {
+				f.Refuse(at+"."+name, errcode.FieldMalformed, at+"."+name)
+			}
 		}
 	}
 }
@@ -229,14 +275,18 @@ func (s *Settings) read(ctx context.Context) error {
 		reading, err1 := s.reading.Get(ctx, tx)
 		leftOut, err2 := s.leftOut.Get(ctx, tx)
 		log, err3 := s.log.Get(ctx, tx)
-		v.Reading, v.LeftOut, v.Log = reading.Value, leftOut.Value, log.Value
-		return errors.Join(err1, err2, err3)
+		space, err4 := s.space.Get(ctx, tx)
+		v.Reading, v.LeftOut, v.Log, v.Space = reading.Value, leftOut.Value, log.Value, space.Value
+		return errors.Join(err1, err2, err3, err4)
 	})
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
 	}
 	was := s.now.Swap(v)
-	s.changed(v, was != nil && (!reflect.DeepEqual(was.Reading, v.Reading) || !reflect.DeepEqual(was.LeftOut, v.LeftOut)))
+	if moved := s.moved.Load(); moved != nil {
+		(*moved)(wire.ListSettings)
+	}
+	s.changed(v, was != nil && (!reflect.DeepEqual(was.Reading, v.Reading) || !reflect.DeepEqual(was.LeftOut, v.LeftOut) || was.Space != v.Space))
 	return nil
 }
 
@@ -252,14 +302,22 @@ func (s *Settings) Calls(who func(ctx context.Context) string) (*httpwire.Adapte
 		Rows: []settingsapi.Row{
 			&settingsapi.Section[Reading, settingsapi.NoSecrets]{Section: s.reading, Title: "Reading"},
 			&settingsapi.Section[LeftOut, settingsapi.NoSecrets]{Section: s.leftOut, Title: "Left out"},
+			&settingsapi.Section[Space, settingsapi.NoSecrets]{Section: s.space, Title: "Size of the store"},
 			&settingsapi.Section[Log, settingsapi.NoSecrets]{Section: s.log, Title: "Log"},
 		},
 	})
 	if err != nil {
 		return nil, fmt.Errorf("settings: %w", err)
 	}
+	a.Watch = func(moved func(list string, persons ...string)) (stop func()) {
+		s.moved.Store(&moved)
+		return func() { s.moved.Store(nil) }
+	}
 	return a, nil
 }
+
+// MaxBytes is how large the app's own file may grow.
+func (v *Values) MaxBytes() int64 { return int64(v.Space.MaxMiB) << 20 }
 
 // Every is the time between two rounds.
 func (v *Values) Every() time.Duration { return time.Duration(v.Reading.EveryMinutes) * time.Minute }
@@ -272,6 +330,16 @@ func (v *Values) IdleAfter() time.Duration {
 // Robot reports an account that counts as a robot.
 func (v *Values) Robot(login string) bool {
 	return slices.ContainsFunc(v.Reading.Robots, func(r Text) bool { return same(r, login) })
+}
+
+// Branches are those that count beside the default one of the repository at path.
+func (v *Values) Branches(path string) (all []string) {
+	for _, b := range v.Reading.Branches {
+		if b.Repository == "" || same(b.Repository, path) {
+			all = append(all, string(b.Branch))
+		}
+	}
+	return all
 }
 
 func same(t Text, s string) bool { return strings.EqualFold(string(t), s) }

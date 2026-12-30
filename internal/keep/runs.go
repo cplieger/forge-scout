@@ -55,22 +55,16 @@ func attempts(all []keptRun) []forge.Run {
 }
 
 // SaveRuns writes the runs that are new or that tell something new, asked for
-// at asked, and says how many those were.
+// at asked, and says how many those were. They are what makes the file grow, so a full
+// one refuses them with [sqlitestore.ErrFull].
 func (s *Store) SaveRuns(ctx context.Context, site int64, asked time.Time, runs []forge.Run) (changed int64, _ error) {
 	for part := range slices.Chunk(runs, runsASave) {
 		var n int64
-		err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-			for i := range part {
-				wrote, err := saveRun(ctx, tx, site, asked, &part[i])
-				if err != nil {
-					return err
-				}
-				n += wrote
+		err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+			if full := s.room(ctx, tx); full != nil {
+				return full
 			}
-			if n == 0 {
-				return nil
-			}
-			_, err := tx.Changed(ctx, ChangedRuns)
+			n, err = saveRuns(ctx, tx, site, asked, part)
 			return err
 		})
 		if err != nil {
@@ -79,6 +73,21 @@ func (s *Store) SaveRuns(ctx context.Context, site int64, asked time.Time, runs 
 		changed += n
 	}
 	return changed, nil
+}
+
+func saveRuns(ctx context.Context, tx *sqlitestore.Tx, site int64, asked time.Time, runs []forge.Run) (n int64, _ error) {
+	for i := range runs {
+		wrote, err := saveRun(ctx, tx, site, asked, &runs[i])
+		if err != nil {
+			return 0, err
+		}
+		n += wrote
+	}
+	if n == 0 {
+		return 0, nil
+	}
+	_, err := tx.Changed(ctx, ChangedRuns)
+	return n, err
 }
 
 // saveRun writes a run. One started again keeps how it went before until the new
@@ -116,6 +125,10 @@ func (s *Store) DropRun(ctx context.Context, site, repository, id int64) error {
 	})
 }
 
+// counting is whether a run r is for a version, or on a branch of its repository p on
+// which a failure counts.
+const counting = `(r.version = 1 or r.branch = p.default_branch or instr(char(10) || p.branches || char(10), char(10) || r.branch || char(10)) > 0)`
+
 const (
 	// judgingLife is how long a run that judges is kept, as long as a failure
 	// can last.
@@ -129,8 +142,8 @@ const (
 func (s *Store) DropOldRuns(ctx context.Context, site int64, now time.Time) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return errors.Join(
-			exec(ctx, tx, `delete from runs as r where r.site = ?1 and (`+beganAt+` < ?2 or `+beganAt+` < ?3 and r.verdict <> 'pending' and not (r.started_by = 'other' and (r.version = 1
-				or r.branch = (select d.default_branch from repositories d where d.site = r.site and d.number = r.repository))))`,
+			exec(ctx, tx, `delete from runs as r where r.site = ?1 and (`+beganAt+` < ?2 or `+beganAt+` < ?3 and r.verdict <> 'pending'
+				and not (r.started_by = 'other' and exists(select 1 from repositories p where p.site = r.site and p.number = r.repository and `+counting+`)))`,
 				site, now.Add(-judgingLife).UnixMilli(), now.Add(-runLife).UnixMilli()),
 			exec(ctx, tx, `delete from counted_runs where started_at < ?`, now.Add(-historyEnds).UnixMilli()),
 			exec(ctx, tx, `delete from counted_repositories as p where not exists(select 1 from counted_runs h where h.site = p.site and h.repository = p.number)
@@ -141,13 +154,13 @@ func (s *Store) DropOldRuns(ctx context.Context, site int64, now time.Time) erro
 }
 
 // JudgingRuns are the runs that can judge a branch or a version in a
-// repository of connection's owners: the repository's own ones on its default
-// branch or for a version.
+// repository of connection's owners: the repository's own ones on a branch that
+// counts or for a version.
 func (s *Store) JudgingRuns(ctx context.Context, connection int64) ([]forge.Run, error) {
 	return s.runs(ctx, `select `+runColumns+` from repository_owners o
 		join repositories p on p.site = o.site and p.number = o.number and not p.archived and not p.left_out
 		join runs r on r.site = o.site and r.repository = o.number
-		where o.connection = ? and r.started_by = 'other' and (r.branch = p.default_branch or r.version)`, connection)
+		where o.connection = ? and r.started_by = 'other' and `+counting, connection)
 }
 
 // PendingRuns are the runs that have not ended in a repository of connection's

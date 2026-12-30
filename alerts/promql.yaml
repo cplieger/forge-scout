@@ -17,8 +17,8 @@ groups:
           summary: "forge-scout is not answering its metrics scrape"
           description: >
             The scrape of forge-scout failed or found no target, so nobody looks
-            what waits for you. The container stopped, restarts in a loop, or
-            the scrape job has another name than "forge-scout".
+            what waits for you. The container stopped, or the scrape job has
+            another name than "forge-scout".
 
       - alert: ForgeScoutProblem
         expr: forge_scout_condition{code=~"connection_refused|connection_token_lost|connection_unread|store_limit_reached|store_saves_failing|store_unavailable|tls_reissue_failed"} == 1

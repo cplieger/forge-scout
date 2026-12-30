@@ -22,6 +22,7 @@ const (
 	connectionTokenLost ConditionCode = "connection_token_lost"
 	connectionUnread    ConditionCode = "connection_unread"
 	connectionPartial   ConditionCode = "connection_partial"
+	connectionStalled   ConditionCode = "connection_stalled"
 	connectionPlain     ConditionCode = "connection_without_encryption"
 	allowanceUsed       ConditionCode = "connection_allowance_used"
 	storeUnavailable    ConditionCode = "store_unavailable"
@@ -81,12 +82,13 @@ var Codes = slices.Concat(health.Codes{
 	urgent(code(connectionRefused, subjectConnection, health.LevelProblem, "A site does not take the token of a connection any more, so nothing is read or done there until somebody connects it again.", reason, readAt)),
 	urgent(code(connectionTokenLost, subjectConnection, health.LevelProblem, "The stored token of a connection does not open, since the key file is another one. Put the old key file back, or connect the site again.")),
 	code(connectionUnread, subjectConnection, health.LevelProblem, "Nothing can be read at a site, so what is shown of it is old. It is tried again by itself.", reason, readAt, nextAt),
+	urgent(code(connectionStalled, subjectConnection, health.LevelProblem, "A reading through a connection has not ended although its time is over, so what is shown of it is old. forge-scout hangs, and a restart begins anew.")),
 	code(allowanceUsed, subjectConnection, health.LevelWarning, "forge-scout has used half of what a site allows the account in an hour, and reads on when that hour is over. What a person presses still goes through.", nextAt),
 	code(connectionPartial, subjectConnection, health.LevelWarning, "A site did not give some lists whole, so something can be missing. capabilities.list says what it does not offer."),
 	code(connectionPlain, subjectConnection, health.LevelWarning, "The token of a connection goes over the network without encryption, since an address of it begins with http://."),
 	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open or cannot be read, so what is in it is not served. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(storeFailing, subjectFile, health.LevelProblem, "The disk has refused every save of a file of the store for two minutes or longer, so nothing new is kept.")),
-	urgent(code(storeFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.", reading(factInUse, "What the file holds."), limit)),
+	urgent(code(storeFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit, so new runs are no longer kept. The settings can give it more room.", reading(factInUse, "What the file holds."), limit)),
 	code(storeNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.", reading(factInUse, "What the file holds."), limit),
 	code(storeDiskLow, subjectFile, health.LevelWarning, "The disk has less room than a file of the store is large, so an update or a backup may not fit.", reading(factFree, "The room left on the disk.")),
 	code(storeLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.", reading(factLog, "How long the log is.")),

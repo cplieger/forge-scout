@@ -25,6 +25,9 @@ func Confirmed(name string) httpwire.Access {
 	return httpwire.Access{Class: httpwire.Session, Scope: name, Schemes: []string{accesswire.SchemeSession}, PersonOnly: true, RecentAuth: httpwire.RecentStepUp}
 }
 
+// ListSettings is the live list that moves when a changed setting holds.
+const ListSettings = "settings"
+
 // CodeConnectionUnknown refuses the id of a connection there is not.
 const CodeConnectionUnknown errcode.Code = "connection_unknown"
 

@@ -169,7 +169,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		Owners: []*httpwire.Owner{storewire.Owner()},
 		Areas:  []httpwire.Area{{Name: "actions", Description: "What was pressed here, by whom, and how it ended."}},
 		Endpoints: []httpwire.Endpoint{{
-			Name: "actions.list", Method: http.MethodGet, Path: "/actions", Access: wire.Right(access.RightView), List: true, Adapter: name,
+			Name: "actions.list", Method: http.MethodGet, Path: "/actions", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedActions},
 			Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Action]](), Summary: "List what was done here",
 			Description: "The action log, the newest first: each press with who pressed it, on what, and how it ended. unknown is one whose answer was lost. It is kept for 90 days.",
 		}},

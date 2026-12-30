@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"maps"
 	"net"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -182,6 +185,58 @@ func TestAFileThatLostTrackEndsForgeScout(t *testing.T) {
 	}
 }
 
+// TestDamagedAccountsAreTold damages the last page of the accounts, which the start does
+// not look at.
+func TestDamagedAccountsAreTold(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	start(t, local(data)).stop(t)
+	path := filepath.Join(data, "sqlite-live", "accounts.db")
+	whole, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(whole[:len(whole)-4096], strings.Repeat("junk", 1024)...), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := start(t, local(data))
+	const told = `forge_scout_condition{code="store_unavailable",id="accounts"} 1`
+	for deadline := time.Now().Add(20 * time.Second); !strings.Contains(d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil).body, told); time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("nobody is told")
+		}
+	}
+	if line, ok := d.logs.find("store.file.unread"); !ok || line["file"] != "accounts" || line["look"] != "check" || line["error"] == nil {
+		t.Errorf("the log says %v", line)
+	}
+}
+
+// TestAFaultIsToldOnce looks at two files, again and again.
+func TestAFaultIsToldOnce(t *testing.T) {
+	var log bytes.Buffer
+	var f faults
+	logger, bad := slog.New(slog.NewTextHandler(&log, nil)), errors.New("bad")
+	for i, step := range []struct {
+		file, look string
+		err        error
+		want       bool
+		lines      int
+	}{
+		{"a", "read", nil, false, 0},
+		{"a", "read", bad, true, 1},
+		{"a", "read", bad, true, 1},
+		{"b", "read", nil, false, 1},
+		{"a", "check", bad, true, 2},
+		{"a", "read", nil, true, 2},
+		{"a", "check", nil, false, 2},
+		{"a", "read", bad, true, 3},
+	} {
+		if got := f.told(logger, step.file, step.look, step.err); got != step.want || strings.Count(log.String(), "\n") != step.lines {
+			t.Errorf("step %d = %v with the log %q, want %v and %d lines", i, got, log.String(), step.want, step.lines)
+		}
+	}
+}
+
 // TestAFileThatCannotBeReadIsNamed has the disk fail while forge-scout runs.
 func TestAFileThatCannotBeReadIsNamed(t *testing.T) {
 	t.Parallel()
@@ -193,6 +248,9 @@ func TestAFileThatCannotBeReadIsNamed(t *testing.T) {
 	}
 	ended := make(chan error, 1)
 	go func() { ended <- a.run(ctx) }()
+	if state, err := a.own.State(ctx); err != nil || state.MaxBytes != 512<<20 {
+		t.Errorf("the store may have %d bytes, %v, want the 512 MiB of the settings", state.MaxBytes, err)
+	}
 	undo := storetest.FailReads(t, a.files.Own, errors.New("the disk is gone"))
 	all, things, err := a.watch.All(t.Context())
 	if err != nil || len(all) != 1 || all[0].Code != "store_unavailable" || all[0].ID != "forge-scout" || len(things["file"]) != 2 {
@@ -328,9 +386,9 @@ const (
 // TestTheSettingsReachTheReading gives each setting a value of its own.
 func TestTheSettingsReachTheReading(t *testing.T) {
 	c := choicesOf(&settings.Values{
-		Reading: settings.Reading{EveryMinutes: 7, IdleDays: 9, ForksFindings: true, LeaveOutForks: true, Robots: settings.Texts{"Tidy"}},
+		Reading: settings.Reading{EveryMinutes: 7, IdleDays: 9, ForksFindings: true, LeaveOutForks: true, Robots: settings.Texts{"Tidy"}, Branches: settings.Branches{{Branch: "next"}}},
 	})
-	if c.Every != 7*time.Minute || c.IdleAfter != 9*24*time.Hour || !c.ForksFindings || !c.Robot("tidy") || c.Robot("her") || !c.Unread(&forge.Repo{Fork: true}) || c.Unread(&forge.Repo{}) {
+	if c.Every != 7*time.Minute || c.IdleAfter != 9*24*time.Hour || !c.ForksFindings || !c.Robot("tidy") || c.Robot("her") || !c.Unread(&forge.Repo{Fork: true}) || c.Unread(&forge.Repo{}) || !slices.Equal(c.Branches("me/app"), []string{"next"}) {
 		t.Errorf("the reading gets %+v", c)
 	}
 }

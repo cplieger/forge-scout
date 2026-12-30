@@ -5,6 +5,7 @@ package wirespec
 import (
 	_ "embed" // the document and its page
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/wire"
@@ -51,6 +52,9 @@ func Table(auth *httpwire.Adapter, calls ...*httpwire.Adapter) *httpwire.Table {
 			{Name: accesswire.SchemeSession, Kind: httpwire.SchemeAPIKeyCookie, Param: accounts.SessionCookie()},
 			{Name: accesswire.SchemeKey, Kind: httpwire.SchemeBearer},
 		},
+	}
+	if len(calls) > 0 {
+		t.Lists = wire.Right(access.RightView) // the calls for the accounts name no list
 	}
 	for _, a := range append([]*httpwire.Adapter{&description}, calls...) {
 		t.Adapters = append(t.Adapters, httpwire.AdapterUse{Adapter: a, Mount: rows(a)})

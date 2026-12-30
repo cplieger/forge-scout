@@ -28,7 +28,7 @@ func BenchmarkTallies(b *testing.B) {
 func fill(ctx context.Context, tx *sqlitestore.Tx, now time.Time) error {
 	for _, q := range []string{
 		`with recursive n(i) as (select 1 union all select i + 1 from n where i < 100)
-			insert into repositories(site, number, ref, path, default_branch, methods, url, archived, left_out, fork, private, asked_at) select 1, i, 'r' || i, 'me/app' || i, 'main', '', '', 0, 0, 0, 0, 0 from n`,
+			insert into repositories(site, number, ref, path, default_branch, branches, methods, url, archived, left_out, fork, private, asked_at) select 1, i, 'r' || i, 'me/app' || i, 'main', '', '', '', 0, 0, 0, 0, 0 from n`,
 		`with recursive n(i) as (select 1 union all select i + 1 from n where i < 270000)
 			insert into counted_runs(site, repository, id, started_at, verdict, judges)
 			select 1, 1 + i % 100, i, ?1 - i * 28800, iif(i % 20 = 0, 'failing', 'passing'), i % 3 = 0 from n`,

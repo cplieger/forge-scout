@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/connections"
+	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/httpserver/v3"
@@ -79,6 +80,7 @@ func TestWhatIsWrong(t *testing.T) {
 		"a file whose read failed":           {facts: unread(own(&status.Facts{}, sqlitestore.State{Bytes: 85, MaxBytes: 100})), want: "store_limit_near forge-scout ?, store_unavailable forge-scout ?"},
 		"a full one whose read failed":       {facts: unread(own(&status.Facts{}, sqlitestore.State{Bytes: 100, MaxBytes: 100})), want: "store_limit_reached forge-scout ?"},
 		"a disk that refuses saves":          {facts: file(sqlitestore.State{FailingSince: *at(6)}), want: "store_saves_failing accounts 08:06"},
+		"a reading that hangs":               {facts: &status.Facts{Readings: []poll.Reading{{Connection: "home", Deadline: *at(1)}, {Connection: "work", Deadline: time.Now()}, {Connection: "off"}}}, want: "connection_stalled home 08:11"},
 		"a long log":                         {facts: file(sqlitestore.State{LogBytes: 1 << 30}), want: "store_log_long accounts ?"},
 		"a root near its end":                {facts: &status.Facts{Certs: &httpserver.CertFacts{RootFinalWindowSince: *at(3), RootNotAfter: *at(9)}}, want: "tls_root_expiring  08:03"},
 		"a certificate that was not renewed": {facts: &status.Facts{Certs: &httpserver.CertFacts{ReissueFailedSince: *at(4)}}, want: "tls_reissue_failed  08:04"},

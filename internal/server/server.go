@@ -111,7 +111,7 @@ func (p *Ports) Addrs() (https, plain, ops string) {
 
 // Run serves until ctx ends, and gives the requests under way time to end. It
 // calls drain first, once.
-func (p *Ports) Run(ctx context.Context, drain func()) error {
-	p.https.Options = []httpserver.RunOption{httpserver.WithPreDrain(func(context.Context) { drain() })}
+func (p *Ports) Run(ctx context.Context, drain func(ctx context.Context)) error {
+	p.https.Options = []httpserver.RunOption{httpserver.WithPreDrain(drain)}
 	return httpserver.RunWithOps(ctx, p.ops, p.https, p.plain)
 }

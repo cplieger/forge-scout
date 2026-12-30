@@ -24,6 +24,9 @@ type Choices struct {
 	Robot func(login string) bool
 	// Every is the time between two rounds of one connection.
 	Every time.Duration
+	// Branches are those that count beside the default one, by a repository's path;
+	// nil for none.
+	Branches func(path string) []string
 	// ForksFindings reads the findings of forks too.
 	ForksFindings bool
 	// IdleAfter is how long nothing happens to an item before it waits.
@@ -54,7 +57,7 @@ func (s *Site) Judge(ctx context.Context, now time.Time) (waits int, changed boo
 		branches, heads := map[int64][]string{}, map[int64]map[string]bool{}
 		for i := range all.Repositories {
 			r := &all.Repositories[i]
-			rules.CanMerge[r.ForgeID], branches[r.ForgeID], heads[r.ForgeID] = r.Push, []string{r.DefaultBranch}, map[string]bool{}
+			rules.CanMerge[r.ForgeID], branches[r.ForgeID], heads[r.ForgeID] = r.Push, r.Counting(), map[string]bool{}
 		}
 		for i := range all.Items {
 			if of := heads[all.Items[i].RepoID]; of != nil {

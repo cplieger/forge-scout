@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/forgeapi/v3"
 )
 
 // maxAsked is how many missing items one round asks for.
@@ -27,6 +28,8 @@ type Connection struct {
 	ForksFindings bool
 	// Unread reports a repository nobody wants to read. Nil reads all.
 	Unread func(r *forge.Repo) bool
+	// Branches are those that count beside a repository's default one. Nil is none.
+	Branches func(path string) []string
 	// Owners are those whose items are all the person's.
 	Owners []string
 	Site   int64
@@ -97,11 +100,41 @@ func (c *Connection) ours(repos []forge.Repo, reads map[string]keep.Read) func(i
 // that they are whole has answered.
 func (t *Told) missed(of string) (n int) {
 	for name, why := range t.Cut {
-		if strings.HasPrefix(name, of) && why != sites.NotProven && !slices.Contains(refusals, why) {
+		if strings.HasPrefix(name, of) && isMissed(why) {
 			n++
 		}
 	}
 	return n
+}
+
+func isMissed(why string) bool { return why != sites.NotProven && !slices.Contains(refusals, why) }
+
+// mostNamed is how many of the lists that were cut a line in the log names.
+const mostNamed = 10
+
+// which names the first of the lists that [Told.missed] counts at a site of kind, each
+// with why.
+func (t *Told) which(kind string) []string {
+	var all []string
+	for name, why := range t.Cut {
+		if isMissed(why) {
+			all = append(all, readable(name, kind)+": "+why)
+		}
+	}
+	slices.Sort(all)
+	return all[:min(len(all), mostNamed)]
+}
+
+// readable is the name of a list with the path of its repository, where it is the
+// list of one.
+func readable(list, kind string) string {
+	at := strings.LastIndexByte(list, ' ') + 1
+	for _, f := range []forgeapi.Family{forgeapi.FamilyGitHub, forgeapi.FamilyGitLab, forgeapi.FamilyGitea} {
+		if ref, err := forgeapi.DecodeRepoRef(list[at:], f); err == nil && f.String() == kind {
+			return list[:at] + ref.DisplayPath
+		}
+	}
+	return list
 }
 
 func (t *Told) cut(list, why string) {
@@ -116,7 +149,11 @@ func (c *Connection) Repositories(ctx context.Context, told *Told) error {
 	lists := c.Reader.Repositories(ctx, c.Owners)
 	for i := range lists {
 		for j := range lists[i].Rows {
-			lists[i].Rows[j].LeftOut = c.Unread != nil && c.Unread(&lists[i].Rows[j])
+			r := &lists[i].Rows[j]
+			r.LeftOut = c.Unread != nil && c.Unread(r)
+			if c.Branches != nil {
+				r.Branches = strings.Join(c.Branches(r.Path), "\n")
+			}
 		}
 		if err := c.Store.SaveRepositories(ctx, c.Site, c.ID, lists[i].Of, lists[i].Asked, lists[i].Rows); err != nil {
 			return err

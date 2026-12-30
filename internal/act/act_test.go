@@ -363,3 +363,35 @@ func TestTheFollowerWritesWhatTheStoreDidNotTake(t *testing.T) {
 		t.Errorf("the log says %q, %q", a.Result, a.Reason)
 	}
 }
+
+// TestAnEndThatIsTwiceRefusedIsStillKnown has the store refuse the end of a change, and
+// its second try before the next press, while it takes everything else.
+func TestAnEndThatIsTwiceRefusedIsStillKnown(t *testing.T) {
+	s, _, id := atWork(t)
+	run := func(query string) {
+		t.Helper()
+		if err := s.Store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, query)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run(`create trigger refuse before update of result on actions when new.result = 'done' begin select raise(abort, 'no'); end`)
+	if _, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+		return sites.Merging{}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.close(t.Context(), "issues.close", forge.KindIssue, id); err == nil {
+		t.Error("the press went on although an earlier end is not written")
+	}
+	run(`drop trigger refuse`)
+	if _, err := s.close(t.Context(), "issues.close", forge.KindIssue, id); err != nil {
+		t.Fatal(err)
+	}
+	all, err := s.Store.Actions(t.Context())
+	if err != nil || len(all) != 2 || all[1].Result != keep.Done {
+		t.Errorf("the log = %+v, %v, want the first told as done", all, err)
+	}
+}

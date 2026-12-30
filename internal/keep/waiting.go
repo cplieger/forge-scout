@@ -35,7 +35,7 @@ type Stand struct {
 }
 
 func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err error) {
-	v.Repositories, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.methods, r.url, r.archived, r.left_out, r.fork, r.private,
+	v.Repositories, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.branches, r.methods, r.url, r.archived, r.left_out, r.fork, r.private,
 			max(o.owner), coalesce(min(nullif(o.push, 0)), 0)
 		from repositories r join repository_owners o on o.site = r.site and o.number = r.number where r.site = ? group by r.number`, site)
 	if err != nil {
@@ -53,7 +53,7 @@ func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err er
 	}
 	runs, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (keptRun, error) { return scanRun(r) }, `select `+runColumns+` from repositories p join runs r on r.site = p.site and r.repository = p.number
 		where p.site = ? and not p.archived and not p.left_out and exists(select 1 from repository_owners o where o.site = p.site and o.number = p.number)
-			and (r.started_by = 'other' and (r.branch = p.default_branch or r.version)
+			and (r.started_by = 'other' and `+counting+`
 				or exists(select 1 from runs w where w.site = r.site and w.repository = r.repository and w.workflow = r.workflow and w.branch = r.branch and w.verdict = 'pending'))`, site)
 	if err != nil {
 		return v, err
@@ -86,7 +86,7 @@ type raised struct {
 // Judge stores what judge says waits at site: a reason that is still there
 // keeps when it came up, and a new one came up at at, or never where it was
 // there before the app looked: found with its first reading, or a failure that
-// began before that and was found later. All of it is one save, so that no reading comes
+// began before that, or before a person named its branch, and was found later. All of it is one save, so that no reading comes
 // between what is judged and what is stored.
 func (s *Store) Judge(ctx context.Context, site int64, at time.Time, judge func(*Stand) []needs.Waiting) (waits int, changed bool, _ error) {
 	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
@@ -180,8 +180,8 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 				iif(exists(select 1 from kept where item = ?4 and (quiet = 1 or quiet = 2 and ?2 = 'pr_ready'))
 					or ?13 <> '' and exists(select 1 from findings where site = ?1 and repository = ?5 and kind || ' ' || id = ?13 and quiet = 1)
 					or ?4 = 0 and ?13 = '' and iif(?9 is null, ?2 = 'workflow_disabled_inactivity' or exists(select 1 from repository_owners where site = ?1 and number = ?5 and quiet = 1),
-						?9 <= coalesce((select min(r.first_whole_at) from repository_owners o join reads r on r.connection = o.connection and r.list = 'repositories ' || o.owner
-							where o.site = ?1 and o.number = ?5), ?9)),
+						?9 <= max(coalesce((select min(r.first_whole_at) from repository_owners o join reads r on r.connection = o.connection and r.list = 'repositories ' || o.owner
+							where o.site = ?1 and o.number = ?5), ?9), coalesce((select branches_at from repositories where site = ?1 and number = ?5), 0))),
 					null, ?10), ?11, ?12, ?13)`,
 			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, at.UnixMilli(), w.Mark, w.Commit, w.Finding)
 		return true, err

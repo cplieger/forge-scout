@@ -24,8 +24,8 @@ tests:
               summary: "forge-scout is not answering its metrics scrape"
               description: >
                 The scrape of forge-scout failed or found no target, so nobody
-                looks what waits for you. The container stopped, restarts in a
-                loop, or the scrape job has another name than "forge-scout".
+                looks what waits for you. The container stopped, or the scrape
+                job has another name than "forge-scout".
 
   - name: ForgeScoutDown on a missing target
     interval: 1m

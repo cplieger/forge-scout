@@ -1,6 +1,7 @@
 package view
 
 import (
+	"context"
 	"fmt"
 	"math"
 	"slices"
@@ -11,40 +12,9 @@ import (
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
-
-// TestADayBeginsAtItsFirstMoment takes days on which the clocks change, at midnight
-// too: by the tz database Cuba went from 00:00 to 01:00 on 9 March 2025, and from
-// 01:00 back to 00:00 on 2 November.
-func TestADayBeginsAtItsFirstMoment(t *testing.T) {
-	for _, tc := range []struct {
-		zone, now string
-		want      []string
-	}{
-		{"Europe/Paris", "2026-03-30T10:00:00Z", []string{"2026-03-28T23:00:00Z", "2026-03-29T22:00:00Z", "2026-03-30T22:00:00Z"}},
-		{"Asia/Kolkata", "2026-12-30T20:00:00Z", []string{"2026-12-29T18:30:00Z", "2026-12-30T18:30:00Z", "2026-12-31T18:30:00Z"}},
-		{"America/Havana", "2025-03-09T12:00:00Z", []string{"2025-03-08T05:00:00Z", "2025-03-09T05:00:00Z", "2025-03-10T04:00:00Z"}},
-		{"America/Havana", "2025-11-02T12:00:00Z", []string{"2025-11-01T04:00:00Z", "2025-11-02T04:00:00Z", "2025-11-03T05:00:00Z"}},
-		{"", "2026-01-01T00:00:00Z", []string{"2025-12-31T00:00:00Z", "2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z"}},
-	} {
-		zone, err := time.LoadLocation(tc.zone)
-		if err != nil {
-			t.Fatal(err)
-		}
-		now, err := time.Parse(time.RFC3339, tc.now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var got []string
-		for _, d := range lastDays(now, zone, 2) {
-			got = append(got, d.UTC().Format(time.RFC3339))
-		}
-		if !slices.Equal(got, tc.want) {
-			t.Errorf("%s at %s: %q, want %q", tc.zone, tc.now, got, tc.want)
-		}
-	}
-}
 
 func TestAZoneNobodyKnowsIsRefused(t *testing.T) {
 	for _, zone := range []Text{"Europe/Atlantis", "Local", "../../etc/passwd"} {
@@ -191,6 +161,8 @@ func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
 		{"thirty days", 30, "", 21, "connected_later"},
 		{"another site", 9, "", 0, "not_read_yet"},
 		{"the first alone", 9, "https://GitHub.com", 0, ""},
+		{"the first alone, connected again later", 30, "https://GitHub.com", 0, "connected_later"},
+		{"the second alone", 30, "https://gitlab.com", 21, "not_read_yet"},
 	} {
 		switch tc.what {
 		case "read whole":
@@ -198,10 +170,28 @@ func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
 				t.Fatal(err)
 			}
 		case "another site":
-			connect("lab", "https://gitlab.com")
+			// The first is older now, so the days of the two begin apart.
+			lab := connect("lab", "https://gitlab.com")
+			if err := v.Store.SaveRepositories(t.Context(), lab.Site, lab.ID, "me", now, []forge.Repo{repo}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := v.Store.SaveRuns(t.Context(), lab.Site, now, []forge.Run{young}); err != nil {
+				t.Fatal(err)
+			}
+			if err := v.Store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+				_, err := tx.ExecContext(ctx, `update sites set created_at = ? where web = 'https://github.com'`, now.AddDate(0, 0, -100).UnixMilli())
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
 		}
-		if gaps, sum, read := stats(tc.days, tc.site); gaps != tc.gaps || sum != 1 || read != tc.read {
-			t.Errorf("%s: %d gaps, %v runs, %q, want %d, 1, %q", tc.what, gaps, sum, read, tc.gaps, tc.read)
+		runs := map[string]float64{"another site": 2, "the first alone, connected again later": 2}
+		want, ok := runs[tc.what]
+		if !ok {
+			want = 1
+		}
+		if gaps, sum, read := stats(tc.days, tc.site); gaps != tc.gaps || sum != want || read != tc.read {
+			t.Errorf("%s: %d gaps, %v runs, %q, want %d, %v, %q", tc.what, gaps, sum, read, tc.gaps, want, tc.read)
 		}
 	}
 	from, err := v.Store.CountedFrom(t.Context())
@@ -215,5 +205,38 @@ func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
 		if at := rows[0].CountedFrom; (at != nil) != first.Before(begins) || at != nil && !at.Equal(begins) || rows[1].CountedFrom != nil {
 			t.Errorf("since %v the rows = %+v, want their beginning at %v", first, rows, begins)
 		}
+	}
+}
+
+// TestASiteThatIsAwayStillCounts asks for two days, on the second of which only one of
+// three sites was read. One is still connected.
+func TestASiteThatIsAwayStillCounts(t *testing.T) {
+	v := &View{Store: keep.New(storetest.DB(t, keep.Part))}
+	now := time.Now().UTC()
+	for i, key := range []string{"home", "away", "gone"} {
+		c := &keep.Connection{Key: key, Kind: "github", Web: "https://" + key + ".example"}
+		if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
+			t.Fatal(err)
+		}
+		for _, at := range []time.Time{now.AddDate(0, 0, -1), now} {
+			if at.Equal(now) && key != "home" {
+				continue
+			}
+			if err := v.Store.SaveOpen(t.Context(), &keep.OpenCount{At: at, Site: c.Site, Pulls: []int{1, 10, 100}[i]}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if key == "gone" {
+			if _, err := v.Store.RemoveConnection(t.Context(), key, c.Binding); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	f, err := v.openStats(t.Context(), httpwire.Call[none, OpenStatsQuery, none, none]{Query: OpenStatsQuery{Counted: Counted{Days: 2}}})
+	if err != nil || len(f.Series) == 0 || f.Series[0].Key != "pulls" {
+		t.Fatalf("the chart = %+v, %v", f, err)
+	}
+	if p := f.Series[0].Values; len(p) != 2 || p[0] == nil || p[1] == nil || *p[0] != 111 || *p[1] != 11 {
+		t.Errorf("the pull requests = %v, want 111 and then 11", p)
 	}
 }

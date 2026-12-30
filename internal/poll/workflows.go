@@ -63,13 +63,11 @@ func (c *Connection) quietRuns(ctx context.Context, now time.Time, told *Told, r
 	asks := quietOnes(all, judging, repos)
 	for i, l := range c.Workflows.Newest(ctx, c.Reader, asks) {
 		judges := slices.DeleteFunc(l.Rows, func(r forge.Run) bool {
-			return !judged(&r, asks[i].Repo.DefaultBranch) || now.Sub(r.Started) > needs.FailureLife
+			return !judged(&r, asks[i].Repo.Counting()...) || now.Sub(r.Started) > needs.FailureLife
 		})
-		n, err := c.Store.SaveRuns(ctx, c.Site, l.Asked, judges)
-		if err != nil {
+		if err := c.saveRuns(ctx, told, l.Asked, judges, &l.Cut); err != nil {
 			return err
 		}
-		told.Runs += n
 		if l.Cut != "" {
 			told.cut("newest runs "+l.Of, l.Cut)
 		}
@@ -104,7 +102,7 @@ func quietOnes(all []forge.Workflow, judging []forge.Run, repos []forge.Repo) []
 	return asks
 }
 
-// judged reports a run that passed or failed on branch or for a version.
-func judged(r *forge.Run, branch string) bool {
-	return r.Trigger == forge.TriggerOther && (r.Branch == branch || r.Version()) && (r.Verdict == forge.VerdictPassing || r.Verdict == forge.VerdictFailing)
+// judged reports a run that passed or failed on one of branches or for a version.
+func judged(r *forge.Run, branches ...string) bool {
+	return r.Trigger == forge.TriggerOther && (slices.Contains(branches, r.Branch) || r.Version()) && (r.Verdict == forge.VerdictPassing || r.Verdict == forge.VerdictFailing)
 }

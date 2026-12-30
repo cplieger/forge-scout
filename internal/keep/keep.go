@@ -2,8 +2,10 @@
 package keep
 
 import (
+	"context"
 	"database/sql"
 	_ "embed" // the tables
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -21,14 +23,44 @@ var Part = sqlitestore.Part{
 	NoBackup: []string{"repositories", "repository_owners", "items", "ended", "item_labels", "kept", "reads", "runs", "run_walks", "workflows", "findings", "waiting", "usage"},
 }
 
+// reserve is how far the file may grow beyond its limit: a full one still takes what a
+// person changes.
+const reserve = 8 << 20
+
 // Store is the app's own file.
-type Store struct{ db *sqlitestore.DB }
+type Store struct {
+	db    *sqlitestore.DB
+	limit atomic.Int64
+}
 
 // New is the store over db, which has Part.
 func New(db *sqlitestore.DB) *Store { return &Store{db: db} }
 
 // DB is the file, for its health and its backups.
 func (s *Store) DB() *sqlitestore.DB { return s.db }
+
+// Limit sets how large the file may grow by what is read.
+func (s *Store) Limit(ctx context.Context, bytes int64) error {
+	s.limit.Store(bytes)
+	return s.db.Limit(ctx, bytes+reserve)
+}
+
+// State is how the file is, held against that limit.
+func (s *Store) State(ctx context.Context) (sqlitestore.State, error) {
+	state, err := s.db.State(ctx)
+	state.MaxBytes = s.limit.Load()
+	return state, err
+}
+
+// room is [sqlitestore.ErrFull] where nothing more that is read has room.
+func (s *Store) room(ctx context.Context, tx *sqlitestore.Tx) error {
+	var used int64
+	err := tx.QueryRowContext(ctx, `select (c.page_count - f.freelist_count) * s.page_size from pragma_page_count c, pragma_freelist_count f, pragma_page_size s`).Scan(&used)
+	if most := s.limit.Load(); err == nil && most > 0 && used >= most-most/100 {
+		return sqlitestore.ErrFull
+	}
+	return err
+}
 
 // millis is t as it is stored, null for a time nobody told.
 func millis(t time.Time) sql.NullInt64 {

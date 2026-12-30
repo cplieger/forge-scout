@@ -20,6 +20,7 @@ const alerts = "../../alerts"
 var notAlerted = map[string]string{
 	"connection_allowance_used":     "it ends by itself within the hour, and is as the owner wants it",
 	"connection_without_encryption": "somebody chose that when they connected the site",
+	"connection_stalled":            "ForgeScoutReadingStalled reads its deadline",
 }
 
 // TestTheAlertRulesReadWhatIsServed holds each series and code that a rule reads to

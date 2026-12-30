@@ -175,6 +175,11 @@ func TestWhatIsGoneIsCountedUnderItsLastName(t *testing.T) {
 	if got := tallies(t, s, at(-daysOf), 3); len(got) != 1 || !strings.Contains(got[0], " me/other ") {
 		t.Errorf("it is counted as %q", got)
 	}
+	// One that never ran keeps its name for as long as it is there.
+	quiet := forge.Repo{ForgeID: 12, Ref: "v1.q", Path: "me/quiet", Owner: "me", DefaultBranch: "main"}
+	if err := s.SaveRepositories(t.Context(), site, first, "me", at(3), []forge.Repo{quiet}); err != nil {
+		t.Fatal(err)
+	}
 	names := func() (n int) {
 		t.Helper()
 		if err := s.DB().Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
@@ -184,7 +189,7 @@ func TestWhatIsGoneIsCountedUnderItsLastName(t *testing.T) {
 		}
 		return n
 	}
-	for _, tc := range []struct{ day, want int }{{1, 1}, {200, 0}} {
+	for _, tc := range []struct{ day, want int }{{1, 2}, {200, 1}} {
 		if err := s.DropOldRuns(t.Context(), site, at(tc.day*daysOf)); err != nil {
 			t.Fatal(err)
 		}

@@ -27,6 +27,8 @@ type Facts struct {
 	Closed []string
 	// Connections are nil where they cannot be read.
 	Connections []connections.Doc
+	// Readings are when each has to have been read again.
+	Readings []poll.Reading
 }
 
 // Unread tells of file that a read of it failed. What it says of itself is left to
@@ -113,6 +115,9 @@ func (cs *conditions) add(c ConditionCode, id string, since time.Time) *health.F
 	return &(*cs)[len(*cs)-1].Facts
 }
 
+// stalledFor is how long after its deadline a reading counts as one that hangs.
+const stalledFor = 10 * time.Minute
+
 func derive(f *Facts) conditions {
 	cs := conditions{}
 	for i := range f.Connections {
@@ -121,6 +126,12 @@ func derive(f *Facts) conditions {
 			d.Reading = connections.Progress{} // the site is not why, and the file has its own
 		}
 		cs.connection(d)
+	}
+	for i := range f.Readings {
+		r := &f.Readings[i]
+		if over := r.Deadline.Add(stalledFor); !r.Deadline.IsZero() && time.Now().After(over) {
+			cs.add(connectionStalled, r.Connection, over)
+		}
 	}
 	for _, name := range f.Closed {
 		cs.add(storeUnavailable, name, time.Time{})

@@ -2,6 +2,7 @@ package keep_test
 
 import (
 	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -86,6 +87,44 @@ func TestWhatWaitsKeepsWhenItCameUp(t *testing.T) {
 	save(t, s, site, second, nil, h.Item.Address())
 	if n := rows(t, s, "waiting"); n != 0 {
 		t.Errorf("%d reasons are left of an item that is gone", n)
+	}
+}
+
+// TestWhatFailedBeforeItsBranchWasNamedIsNoNews names a branch of a repository that is
+// read for long, reads it once more, and names another one.
+func TestWhatFailedBeforeItsBranchWasNamedIsNoNews(t *testing.T) {
+	s, site, first, _ := store(t)
+	repo := forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app", DefaultBranch: "main", Owner: "me"}
+	read := func(minute int, branches string) {
+		t.Helper()
+		repo.Branches = branches
+		if err := s.SaveRepositories(t.Context(), site, first, "me", at(minute), []forge.Repo{repo}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read(1, "")
+	if err := s.SaveRead(t.Context(), first, keep.RepositoriesOf("me"), at(1), true, ""); err != nil {
+		t.Fatal(err)
+	}
+	read(20, "next")
+	repo.URL = "https://github.com/me/app"
+	read(40, "next")
+	for i, tc := range []struct {
+		since int
+		new   bool
+	}{{10, false}, {30, true}} {
+		w := needs.Waiting{Reason: needs.WorkflowFailing, RepoID: 11, Workflow: "ci.yaml", Branch: "next", Run: int64(i), Since: at(tc.since), Mark: "7"}
+		for _, now := range [][]needs.Waiting{{w}, nil} {
+			if _, _, err := s.Judge(t.Context(), site, at(50), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
+				t.Fatal(err)
+			}
+			if all := waiting(t, s); len(all) != len(now) || len(all) == 1 && all[0].Up.IsZero() == tc.new {
+				t.Errorf("since minute %d: %+v, want news %v", tc.since, all, tc.new)
+			}
+		}
+	}
+	if all, err := s.Repositories(t.Context(), first); err != nil || len(all) != 1 || !slices.Equal(all[0].Counting(), []string{"main", "next"}) {
+		t.Errorf("the repository = %+v, %v", all, err)
 	}
 }
 

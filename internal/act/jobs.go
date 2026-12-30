@@ -290,11 +290,11 @@ func (s *Service) jobs(a *httpwire.Adapter) {
 			Description: "Merges pull requests, has them merged once their checks pass, or takes that back. Each one goes as pulls.merge, pulls.arm or pulls.cancel_auto_merge does it, with the commit and the branch the person saw. jobs.get says how each ended, and has the result pending where its site finishes a merge later.",
 		},
 		httpwire.Endpoint{
-			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: wire.Right(access.RightView), List: true, Adapter: name,
+			Name: "jobs.list", Method: http.MethodGet, Path: "/jobs", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedJobs, keep.ChangedActions},
 			Query: reflect.TypeFor[JobQuery](), Response: reflect.TypeFor[httpwire.List[Job]](), Summary: "List the jobs", Description: "The one that runs and those that have ended, the newest first. The last 100 are kept, for 90 days.",
 		},
 		httpwire.Endpoint{
-			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: wire.Right(access.RightView), Adapter: name,
+			Name: "jobs.get", Method: http.MethodGet, Path: "/jobs/{id}", Access: wire.Right(access.RightView), Adapter: name, Changes: []string{keep.ChangedJobs, keep.ChangedActions},
 			Params: reflect.TypeFor[TargetParams](), Response: reflect.TypeFor[JobDetail](), Codes: []errcode.Code{codeJobUnknown}, Summary: "Read a job", Description: "How each of its things went. not_sent is one that was not reached, yet or for good.",
 		},
 		httpwire.Endpoint{

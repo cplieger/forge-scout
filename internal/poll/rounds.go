@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -53,6 +54,9 @@ type Rounds struct {
 	// asked is when a refresh of each connection was asked for last, of all
 	// under 0.
 	asked map[int64]time.Time
+	// moved tells the open pages that the list of the connections has changed: how a
+	// reading stands is in no table. nil while there is no API.
+	moved atomic.Pointer[func(list string, persons ...string)]
 	c     Config
 	mu    sync.Mutex
 }
@@ -231,6 +235,12 @@ func (r *Rounds) Stuck() bool {
 	return false
 }
 
+// watch has moved called after each round, until stop.
+func (r *Rounds) watch(moved func(list string, persons ...string)) (stop func()) {
+	r.moved.Store(&moved)
+	return func() { r.moved.Store(nil) }
+}
+
 // Refresh begins a whole round of the connection now, or of every one with 0, and
 // answers how many that are. One under way is followed by another.
 func (r *Rounds) Refresh(connection int64) (n int) {
@@ -322,9 +332,7 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 	var told Told
 	err := d.open(round)
 	if err == nil {
-		if err = d.read(round, now, all, &told); err != nil && round.Err() == nil {
-			err = fmt.Errorf("%w: %w", errStore, err)
-		}
+		err = ofStore(round, d.read(round, now, all, &told))
 	}
 	if ctx.Err() != nil {
 		return 0
@@ -337,7 +345,7 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 		d.r.c.Read(ctx, d.at.Site)
 	}
 	wait := d.wait(why, err)
-	d.settle(&told, all, why, wait)
+	d.settle(&told, all, why, wait, err)
 	return wait
 }
 
@@ -374,7 +382,7 @@ func (d *reader) open(ctx context.Context) error {
 func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) error {
 	c := d.c
 	choices := d.r.c.Choices()
-	c.Unread, c.ForksFindings, c.Reader.Robot = choices.Unread, choices.ForksFindings, choices.Robot
+	c.Unread, c.Branches, c.ForksFindings, c.Reader.Robot = choices.Unread, choices.Branches, choices.ForksFindings, choices.Robot
 	// The first reading of the runs goes on where it was cut. After that all days
 	// are tried once a day, whether they come whole or not.
 	var daily, again bool
@@ -386,11 +394,15 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 		last := reads[keep.DaysOfRuns]
 		again = !last.FirstWhole.IsZero()
 		daily = !again || now.Sub(last.Asked) >= day
+		if !daily && last.Whole.Before(last.Asked) {
+			told.cut(keep.DaysOfRuns, "not_whole") // until tomorrow's, which tries again
+		}
 	}
 	for _, step := range []struct {
 		do func() error
 		on bool
 	}{
+		{func() error { return c.Store.DropOldRuns(ctx, c.Site, now) }, daily}, // first, so that a full store gets room
 		{func() error { return c.Repositories(ctx, told) }, all},
 		{func() error { return c.Items(ctx, told) }, all},
 		{func() error { return c.Changes(ctx, told) }, !all},
@@ -402,7 +414,6 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 		{func() error {
 			return c.Store.SaveRead(ctx, c.ID, keep.DaysOfRuns, now, told.missed(keep.RunsOf("")) == 0, "")
 		}, daily},
-		{func() error { return c.Store.DropOldRuns(ctx, c.Site, now) }, daily},
 		{func() error { return d.judge(ctx) }, true},
 		{func() error { return c.Store.SaveUsage(ctx, d.r.c.Gate.Usage()) }, true},
 	} {
@@ -425,6 +436,15 @@ func Refused(reason string) bool { return slices.Contains(refusedReasons, reason
 var refusedReasons = []string{forgeapi.CodeReconnectRequired, forgeapi.CodeCredentialChanged, forgeapi.KindUnauthorized.String()}
 
 var errStore = errors.New("poll: the store")
+
+// ofStore marks err as the store's, unless the time of the round is over: then the
+// site was too slow.
+func ofStore(round context.Context, err error) error {
+	if err == nil || round.Err() != nil {
+		return err
+	}
+	return fmt.Errorf("%w: %w", errStore, err)
+}
 
 // kindOf is which kind of trouble why is: each has its own condition.
 func kindOf(why string) string {
@@ -484,20 +504,20 @@ func (d *reader) wait(why string, err error) time.Duration {
 }
 
 // settle keeps how the round ended, and says it in the log where that is new.
-func (d *reader) settle(told *Told, all bool, why string, wait time.Duration) {
+func (d *reader) settle(told *Told, all bool, why string, wait time.Duration, err error) {
 	now := time.Now()
 	d.mu.Lock()
-	was := d.standing.Trouble
+	before := d.standing
 	s := &d.standing
 	s.Cut, s.Next = told.missed(""), time.Time{}
-	if all {
+	if all && why == "" {
 		s.cutWhole = s.Cut
 	}
 	s.Cut = max(s.Cut, s.cutWhole)
 	if wait > 0 {
 		s.Next = now.Add(wait)
 	}
-	if s.Trouble = why; kindOf(why) != kindOf(was) {
+	if s.Trouble = why; kindOf(why) != kindOf(before.Trouble) {
 		s.Since = now
 	}
 	if why == "" {
@@ -506,13 +526,29 @@ func (d *reader) settle(told *Told, all bool, why string, wait time.Duration) {
 			s.Whole = now
 		}
 	}
+	after := *s
 	d.mu.Unlock()
-	log := d.r.c.Logger.With("connection", d.at.Key)
-	switch {
-	case why != "" && why != was:
-		log.Warn("poll.connection.failed", "reason", why, "stopped", wait == 0)
-	case why == "" && was != "":
-		log.Info("poll.connection.recovered", "reason", was)
+	if moved := d.r.moved.Load(); moved != nil {
+		(*moved)(keep.ChangedConnections)
 	}
-	log.Debug("poll.round", "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", told.missed(""), "took", now.Sub(d.began).Round(time.Millisecond))
+	d.say(&before, &after, told, err)
+	d.r.c.Logger.Debug("poll.round", "connection", d.at.Key, "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", told.missed(""), "took", now.Sub(d.began).Round(time.Millisecond))
+}
+
+// say writes into the log what is new about how the reading stands.
+func (d *reader) say(before, after *Standing, told *Told, err error) {
+	log := d.r.c.Logger.With("connection", d.at.Key)
+	if after.Trouble != before.Trouble {
+		if after.Trouble == "" {
+			log.Info("poll.connection.recovered", "reason", before.Trouble)
+		} else {
+			log.Warn("poll.connection.failed", "reason", after.Trouble, "stopped", after.Next.IsZero(), "error", err)
+		}
+	}
+	switch {
+	case after.Cut > 0 && before.Cut == 0:
+		log.Warn("poll.lists.cut", "lists", told.which(d.at.Kind))
+	case after.Cut == 0 && before.Cut > 0 && after.Trouble == "":
+		log.Info("poll.lists.whole")
+	}
 }

@@ -43,20 +43,20 @@ func (s *Store) Repositories(ctx context.Context, connection int64) (all []forge
 }
 
 func repositories(ctx context.Context, tx *sqlitestore.Tx, connection int64) ([]forge.Repo, error) {
-	return sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.methods, r.url, r.archived, r.left_out, r.fork, r.private, o.owner, o.push
+	return sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.branches, r.methods, r.url, r.archived, r.left_out, r.fork, r.private, o.owner, o.push
 		from repository_owners o join repositories r on r.site = o.site and r.number = o.number
 		where o.connection = ? order by o.owner, r.path`, connection)
 }
 
 // RepositoryAt is a repository by its number at the site, or [ErrNoTarget].
 func (s *Store) RepositoryAt(ctx context.Context, site, number int64) (forge.Repo, error) {
-	return first(read(ctx, s, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.methods, r.url, r.archived, r.left_out, r.fork, r.private,
+	return first(read(ctx, s, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.branches, r.methods, r.url, r.archived, r.left_out, r.fork, r.private,
 			max(o.owner), coalesce(min(nullif(o.push, 0)), 0)
 		from repositories r join repository_owners o on o.site = r.site and o.number = r.number where r.site = ? and r.number = ? group by r.number`, site, number))
 }
 
 func scanRepository(r *sql.Rows, more ...any) (v forge.Repo, err error) {
-	err = r.Scan(append([]any{&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.Methods, &v.URL, &v.Archived, &v.LeftOut, &v.Fork, &v.Private, &v.Owner, &v.Push}, more...)...)
+	err = r.Scan(append([]any{&v.ForgeID, &v.Ref, &v.Path, &v.DefaultBranch, &v.Branches, &v.Methods, &v.URL, &v.Archived, &v.LeftOut, &v.Fork, &v.Private, &v.Owner, &v.Push}, more...)...)
 	return v, err
 }
 
@@ -130,11 +130,12 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 		args []any
 	}{
 		{
-			`insert into repositories(site, number, ref, path, default_branch, methods, url, archived, left_out, fork, private, asked_at) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			`insert into repositories(site, number, ref, path, default_branch, branches, methods, url, archived, left_out, fork, private, asked_at) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict(site, number) do update set ref = excluded.ref, path = excluded.path, default_branch = excluded.default_branch, methods = excluded.methods, url = excluded.url,
+				branches = excluded.branches, branches_at = iif(branches = excluded.branches, branches_at, excluded.asked_at),
 				archived = excluded.archived, left_out = excluded.left_out, fork = excluded.fork, private = excluded.private, asked_at = excluded.asked_at
 			where excluded.asked_at >= asked_at`,
-			[]any{site, r.ForgeID, r.Ref, r.Path, r.DefaultBranch, r.Methods, r.URL, r.Archived, r.LeftOut, r.Fork, r.Private, asked.UnixMilli()},
+			[]any{site, r.ForgeID, r.Ref, r.Path, r.DefaultBranch, r.Branches, r.Methods, r.URL, r.Archived, r.LeftOut, r.Fork, r.Private, asked.UnixMilli()},
 		},
 		{`insert into counted_repositories(site, number, path) select site, number, path from repositories where site = ? and number = ?
 			on conflict(site, number) do update set path = excluded.path where path <> excluded.path`, []any{site, r.ForgeID}},
