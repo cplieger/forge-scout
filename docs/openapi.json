@@ -219,6 +219,52 @@
         ],
         "type": "object"
       },
+      "Capability": {
+        "additionalProperties": true,
+        "properties": {
+          "connection": {
+            "maxLength": 64,
+            "type": "string",
+            "x-max-bytes": 64,
+            "x-min-bytes": 1
+          },
+          "feature": {
+            "$ref": "#/components/schemas/Feature"
+          },
+          "from_version": {
+            "maxLength": 4096,
+            "type": "string",
+            "x-max-bytes": 4096
+          },
+          "lacks": {
+            "items": {
+              "$ref": "#/components/schemas/Lack"
+            },
+            "maxItems": 10,
+            "minItems": 0,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "repositories": {
+            "maximum": 1099511627776,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "state": {
+            "$ref": "#/components/schemas/Offered"
+          }
+        },
+        "required": [
+          "connection",
+          "feature",
+          "state",
+          "lacks",
+          "repositories"
+        ],
+        "type": "object"
+      },
       "CapsDetail": {
         "additionalProperties": true,
         "properties": {
@@ -1484,6 +1530,20 @@
         ],
         "type": "object"
       },
+      "Feature": {
+        "enum": [
+          "runs",
+          "run_dates",
+          "waiting_runs",
+          "run_again",
+          "merge_of_one_commit",
+          "workflows",
+          "code_findings",
+          "dependency_findings",
+          "secret_findings"
+        ],
+        "type": "string"
+      },
       "Finding": {
         "additionalProperties": true,
         "properties": {
@@ -1903,6 +1963,24 @@
         ],
         "type": "object"
       },
+      "Lack": {
+        "additionalProperties": true,
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/Missing"
+          },
+          "repositories": {
+            "maximum": 1099511627776,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reason",
+          "repositories"
+        ],
+        "type": "object"
+      },
       "LeftOut": {
         "additionalProperties": true,
         "properties": {
@@ -1958,6 +2036,42 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/Action"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "next_cursor": {
+            "type": "string"
+          },
+          "offset": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "prev_cursor": {
+            "type": "string"
+          },
+          "total": {
+            "maximum": 999999999999999,
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "offset",
+          "total"
+        ],
+        "type": "object"
+      },
+      "List_Capability": {
+        "additionalProperties": true,
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/Capability"
             },
             "type": [
               "array",
@@ -2335,6 +2449,21 @@
         ],
         "type": "string"
       },
+      "Missing": {
+        "enum": [
+          "not_on_forge",
+          "forge_version",
+          "tier_required",
+          "feature_off",
+          "role_required",
+          "scope_missing",
+          "visibility_unknown",
+          "schema_refused",
+          "not_proven",
+          "not_read_yet"
+        ],
+        "type": "string"
+      },
       "MuteRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2516,6 +2645,15 @@
         "additionalProperties": false,
         "properties": {},
         "type": "object"
+      },
+      "Offered": {
+        "enum": [
+          "offered",
+          "limited",
+          "not_offered",
+          "unknown"
+        ],
+        "type": "string"
       },
       "OpenedIssue": {
         "additionalProperties": true,
@@ -4617,6 +4755,280 @@
           "scope": "view"
         },
         "x-adapter": "act"
+      }
+    },
+    "/api/capabilities": {
+      "get": {
+        "description": "One row for each connection and each feature that not every site has. limited says that some repositories lack it, and lacks says why and how many. not_proven is a site that does not say whether its list is whole. unknown without a reason is one that the site itself does not tell, such as run_again at GitHub: it can be tried. It is worked out from what the site says of itself and from the last readings.",
+        "operationId": "capabilities.list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 1416,
+              "type": "string",
+              "x-max-bytes": 1416
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 200,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/List_Capability"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_query",
+                        "cursor_invalid",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "bad_query",
+              "cursor_invalid",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "account_mismatch"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "account_mismatch"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "sealing_key_unavailable"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "sealing_key_unavailable"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "view"
+            ]
+          },
+          {
+            "key": [
+              "view"
+            ]
+          }
+        ],
+        "summary": "List what each connection offers",
+        "tags": [
+          "capabilities"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "view"
+        },
+        "x-adapter": "view"
       }
     },
     "/api/connections": {
@@ -22599,6 +23011,10 @@
     {
       "description": "What was pressed here, by whom, and how it ended.",
       "name": "actions"
+    },
+    {
+      "description": "What each connected site offers, and why something is missing.",
+      "name": "capabilities"
     },
     {
       "description": "The accounts forge-scout reads and acts as, each at one site.",

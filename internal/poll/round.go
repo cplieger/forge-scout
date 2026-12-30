@@ -33,6 +33,28 @@ type Connection struct {
 	ID     int64
 }
 
+var featureOf = map[forge.FindingKind]forge.Feature{forge.FindingCode: forge.FeatureCode, forge.FindingDependency: forge.FeatureDependency, forge.FindingSecret: forge.FeatureSecret}
+
+// offers are what c's site has, its modules included.
+func (c *Connection) offers() map[forge.Feature]forge.Offer {
+	all := c.Reader.Offers()
+	has := func(f forge.Feature, yes bool) {
+		all[f] = forge.Offer{Has: forge.No}
+		if yes {
+			all[f] = forge.Offer{Has: forge.Yes}
+		}
+	}
+	has(forge.FeatureWorkflows, c.Workflows != nil)
+	var kinds []forge.FindingKind
+	if c.Findings != nil {
+		kinds = c.Findings.Kinds(c.Reader.Client())
+	}
+	for kind, f := range featureOf {
+		has(f, slices.Contains(kinds, kind))
+	}
+	return all
+}
+
 // Told is what one round changed.
 type Told struct {
 	// Cut names each list that was not read whole, and why.

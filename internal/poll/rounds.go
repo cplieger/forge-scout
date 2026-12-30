@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/sites"
@@ -165,6 +166,19 @@ func (r *Rounds) Standing(connection int64) (Standing, bool) {
 	return d.standing, true
 }
 
+// Offers are what the site of the connection has, and false until it has said so.
+func (r *Rounds) Offers(connection int64) (map[forge.Feature]forge.Offer, bool) {
+	r.mu.Lock()
+	d := r.readers[connection]
+	r.mu.Unlock()
+	if d == nil {
+		return nil, false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.offers, d.offers != nil
+}
+
 // Stuck reports a round that goes on although its time is long over.
 func (r *Rounds) Stuck() bool {
 	r.mu.Lock()
@@ -224,6 +238,7 @@ type reader struct {
 	// refused and failed count the rounds in a row the site refused the token
 	// in, and those that read nothing for another reason.
 	refused, failed int
+	offers          map[forge.Feature]forge.Offer
 	standing        Standing
 	mu              sync.Mutex
 }
@@ -305,6 +320,10 @@ func (d *reader) open(ctx context.Context) error {
 	}
 	d.c = &Connection{Reader: reader, Store: d.r.c.Store, Owners: d.at.Owners, Site: d.at.Site, ID: d.at.ID}
 	d.c.Workflows, d.c.Findings = d.r.c.Modules(client)
+	offers := d.c.offers()
+	d.mu.Lock()
+	d.offers = offers
+	d.mu.Unlock()
 	return nil
 }
 

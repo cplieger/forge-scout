@@ -344,6 +344,17 @@ func TestOneItemIsReadAtItsSite(t *testing.T) {
 	if a := p.do(t, http.MethodGet, "/issues/1.11.1", nil, nil); a.status != http.StatusBadGateway || a.code(t) != "site_unreachable" {
 		t.Errorf("with the site away = %d %s", a.status, a.body)
 	}
+	offers := map[string]string{}
+	var caps struct {
+		Items []struct{ Connection, Feature, State string }
+	}
+	p.do(t, http.MethodGet, "/capabilities", nil, &caps)
+	for _, c := range caps.Items {
+		offers[c.Connection+" "+c.Feature] = c.State
+	}
+	if len(offers) != 9 || offers["home workflows"] != "offered" || offers["home merge_of_one_commit"] != "unknown" {
+		t.Errorf("what GitHub offers = %v", offers)
+	}
 	var row struct {
 		Items []struct {
 			MergeMethods []string `json:"merge_methods"`

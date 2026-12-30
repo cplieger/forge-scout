@@ -16,6 +16,8 @@ Version\: `1.0`
   - [How the TypeScript client reads an answer](#how-the-typescript-client-reads-an-answer)
 - [Area `actions`](#area-actions)
   - [`GET /api/actions` actions.list](#get-apiactions-actionslist)
+- [Area `capabilities`](#area-capabilities)
+  - [`GET /api/capabilities` capabilities.list](#get-apicapabilities-capabilitieslist)
 - [Area `connections`](#area-connections)
   - [`GET /api/connections/{id}` connections.get](#get-apiconnectionsid-connectionsget)
   - [`GET /api/connections` connections.list](#get-apiconnections-connectionslist)
@@ -89,6 +91,7 @@ Version\: `1.0`
   - [Shape `ArmRequest`](#shape-armrequest)
   - [Shape `Band`](#shape-band)
   - [Shape `CancelRequest`](#shape-cancelrequest)
+  - [Shape `Capability`](#shape-capability)
   - [Shape `CapsDetail`](#shape-capsdetail)
   - [Shape `Change`](#shape-change)
   - [Shape `CheckAnswer`](#shape-checkanswer)
@@ -126,6 +129,7 @@ Version\: `1.0`
   - [Shape `EvidenceSource`](#shape-evidencesource)
   - [Shape `Family`](#shape-family)
   - [Shape `Fault`](#shape-fault)
+  - [Shape `Feature`](#shape-feature)
   - [Shape `Finding`](#shape-finding)
   - [Shape `FindingKind`](#shape-findingkind)
   - [Shape `Imported`](#shape-imported)
@@ -136,10 +140,12 @@ Version\: `1.0`
   - [Shape `Known`](#shape-known)
   - [Shape `LabelsAnswer`](#shape-labelsanswer)
   - [Shape `LabelsRequest`](#shape-labelsrequest)
+  - [Shape `Lack`](#shape-lack)
   - [Shape `LeftOut`](#shape-leftout)
   - [Shape `LeftOutInput`](#shape-leftoutinput)
   - [Shape `Level`](#shape-level)
   - [Shape `List_Action`](#shape-list_action)
+  - [Shape `List_Capability`](#shape-list_capability)
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_Doc`](#shape-list_doc)
   - [Shape `List_Finding`](#shape-list_finding)
@@ -152,10 +158,12 @@ Version\: `1.0`
   - [Shape `LogInput`](#shape-loginput)
   - [Shape `MergeRequest`](#shape-mergerequest)
   - [Shape `Method`](#shape-method)
+  - [Shape `Missing`](#shape-missing)
   - [Shape `MuteRequest`](#shape-muterequest)
   - [Shape `Need`](#shape-need)
   - [Shape `Needs`](#shape-needs)
   - [Shape `NoSecrets`](#shape-nosecrets)
+  - [Shape `Offered`](#shape-offered)
   - [Shape `OpenedIssue`](#shape-openedissue)
   - [Shape `OpenedPull`](#shape-openedpull)
   - [Shape `Outcome`](#shape-outcome)
@@ -394,6 +402,48 @@ Answers of actions.list
 | 200 OK | JSON [`List_Action`](#shape-list_action) |
 
 Errors of actions.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
+## Area `capabilities`
+
+What each connected site offers, and why something is missing.
+
+### `GET /api/capabilities` capabilities.list
+
+List what each connection offers
+
+One row for each connection and each feature that not every site has. limited says that some repositories lack it, and lacks says why and how many. not\_proven is a site that does not say whether its list is whole. unknown without a reason is one that the site itself does not tell, such as run\_again at GitHub\: it can be tried. It is worked out from what the site says of itself and from the last readings.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `view`
+
+Parameters of capabilities.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of capabilities.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_Capability`](#shape-list_capability) |
+
+Errors of capabilities.list
 
 | Status | Codes |
 | --- | --- |
@@ -2999,6 +3049,21 @@ Members of CancelRequest
 | `head` | string | yes | `7` to `64` bytes |
 | `target` | string | yes | `1` to `1024` bytes |
 
+### Shape `Capability`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Capability
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `connection` | string | yes | `1` to `64` bytes |
+| `feature` | [`Feature`](#shape-feature) | yes | |
+| `from_version` | string | no | at most `4096` bytes |
+| `lacks` | array of [`Lack`](#shape-lack) or null | yes | `0` to `10` items |
+| `repositories` | integer | yes | `0` to `1099511627776` |
+| `state` | [`Offered`](#shape-offered) | yes | |
+
 ### Shape `CapsDetail`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3524,6 +3589,10 @@ Members of Fault
 | `path` | string | yes | |
 | `range` | [`EnvelopeRange`](#shape-enveloperange) | no | |
 
+### Shape `Feature`
+
+Type\: one of `"runs"`, `"run_dates"`, `"waiting_runs"`, `"run_again"`, `"merge_of_one_commit"`, `"workflows"`, `"code_findings"`, `"dependency_findings"`, `"secret_findings"`
+
 ### Shape `Finding`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3640,6 +3709,17 @@ Members of LabelsRequest
 | `add` | array of string or null | yes | `0` to `20` items |
 | `remove` | array of string or null | yes | `0` to `20` items |
 
+### Shape `Lack`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Lack
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `reason` | [`Missing`](#shape-missing) | yes | |
+| `repositories` | integer | yes | `0` to `1099511627776` |
+
 ### Shape `LeftOut`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3673,6 +3753,20 @@ Members of List\_Action
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `items` | array of [`Action`](#shape-action) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
+### Shape `List_Capability`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_Capability
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`Capability`](#shape-capability) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -3826,6 +3920,10 @@ Members of MergeRequest
 
 Type\: one of `"merge"`, `"squash"`, `"rebase"`, `"rebase-merge"`, `"fast-forward-only"`
 
+### Shape `Missing`
+
+Type\: one of `"not_on_forge"`, `"forge_version"`, `"tier_required"`, `"feature_off"`, `"role_required"`, `"scope_missing"`, `"visibility_unknown"`, `"schema_refused"`, `"not_proven"`, `"not_read_yet"`
+
 ### Shape `MuteRequest`
 
 A member not listed here is refused.
@@ -3884,6 +3982,10 @@ Members of Needs
 ### Shape `NoSecrets`
 
 A member not listed here is refused.
+
+### Shape `Offered`
+
+Type\: one of `"offered"`, `"limited"`, `"not_offered"`, `"unknown"`
 
 ### Shape `OpenedIssue`
 

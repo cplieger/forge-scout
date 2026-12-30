@@ -38,12 +38,16 @@ type View struct {
 	LeavesOut func(it *forge.Item) bool
 	// Unread reports a repository that a person does not want to read.
 	Unread func(r *forge.Repo) bool
+	// Offers are what the site of a connection has, and false until it has said so.
+	Offers func(connection int64) (map[forge.Feature]forge.Offer, bool)
 }
 
 // Calls are the calls that read what is stored, and those by which a person says
 // what they saw and what they do not want to see.
 func (v *View) Calls() *httpwire.Adapter {
 	rows, calls := v.lists()
+	row, call := v.capabilities()
+	rows, calls = append(rows, row), append(calls, call)
 	seen := wire.Right(access.RightView)
 	seen.Class, seen.Schemes = httpwire.Session, seen.Schemes[:1]
 	return &httpwire.Adapter{
@@ -60,6 +64,7 @@ func (v *View) Calls() *httpwire.Adapter {
 			{Name: "workflows", Description: "The workflows, and whether they run and pass."},
 			{Name: "findings", Description: "The open security findings."},
 			{Name: "repositories", Description: "The repositories that are read."},
+			{Name: "capabilities", Description: "What each connected site offers, and why something is missing."},
 		},
 		Endpoints: append(rows, []httpwire.Endpoint{
 			{
