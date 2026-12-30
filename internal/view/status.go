@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/httpwire"
 )
@@ -34,8 +35,8 @@ type Status struct {
 	Troubled    Number `json:"troubled"`
 }
 
-// Owner is an account, an organisation or a group whose repositories are read.
-type Owner struct {
+// OwnerRow is an account, an organisation or a group whose repositories are read.
+type OwnerRow struct {
 	Site         Text   `json:"site"`
 	Owner        Text   `json:"owner"`
 	Repositories Number `json:"repositories"`
@@ -52,11 +53,11 @@ func (v *View) status(ctx context.Context, _ httpwire.Call[none, none, none, non
 	}
 	for i := range rows {
 		switch rows[i].Band {
-		case "broken":
+		case bands[needs.Broken]:
 			s.Waiting.Broken++
-		case "decide":
+		case bands[needs.Decide]:
 			s.Waiting.Decide++
-		case "stale":
+		case bands[needs.Stale]:
 			s.Waiting.Stale++
 		}
 		if rows[i].New {
@@ -76,9 +77,9 @@ func (v *View) status(ctx context.Context, _ httpwire.Call[none, none, none, non
 	return s, nil
 }
 
-func owners(all []keep.ListedRepository) []Owner {
+func owners(all []keep.ListedRepository) []OwnerRow {
 	at := map[string]int{}
-	out := []Owner{}
+	out := []OwnerRow{}
 	for i := range all {
 		r := &all[i]
 		if r.Unread() {
@@ -89,7 +90,7 @@ func owners(all []keep.ListedRepository) []Owner {
 		if !ok {
 			n = len(out)
 			at[key] = n
-			out = append(out, Owner{Site: Text(r.Web), Owner: Text(r.Owner)})
+			out = append(out, OwnerRow{Site: Text(r.Web), Owner: Text(r.Owner)})
 		}
 		o := &out[n]
 		o.Repositories++
@@ -97,7 +98,7 @@ func owners(all []keep.ListedRepository) []Owner {
 		o.Issues += Number(r.Issues)
 		o.Findings += Number(r.Findings)
 	}
-	slices.SortFunc(out, func(a, b Owner) int { return cmp.Or(alphabetic(a.Owner, b.Owner), alphabetic(a.Site, b.Site)) })
+	slices.SortFunc(out, func(a, b OwnerRow) int { return cmp.Or(alphabetic(a.Owner, b.Owner), alphabetic(a.Site, b.Site)) })
 	return out
 }
 
@@ -109,17 +110,17 @@ func (v *View) overview() ([]httpwire.Endpoint, []httpwire.Binding) {
 			Response: reflect.TypeFor[Status](), Summary: "Read how it stands", Description: "How much waits, how much of it is new, and whether every connected site answers. connections.list says what is wrong with one.",
 		}, {
 			Name: "owners.list", Method: http.MethodGet, Path: "/owners", Access: wire.Right(access.RightView), List: true, Adapter: adapterName,
-			Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Owner]](), Summary: "List the owners",
+			Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[OwnerRow]](), Summary: "List the owners",
 			Description: "Everybody whose repositories are read, with how much is open there. The owner of any other list takes these names.",
 		},
 	}, []httpwire.Binding{
 		httpwire.Bind("status.get", v.status),
-		httpwire.Bind("owners.list", func(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[Owner], _ error) {
+		httpwire.Bind("owners.list", func(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[OwnerRow], _ error) {
 			all, err := v.Store.AllRepositories(ctx)
 			if err != nil {
 				return l, err
 			}
-			return wire.Short(&c, owners(all), func(o *Owner) string { return string(o.Site) + " " + string(o.Owner) })
+			return wire.Short(&c, owners(all), func(o *OwnerRow) string { return string(o.Site) + " " + string(o.Owner) })
 		}),
 	}
 }

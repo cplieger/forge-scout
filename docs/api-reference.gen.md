@@ -49,6 +49,8 @@ Version\: `1.0`
   - [`POST /api/needs/mute` needs.mute](#post-apineedsmute-needsmute)
   - [`POST /api/needs/seen` needs.seen](#post-apineedsseen-needsseen)
   - [`POST /api/needs/unmute` needs.unmute](#post-apineedsunmute-needsunmute)
+- [Area `owners`](#area-owners)
+  - [`GET /api/owners` owners.list](#get-apiowners-ownerslist)
 - [Area `pulls`](#area-pulls)
   - [`POST /api/pulls/{id}/arm` pulls.arm](#post-apipullsidarm-pullsarm)
   - [`POST /api/pulls/{id}/cancel-auto-merge` pulls.cancel\_auto\_merge](#post-apipullsidcancel-auto-merge-pullscancel_auto_merge)
@@ -79,6 +81,8 @@ Version\: `1.0`
   - [`PUT /api/settings/reading` settings.reading.save](#put-apisettingsreading-settingsreadingsave)
   - [`POST /api/settings/reading/check` settings.reading.save.check](#post-apisettingsreadingcheck-settingsreadingsavecheck)
   - [`GET /api/settings/sections` settings.sections](#get-apisettingssections-settingssections)
+- [Area `status`](#area-status)
+  - [`GET /api/status` status.get](#get-apistatus-statusget)
 - [Area `workflows`](#area-workflows)
   - [`POST /api/workflows/{id}/enable` workflows.enable](#post-apiworkflowsidenable-workflowsenable)
   - [`GET /api/workflows` workflows.list](#get-apiworkflows-workflowslist)
@@ -150,6 +154,7 @@ Version\: `1.0`
   - [Shape `List_Doc`](#shape-list_doc)
   - [Shape `List_Finding`](#shape-list_finding)
   - [Shape `List_Item`](#shape-list_item)
+  - [Shape `List_OwnerRow`](#shape-list_ownerrow)
   - [Shape `List_Pull`](#shape-list_pull)
   - [Shape `List_Repository`](#shape-list_repository)
   - [Shape `List_Run`](#shape-list_run)
@@ -169,6 +174,7 @@ Version\: `1.0`
   - [Shape `Outcome`](#shape-outcome)
   - [Shape `Owner`](#shape-owner)
   - [Shape `OwnerKind`](#shape-ownerkind)
+  - [Shape `OwnerRow`](#shape-ownerrow)
   - [Shape `ProbeRequest`](#shape-proberequest)
   - [Shape `Product`](#shape-product)
   - [Shape `Progress`](#shape-progress)
@@ -203,6 +209,7 @@ Version\: `1.0`
   - [Shape `Sort`](#shape-sort)
   - [Shape `StartRequest_Request`](#shape-startrequest_request)
   - [Shape `State`](#shape-state)
+  - [Shape `Status`](#shape-status)
   - [Shape `Support`](#shape-support)
   - [Shape `SupportEntry`](#shape-supportentry)
   - [Shape `Switch`](#shape-switch)
@@ -215,6 +222,7 @@ Version\: `1.0`
   - [Shape `View_LeftOut`](#shape-view_leftout)
   - [Shape `View_Log`](#shape-view_log)
   - [Shape `View_Reading`](#shape-view_reading)
+  - [Shape `Waiting`](#shape-waiting)
   - [Shape `Workflow`](#shape-workflow)
 
 ## Overview
@@ -1586,6 +1594,48 @@ Errors of needs.unmute
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 
+## Area `owners`
+
+Whose repositories are read.
+
+### `GET /api/owners` owners.list
+
+List the owners
+
+Everybody whose repositories are read, with how much is open there. The owner of any other list takes these names.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `view`
+
+Parameters of owners.list
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `cursor` | query | no | string | at most `1416` bytes | |
+| `limit` | query | no | integer | `1` to `200` | |
+
+Answers of owners.list
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`List_OwnerRow`](#shape-list_ownerrow) |
+
+Errors of owners.list
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_query`](#errors), [`cursor_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
+
 ## Area `pulls`
 
 The open pull requests.
@@ -2797,6 +2847,40 @@ Errors of settings.sections
 | 503 Service Unavailable | [`store_damaged`](#errors), [`store_unavailable`](#errors) |
 | 507 Insufficient Storage | [`store_full`](#errors) |
 
+## Area `status`
+
+How it stands, in a few numbers.
+
+### `GET /api/status` status.get
+
+Read how it stands
+
+How much waits, how much of it is new, and whether every connected site answers. connections.list says what is wrong with one.
+
+Access\: an API key with scope `view`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
+
+Adapter\: `view`
+
+Answers of status.get
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Status`](#shape-status) |
+
+Errors of status.get
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`account_mismatch`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+
 ## Area `workflows`
 
 The workflows, and whether they run and pass.
@@ -3828,6 +3912,20 @@ Members of List\_Item
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
+### Shape `List_OwnerRow`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of List\_OwnerRow
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `items` | array of [`OwnerRow`](#shape-ownerrow) or null | yes | |
+| `next_cursor` | string | no | |
+| `offset` | integer | yes | `0` to `999999999999999` |
+| `prev_cursor` | string | no | |
+| `total` | integer | yes | `0` to `999999999999999` |
+
 ### Shape `List_Pull`
 
 An answer may carry members not listed here; a client ignores them.
@@ -4051,6 +4149,21 @@ Members of Owner
 ### Shape `OwnerKind`
 
 Type\: one of `"unknown"`, `"user"`, `"org"`
+
+### Shape `OwnerRow`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of OwnerRow
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `findings` | integer | yes | `0` to `1099511627776` |
+| `issues` | integer | yes | `0` to `1099511627776` |
+| `owner` | string | yes | at most `4096` bytes |
+| `pulls` | integer | yes | `0` to `1099511627776` |
+| `repositories` | integer | yes | `0` to `1099511627776` |
+| `site` | string | yes | at most `4096` bytes |
 
 ### Shape `ProbeRequest`
 
@@ -4433,6 +4546,19 @@ Members of StartRequest\_Request
 
 Type\: one of `"none"`, `"current"`, `"partial"`, `"failing"`, `"stopped"`
 
+### Shape `Status`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Status
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `connections` | integer | yes | `0` to `1099511627776` |
+| `troubled` | integer | yes | `0` to `1099511627776` |
+| `version` | string | yes | at most `4096` bytes |
+| `waiting` | [`Waiting`](#shape-waiting) | yes | |
+
 ### Shape `Support`
 
 Type\: one of `"unknown"`, `"yes"`, `"no"`
@@ -4550,6 +4676,19 @@ Members of View\_Reading
 | `secrets` | map of string to [`SecretState`](#shape-secretstate) or null | yes | |
 | `tag` | string | yes | |
 | `value` | [`Reading`](#shape-reading) | yes | |
+
+### Shape `Waiting`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Waiting
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `broken` | integer | yes | `0` to `1099511627776` |
+| `decide` | integer | yes | `0` to `1099511627776` |
+| `new` | integer | yes | `0` to `1099511627776` |
+| `stale` | integer | yes | `0` to `1099511627776` |
 
 ### Shape `Workflow`
 

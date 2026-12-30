@@ -64,7 +64,9 @@ type Band string
 var bands = map[needs.Band]Band{needs.Broken: "broken", needs.Decide: "decide", needs.Stale: "stale"}
 
 // Values lists the bands, the most pressing first.
-func (Band) Values() []string { return []string{"broken", "decide", "stale"} }
+func (Band) Values() []string {
+	return []string{string(bands[needs.Broken]), string(bands[needs.Decide]), string(bands[needs.Stale])}
+}
 
 // Bytes bounds a Band.
 func (Band) Bytes() (lo, hi int) { return 1, 40 }

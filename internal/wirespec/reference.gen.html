@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="19ecb46c234b876f">
+<meta name="document-digest" content="cd1e1e5e1c43665c">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -140,6 +140,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opNeedsUnmute"><code>POST /api/needs/unmute</code> needs.unmute</a></li>
 </ul>
 </li>
+<li><a href="#areaOwners">Area <code>owners</code></a>
+<ul>
+<li><a href="#opOwnersList"><code>GET /api/owners</code> owners.list</a></li>
+</ul>
+</li>
 <li><a href="#areaPulls">Area <code>pulls</code></a>
 <ul>
 <li><a href="#opPullsArm"><code>POST /api/pulls/{id}/arm</code> pulls.arm</a></li>
@@ -180,6 +185,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#opSettingsReadingSave"><code>PUT /api/settings/reading</code> settings.reading.save</a></li>
 <li><a href="#opSettingsReadingSaveCheck"><code>POST /api/settings/reading/check</code> settings.reading.save.check</a></li>
 <li><a href="#opSettingsSections"><code>GET /api/settings/sections</code> settings.sections</a></li>
+</ul>
+</li>
+<li><a href="#areaStatus">Area <code>status</code></a>
+<ul>
+<li><a href="#opStatusGet"><code>GET /api/status</code> status.get</a></li>
 </ul>
 </li>
 <li><a href="#areaWorkflows">Area <code>workflows</code></a>
@@ -257,6 +267,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListDoc">Shape <code>List_Doc</code></a></li>
 <li><a href="#shapeListFinding">Shape <code>List_Finding</code></a></li>
 <li><a href="#shapeListItem">Shape <code>List_Item</code></a></li>
+<li><a href="#shapeListOwnerRow">Shape <code>List_OwnerRow</code></a></li>
 <li><a href="#shapeListPull">Shape <code>List_Pull</code></a></li>
 <li><a href="#shapeListRepository">Shape <code>List_Repository</code></a></li>
 <li><a href="#shapeListRun">Shape <code>List_Run</code></a></li>
@@ -276,6 +287,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeOutcome">Shape <code>Outcome</code></a></li>
 <li><a href="#shapeOwner">Shape <code>Owner</code></a></li>
 <li><a href="#shapeOwnerKind">Shape <code>OwnerKind</code></a></li>
+<li><a href="#shapeOwnerRow">Shape <code>OwnerRow</code></a></li>
 <li><a href="#shapeProbeRequest">Shape <code>ProbeRequest</code></a></li>
 <li><a href="#shapeProduct">Shape <code>Product</code></a></li>
 <li><a href="#shapeProgress">Shape <code>Progress</code></a></li>
@@ -310,6 +322,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeSort">Shape <code>Sort</code></a></li>
 <li><a href="#shapeStartRequestRequest">Shape <code>StartRequest_Request</code></a></li>
 <li><a href="#shapeState">Shape <code>State</code></a></li>
+<li><a href="#shapeStatus">Shape <code>Status</code></a></li>
 <li><a href="#shapeSupport">Shape <code>Support</code></a></li>
 <li><a href="#shapeSupportEntry">Shape <code>SupportEntry</code></a></li>
 <li><a href="#shapeSwitch">Shape <code>Switch</code></a></li>
@@ -322,6 +335,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeViewLeftOut">Shape <code>View_LeftOut</code></a></li>
 <li><a href="#shapeViewLog">Shape <code>View_Log</code></a></li>
 <li><a href="#shapeViewReading">Shape <code>View_Reading</code></a></li>
+<li><a href="#shapeWaiting">Shape <code>Waiting</code></a></li>
 <li><a href="#shapeWorkflow">Shape <code>Workflow</code></a></li>
 </ul>
 </li>
@@ -1867,6 +1881,56 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 </section>
+<section aria-labelledby="areaOwners">
+<h2 id="areaOwners">Area <code>owners</code></h2>
+<p>Whose repositories are read.</p>
+<h3 id="opOwnersList"><code>GET /api/owners</code> owners.list</h3>
+<p>List the owners</p>
+<p>Everybody whose repositories are read, with how much is open there. The owner of any other list takes these names.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Adapter</dt>
+<dd><code>view</code></dd>
+</dl>
+<table>
+<caption>Parameters of owners.list</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>cursor</code></td><td>query</td><td>no</td><td>string</td><td>at most <code>1416</code> bytes</td><td></td></tr>
+<tr><td><code>limit</code></td><td>query</td><td>no</td><td>integer</td><td><code>1</code> to <code>200</code></td><td></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of owners.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeListOwnerRow"><code>List_OwnerRow</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of owners.list</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_query</code></a>, <a href="#errors"><code>cursor_invalid</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="areaPulls">
 <h2 id="areaPulls">Area <code>pulls</code></h2>
 <p>The open pull requests.</p>
@@ -3301,6 +3365,45 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 </section>
+<section aria-labelledby="areaStatus">
+<h2 id="areaStatus">Area <code>status</code></h2>
+<p>How it stands, in a few numbers.</p>
+<h3 id="opStatusGet"><code>GET /api/status</code> status.get</h3>
+<p>Read how it stands</p>
+<p>How much waits, how much of it is new, and whether every connected site answers. connections.list says what is wrong with one.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>view</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
+<dt>Adapter</dt>
+<dd><code>view</code></dd>
+</dl>
+<table>
+<caption>Answers of status.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeStatus"><code>Status</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of status.get</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+</tbody>
+</table>
+</section>
 <section aria-labelledby="areaWorkflows">
 <h2 id="areaWorkflows">Area <code>workflows</code></h2>
 <p>The workflows, and whether they run and pass.</p>
@@ -4388,6 +4491,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
 </tbody>
 </table>
+<h3 id="shapeListOwnerRow">Shape <code>List_OwnerRow</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of List_OwnerRow</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>items</code></td><td>array of <a href="#shapeOwnerRow"><code>OwnerRow</code></a> or null</td><td>yes</td><td></td></tr>
+<tr><td><code>next_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>offset</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+<tr><td><code>prev_cursor</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>total</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>999999999999999</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeListPull">Shape <code>List_Pull</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -4613,6 +4731,22 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeOwnerKind">Shape <code>OwnerKind</code></h3>
 <p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;user&#34;</code>, <code>&#34;org&#34;</code></p>
+<h3 id="shapeOwnerRow">Shape <code>OwnerRow</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of OwnerRow</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>findings</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>issues</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>owner</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>pulls</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>repositories</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>site</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+</tbody>
+</table>
 <h3 id="shapeProbeRequest">Shape <code>ProbeRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -4998,6 +5132,20 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="shapeState">Shape <code>State</code></h3>
 <p>Type: one of <code>&#34;none&#34;</code>, <code>&#34;current&#34;</code>, <code>&#34;partial&#34;</code>, <code>&#34;failing&#34;</code>, <code>&#34;stopped&#34;</code></p>
+<h3 id="shapeStatus">Shape <code>Status</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Status</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>connections</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>troubled</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>version</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>waiting</code></td><td><a href="#shapeWaiting"><code>Waiting</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeSupport">Shape <code>Support</code></h3>
 <p>Type: one of <code>&#34;unknown&#34;</code>, <code>&#34;yes&#34;</code>, <code>&#34;no&#34;</code></p>
 <h3 id="shapeSupportEntry">Shape <code>SupportEntry</code></h3>
@@ -5114,6 +5262,20 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>secrets</code></td><td>map of string to <a href="#shapeSecretState"><code>SecretState</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>tag</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>value</code></td><td><a href="#shapeReading"><code>Reading</code></a></td><td>yes</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeWaiting">Shape <code>Waiting</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Waiting</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>broken</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>decide</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>new</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>stale</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeWorkflow">Shape <code>Workflow</code></h3>

@@ -275,15 +275,13 @@ func TestAPersonMergesNowAndLater(t *testing.T) {
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
 		var log struct{ Items []action }
 		p.do(t, http.MethodGet, "/actions", nil, &log)
-		if log.Items[0].ID == did.ID && log.Items[0].Result == "done" {
+		n := pulls()
+		if log.Items[0].ID == did.ID && log.Items[0].Result == "done" && n == 1 {
 			break
 		}
 		if time.Now().After(deadline) {
-			t.Fatalf("the log still has %+v", log.Items[0])
+			t.Fatalf("the log still has %+v, and %d pull requests are listed, want the open one alone", log.Items[0], n)
 		}
-	}
-	if n := pulls(); n != 1 {
-		t.Errorf("%d pull requests are listed, want the open one alone", n)
 	}
 }
 
