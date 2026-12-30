@@ -102,6 +102,11 @@ func TestSeveralThingsAreDoneOneAfterTheOther(t *testing.T) {
 // answer. The job says so, and later how they ended.
 func TestSeveralMergesAreFollowed(t *testing.T) {
 	s, f, _ := atWork(t)
+	asked := map[string]int{}
+	s.May = func(_ context.Context, right string) (bool, error) {
+		asked[right]++
+		return true, nil
+	}
 	runsBatches(t, s)
 	ask := httpwire.Call[none, none, MergeManyRequest, none]{Body: MergeManyRequest{Verb: verbMerge, Steps: MergeSteps{{ID: pull, Head: head, Target: "next"}, {ID: pull, Head: head, Target: "main"}}}}
 	got, err := s.mergeMany(t.Context(), ask)
@@ -117,6 +122,27 @@ func TestSeveralMergesAreFollowed(t *testing.T) {
 	}
 	if d = ends(t, s, got.ID); d.Counts != (Counts{Done: 1, Refused: 1}) || f.Pulls.Get("me/app", 2).State != "MERGED" {
 		t.Errorf("after a look the job = %+v", d)
+	}
+	if asked["merge"] != 2 || asked["triage"] != 0 {
+		t.Errorf("the rights asked for = %v, want merge before each", asked)
+	}
+}
+
+// TestASecondBetweenTwoSteps does two things that nobody knows, which takes no time
+// of its own.
+func TestASecondBetweenTwoSteps(t *testing.T) {
+	s, _, _ := atWork(t)
+	runsBatches(t, s)
+	if s.between != time.Millisecond || between < time.Second {
+		t.Fatalf("the pause is %v, want a second", between)
+	}
+	s.between = 200 * time.Millisecond
+	got, err := s.actMany(t.Context(), closes("1.11.8", "1.11.9"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := ends(t, s, got.ID); d.EndedAt.Sub(d.StartedAt) < 200*time.Millisecond {
+		t.Errorf("it took %v", d.EndedAt.Sub(d.StartedAt))
 	}
 }
 
@@ -202,7 +228,8 @@ func TestAJobThatEndedIsNotStopped(t *testing.T) {
 	}
 }
 
-// TestAStoreThatIsFullEndsABatch has the disk fill up after the first thing.
+// TestAStoreThatIsFullEndsABatch has the disk fill up after the first of three
+// things.
 func TestAStoreThatIsFullEndsABatch(t *testing.T) {
 	s, f, id := atWork(t)
 	runsBatches(t, s)
@@ -217,7 +244,7 @@ func TestAStoreThatIsFullEndsABatch(t *testing.T) {
 		return true, nil
 	}
 	before := len(f.Requests())
-	got, err := s.actMany(t.Context(), closes(view.ID(id), "1.11.2"))
+	got, err := s.actMany(t.Context(), closes(view.ID(id), "1.11.2", "1.11.3"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -237,8 +264,11 @@ func TestAStoreThatIsFullEndsABatch(t *testing.T) {
 	if sent := changes(f, before); len(sent) != 1 {
 		t.Errorf("%q was sent, want the first alone", sent)
 	}
+	if asked != 2 {
+		t.Errorf("it went on to thing %d without a store", asked)
+	}
 	s = New(t.Context(), &Service{Store: s.Store, Open: s.Open, Rounds: s.Rounds, Who: s.Who, May: s.May, Logger: s.Logger})
-	if d := ends(t, s, got.ID); d.State != "interrupted" || d.Counts != (Counts{Done: 1, NotSent: 1}) {
+	if d := ends(t, s, got.ID); d.State != "interrupted" || d.Counts != (Counts{Done: 1, NotSent: 2}) {
 		t.Errorf("after a restart the job = %+v", d.Job)
 	}
 }
