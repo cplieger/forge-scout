@@ -36,6 +36,9 @@ type Reader struct {
 	heads bool
 	// dated is whether the site gives its runs a date.
 	dated bool
+	// chooses is whether a merge can name its method. At GitLab the project and the
+	// merge request say it.
+	chooses bool
 	// pins is whether the site drops a merge that waits for its checks when another
 	// commit is pushed.
 	pins bool
@@ -55,7 +58,7 @@ func NewReader(ctx context.Context, c *forgeapi.Client) (*Reader, error) {
 	pins, _ := caps.Field(forgeapi.FieldArmPinsHead)
 	return &Reader{
 		c: c, login: me.Login, id: me.ID,
-		heads: heads == forgeapi.SupportYes, dated: dated != forgeapi.SupportNo, pins: pins == forgeapi.SupportYes,
+		heads: heads == forgeapi.SupportYes, dated: dated != forgeapi.SupportNo, pins: pins == forgeapi.SupportYes, chooses: caps.Product != forgeapi.ProductGitLab,
 	}, nil
 }
 
@@ -222,7 +225,7 @@ func Each[T, R any](what []T, read func(T) R) []R {
 // Repositories reads what each owner has.
 func (r *Reader) Repositories(ctx context.Context, owners []string) []List[forge.Repo] {
 	return Each(owners, func(owner string) List[forge.Repo] {
-		return Walk(ctx, owner, func(v *forgeapi.Repository) forge.Repo { return repoOf(v, owner) },
+		return Walk(ctx, owner, func(v *forgeapi.Repository) forge.Repo { return r.repoOf(v, owner) },
 			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Repository], error) {
 				return r.c.ListRepos(ctx, append(opts, forgeapi.WithOwner(owner))...)
 			})
@@ -399,12 +402,21 @@ func (r *Reader) Runs(ctx context.Context, asks []RunsAsk) []List[forge.Run] {
 	})
 }
 
-func repoOf(v *forgeapi.Repository, owner string) forge.Repo {
+func (r *Reader) repoOf(v *forgeapi.Repository, owner string) forge.Repo {
 	push, _ := v.Affordances.Support(forgeapi.CapCanPush)
 	return forge.Repo{
 		Path: v.Ref.DisplayPath, Owner: owner, DefaultBranch: v.Affordances.DefaultBranch, URL: v.WebURL, Ref: v.Ref.Encode(),
 		ForgeID: v.ForgeID, Archived: v.Archived, Fork: v.Fork, Private: v.Visibility != forgeapi.VisibilityPublic, Push: knownOf(push),
+		Methods: r.methods(v.Affordances.MergeStrategies),
 	}
+}
+
+// methods are those of all that a person can choose, in the site's order.
+func (r *Reader) methods(all []string) string {
+	if !r.chooses {
+		return ""
+	}
+	return strings.Join(slices.DeleteFunc(slices.Clone(all), func(m string) bool { return !slices.Contains(forge.MergeMethods, m) }), " ")
 }
 
 func (r *Reader) issueOf(v *forgeapi.Issue, why forge.Why) forge.Item {

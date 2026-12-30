@@ -209,7 +209,7 @@ func TestAPersonMergesNowAndLater(t *testing.T) {
 	p := signedIn(t, local(t.TempDir()))
 	f, web := hub(t, "me", 1)
 	now := time.Now().UTC()
-	for number, state := range map[int]string{2: "BLOCKED", 3: "CLEAN"} {
+	for number, state := range map[int]string{2: "BLOCKED", 3: "CLEAN", 4: "CLEAN"} {
 		f.Pulls.Add("me/app", &githubtest.PullRequest{
 			Number: number, Title: "a request", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: "a1b2c3d", BaseRef: "main", Mergeable: "MERGEABLE", MergeState: state, CreatedAt: now, UpdatedAt: now,
 		})
@@ -223,7 +223,7 @@ func TestAPersonMergesNowAndLater(t *testing.T) {
 		p.do(t, http.MethodGet, "/pulls", nil, &l)
 		return l.Total
 	}
-	for deadline := time.Now().Add(20 * time.Second); pulls() != 2; time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); pulls() != 3; time.Sleep(20 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the pull requests are not read")
 		}
@@ -242,6 +242,7 @@ func TestAPersonMergesNowAndLater(t *testing.T) {
 	}{
 		{"/pulls/1.11.2/arm", saw(m{"later_commits": false}), http.StatusConflict, "later_commits", false},
 		{"/pulls/1.11.2/arm", saw(m{"later_commits": true}), http.StatusOK, "", true},
+		{"/pulls/1.11.2/cancel-auto-merge", saw(m{"head": "b2c3d4e"}), http.StatusConflict, "stale_head", true},
 		{"/pulls/1.11.2/cancel-auto-merge", saw(nil), http.StatusOK, "", false},
 		{"/pulls/1.11.3/merge", saw(m{"head": "b2c3d4e"}), http.StatusConflict, "stale_head", false},
 		{"/pulls/1.11.3/merge", saw(m{"method": "merge"}), http.StatusOK, "", false},
@@ -255,7 +256,100 @@ func TestAPersonMergesNowAndLater(t *testing.T) {
 			t.Errorf("after %s with %v it waits for its checks: %v, want %v", step.path, step.body, pr.AutoMerge, step.waits)
 		}
 	}
-	if pr := f.Pulls.Get("me/app", 3); pr.State != "MERGED" || pulls() != 1 {
+	if pr := f.Pulls.Get("me/app", 3); pr.State != "MERGED" || pulls() != 2 {
 		t.Errorf("the merged one is %s, and %d pull requests are listed, want it gone at once", pr.State, pulls())
+	}
+
+	// GitHub merges, and its answer is lost: the app finds out by itself.
+	f.Answer("PUT /repos/me/app/pulls/4/merge", http.StatusBadGateway, nil, "")
+	var did action
+	if a := p.do(t, http.MethodPost, "/pulls/1.11.4/merge", saw(nil), &did); a.status != http.StatusOK || did.Result != "pending" {
+		t.Fatalf("a merge without an answer = %d %s", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodPost, "/pulls/1.11.4/close", nil, nil); a.status != http.StatusConflict || a.code(t) != "action_unresolved" || !strings.Contains(a.body, `"action_id":"`+did.ID+`"`) {
+		t.Errorf("a close meanwhile = %d %s", a.status, a.body)
+	}
+	pr := f.Pulls.Get("me/app", 4)
+	pr.State, pr.MergedBy = "MERGED", "me"
+	f.Pulls.Set("me/app", &pr)
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		var log struct{ Items []action }
+		p.do(t, http.MethodGet, "/actions", nil, &log)
+		if log.Items[0].ID == did.ID && log.Items[0].Result == "done" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the log still has %+v", log.Items[0])
+		}
+	}
+	if n := pulls(); n != 1 {
+		t.Errorf("%d pull requests are listed, want the open one alone", n)
+	}
+}
+
+// TestOneItemIsReadAtItsSite opens a pull request and an issue, and the labels of
+// their repository.
+func TestOneItemIsReadAtItsSite(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	f, web := hub(t, "me", 1)
+	now := time.Now().UTC()
+	f.Issues.AddLabel("me/app", &githubtest.Label{Name: "bug", Color: "ff0000", Description: "It does not work"})
+	f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "an issue", Body: strings.Repeat("ü", 200_000), Author: "her", AuthorType: "User", State: "open", CreatedAt: now, UpdatedAt: now})
+	f.Pulls.Add("me/app", &githubtest.PullRequest{Number: 2, Title: "a request", Body: "Please **merge**.", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: "a1b2c3d", BaseRef: "main", CreatedAt: now, UpdatedAt: now})
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		var pulls, issues struct{ Total int }
+		p.do(t, http.MethodGet, "/pulls", nil, &pulls)
+		if p.do(t, http.MethodGet, "/issues", nil, &issues); pulls.Total == 1 && issues.Total == 1 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the site is not read")
+		}
+	}
+	pr := f.Pulls.Get("me/app", 2)
+	pr.HeadSHA, pr.Title = "b2c3d4e", "renamed"
+	f.Pulls.Set("me/app", &pr)
+	var pull struct {
+		ID, State, Title, Body, Head, Target string
+		MergeMethods                         []string `json:"merge_methods"`
+	}
+	if a := p.do(t, http.MethodGet, "/pulls/1.11.2", nil, &pull); a.status != http.StatusOK || pull.State != "open" || pull.Title != "renamed" || pull.Body != "Please **merge**." || pull.Head != "b2c3d4e" || pull.Target != "main" || !slices.Equal(pull.MergeMethods, []string{"merge"}) {
+		t.Errorf("the pull request = %d %s, want it as it is now", a.status, a.body)
+	}
+	var issue struct {
+		Body string
+		Cut  bool `json:"body_cut"`
+	}
+	if a := p.do(t, http.MethodGet, "/issues/1.11.1", nil, &issue); a.status != http.StatusOK || !issue.Cut || len(issue.Body) != 256<<10 || !strings.HasSuffix(issue.Body, "ü") {
+		t.Errorf("the issue = %d with %d bytes, cut %v, want 256 KiB of whole letters", a.status, len(issue.Body), issue.Cut)
+	}
+	var labels struct {
+		Labels []struct{ Name, Color, Description string }
+		Cut    bool
+	}
+	if a := p.do(t, http.MethodGet, "/repositories/1.11/labels", nil, &labels); a.status != http.StatusOK || len(labels.Labels) != 1 || labels.Labels[0].Name != "bug" || labels.Labels[0].Color != "#ff0000" || labels.Cut {
+		t.Errorf("the labels = %d %s", a.status, a.body)
+	}
+	for _, path := range []string{"/pulls/1.11.1", "/issues/1.11.9", "/pulls/9.11.2", "/repositories/1.12/labels", "/repositories/x/labels"} {
+		if a := p.do(t, http.MethodGet, path, nil, nil); a.status != http.StatusNotFound || a.code(t) != "target_unknown" {
+			t.Errorf("%s = %d %s, want target_unknown", path, a.status, a.body)
+		}
+	}
+	f.Answer("POST /graphql", http.StatusBadGateway, nil, "")
+	f.Answer("GET /repos/me/app/issues/1", http.StatusBadGateway, nil, "")
+	if a := p.do(t, http.MethodGet, "/issues/1.11.1", nil, nil); a.status != http.StatusBadGateway || a.code(t) != "site_unreachable" {
+		t.Errorf("with the site away = %d %s", a.status, a.body)
+	}
+	var row struct {
+		Items []struct {
+			MergeMethods []string `json:"merge_methods"`
+		}
+	}
+	if p.do(t, http.MethodGet, "/repositories", nil, &row); len(row.Items) != 1 || !slices.Equal(row.Items[0].MergeMethods, []string{"merge"}) {
+		t.Errorf("the repositories = %+v", row)
 	}
 }

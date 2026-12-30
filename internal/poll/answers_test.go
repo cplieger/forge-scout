@@ -53,6 +53,9 @@ func TestSettle(t *testing.T) {
 			if (len(got.Leave) == 1) != tc.leaves || (len(got.Overlooked) == 1) != tc.overlooked {
 				t.Errorf("Settle = leaves %v, overlooked %v, want %v and %v", got.Leave, got.Overlooked, tc.leaves, tc.overlooked)
 			}
+			if tc.leaves && len(got.Leave) == 1 && got.Leave[0].Closed != (tc.fate == sites.FateClosed) {
+				t.Errorf("it ended for every account: %v, want that of a closed one alone", got.Leave[0].Closed)
+			}
 			if (len(got.Write) == 1) == tc.why.None() {
 				t.Fatalf("Settle writes %+v, want %+v", got.Write, tc.why)
 			}

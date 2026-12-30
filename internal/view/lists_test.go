@@ -83,12 +83,12 @@ func TestTheOrdersOfItems(t *testing.T) {
 
 func TestEveryStoredWordHasOneOnTheWire(t *testing.T) {
 	for _, k := range []forge.Known{forge.Yes, forge.No, forge.NotKnown} {
-		if !slices.Contains(Known("").Values(), string(knowns[k])) {
+		if !slices.Contains(Known("").Values(), string(KnownOf(k))) {
 			t.Errorf("%v has no word", k)
 		}
 	}
 	for _, v := range []forge.Verdict{forge.VerdictUnknown, forge.VerdictPassing, forge.VerdictFailing, forge.VerdictPending, forge.VerdictNone, forge.VerdictNeutral, forge.VerdictCancelled, forge.VerdictSkipped} {
-		if !slices.Contains(Result("").Values(), string(result(v))) {
+		if !slices.Contains(Result("").Values(), string(ResultOf(v))) {
 			t.Errorf("%q has no word", v)
 		}
 	}

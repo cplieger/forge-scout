@@ -81,7 +81,10 @@ type Repo struct {
 	DefaultBranch string
 	URL           string
 	// Ref is how the reading addresses the repository.
-	Ref      string
+	Ref string
+	// Methods are the [MergeMethods] it allows, with a blank between two. It is
+	// empty where the site names none.
+	Methods  string
 	ForgeID  int64
 	Archived bool
 	// LeftOut is one that a person does not want to read.
@@ -91,6 +94,9 @@ type Repo struct {
 	// Push is whether the account may push there, and so merge.
 	Push Known
 }
+
+// MergeMethods are how the sites put a pull request's commits on its target.
+var MergeMethods = []string{"merge", "squash", "rebase", "rebase-merge", "fast-forward-only"}
 
 // Unread reports a repository whose items, runs and findings are not read: the
 // site refuses every action in an archived one.

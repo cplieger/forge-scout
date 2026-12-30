@@ -44,6 +44,9 @@ func TestEndings(t *testing.T) {
 			if len(ended) != tc.ended || len(unclear) != tc.unclear {
 				t.Errorf("endings = %v and unclear %v, want %d and %d", ended, unclear, tc.ended, tc.unclear)
 			}
+			if len(ended) > 0 && !ended[0].Closed {
+				t.Error("a closed item ended for one account alone")
+			}
 			if tc.unclear > 0 && len(tc.lists[0].Rows) > 0 {
 				t.Error("an item in doubt stays in the lists")
 			}

@@ -1,6 +1,7 @@
 package view
 
 import (
+	"strings"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -28,7 +29,16 @@ type Known string
 // Values lists the answers.
 func (Known) Values() []string { return []string{"yes", "no", unknown} }
 
-var knowns = map[forge.Known]Known{forge.Yes: "yes", forge.No: "no", forge.NotKnown: unknown}
+// KnownOf is how k is told.
+func KnownOf(k forge.Known) Known {
+	switch k {
+	case forge.Yes:
+		return "yes"
+	case forge.No:
+		return "no"
+	}
+	return unknown
+}
 
 // Result is how checks or a run ended, or that they have not.
 type Result string
@@ -50,7 +60,8 @@ type Results []Result
 // Count bounds the list.
 func (Results) Count() (lo, hi int) { return 0, 20 }
 
-func result(v forge.Verdict) Result {
+// ResultOf is how v is told.
+func ResultOf(v forge.Verdict) Result {
 	if v == forge.VerdictUnknown {
 		return unknown
 	}
@@ -286,19 +297,43 @@ type FindingQuery struct {
 	httpwire.Page
 }
 
+// Method is how a merge puts the commits on the target branch.
+type Method string
+
+// Values lists the methods of all sites.
+func (Method) Values() []string { return forge.MergeMethods }
+
+// Methods are those a repository allows.
+type Methods []Method
+
+// Count bounds the list.
+func (Methods) Count() (lo, hi int) { return 0, 5 }
+
+// MethodsOf are those of a stored repository.
+func MethodsOf(r *forge.Repo) Methods {
+	out := Methods{}
+	for m := range strings.FieldsSeq(r.Methods) {
+		out = append(out, Method(m))
+	}
+	return out
+}
+
 // Repository is a repository with how much is open there.
 type Repository struct {
-	ID            ID     `json:"id"`
-	Site          Text   `json:"site"`
-	Path          Text   `json:"path"`
-	Owner         Text   `json:"owner"`
-	DefaultBranch Text   `json:"default_branch"`
-	URL           Text   `json:"url"`
-	Push          Known  `json:"push"`
-	Pulls         Number `json:"pulls"`
-	Issues        Number `json:"issues"`
-	Findings      Number `json:"findings"`
-	Archived      bool   `json:"archived"`
+	ID            ID    `json:"id"`
+	Site          Text  `json:"site"`
+	Path          Text  `json:"path"`
+	Owner         Text  `json:"owner"`
+	DefaultBranch Text  `json:"default_branch"`
+	URL           Text  `json:"url"`
+	Push          Known `json:"push"`
+	// MergeMethods are the ways to merge that a person can choose from, empty where
+	// there is nothing to choose, as at GitLab, or nobody knows.
+	MergeMethods Methods `json:"merge_methods"`
+	Pulls        Number  `json:"pulls"`
+	Issues       Number  `json:"issues"`
+	Findings     Number  `json:"findings"`
+	Archived     bool    `json:"archived"`
 	// LeftOut says that it is not read, by a rule or because it is a fork.
 	LeftOut bool `json:"left_out"`
 	Fork    bool `json:"fork"`

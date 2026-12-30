@@ -106,6 +106,13 @@ func (e *UnderWayError) Error() string { return "keep: an earlier action on this
 // [UnderWayError] while an earlier one on the same has not ended.
 func (s *Store) Begin(ctx context.Context, a *Action) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		// Taking back a merge that is to wait ends that one, whose answer was lost: a
+		// site that has none waiting says so.
+		if err := exec(ctx, tx, `update actions set result = 'unknown', reason = 'taken_back', ended_at = ?1 where ?2 = 'pulls.cancel_auto_merge' and what = 'pulls.arm'
+			and result = 'pending' and site = ?3 and (ref = ?4 or repository = ?5 and repository <> 0) and kind = ?6 and number = ?7`,
+			a.Began.UnixMilli(), a.What, a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID); err != nil {
+			return err
+		}
 		var earlier, began int64
 		switch err := tx.QueryRowContext(ctx, `select id, began_at from actions where result = 'pending' and site = ? and (ref = ? or repository = ? and repository <> 0) and kind = ? and number = ? limit 1`,
 			a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID).Scan(&earlier, &began); {

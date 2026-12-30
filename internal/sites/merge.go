@@ -2,7 +2,6 @@ package sites
 
 import (
 	"context"
-	"errors"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forgeapi/v3"
@@ -15,7 +14,8 @@ type Merge struct {
 	// Method is how, "" for the repository's own way.
 	Method string
 	// WhenGreen merges once everything that the site asks for has passed. Then
-	// LaterCommits says that what is pushed until then is merged too.
+	// LaterCommits says that what is pushed until then is merged too, into whatever
+	// branch it is meant for by then.
 	WhenGreen, LaterCommits bool
 }
 
@@ -28,8 +28,14 @@ type Merging struct {
 	Waits bool
 }
 
-// NoteByAnother says that the pull request was merged, by another account.
-const NoteByAnother = "merged_by_another"
+// The notes. The site merges it later, once its checks pass or its queue comes to it;
+// or it was merged already, by whomever, or by another account.
+const (
+	NoteWaitsForChecks = "waits_for_checks"
+	NoteQueued         = "queued"
+	NoteAlready        = "already_merged"
+	NoteByAnother      = "merged_by_another"
+)
 
 // ReasonLaterCommits refuses to wait for the checks of one commit at a site that
 // merges whatever is the newest by then.
@@ -52,13 +58,19 @@ func (r *Reader) Merge(ctx context.Context, it *forge.Item, m *Merge) (Merging, 
 		ask.Strategy, ask.Intent = "", forgeapi.IntentSquash
 	}
 	out, err := r.c.MergePR(ctx, ref, forgeapi.PRRef{Number: it.Number}, ask)
-	if err != nil {
+	switch {
+	case err != nil:
 		return Merging{}, err
+	case out.State == forgeapi.MergeMerged && !out.Attributed:
+		return Merging{Note: NoteAlready}, nil
+	case out.State == forgeapi.MergeArmed && !out.Attributed:
+		// It waits as somebody set it before, which may be another way.
+		return Merging{}, &forgeapi.Error{Kind: forgeapi.KindConflict, Code: forgeapi.CodeAlreadyArmed}
 	}
-	return answerOf(&out)
+	return mergingOf(&out, m.WhenGreen)
 }
 
-func answerOf(out *forgeapi.MergeOutcome) (Merging, error) {
+func mergingOf(out *forgeapi.MergeOutcome, whenGreen bool) (Merging, error) {
 	switch out.State {
 	case forgeapi.MergeAccepted:
 		return Merging{Waits: true, Ticket: string(out.Ticket)}, nil
@@ -66,13 +78,26 @@ func answerOf(out *forgeapi.MergeOutcome) (Merging, error) {
 		return Merging{Waits: true}, nil
 	case forgeapi.MergeRefused:
 		return Merging{}, out.Refusal
+	case forgeapi.MergeRouted:
+		return Merging{Note: NoteQueued}, nil
+	case forgeapi.MergeArmed:
+		return armed(whenGreen), nil
 	}
 	return Merging{}, nil
 }
 
+// armed is a merge that waits for its checks at the site, which is news where it was
+// to happen now.
+func armed(whenGreen bool) Merging {
+	if whenGreen {
+		return Merging{}
+	}
+	return Merging{Note: NoteWaitsForChecks}
+}
+
 // Merged asks how a merge ended whose answer waits. While nobody can say, the answer
 // still waits, beside the error where the site did not tell. whenGreen says that it
-// was to wait for its checks, so that waiting for them is its end.
+// was to wait for its checks.
 func (r *Reader) Merged(ctx context.Context, repo *forge.Repo, number int, ticket string, whenGreen bool) (Merging, error) {
 	still := Merging{Waits: true, Ticket: ticket}
 	ref, err := r.Ref(repo)
@@ -82,14 +107,10 @@ func (r *Reader) Merged(ctx context.Context, repo *forge.Repo, number int, ticke
 	pr := forgeapi.PRRef{Number: number}
 	if ticket != "" {
 		out, failed := r.c.MergeResult(ctx, ref, pr, forgeapi.MergeTicket(ticket))
-		switch {
-		case expired(failed) || expired(out.Refusal):
-			still.Ticket = ""
-		case failed != nil:
+		if failed != nil {
 			return still, failed
-		default:
-			return answerOf(&out)
 		}
+		return mergingOf(&out, whenGreen)
 	}
 	st, err := r.c.MergeStatus(ctx, ref, pr, repo.ForgeID)
 	switch {
@@ -97,18 +118,14 @@ func (r *Reader) Merged(ctx context.Context, repo *forge.Repo, number int, ticke
 		return still, err
 	case st.State == forgeapi.PRStateMerged && st.MergedBy != "" && !r.mine(st.MergedBy):
 		return Merging{Note: NoteByAnother}, nil
-	case st.State == forgeapi.PRStateMerged || whenGreen && st.AutoMergeArmed == forgeapi.SupportYes:
+	case st.State == forgeapi.PRStateMerged:
 		return Merging{}, nil
 	case st.State == forgeapi.PRStateClosed:
 		return Merging{}, &forgeapi.Error{Kind: forgeapi.KindNotMergeable, Code: forgeapi.CodeNotMergeable}
+	case st.AutoMergeArmed == forgeapi.SupportYes:
+		return armed(whenGreen), nil
 	}
 	return still, nil
-}
-
-// expired reports that the site no longer knows a ticket.
-func expired(err error) bool {
-	fe, ok := errors.AsType[*forgeapi.Error](err)
-	return ok && fe != nil && fe.Code == forgeapi.CodeTicketExpired
 }
 
 // CancelMerge takes a merge back that waits for its checks. Where none waits, that

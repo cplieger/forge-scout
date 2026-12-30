@@ -104,7 +104,7 @@ func itemRow(v *keep.ListedItem) Item {
 	}
 	r := Item{
 		CreatedAt: told(v.Created), UpdatedAt: told(v.Updated), NotSeenSince: told(v.Lost), ID: ID(number(v.Site) + "." + at + "." + number(int64(v.Number))),
-		Site: Text(v.Web), Repository: Text(v.At.Repo), Title: Cut(v.Title), URL: Cut(v.URL), Author: Text(v.Author), Robot: knowns[v.Robot],
+		Site: Text(v.Web), Repository: Text(v.At.Repo), Title: Cut(v.Title), URL: Cut(v.URL), Author: Text(v.Author), Robot: KnownOf(v.Robot),
 		Labels: make(Texts, len(v.Labels)), Reasons: make(Reasons, len(v.Reasons)), Number: Number(v.Number), Comments: Number(v.Comments),
 		Kept: Kept{Owner: v.Why.Owner, Opened: v.Why.Opened, Assigned: v.Why.Assigned, ReviewRequested: v.Why.Review},
 	}
@@ -157,8 +157,8 @@ func (v *View) pulls(ctx context.Context, c httpwire.Call[none, PullQuery, none,
 	}
 	return listed(&c, all, func(i *keep.ListedItem) Pull {
 		return Pull{
-			Item: v.itemRow(i), Head: Text(i.Head), Target: Cut(i.Target), Checks: result(i.Checks), Mergeable: knowns[i.Mergeable],
-			ChangesRequested: knowns[i.ChangesRequested], Queued: knowns[i.Queued], Draft: i.Draft,
+			Item: v.itemRow(i), Head: Text(i.Head), Target: Cut(i.Target), Checks: ResultOf(i.Checks), Mergeable: KnownOf(i.Mergeable),
+			ChangesRequested: KnownOf(i.ChangesRequested), Queued: KnownOf(i.Queued), Draft: i.Draft,
 		}
 	}, func(q *PullQuery, r *Pull) bool {
 		return q.takes(&r.Item) && wished(q.Draft, r.Draft) && among(q.Check, r.Checks)
@@ -173,7 +173,7 @@ func (v *View) runs(ctx context.Context, c httpwire.Call[none, RunQuery, none, n
 	return listed(&c, all, func(v *keep.ListedRun) Run {
 		return Run{
 			CreatedAt: told(v.Created), StartedAt: told(v.Started), ID: ID(number(v.Site) + "." + number(v.RepoID) + "." + number(v.ID)), Site: Text(v.Web), Repository: Text(v.Repo),
-			Workflow: Cut(v.Workflow), Name: Cut(v.Name), Branch: Cut(v.Branch), Head: Text(v.Head), URL: Cut(v.URL), Result: result(v.Verdict), StartedBy: Trigger(v.Trigger), Waiting: v.Waiting,
+			Workflow: Cut(v.Workflow), Name: Cut(v.Name), Branch: Cut(v.Branch), Head: Text(v.Head), URL: Cut(v.URL), Result: ResultOf(v.Verdict), StartedBy: Trigger(v.Trigger), Waiting: v.Waiting,
 		}
 	}, func(q *RunQuery, r *Run) bool {
 		return q.covers(r.Repository, r.Name) && (q.Workflow == "" || q.Workflow == r.Workflow) && (q.Branch == "" || q.Branch == r.Branch) &&
@@ -191,7 +191,7 @@ func (v *View) workflows(ctx context.Context, c httpwire.Call[none, WorkflowQuer
 	return listed(&c, all, func(v *keep.ListedWorkflow) Workflow {
 		w := Workflow{
 			OffSince: told(v.OffSince), LastRunAt: told(v.LastAt), ID: ID(number(v.Site) + "." + number(v.RepoID) + "." + number(v.ID)), Site: Text(v.Web), Repository: Text(v.Repo),
-			Name: Cut(v.Name), Path: Cut(v.Path), URL: Cut(v.URL), State: Switch(v.State), LastResult: result(v.Last), LastRunURL: Cut(v.LastURL), Failing: !v.Failing.IsZero(),
+			Name: Cut(v.Name), Path: Cut(v.Path), URL: Cut(v.URL), State: Switch(v.State), LastResult: ResultOf(v.Last), LastRunURL: Cut(v.LastURL), Failing: !v.Failing.IsZero(),
 		}
 		if v.Failing.Unix() > 0 { // 0 where it fails and nobody knows since when
 			w.FailingSince = told(v.Failing)
@@ -220,7 +220,7 @@ func (v *View) findings(ctx context.Context, c httpwire.Call[none, FindingQuery,
 		return Finding{
 			CreatedAt: told(v.Created), UpdatedAt: told(v.Updated), ID: ID(number(v.Site) + "." + number(v.RepoID) + "." + string(v.Kind) + "." + v.ID), Site: Text(v.Web), Repository: Text(v.Repo),
 			Kind: FindingKind(v.Kind), Severity: Severity(v.Severity), Tool: Cut(v.Tool), Rule: Cut(v.Rule), Title: Cut(v.Title), Place: Cut(v.Place), Package: Cut(v.Package), URL: Cut(v.URL),
-			Works: knowns[v.Works], Rated: v.Rated, Leaked: v.Leaked,
+			Works: KnownOf(v.Works), Rated: v.Rated, Leaked: v.Leaked,
 		}
 	}, func(q *FindingQuery, r *Finding) bool {
 		return q.covers(r.Repository, r.Title, r.Rule, r.Package, r.Place) && among(q.Kind, r.Kind) && among(q.Severity, r.Severity) && wished(q.Leaked, r.Leaked)
@@ -236,8 +236,8 @@ func (v *View) repositories(ctx context.Context, c httpwire.Call[none, Repositor
 	}
 	return listed(&c, all, func(v *keep.ListedRepository) Repository {
 		return Repository{
-			ID: ID(number(v.Site) + "." + number(v.ForgeID)), Site: Text(v.Web), Path: Text(v.Path), Owner: Text(v.Owner), DefaultBranch: Cut(v.DefaultBranch), URL: Cut(v.URL), Push: knowns[v.Push],
-			Pulls: Number(v.Pulls), Issues: Number(v.Issues), Findings: Number(v.Findings), Archived: v.Archived, LeftOut: v.LeftOut, Fork: v.Fork, Private: v.Private,
+			ID: ID(number(v.Site) + "." + number(v.ForgeID)), Site: Text(v.Web), Path: Text(v.Path), Owner: Text(v.Owner), DefaultBranch: Cut(v.DefaultBranch), URL: Cut(v.URL), Push: KnownOf(v.Push),
+			Pulls: Number(v.Pulls), Issues: Number(v.Issues), Findings: Number(v.Findings), Archived: v.Archived, LeftOut: v.LeftOut, Fork: v.Fork, Private: v.Private, MergeMethods: MethodsOf(&v.Repo),
 		}
 	}, func(q *RepositoryQuery, r *Repository) bool {
 		return q.covers(r.Path) && wished(q.Archived, r.Archived) && wished(q.Fork, r.Fork) && wished(q.LeftOut, r.LeftOut)

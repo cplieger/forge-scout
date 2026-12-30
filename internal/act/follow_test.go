@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -13,6 +14,8 @@ import (
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 const pull = "1.11.2"
@@ -31,6 +34,9 @@ func TestAMergeIsFollowedToItsEnd(t *testing.T) {
 	left, err := s.follow(t.Context(), time.Now())
 	if got := last(t, s); err != nil || left != 0 || got.Result != keep.Done || got.Ended.IsZero() || got.Ticket != "" {
 		t.Errorf("after a look %d wait, %v, and the log has %+v, want it done", left, err, got)
+	}
+	if _, err := s.Store.ItemAt(t.Context(), 1, "11", forge.KindPullRequest, 2); err == nil {
+		t.Error("the merged pull request is still listed")
 	}
 	if pr := f.Pulls.Get("me/app", 2); pr.State != "MERGED" {
 		t.Errorf("the pull request is %s", pr.State)
@@ -53,7 +59,7 @@ func TestAMergeWhoseAnswerIsLost(t *testing.T) {
 		"open":                         {what: "pulls.merge", after: 9 * time.Minute, ends: keep.Pending},
 		"open for long":                {what: "pulls.merge", after: 11 * time.Minute, ends: keep.Unknown, reason: "not_shown"},
 		"waits for its checks":         {what: "pulls.arm", site: func(pr *githubtest.PullRequest) { pr.AutoMerge = true }, ends: keep.Done},
-		"a merge that was not to wait": {what: "pulls.merge", site: func(pr *githubtest.PullRequest) { pr.AutoMerge = true }, ends: keep.Pending},
+		"a merge that was not to wait": {what: "pulls.merge", site: func(pr *githubtest.PullRequest) { pr.AutoMerge = true }, ends: keep.Done, reason: "waits_for_checks"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			s, f, _ := atWork(t)
@@ -243,5 +249,84 @@ func TestAPressDoesNotWaitForASlowSite(t *testing.T) {
 	close(answer)
 	if err := <-done; err != nil {
 		t.Error(err)
+	}
+}
+
+// TestASiteThatIsAwayIsNoAnswer has the app come back after an hour, or after two
+// days, and find no site.
+func TestASiteThatIsAwayIsNoAnswer(t *testing.T) {
+	for after, want := range map[time.Duration]keep.Result{time.Hour: keep.Pending, 48 * time.Hour: keep.Unknown} {
+		s, _, _ := atWork(t)
+		if _, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+			return sites.Merging{Waits: true}, nil
+		}); err != nil {
+			t.Fatal(err)
+		}
+		s.Open = func(context.Context, *keep.Connection) (*forgeapi.Client, error) {
+			return nil, &forgeapi.Error{Kind: forgeapi.KindTransient, Code: forgeapi.CodeUnreachable}
+		}
+		if _, err := s.follow(t.Context(), time.Now().Add(after)); err != nil {
+			t.Fatal(err)
+		}
+		if a := last(t, s); a.Result != want {
+			t.Errorf("after %v: the log says %s, %q, want %s", after, a.Result, a.Reason, want)
+		}
+	}
+}
+
+// TestAnEndThatCouldNotBeWrittenIsWrittenLater has the disk full while a merge ends.
+func TestAnEndThatCouldNotBeWrittenIsWrittenLater(t *testing.T) {
+	s, f, _ := atWork(t)
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- s.Run(ctx) }()
+	time.Sleep(50 * time.Millisecond) // its first look finds nothing
+	var undo func()
+	if a, err := s.onItem(t.Context(), "pulls.merge", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+		undo = storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
+		pr := f.Pulls.Get("me/app", 2)
+		pr.State, pr.MergedBy = "MERGED", "me"
+		f.Pulls.Set("me/app", &pr)
+		return sites.Merging{}, nil
+	}); err != nil || a.Result != keep.Done {
+		t.Fatalf("the merge = %+v, %v", a, err)
+	}
+	undo()
+	for deadline := time.Now().Add(20 * time.Second); last(t, s).Result != keep.Done; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the log still says %s", last(t, s).Result)
+		}
+	}
+	stop()
+	<-done
+}
+
+// TestAMergeWhoseConnectionIsGone removes the connection, or leads it elsewhere.
+func TestAMergeWhoseConnectionIsGone(t *testing.T) {
+	for name, leave := range map[string]func(t *testing.T, s *Service){
+		"removed": func(t *testing.T, s *Service) {
+			if _, err := s.Store.RemoveConnection(t.Context(), "home", 0); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"elsewhere": elsewhere,
+	} {
+		s, f, _ := atWork(t)
+		if _, err := s.merge(t.Context(), "pulls.merge", pull, &sites.Merge{Head: head, Target: "main"}); err != nil {
+			t.Fatal(err)
+		}
+		leave(t, s)
+		before := len(f.Requests())
+		if left, err := s.follow(t.Context(), time.Now()); err != nil || left != 0 {
+			t.Errorf("%s: %d wait, %v", name, left, err)
+		}
+		if a := last(t, s); a.Result != keep.Unknown || a.Reason != "connection_gone" {
+			t.Errorf("%s: the log says %s, %q", name, a.Result, a.Reason)
+		}
+		for _, r := range f.Requests()[before:] {
+			if strings.Contains(r.Route, "/pulls/2") {
+				t.Errorf("%s: another site was asked: %s", name, r.Route)
+			}
+		}
 	}
 }

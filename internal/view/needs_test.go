@@ -77,3 +77,28 @@ func TestHowManyThingsWait(t *testing.T) {
 		t.Error("two reasons of one thing are two things")
 	}
 }
+
+// TestWhatOfALeftOutRepositoryIsNotShown asks for a workflow, a finding and an
+// issue.
+func TestWhatOfALeftOutRepositoryIsNotShown(t *testing.T) {
+	v := &View{
+		Unread: func(r *forge.Repo) bool { return r.Path == "me/quiet" },
+		LeavesOut: func(it *forge.Item) bool {
+			return it.Kind == forge.KindIssue && it.Author == "her" && len(it.Labels) == 1
+		},
+	}
+	for name, tc := range map[string]struct {
+		need keep.Need
+		out  bool
+	}{
+		"a workflow there":     {keep.Need{Kind: "workflow", Repo: "me/quiet"}, true},
+		"a finding there":      {keep.Need{Kind: "finding", Repo: "me/quiet"}, true},
+		"a workflow elsewhere": {keep.Need{Kind: "workflow", Repo: "me/app"}, false},
+		"an issue by a rule":   {keep.Need{Kind: "issue", Repo: "me/app", Author: "her", Labels: []string{"later"}, Item: forge.Address{Kind: forge.KindIssue, Number: 1}}, true},
+		"another issue":        {keep.Need{Kind: "issue", Repo: "me/app", Author: "him", Labels: []string{"later"}, Item: forge.Address{Kind: forge.KindIssue, Number: 2}}, false},
+	} {
+		if out := v.leavesOut(&tc.need); out != tc.out {
+			t.Errorf("%s: left out %v, want %v", name, out, tc.out)
+		}
+	}
+}

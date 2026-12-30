@@ -31,7 +31,7 @@ func Settle(known map[forge.Address]*forge.Held, answers []sites.Answer, ours fu
 		}
 		switch a.Fate {
 		case sites.FateClosed, sites.FateGone:
-			out.Leave = append(out.Leave, keep.Ended{Address: k, Asked: a.Asked, Closed: true})
+			out.Leave = append(out.Leave, keep.Ended{Address: k, Asked: a.Asked, Closed: a.Fate == sites.FateClosed})
 		case sites.FateOpen:
 			out.open(k, was, a, ours(&was.Item))
 		case sites.FateHidden, sites.FateUnread:

@@ -16,8 +16,9 @@ const (
 	slow = time.Minute
 	// shown is how long after a merge whose answer was lost the site has to show it.
 	shown = 10 * time.Minute
-	// ticketLife is how long a site may take that gave a ticket.
-	ticketLife = 24 * time.Hour
+	// longestWait is how long a site may take that gave a ticket, or that says nothing
+	// at all.
+	longestWait = 24 * time.Hour
 )
 
 // Run looks for the end of each merge that its site finishes later, or whose answer
@@ -81,25 +82,35 @@ func (s *Service) look(ctx context.Context, a *keep.Action, now time.Time) (ende
 	if reader != nil {
 		defer reader.Client().Close()
 	}
+	if answer.Waits {
+		return s.waits(ctx, a, now, answer.Ticket, err)
+	}
+	how, why := keep.Done, answer.Note
+	if err != nil {
+		how, why = keep.Refused, sites.Reason(err)
+	}
+	return true, errors.Join(s.ends(ctx, a, now, how, why), s.Rounds.Reread(ctx, &by, reader, &a.Target))
+}
+
+// waits keeps what is known of a that has not ended, or gives it up: ten minutes
+// after a site that says nothing of it, a day after one that gave a ticket or that
+// did not answer at all.
+func (s *Service) waits(ctx context.Context, a *keep.Action, now time.Time, ticket string, unanswered error) (ended bool, _ error) {
 	most := shown
-	if a.Ticket != "" {
-		most = ticketLife
+	if a.Ticket != "" || unanswered != nil {
+		most = longestWait
+	}
+	if unanswered != nil {
+		s.Logger.Debug("act.follow.unanswered", "action", a.Number, "error", unanswered)
 	}
 	switch {
-	case answer.Waits && now.Sub(a.Began) < most:
-		if answer.Ticket == a.Ticket {
-			return false, nil
-		}
-		a.Ticket = answer.Ticket
-		return false, s.Store.End(ctx, a)
-	case answer.Waits:
+	case now.Sub(a.Began) >= most:
 		return true, s.ends(ctx, a, now, keep.Unknown, "not_shown")
-	case err != nil:
-		err = s.ends(ctx, a, now, keep.Refused, sites.Reason(err))
-	default:
-		err = s.ends(ctx, a, now, keep.Done, answer.Note)
+	case ticket == a.Ticket:
+		return false, nil
 	}
-	return true, errors.Join(err, s.Rounds.Reread(ctx, &by, reader, &a.Target))
+	a.Ticket = ticket
+	return false, s.Store.End(ctx, a)
 }
 
 func (s *Service) merged(ctx context.Context, a *keep.Action, by *keep.Connection) (sites.Merging, *sites.Reader, error) {

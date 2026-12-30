@@ -33,6 +33,7 @@ create table repositories(
   ref            text    not null,
   path           text    not null,
   default_branch text    not null,
+  methods        text    not null,
   url            text    not null,
   archived       integer not null check(archived in (0, 1)),
   left_out       integer not null check(left_out in (0, 1)),

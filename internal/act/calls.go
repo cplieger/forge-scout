@@ -67,29 +67,21 @@ type Branch string
 // Bytes bounds a Branch.
 func (Branch) Bytes() (lo, hi int) { return 1, 1024 }
 
-// Method is how a merge puts the commits on the target branch.
-type Method string
-
-// Values lists the methods of all sites. Each repository allows some of them.
-func (Method) Values() []string {
-	return []string{"merge", "squash", "rebase", "rebase-merge", "fast-forward-only"}
-}
-
 // MergeRequest says what the person saw and confirmed.
 type MergeRequest struct {
 	// Method is how, and without it the way the repository is set to.
-	Method *Method `json:"method,omitempty"`
-	Head   Commit  `json:"head"`
-	Target Branch  `json:"target"`
+	Method *view.Method `json:"method,omitempty"`
+	Head   Commit       `json:"head"`
+	Target Branch       `json:"target"`
 }
 
 // ArmRequest is a merge that waits for its checks.
 type ArmRequest struct {
-	Method *Method `json:"method,omitempty"`
-	Head   Commit  `json:"head"`
-	Target Branch  `json:"target"`
-	// LaterCommits says that the person knows that commits pushed until then are
-	// merged too.
+	Method *view.Method `json:"method,omitempty"`
+	Head   Commit       `json:"head"`
+	Target Branch       `json:"target"`
+	// LaterCommits says that the person knows what the site merges by then: the newest
+	// commit, into the branch it is meant for then.
 	LaterCommits bool `json:"later_commits"`
 }
 
@@ -99,7 +91,7 @@ type CancelRequest struct {
 	Target Branch `json:"target"`
 }
 
-func (m *Method) text() string {
+func method(m *view.Method) string {
 	if m == nil {
 		return ""
 	}
@@ -178,6 +170,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		}},
 		Bindings: []httpwire.Binding{httpwire.Bind("actions.list", s.list)},
 	}
+	s.reading(a)
 	add := func(right string, e httpwire.Endpoint, b httpwire.Binding) {
 		open := map[errcode.Code]httpwire.ReasonSet{codeSiteRefused: {Open: true}, codeSiteUnreachable: {Open: true}}
 		e.Method, e.Access, e.Adapter = http.MethodPost, wire.Right(right), name
@@ -224,16 +217,16 @@ func (s *Service) Calls() *httpwire.Adapter {
 		}))
 	add(accounts.RightMerge, httpwire.Endpoint{
 		Name: "pulls.merge", Path: "/pulls/{id}/merge", Request: reflect.TypeFor[MergeRequest](), Summary: "Merge a pull request",
-		Description: "Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where GitHub lets a repository merge in several ways, method has to name one, or the reason is strategy_required. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved.",
+		Description: "Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).",
 	}, httpwire.Bind("pulls.merge", func(ctx context.Context, c httpwire.Call[TargetParams, none, MergeRequest, none]) (Action, error) {
-		return answer(s.merge(ctx, "pulls.merge", string(c.Params.ID), &sites.Merge{Head: string(c.Body.Head), Target: string(c.Body.Target), Method: c.Body.Method.text()}))
+		return answer(s.merge(ctx, "pulls.merge", string(c.Params.ID), &sites.Merge{Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method)}))
 	}))
 	add(accounts.RightMerge, httpwire.Endpoint{
 		Name: armName, Path: "/pulls/{id}/arm", Request: reflect.TypeFor[ArmRequest](), Summary: "Merge once the checks pass",
-		Description: "Has the site merge it once everything it asks for has passed, or now where nothing is open. GitHub, Gitea and Forgejo merge whatever commit is the newest by then: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes.",
+		Description: "Has the site merge it once everything it asks for has passed, or now where nothing is open. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.",
 	}, httpwire.Bind(armName, func(ctx context.Context, c httpwire.Call[TargetParams, none, ArmRequest, none]) (Action, error) {
 		return answer(s.merge(ctx, armName, string(c.Params.ID), &sites.Merge{
-			Head: string(c.Body.Head), Target: string(c.Body.Target), Method: c.Body.Method.text(), WhenGreen: true, LaterCommits: c.Body.LaterCommits,
+			Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method), WhenGreen: true, LaterCommits: c.Body.LaterCommits,
 		}))
 	}))
 	const cancel = "pulls.cancel_auto_merge"
@@ -259,22 +252,27 @@ func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, no
 }
 
 func answer(a keep.Action, err error) (Action, error) {
-	if errors.Is(err, keep.ErrNoTarget) || errors.Is(err, keep.ErrNoConnection) {
-		err = &httpwire.Error{Code: codeTargetUnknown, Message: "nothing is open under this id"}
+	if err != nil {
+		return Action{}, toldWhy(err)
 	}
+	return doc(&a), nil
+}
+
+// toldWhy is err as a call says it.
+func toldWhy(err error) error {
 	if e, ok := errors.AsType[*keep.UnderWayError](err); ok {
-		err = &httpwire.Error{
+		return &httpwire.Error{
 			Code: httpwire.CodeActionUnresolved, Message: "nobody knows yet how an earlier action on this ended",
 			Detail: httpwire.ActionUnresolved{ActionID: strconv.FormatInt(e.Number, 10), Since: e.Began},
 		}
 	}
-	if errors.Is(err, keep.ErrNoActor) {
-		err = &httpwire.Error{Code: codeSiteRefused, Reason: "not_seen", Message: "no connected account sees this now"}
+	switch {
+	case errors.Is(err, keep.ErrNoTarget), errors.Is(err, keep.ErrNoConnection):
+		return &httpwire.Error{Code: codeTargetUnknown, Message: "nothing is open under this id"}
+	case errors.Is(err, keep.ErrNoActor):
+		return &httpwire.Error{Code: codeSiteRefused, Reason: "not_seen", Message: "no connected account sees this now"}
 	}
-	if err != nil {
-		return Action{}, err
-	}
-	return doc(&a), nil
+	return err
 }
 
 func texts(all Labels) []string {

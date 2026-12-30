@@ -179,3 +179,80 @@ func TestASaveDuringTheLastTryIsNotMissed(t *testing.T) {
 		}
 	}
 }
+
+// TestARobotThatAPersonNamesHasNoWord has a person answer and then a robot of the
+// settings, as a round reads it and as it is read back after a press.
+func TestARobotThatAPersonNamesHasNoWord(t *testing.T) {
+	f := githubtest.New(t, forgeapi.ProductGitHubCom)
+	f.SetUser(&githubtest.User{Login: "me", ID: 1})
+	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true, Push: true})
+	word := func(by string, hours int) githubtest.Word {
+		return githubtest.Word{Author: by, AuthorType: "User", At: time.Now().Add(time.Duration(hours) * time.Hour)}
+	}
+	pr := githubtest.PullRequest{
+		Number: 2, Title: "mine", Author: "me", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: "a1", BaseRef: "main", CreatedAt: time.Now().Add(-9 * time.Hour), UpdatedAt: time.Now().Add(-2 * time.Hour),
+		Comments: 2, LastComments: []githubtest.Word{word("her", -3), word("Tidy", -2)},
+	}
+	f.Pulls.Add("me/app", &pr)
+	d := readerOf(t, "github", []string{"me"}, func() *forgeapi.Client { return f.Client(t, "ghp_test") })
+	d.r.c.Choices = func() Choices {
+		return Choices{Every: time.Minute, Robot: func(login string) bool { return login == "Tidy" }}
+	}
+	by := func() string {
+		t.Helper()
+		known, err := d.r.c.Store.Known(t.Context(), d.at.ID)
+		if err != nil || len(known) != 1 {
+			t.Fatalf("Known = %v, %v", known, err)
+		}
+		for _, h := range known {
+			if h.Item.LastWord != nil {
+				return h.Item.LastWord.By
+			}
+		}
+		return ""
+	}
+	if d.turn(t.Context(), true); by() != "her" {
+		t.Errorf("after a round the last word is %q's, want hers", by())
+	}
+	pr.Comments, pr.UpdatedAt = 4, time.Now()
+	pr.LastComments = []githubtest.Word{word("him", -1), word("Tidy", 0)}
+	f.Pulls.Set("me/app", &pr)
+	reader, err := sites.NewReader(t.Context(), f.Client(t, "ghp_test"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	repos, err := d.r.c.Store.Repositories(t.Context(), d.at.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.r.Reread(t.Context(), &d.at, reader, &keep.Target{Repo: repos[0], Kind: string(forge.KindPullRequest), ID: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if by() != "him" {
+		t.Errorf("read back the last word is %q's, want his", by())
+	}
+}
+
+// TestAChangedChoiceIsJudgedFromWhatIsStored calls an item idle earlier, without
+// asking any site.
+func TestAChangedChoiceIsJudgedFromWhatIsStored(t *testing.T) {
+	d := readerOf(t, "github", []string{"me"}, func() *forgeapi.Client { t.Error("a site is asked"); return nil })
+	s := d.r.c.Store
+	if err := s.SaveRepositories(t.Context(), d.at.Site, d.at.ID, "me", time.Now(), []forge.Repo{{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main"}}); err != nil {
+		t.Fatal(err)
+	}
+	it := forge.Item{
+		Repo: "me/app", RepoRef: "v1.a", RepoID: 11, Owner: "me", Kind: forge.KindIssue, Number: 1, Title: "t", Author: "me", Why: forge.Why{Owner: true},
+		Created: time.Now().Add(-9 * day), Updated: time.Now().Add(-5 * day),
+	}
+	if err := s.SaveItems(t.Context(), d.at.Site, d.at.ID, []forge.Held{{Item: it, Asked: time.Now()}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct{ days, waits int }{{30, 0}, {3, 1}} {
+		d.r.c.Choices = func() Choices { return Choices{IdleAfter: time.Duration(step.days) * day} }
+		d.r.Rejudge(t.Context())
+		if all, err := s.Needs(t.Context()); err != nil || len(all) != step.waits {
+			t.Errorf("idle after %d days: %+v waits, %v, want %d", step.days, all, err, step.waits)
+		}
+	}
+}

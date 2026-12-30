@@ -1,0 +1,199 @@
+package act
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/gitea/giteatest"
+	"github.com/cplieger/forgeapi/v3/gitlab/gitlabtest"
+)
+
+// lab is a service over a simulated GitLab whose pull request 2 is as mr says.
+func lab(t *testing.T, mr *gitlabtest.MergeRequest) *Service {
+	t.Helper()
+	f := gitlabtest.New(t)
+	f.SetUser(&gitlabtest.User{Username: "me", ID: 1, NamespaceID: 101})
+	f.Add(gitlabtest.Namespace{Path: "team", ID: 200, Kind: forgeapi.OwnerOrg})
+	f.AddProject(&gitlabtest.Project{Path: "team/app", Name: "app", ID: 11, DefaultBranch: "main", AccessLevel: 40, Visibility: "private", MergeMethod: "merge", SquashOption: "default_off"})
+	mr.IID, mr.Title, mr.State, mr.Author, mr.SourceBranch, mr.TargetBranch, mr.HeadSHA = 2, "two", "opened", "her", "f", "main", head
+	mr.CreatedAt, mr.UpdatedAt, mr.Mergeable = time.Now(), time.Now(), true
+	f.MergeRequests.Add(11, mr)
+	return over(t, "gitlab", f.WebURL(), []string{"team"}, func() *forgeapi.Client { return f.Client(t, "glpat-test") })
+}
+
+// tea is the same over a simulated Gitea.
+func tea(t *testing.T, pending bool) *Service {
+	t.Helper()
+	f := giteatest.New(t, forgeapi.ProductGitea)
+	f.SetUser(&giteatest.User{Login: "me", ID: 1})
+	f.AddRepo(&giteatest.Repo{Owner: "me", Name: "app", ID: 11, DefaultBranch: "main", Push: true, HasIssues: true, CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	f.Pulls.Add("me/app", &giteatest.PullRequest{
+		Number: 2, Title: "two", State: "open", Author: "her", HeadRef: "f", HeadSHA: head, BaseRef: "main", Mergeable: true, ChecksPending: pending, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+	})
+	conn, _ := f.Connection()
+	return over(t, "gitea", conn.WebBaseURL, []string{"me"}, func() *forgeapi.Client { return f.Client(t, "gitea-test") })
+}
+
+// standing is how the site has pull request 2.
+func standing(t *testing.T, s *Service) forgeapi.MergeStatus {
+	t.Helper()
+	c, err := s.Open(t.Context(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	r, err := sites.NewReader(t.Context(), c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ref, err := r.Ref(new(last(t, s).Repo))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := c.MergeStatus(t.Context(), ref, forgeapi.PRRef{Number: 2}, 11)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return st
+}
+
+// TestAMergeAtTheOtherSites presses at GitLab and Gitea and holds the log to what
+// the site has afterwards.
+func TestAMergeAtTheOtherSites(t *testing.T) {
+	running := func() *gitlabtest.MergeRequest {
+		return &gitlabtest.MergeRequest{DetailedMergeStatus: "MERGEABLE", PipelineStatus: "RUNNING"}
+	}
+	now, green := sites.Merge{Head: head, Target: "main"}, sites.Merge{Head: head, Target: "main", WhenGreen: true}
+	squash, later, other := now, green, green
+	squash.Method = "squash"
+	later.LaterCommits, later.Method = true, "merge"
+	other.LaterCommits, other.Method = true, "squash"
+	for name, tc := range map[string]struct {
+		site    func(t *testing.T) *Service
+		presses []sites.Merge
+		ends    keep.Result
+		reason  string
+		state   forgeapi.PRState
+		armed   forgeapi.Support
+	}{
+		"GitLab, now": {
+			site: func(t *testing.T) *Service {
+				return lab(t, &gitlabtest.MergeRequest{DetailedMergeStatus: "MERGEABLE", PipelineStatus: "SUCCESS"})
+			},
+			presses: []sites.Merge{now}, ends: keep.Done, state: forgeapi.PRStateMerged,
+		},
+		"GitLab, now, squashed though it is not set so": {
+			site: func(t *testing.T) *Service {
+				return lab(t, &gitlabtest.MergeRequest{DetailedMergeStatus: "MERGEABLE", PipelineStatus: "SUCCESS"})
+			},
+			presses: []sites.Merge{squash}, ends: keep.Refused, reason: "strategy_not_allowed", state: forgeapi.PRStateOpen,
+		},
+		"GitLab, now, while a pipeline runs": {
+			site: func(t *testing.T) *Service { return lab(t, running()) }, presses: []sites.Merge{now}, ends: keep.Done, reason: "waits_for_checks", state: forgeapi.PRStateOpen, armed: forgeapi.SupportYes,
+		},
+		"GitLab, once it is green, of this commit alone": {
+			site: func(t *testing.T) *Service { return lab(t, running()) }, presses: []sites.Merge{green}, ends: keep.Done, state: forgeapi.PRStateOpen, armed: forgeapi.SupportYes,
+		},
+		"Gitea, now": {
+			site: func(t *testing.T) *Service { return tea(t, false) }, presses: []sites.Merge{squash}, ends: keep.Done, state: forgeapi.PRStateMerged,
+		},
+		"Gitea, once it is green, of this commit alone": {
+			site: func(t *testing.T) *Service { return tea(t, true) }, presses: []sites.Merge{green}, ends: keep.Refused, reason: "later_commits", state: forgeapi.PRStateOpen,
+		},
+		"Gitea, once it is green, and then in another way": {
+			site: func(t *testing.T) *Service { return tea(t, true) }, presses: []sites.Merge{later, other}, ends: keep.Refused, reason: "already_armed", state: forgeapi.PRStateOpen,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := tc.site(t)
+			for i := range tc.presses {
+				what := "pulls.merge"
+				if tc.presses[i].WhenGreen {
+					what = "pulls.arm"
+				}
+				_, err := s.merge(t.Context(), what, pull, &tc.presses[i])
+				if i < len(tc.presses)-1 && err != nil {
+					t.Fatalf("press %d = %v", i, err)
+				}
+			}
+			a, st := last(t, s), standing(t, s)
+			if a.Result != tc.ends || a.Reason != tc.reason {
+				t.Errorf("the log says %s, %q, want %s, %q", a.Result, a.Reason, tc.ends, tc.reason)
+			}
+			if st.State != tc.state || tc.armed == forgeapi.SupportYes && st.AutoMergeArmed != tc.armed {
+				t.Errorf("the site has it %s, waiting for its checks %v, want %s, %v", st.State, st.AutoMergeArmed, tc.state, tc.armed)
+			}
+			if !strings.HasPrefix(a.Detail, head+" into main") {
+				t.Errorf("the log says of what: %q", a.Detail)
+			}
+		})
+	}
+}
+
+// TestTheMethodIsSent squashes at GitHub.
+func TestTheMethodIsSent(t *testing.T) {
+	s, f, _ := atWork(t)
+	if _, err := s.merge(t.Context(), "pulls.merge", pull, &sites.Merge{Head: head, Target: "main", Method: "squash"}); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range f.Requests() {
+		if strings.HasSuffix(r.Route, "/pulls/2/merge-async") && strings.HasPrefix(r.Route, "PUT ") {
+			if !strings.Contains(r.Body, `"merge_method":"squash"`) {
+				t.Errorf("GitHub got %s, want it squashed", r.Body)
+			}
+			return
+		}
+	}
+	t.Error("no merge was sent")
+}
+
+// TestAMergeThatWasThereBefore has somebody else merge first.
+func TestAMergeThatWasThereBefore(t *testing.T) {
+	s, f, _ := atWork(t)
+	pr := f.Pulls.Get("me/app", 2)
+	pr.State, pr.MergedBy = "MERGED", "her"
+	f.Pulls.Set("me/app", &pr)
+	before := len(f.Requests())
+	if a, err := s.merge(t.Context(), "pulls.merge", pull, &sites.Merge{Head: head, Target: "main"}); err != nil || a.Result != keep.Done || a.Reason != "already_merged" {
+		t.Errorf("the merge = %s, %q, %v, want it told as merged before", a.Result, a.Reason, err)
+	}
+	if sent := changes(f, before); len(sent) != 0 {
+		t.Errorf("%q was sent", sent)
+	}
+	if _, err := s.Store.ItemAt(t.Context(), 1, "11", forge.KindPullRequest, 2); err == nil {
+		t.Error("the merged one is still listed")
+	}
+}
+
+// TestTakingBackAMergeWhoseAnswerIsLost goes through, and ends what nobody knew the
+// end of.
+func TestTakingBackAMergeWhoseAnswerIsLost(t *testing.T) {
+	s, f, _ := atWork(t)
+	pr := f.Pulls.Get("me/app", 2)
+	pr.AutoMerge = true
+	f.Pulls.Set("me/app", &pr)
+	if _, err := s.onItem(t.Context(), "pulls.arm", forge.KindPullRequest, pull, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+		return sites.Merging{Waits: true}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.cancelMerge(t.Context(), "pulls.cancel_auto_merge", pull, "b2c3d4e5", "main"); refusal(err) == nil {
+		t.Error("it is taken back for another commit than the person saw")
+	}
+	if _, err := s.cancelMerge(t.Context(), "pulls.cancel_auto_merge", pull, head, "main"); err != nil {
+		t.Errorf("taking it back = %v", err)
+	}
+	if pr := f.Pulls.Get("me/app", 2); pr.AutoMerge {
+		t.Error("it waits for its checks still")
+	}
+	all, err := s.Store.Actions(t.Context())
+	if err != nil || len(all) != 3 || all[2].Result != keep.Unknown || all[2].Reason != "taken_back" {
+		t.Errorf("the log = %+v, %v, want the first ended", all, err)
+	}
+}

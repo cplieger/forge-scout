@@ -35,7 +35,7 @@ type Stand struct {
 }
 
 func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err error) {
-	v.Repositories, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.url, r.archived, r.left_out, r.fork, r.private,
+	v.Repositories, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (forge.Repo, error) { return scanRepository(r) }, `select r.number, r.ref, r.path, r.default_branch, r.methods, r.url, r.archived, r.left_out, r.fork, r.private,
 			max(o.owner), coalesce(min(nullif(o.push, 0)), 0)
 		from repositories r join repository_owners o on o.site = r.site and o.number = r.number where r.site = ? group by r.number`, site)
 	if err != nil {

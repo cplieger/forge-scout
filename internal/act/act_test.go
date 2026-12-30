@@ -88,12 +88,20 @@ func atWorkAt(t *testing.T, product forgeapi.Product) (s *Service, f *githubtest
 	}
 	f.Pulls.Add("me/app", &githubtest.PullRequest{Number: 2, Title: "two", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: head, BaseRef: "main", Mergeable: "MERGEABLE", MergeState: "CLEAN", CreatedAt: time.Now(), UpdatedAt: time.Now()})
 	f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "one", Author: "her", AuthorType: "User", State: "open", Labels: []githubtest.Label{{Name: "old"}}, CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	s = over(t, "github", "https://github.com", []string{"me"}, func() *forgeapi.Client { return f.Client(t, "ghp_test") })
+	return s, f, "1.11.1"
+}
+
+// over is a service over a site of kind, once its connection "home" has read pull
+// request 2 of repository 11.
+func over(t *testing.T, kind, web string, owners []string, client func() *forgeapi.Client) *Service {
+	t.Helper()
 	store := keep.New(storetest.DB(t, keep.Part))
-	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}}
+	c := keep.Connection{Key: "home", Kind: kind, Web: web, Account: "me", AccountID: 1, Owners: owners}
 	if err := store.SaveConnection(t.Context(), &c, 0); err != nil {
 		t.Fatal(err)
 	}
-	open := func(context.Context, *keep.Connection) (*forgeapi.Client, error) { return f.Client(t, "ghp_test"), nil }
+	open := func(context.Context, *keep.Connection) (*forgeapi.Client, error) { return client(), nil }
 	quiet := slog.New(slog.DiscardHandler)
 	rounds := poll.NewRounds(&poll.Config{
 		Store: store, Open: open, Gate: &half.Gate{}, Logger: quiet, Choices: func() poll.Choices { return poll.Choices{Every: time.Hour} },
@@ -103,10 +111,11 @@ func atWorkAt(t *testing.T, product forgeapi.Product) (s *Service, f *githubtest
 	done := make(chan struct{})
 	go func() { defer close(done); _ = rounds.Run(ctx) }()
 	t.Cleanup(func() { stop(); <-done })
-	s = New(t.Context(), &Service{Store: store, Open: open, Rounds: rounds, Who: func(context.Context) string { return "kim" }, Logger: quiet})
+	s := New(t.Context(), &Service{Store: store, Open: open, Rounds: rounds, Who: func(context.Context) string { return "kim" }, Logger: quiet})
 	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(5 * time.Millisecond) {
-		if st, _ := rounds.Standing(c.ID); !st.Whole.IsZero() {
-			return s, f, "1.11.1"
+		_, err := store.ItemAt(t.Context(), c.Site, "11", forge.KindPullRequest, 2)
+		if st, _ := rounds.Standing(c.ID); err == nil && !st.Read.IsZero() {
+			return s
 		}
 		if time.Now().After(deadline) {
 			t.Fatal("the site is not read within 20 seconds")

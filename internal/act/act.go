@@ -99,7 +99,7 @@ func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	}
 	answer, err := j.send(ctx, reader)
 	failed := refusal(err)
-	j.Ended, j.Result = time.Now(), keep.Done
+	j.Ended, j.Result, j.Reason = time.Now(), keep.Done, answer.Note
 	switch {
 	case failed != nil && failed.Code == httpwire.CodeOutcomeUnknown:
 		j.Result = keep.Unknown
@@ -108,8 +108,7 @@ func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	case answer.Waits:
 		j.Ended, j.Result, j.Ticket = time.Time{}, keep.Pending, answer.Ticket
 	}
-	s.end(ctx, &j.Action)
-	if j.Result == keep.Pending {
+	if !s.end(ctx, &j.Action) || j.Result == keep.Pending {
 		select {
 		case s.sent <- struct{}{}:
 		default:
@@ -125,14 +124,16 @@ func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	return j.Action, nil
 }
 
-// end writes how a ended, whatever time its site took. The person hears it also
-// where it cannot be written.
-func (s *Service) end(ctx context.Context, a *keep.Action) {
+// end writes how a ended, whatever time its site took, and reports whether it did.
+// The person hears it also where it cannot be written.
+func (s *Service) end(ctx context.Context, a *keep.Action) bool {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if err := s.Store.End(ctx, a); err != nil {
 		s.Logger.Error("act.log.unwritten", "action", a.Number, "result", a.Result, "error", err)
+		return false
 	}
+	return true
 }
 
 // refusal is why a site did not do it, or that nobody knows whether it did.
@@ -268,13 +269,20 @@ func (s *Service) rerunChecks(ctx context.Context, what, id, head string) (keep.
 
 // merge merges a pull request as the person saw it, now or once its checks pass.
 func (s *Service) merge(ctx context.Context, what, id string, m *sites.Merge) (keep.Action, error) {
-	return s.onItem(ctx, what, forge.KindPullRequest, id, strings.TrimSpace(m.Head+" "+m.Method), func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+	detail := []string{m.Head, "into", m.Target}
+	if m.Method != "" {
+		detail = append(detail, "by", m.Method)
+	}
+	if m.LaterCommits {
+		detail = append(detail, "with later commits")
+	}
+	return s.onItem(ctx, what, forge.KindPullRequest, id, string(view.Cut(strings.Join(detail, " "))), func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
 		return r.Merge(ctx, it, m)
 	})
 }
 
 func (s *Service) cancelMerge(ctx context.Context, what, id, head, target string) (keep.Action, error) {
-	return s.onItem(ctx, what, forge.KindPullRequest, id, head, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+	return s.onItem(ctx, what, forge.KindPullRequest, id, string(view.Cut(head+" into "+target)), func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
 		return sites.Merging{}, r.CancelMerge(ctx, it, head, target)
 	})
 }
