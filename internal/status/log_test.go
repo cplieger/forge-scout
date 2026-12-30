@@ -114,3 +114,33 @@ func TestBothFilesOfRulesReadTheSameCodes(t *testing.T) {
 		t.Errorf("the rules for metrics read %v, and those for the log %v", metric, log)
 	}
 }
+
+// TestAChangeOfWhatIsWrongIsTold has a file closed for eight minutes, and then nothing
+// wrong.
+func TestAChangeOfWhatIsWrongIsTold(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var closed []string
+		w := &status.Watch{Read: func(context.Context) (*status.Facts, error) { return &status.Facts{Closed: closed}, nil }}
+		told := 0
+		stop := w.OnChange(func() { told++ })
+		ctx, end := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); w.Follow(ctx, slog.New(slog.DiscardHandler)) }()
+		time.Sleep(30 * time.Second)
+		for i, step := range []struct {
+			closed []string
+			told   int
+		}{{nil, 0}, {[]string{"accounts"}, 1}, {[]string{"accounts"}, 1}, {nil, 2}, {[]string{"accounts"}, 2}} {
+			if closed = step.closed; i == 4 {
+				stop()
+			}
+			time.Sleep(4 * time.Minute)
+			synctest.Wait()
+			if told != step.told {
+				t.Errorf("step %d: told %d times, want %d", i, told, step.told)
+			}
+		}
+		end()
+		<-done
+	})
+}

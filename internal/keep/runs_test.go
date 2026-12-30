@@ -220,8 +220,43 @@ func TestAFullStoreTakesNoMoreRuns(t *testing.T) {
 	if err := s.SaveRepositories(t.Context(), site, first, "me", at(1), many); err != nil {
 		t.Errorf("what else is stored = %v", err)
 	}
+	// A file that is larger than its new limit has room for the rest as well.
+	enlarge(t, s, 10<<20)
+	limit(64 << 10)
+	for i := range many {
+		many[i].ForgeID, many[i].Ref, many[i].Path = many[i].ForgeID+1000, many[i].Ref+"b", many[i].Path+"b"
+	}
+	if err := s.SaveRepositories(t.Context(), site, first, "me", at(2), many); err != nil {
+		t.Errorf("what else is stored in a file above its limit = %v", err)
+	}
 	limit(64 << 20)
 	if n, err := s.SaveRuns(t.Context(), site, at(1), runs); err != nil || n != 1 {
 		t.Errorf("with more room SaveRuns = %d, %v", n, err)
+	}
+	limit(64 << 10)
+	runs = []forge.Run{ran(1, "main", forge.VerdictFailing, forge.TriggerOther), ran(2, "main", forge.VerdictPassing, forge.TriggerOther)}
+	if n, err := s.SaveRuns(t.Context(), site, at(3), runs); !errors.Is(err, sqlitestore.ErrFull) || n != 1 {
+		t.Errorf("a known one and a new one: SaveRuns = %d, %v, want the first taken", n, err)
+	}
+	if n, err := s.SaveRuns(t.Context(), site, at(4), []forge.Run{ran(1, "main", forge.VerdictPassing, forge.TriggerOther)}); err != nil || n != 1 {
+		t.Errorf("a known one alone: SaveRuns = %d, %v", n, err)
+	}
+	if all, err := s.Runs(t.Context()); err != nil || len(all) != 1 || all[0].Verdict != forge.VerdictPassing {
+		t.Errorf("the runs = %+v, %v, want the first as it went last", all, err)
+	}
+}
+
+// enlarge makes the file of s larger by bytes.
+func enlarge(t *testing.T, s *keep.Store, bytes int) {
+	t.Helper()
+	if err := s.Limit(t.Context(), 1<<30); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `with recursive n(i) as (select 1 union all select i + 1 from n where i < ?)
+			insert into batches(kind, verb, who, owner, began_at, state, reason) select 'act', 'close', 'x', '', 1, 'done', hex(zeroblob(512)) from n`, bytes>>10)
+		return err
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

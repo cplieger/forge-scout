@@ -1,13 +1,21 @@
 package poll_test
 
 import (
+	"cmp"
+	"context"
+	"errors"
 	"slices"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
+	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 var began = time.Date(2026, 12, 28, 8, 0, 0, 0, time.UTC)
@@ -135,5 +143,70 @@ func TestCompare(t *testing.T) {
 				t.Errorf("asks for %v, want %v", ask, tc.ask)
 			}
 		})
+	}
+}
+
+// TestAMuteOfTwoAccountsAfterARestore mutes a pull request that is assigned to the
+// second of two accounts, and empties what a reading gives. The first is read before the
+// second.
+func TestAMuteOfTwoAccountsAfterARestore(t *testing.T) {
+	f, c := home(t)
+	g := githubtest.New(t, forgeapi.ProductGitHubCom)
+	g.SetUser(&githubtest.User{Login: "work", ID: 2})
+	g.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true, Push: true})
+	pr := githubtest.PullRequest{Number: 1, Title: "hers", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: "a1", BaseRef: "main", Assignees: []string{"work"}, CreatedAt: began, UpdatedAt: began}
+	f.Pulls.Add("me/app", &pr)
+	g.Pulls.Add("me/app", &pr)
+	assigned := func(minute int, to ...string) {
+		pr.Assignees, pr.UpdatedAt = to, at(minute)
+		f.Pulls.Set("me/app", &pr)
+		g.Pulls.Set("me/app", &pr)
+	}
+	r, err := sites.NewReader(t.Context(), g.Client(t, "ghp_work"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn := &keep.Connection{Key: "work", Token: "x", Kind: "github", Web: "https://github.com"}
+	if err := c.Store.SaveConnection(t.Context(), conn, 0); err != nil {
+		t.Fatal(err)
+	}
+	other := &poll.Connection{Reader: r, Store: c.Store, Site: conn.Site, ID: conn.ID}
+	muted := func(all []keep.Waits) string {
+		for i := range all {
+			if all[i].Reason == needs.Assigned {
+				return cmp.Or(all[i].MutedBy, "nobody")
+			}
+		}
+		return ""
+	}
+	turn(t, c, 1)
+	_, all := turn(t, other, 1)
+	for i := range all {
+		if ok, err := c.Store.Mute(t.Context(), all[i].ID, all[i].Mark, "me", at(1)); err != nil || !ok {
+			t.Fatal(ok, err)
+		}
+	}
+	if err := c.Store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		for _, table := range []string{"waiting", "items", "ended", "repositories", "reads", "run_walks"} {
+			_, failed := tx.ExecContext(ctx, "delete from "+table)
+			err = errors.Join(err, failed)
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	turn(t, c, 3)
+	if _, all = turn(t, other, 3); muted(all) != "me" {
+		t.Errorf("after the restore: muted by %q in %+v", muted(all), all)
+	}
+	assigned(4)
+	turn(t, c, 4)
+	if _, all = turn(t, other, 4); muted(all) != "" {
+		t.Errorf("no longer assigned: %+v", all)
+	}
+	assigned(5, "work")
+	turn(t, c, 5)
+	if _, all = turn(t, other, 5); muted(all) != "nobody" {
+		t.Errorf("assigned once more: muted by %q in %+v, want it as news", muted(all), all)
 	}
 }

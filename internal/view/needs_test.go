@@ -1,12 +1,14 @@
 package view
 
 import (
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/needs"
+	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
 // TestWhatAQueryTakes holds each condition to a row it takes and one it leaves.
@@ -100,5 +102,26 @@ func TestWhatOfALeftOutRepositoryIsNotShown(t *testing.T) {
 		if out := v.leavesOut(&tc.need); out != tc.out {
 			t.Errorf("%s: left out %v, want %v", name, out, tc.out)
 		}
+	}
+}
+
+// TestWhatAnOpenPageHears has something go wrong, and somebody look at the list, which
+// is nobody else's business.
+func TestWhatAnOpenPageHears(t *testing.T) {
+	var wrong func()
+	ended := false
+	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), OnWrong: func(changed func()) func() { wrong = changed; return func() { ended = true } }}
+	heard := map[string]bool{}
+	stop := v.watch(func(list string, _ ...string) { heard[list] = true })
+	wrong()
+	if !heard[listWrong] || !slices.Contains(shows["status.get"], listWrong) {
+		t.Errorf("heard %v, want what is wrong among it", heard)
+	}
+	clear(heard)
+	if err := v.Store.See(t.Context(), 1, time.Now()); err != nil || len(heard) > 0 {
+		t.Errorf("after somebody has looked everybody hears %v, %v", heard, err)
+	}
+	if stop(); !ended {
+		t.Error("it is never over")
 	}
 }

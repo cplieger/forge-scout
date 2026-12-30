@@ -103,3 +103,29 @@ func TestWhatIsOldIsNoNewsHoweverLateItIsFound(t *testing.T) {
 		t.Errorf("%+v waits, want what was switched off just now to be new", all)
 	}
 }
+
+// TestAQuietBranchThatIsNamed has one of two branches fail twenty days ago, and the
+// other pass today.
+func TestAQuietBranchThatIsNamed(t *testing.T) {
+	for on, other := range map[string]string{"next": "main", "main": "next"} {
+		f, c := home(t)
+		c.Workflows = workflows.Source{}
+		c.Branches = func(string) []string { return []string{"next"} }
+		flow(f, 5, ci, "active")
+		add := func(id int64, branch, conclusion string, at time.Time) {
+			f.Actions.AddRun(&githubtest.WorkflowRun{
+				Repo: "me/app", RepoID: 11, ID: id, RunNumber: id, WorkflowID: 5, Path: ci, Name: "ci", HeadBranch: branch,
+				HeadSHA: "a1", Event: "push", Status: "completed", Conclusion: conclusion, CreatedAt: at, StartedAt: at, UpdatedAt: at,
+			})
+		}
+		add(1, on, "failure", began.Add(-20*24*time.Hour))
+		add(2, other, "success", began.Add(-time.Hour))
+		turn(t, c, 1)
+		if err := c.ReadWorkflows(t.Context(), at(1), true, &poll.Told{}); err != nil {
+			t.Fatal(err)
+		}
+		if _, all := turn(t, c, 2); len(all) != 1 || all[0].Branch != on {
+			t.Errorf("with a failure on %s: %+v waits, want it", on, all)
+		}
+	}
+}

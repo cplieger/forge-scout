@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/forge-scout/internal/keep"
@@ -53,9 +55,16 @@ func (c *Config) files() sqlitestore.Config {
 	}
 }
 
+// everything keeps each backup. Until the settings say how many a person keeps none
+// goes: where a file is damaged, they may never say it.
+var everything = backup.Keep{Nightly: math.MaxInt32, ByHand: math.MaxInt32, ByKey: math.MaxInt32}
+
 // Backups is how the backups are made, also for the command on the server.
 func (c *Config) Backups() backup.Config {
-	return backup.Config{Store: c.files(), App: "forge-scout", Dir: filepath.Join(c.Data, backups), KeyID: c.KeyID, Changed: c.Changed, Logger: c.Logger}
+	return backup.Config{
+		Store: c.files(), App: "forge-scout", Dir: filepath.Join(c.Data, backups), Keep: map[string]backup.Keep{Accounts: everything, Own: everything},
+		KeyID: c.KeyID, Changed: c.Changed, Logger: c.Logger,
+	}
 }
 
 // Files are the open files. One that does not open leaves the other usable.
@@ -102,7 +111,7 @@ func Open(ctx context.Context, c *Config) (*Files, error) {
 		c.Logger.Error("store.restore.failed", "error", err)
 	}
 	set, err := sqlitestore.Open(ctx, f.Config)
-	if errors.Is(err, sqlitestore.ErrMissing) && empty(f.Config.Dir, "lock") {
+	if errors.Is(err, sqlitestore.ErrMissing) && empty(f.Config.Dir, "lock", "restore.lock") {
 		f.New = true
 		if found, failed := f.Backups.List(ctx); failed != nil || len(found.Backups) > 0 {
 			c.Logger.Warn("store.data.missing", "backups", len(found.Backups), "error", failed,
@@ -138,13 +147,13 @@ func (f *Files) Close(ctx context.Context) error { return f.set.Close(ctx) }
 
 // empty reports a folder that is missing or holds nothing but except. A single file
 // that is missing is no first start: a disk that is not mounted looks the same.
-func empty(dir, except string) bool {
+func empty(dir string, except ...string) bool {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return errors.Is(err, os.ErrNotExist)
 	}
 	for _, e := range entries {
-		if e.Name() != except {
+		if !slices.Contains(except, e.Name()) {
 			return false
 		}
 	}

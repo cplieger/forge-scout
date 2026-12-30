@@ -314,3 +314,33 @@ func TestTheLastCountOfAQuarterOfAnHourStays(t *testing.T) {
 		t.Errorf("92 days on: %+v, want the last count alone", got)
 	}
 }
+
+// TestTheDaysSinceABackupAreRead brings a backup back whose newest run is 20 days old.
+func TestTheDaysSinceABackupAreRead(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	now := time.Now()
+	last := ran(1, "main", forge.VerdictPassing, forge.TriggerOther)
+	last.Started = now.AddDate(0, 0, -20)
+	if _, err := s.SaveRuns(t.Context(), site, now, []forge.Run{last}); err != nil {
+		t.Fatal(err)
+	}
+	from := func(what string, want time.Time) {
+		t.Helper()
+		if got, err := s.FirstRuns(t.Context(), site, now); err != nil || got.Sub(want).Abs() > time.Second {
+			t.Errorf("%s the first reading begins at %v, %v, want %v", what, got, err, want)
+		}
+	}
+	from("of a new store", keep.RunsFrom(now))
+	if err := s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error { return keep.Part.Restored(ctx, nil, tx) }); err != nil {
+		t.Fatal(err)
+	}
+	from("after a backup", last.Started)
+	s.KeepHistory(12 * 24 * time.Hour)
+	from("with a short history", now.Add(-12*24*time.Hour-25*time.Hour))
+	s.KeepHistory(90 * 24 * time.Hour)
+	if err := s.RunsAreRead(t.Context(), site); err != nil {
+		t.Fatal(err)
+	}
+	from("once they are read", keep.RunsFrom(now))
+}

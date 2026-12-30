@@ -46,6 +46,8 @@ type View struct {
 	Trouble func(connection int64) string
 	// Wrong is what is wrong with forge-scout or a site now.
 	Wrong func(ctx context.Context) ([]health.Condition, error)
+	// OnWrong calls changed whenever something begins or ends to be wrong, until stop.
+	OnWrong func(changed func()) (stop func())
 	// Version is forge-scout's own.
 	Version string
 }
@@ -114,14 +116,17 @@ func (v *View) Calls() *httpwire.Adapter {
 	return a
 }
 
+// listWrong is the live list of what is wrong.
+const listWrong = "conditions"
+
 // shows are the lists each read depends on.
 var shows = map[string][]string{
 	"needs.list": {
-		keep.ChangedWaiting, keep.ChangedMutes, keep.ChangedMarks, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedRuns,
+		keep.ChangedWaiting, keep.ChangedMutes, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedRuns,
 		keep.ChangedWorkflows, keep.ChangedFindings, keep.ChangedRepositories, wire.ListSettings,
 	},
 	"status.get": {
-		keep.ChangedWaiting, keep.ChangedMutes, keep.ChangedMarks, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings,
+		keep.ChangedWaiting, keep.ChangedMutes, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings, listWrong,
 	},
 	"pulls.list":         {keep.ChangedPulls, keep.ChangedWaiting, keep.ChangedRepositories, wire.ListSettings},
 	"issues.list":        {keep.ChangedIssues, keep.ChangedWaiting, keep.ChangedRepositories, wire.ListSettings},
@@ -141,11 +146,12 @@ var shows = map[string][]string{
 // watch has moved called for each list that a save changed, until stop. A setting
 // holds a moment after its save, so its own list is told of by the settings.
 func (v *View) watch(moved func(list string, persons ...string)) (stop func()) {
-	return v.Store.DB().OnSaved(func(all []sqlitestore.Change) {
+	saved, wrong := v.Store.DB().OnSaved(func(all []sqlitestore.Change) {
 		for i := range all {
 			moved(all[i].Kind)
 		}
-	})
+	}), v.OnWrong(func() { moved(listWrong) })
+	return func() { saved(); wrong() }
 }
 
 func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none, none]) (l Needs, _ error) {

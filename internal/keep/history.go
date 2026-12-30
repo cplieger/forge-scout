@@ -214,6 +214,28 @@ func (s *Store) CountedFrom(ctx context.Context) (map[string]time.Time, error) {
 	return from, err
 }
 
+// FirstRuns is where the first reading of the runs at site begins that happens at now:
+// some days ago, or where a backup ends that came back, as far as history is kept.
+func (s *Store) FirstRuns(ctx context.Context, site int64, now time.Time) (time.Time, error) {
+	from := RunsFrom(now)
+	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		var until sql.NullInt64
+		err := tx.QueryRowContext(ctx, `select runs_until from sites where id = ?`, site).Scan(&until)
+		if at := time.UnixMilli(max(until.Int64, s.historyFrom(now))).UTC(); until.Valid && at.Before(from) {
+			from = at
+		}
+		return err
+	})
+	return from, err
+}
+
+// RunsAreRead says that the first reading has caught up with a backup.
+func (s *Store) RunsAreRead(ctx context.Context, site int64) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return exec(ctx, tx, `update sites set runs_until = null where id = ? and runs_until is not null`, site)
+	})
+}
+
 // RunsFrom is where the first reading of runs begins that happens at now.
 func RunsFrom(now time.Time) time.Time {
 	return now.UTC().Truncate(24*time.Hour).AddDate(0, 0, -FirstDays)

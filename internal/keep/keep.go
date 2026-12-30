@@ -42,10 +42,15 @@ func New(db *sqlitestore.DB) *Store { return &Store{db: db} }
 // DB is the file, for its health and its backups.
 func (s *Store) DB() *sqlitestore.DB { return s.db }
 
-// Limit sets how large the file may grow by what is read.
+// Limit sets how large the file may grow by what is read. What else is saved has room
+// also where the file is larger already.
 func (s *Store) Limit(ctx context.Context, bytes int64) error {
 	s.limit.Store(bytes)
-	return s.db.Limit(ctx, bytes+reserve)
+	now, err := s.db.State(ctx)
+	if err != nil {
+		return err
+	}
+	return s.db.Limit(ctx, max(bytes, now.Bytes)+reserve)
 }
 
 // State is how the file is, held against that limit.

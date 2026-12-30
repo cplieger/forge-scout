@@ -21,6 +21,7 @@ func TestWhereTheAppHasNeverStarted(t *testing.T) {
 	}{
 		"an empty folder":     {},
 		"a lock alone":        {files: []string{"sqlite-live/lock"}},
+		"a restore refused":   {files: []string{"sqlite-live/lock", "sqlite-live/restore.lock"}},
 		"a backup":            {files: []string{"backups/forge-scout-20261227T010000Z.db"}},
 		"a log without files": {files: []string{"sqlite-live/forge-scout.db-wal"}, fails: true},
 	} {

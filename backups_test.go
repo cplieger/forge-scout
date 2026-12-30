@@ -2,6 +2,8 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"errors"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -9,6 +11,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/cplieger/forge-scout/internal/store"
+	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/backup"
 )
 
 // back signs the person of these tests in again.
@@ -44,19 +50,23 @@ func (p *person) begin(t *testing.T, path string, body, out any) {
 	}
 }
 
-// backUp makes a backup, waits for it, and answers it.
+// backUp makes a backup, waits for it, and answers it. It tries again where the nightly
+// one has begun just before.
 func (p *person) backUp(t *testing.T) kept {
 	t.Helper()
 	var at struct{ Attempt, Run, Failed string }
-	p.begin(t, "/backups/make", m{}, &at)
-	for deadline := time.Now().Add(20 * time.Second); at.Run == "" && at.Failed == ""; time.Sleep(20 * time.Millisecond) {
-		if p.do(t, http.MethodGet, "/backups/attempts/"+at.Attempt, nil, &at); time.Now().After(deadline) {
-			t.Fatal("the backup does not end")
+	for deadline := time.Now().Add(time.Minute); at.Run == ""; time.Sleep(20 * time.Millisecond) {
+		if at.Attempt == "" || at.Failed == "running" {
+			at.Failed = ""
+			p.begin(t, "/backups/make", m{}, &at)
+		}
+		if p.do(t, http.MethodGet, "/backups/attempts/"+at.Attempt, nil, &at); time.Now().After(deadline) || at.Failed != "" && at.Failed != "running" {
+			t.Fatalf("the backup = %+v", at)
 		}
 	}
 	runs := p.runs(t)
 	i := slices.IndexFunc(runs, func(k kept) bool { return k.Run == at.Run })
-	if at.Failed != "" || i < 0 {
+	if i < 0 {
 		t.Fatalf("the backup = %+v among %+v", at, runs)
 	}
 	return runs[i]
@@ -207,11 +217,11 @@ func TestWhoMayBringABackupBack(t *testing.T) {
 	vars := local(t.TempDir())
 	p := signedIn(t, vars)
 	made := p.backUp(t)
-	code, key, said := admin(t, vars, "create-key", "--label", "all", "--right", "view", "--right", "settings", "--right", "connections")
-	if code != 0 {
-		t.Fatalf("the key = %d, %s", code, said)
+	var all struct{ Key string }
+	if a := p.do(t, http.MethodPost, "/auth/apikeys", m{"label": "all", "rights": []string{"view", "triage", "merge", "settings", "connections", "users", "api_keys"}}, &all); a.status != http.StatusCreated {
+		t.Fatalf("the key = %d %s", a.status, a.body)
 	}
-	k := &person{daemon: p.daemon, header: http.Header{"Authorization": {"Bearer " + key}}}
+	k := &person{daemon: p.daemon, header: http.Header{"Authorization": {"Bearer " + all.Key}}}
 	if n := len(k.runs(t)); n < 1 {
 		t.Errorf("the key sees %d backups", n)
 	}
@@ -250,5 +260,103 @@ func TestTheStoreCommand(t *testing.T) {
 	}
 	if code, said := run("no-such-thing"); code != 2 {
 		t.Errorf("a wrong command = %d, %s", code, said)
+	}
+}
+
+// TestHowManyBackupsStay has a person keep 30 of those made by hand, where 7 stay
+// without a word, and damages one file after the other. Then they keep 2.
+func TestHowManyBackupsStay(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	vars := local(data)
+	p := signedIn(t, vars)
+	keeps := func(n int) {
+		t.Helper()
+		var at struct{ Tag string }
+		p.do(t, http.MethodGet, "/settings/backups", nil, &at)
+		if a := p.do(t, http.MethodPut, "/settings/backups", m{"value": m{"hour": 2, "nightly": 7, "by_hand": n, "by_key": 3}}, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusOK {
+			t.Fatalf("the setting = %d %s", a.status, a.body)
+		}
+	}
+	keeps(30)
+	p.backUp(t) // and with it the nightly one is over
+	p.stop(t)
+	files := map[string]string{store.Accounts: "forge-scout-accounts-*.db", store.Own: "forge-scout-2*.db"}
+	count := func(file string) int {
+		all, err := filepath.Glob(filepath.Join(data, "backups", files[file]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(all)
+	}
+	// more starts forge-scout, and makes n backups of what opens, each of something new.
+	more := func(n int) {
+		t.Helper()
+		c, _, _ := newProc(vars)
+		ctx, stop := context.WithCancel(t.Context())
+		a, err := open(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for db, change := range map[*sqlitestore.DB]string{a.files.Own: `insert into marks(person, seen_at) values(abs(random()), 1)`, a.files.Accounts: `update access_users set updated_at = updated_at + 1`} {
+			for range n {
+				if db == nil {
+					continue
+				}
+				if err := db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+					_, err := tx.ExecContext(ctx, change)
+					return err
+				}); err != nil {
+					t.Fatal(err)
+				}
+				_, err := a.files.Backups.Run(ctx, backup.ByHand, "")
+				for ; errors.Is(err, backup.ErrRunning); _, err = a.files.Backups.Run(ctx, backup.ByHand, "") {
+					time.Sleep(20 * time.Millisecond) // the nightly one of a new store
+				}
+				if err != nil && a.files.Own != nil && a.files.Accounts != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if list, err := a.files.Backups.List(ctx); err != nil || len(list.Backups) == 0 || list.Backups[0].KeyID == "" {
+			t.Errorf("the backups = %+v, %v, want them with the name of their key", list, err)
+		}
+		stop()
+		if err := a.run(ctx); err != nil {
+			t.Error(err)
+		}
+	}
+	more(5)
+	was := map[string]int{store.Accounts: count(store.Accounts), store.Own: count(store.Own)}
+	if min(was[store.Accounts], was[store.Own]) < 10 {
+		t.Fatalf("%v backups stay of 10 or more, and 30 are to stay", was)
+	}
+	for damaged, whole := range map[string]string{store.Accounts: store.Own, store.Own: store.Accounts} {
+		live := filepath.Join(data, "sqlite-live", damaged+".db")
+		good, err := os.ReadFile(live)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(live, []byte("no database"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		before := count(whole)
+		if more(1); count(whole) <= before {
+			t.Errorf("with %s damaged %d backups of %s are left of %d", damaged, count(whole), whole, before)
+		}
+		if err := os.WriteFile(live, good, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p = start(t, vars).back(t)
+	keeps(2)
+	p.backUp(t)
+	left := count(store.Own)
+	if left > 4 { // with the nightly ones
+		t.Errorf("%d backups stay, want 2 by hand", left)
+	}
+	p.stop(t)
+	if more(2); count(store.Own) > left {
+		t.Errorf("after a restart %d backups stay, want %d as before", count(store.Own), left)
 	}
 }

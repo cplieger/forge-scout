@@ -286,8 +286,17 @@ func TestAFullDiskIsNoSiteThatIsAway(t *testing.T) {
 	f := githubtest.New(t, forgeapi.ProductGitHubCom)
 	f.SetUser(&githubtest.User{Login: "me", ID: 1})
 	d := readerOf(t, "github", nil, func() *forgeapi.Client { return f.Client(t, "ghp_test") })
+	if err := d.r.c.Store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update sites set runs_until = 1`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	if d.turn(t.Context(), true); d.standing.Trouble != "" {
 		t.Fatalf("before = %+v", d.standing)
+	}
+	if from, err := d.r.c.Store.FirstRuns(t.Context(), d.at.Site, time.Now()); err != nil || !from.Equal(keep.RunsFrom(time.Now())) {
+		t.Errorf("once all is read the next first reading begins at %v, %v", from, err)
 	}
 	undo := storetest.RefuseSaves(t, d.r.c.Store.DB(), sqlitestore.ErrFull)
 	if d.turn(t.Context(), true); d.standing.Trouble != StoreFailed {
@@ -427,6 +436,27 @@ func TestAFullStoreEndsNoRound(t *testing.T) {
 		waits, err2 := s.Needs(t.Context())
 		if err := errors.Join(err1, err2); err != nil || d.standing.Trouble != "" || (d.standing.Cut > 0) != (tc.cut > 0) || len(runs) != tc.runs || len(waits) != 1+tc.runs {
 			t.Errorf("with %d bytes: %+v, %d runs, %d wait, %v", tc.limit, d.standing, len(runs), len(waits), err)
+		}
+	}
+}
+
+// TestANamedBranchCountsAtOnce names a branch on which a run has failed, and takes the
+// name away, while no site is asked.
+func TestANamedBranchCountsAtOnce(t *testing.T) {
+	d := readerOf(t, "github", []string{"me"}, func() *forgeapi.Client { t.Error("a site is asked"); return nil })
+	s := d.r.c.Store
+	if err := s.SaveRepositories(t.Context(), d.at.Site, d.at.ID, "me", time.Now(), []forge.Repo{{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main"}}); err != nil {
+		t.Fatal(err)
+	}
+	run := forge.Run{RepoID: 11, ID: 1, Workflow: "ci", Name: "ci", Branch: "next", Trigger: forge.TriggerOther, Verdict: forge.VerdictFailing, Started: time.Now(), Created: time.Now()}
+	if _, err := s.SaveRuns(t.Context(), d.at.Site, time.Now(), []forge.Run{run}); err != nil {
+		t.Fatal(err)
+	}
+	for _, named := range [][]string{nil, {"next"}, nil} {
+		d.r.c.Choices = func() Choices { return Choices{Branches: func(string) []string { return named }} }
+		d.r.Rejudge(t.Context())
+		if all, err := s.Needs(t.Context()); err != nil || len(all) != len(named) {
+			t.Errorf("with %q named %+v waits, %v", named, all, err)
 		}
 	}
 }

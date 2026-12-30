@@ -3,7 +3,8 @@ create table sites(
   kind       text not null check(kind in ('github', 'gitlab', 'gitea')),
   web        text not null unique,
   created_at   integer not null,
-  counted_from integer not null
+  counted_from integer not null,
+  runs_until   integer
 ) strict;
 
 create table connections(

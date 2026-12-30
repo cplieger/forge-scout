@@ -55,21 +55,22 @@ func TestWorkflowsAndTheNewestRunOfAQuietOne(t *testing.T) {
 		t.Errorf("Newest = %+v (cut %q), want both old runs", newest.Rows, newest.Cut)
 	}
 
-	// A hundred newer runs of another branch hide how the default branch is.
+	// A hundred newer runs of another branch hide how the two that count are.
 	busy := forge.Workflow{RepoID: 11, ID: 5, Path: ".github/workflows/active.yaml"}
-	for i := range int64(101) {
+	repos[0].Branches = "next"
+	for i := range int64(102) {
 		run := githubtest.WorkflowRun{
 			Repo: "me/app", RepoID: 11, ID: 200 - i, RunNumber: 200 - i, WorkflowID: busy.ID, Path: busy.Path, HeadBranch: "topic",
 			Event: "push", Status: "completed", Conclusion: "success", CreatedAt: old.Add(-time.Duration(i) * time.Hour),
 		}
-		if i == 100 {
-			run.HeadBranch, run.Conclusion = "main", "failure"
+		if i >= 100 {
+			run.HeadBranch, run.Conclusion = []string{"main", "next"}[i-100], "failure"
 		}
 		f.Actions.AddRun(&run)
 	}
 	newest = workflows.Source{}.Newest(t.Context(), r, []sites.WorkflowAsk{{Repo: repos[0], Workflow: busy}})[0]
-	if n := len(newest.Rows); !newest.Whole() || n != 101 || newest.Rows[n-1].ID != 100 || newest.Rows[n-1].Verdict != forge.VerdictFailing {
-		t.Errorf("Newest = %d runs (cut %q), want the newest hundred and the default branch's", n, newest.Cut)
+	if n := len(newest.Rows); !newest.Whole() || n != 102 || newest.Rows[n-2].Branch != "main" || newest.Rows[n-1].Branch != "next" || newest.Rows[n-1].Verdict != forge.VerdictFailing {
+		t.Errorf("Newest = %d runs (cut %q), want the newest hundred, the default branch's and the named one's", n, newest.Cut)
 	}
 }
 

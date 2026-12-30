@@ -252,7 +252,8 @@ CREATE TABLE sites(
   kind       text not null check(kind in ('github', 'gitlab', 'gitea')),
   web        text not null unique,
   created_at   integer not null,
-  counted_from integer not null
+  counted_from integer not null,
+  runs_until   integer
 ) strict;
 CREATE TABLE steps(
   batch  integer not null references batches(id) on delete cascade,

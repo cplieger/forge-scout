@@ -19249,7 +19249,6 @@
         "x-changes": [
           "findings",
           "issues",
-          "marks",
           "mutes",
           "pulls",
           "repositories",
@@ -35958,9 +35957,9 @@
         },
         "x-adapter": "view",
         "x-changes": [
+          "conditions",
           "connections",
           "issues",
-          "marks",
           "mutes",
           "pulls",
           "repositories",

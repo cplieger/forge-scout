@@ -1,12 +1,14 @@
 package keep_test
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/needs"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 // TestARemovedConnectionLeavesNothingBehind removes one of two connections at a
@@ -152,5 +154,67 @@ func TestTheAddressOfARemovedConnectionIsFree(t *testing.T) {
 				t.Errorf("the connection = %+v, %v, want it at %s", c, err, tc.then.Web)
 			}
 		})
+	}
+}
+
+// TestWhereARestoreTakesATokenOver holds connections of a backup against today's.
+func TestWhereARestoreTakesATokenOver(t *testing.T) {
+	today := keep.Connection{Key: "home", Kind: "gitea", Web: "https://git.example", API: "https://api.git.example", Account: "me", AccountID: 7, Token: "sealed", Binding: 5, Home: true}
+	for name, tc := range map[string]struct {
+		change func(c *keep.Connection)
+		token  string
+	}{
+		"the same":         {func(*keep.Connection) {}, "sealed"},
+		"another name":     {func(c *keep.Connection) { c.Name = "x" }, "sealed"},
+		"another key":      {func(c *keep.Connection) { c.Key = "work" }, ""},
+		"another address":  {func(c *keep.Connection) { c.Web = "https://git.elsewhere.example" }, ""},
+		"another program":  {func(c *keep.Connection) { c.Kind = "gitlab" }, ""},
+		"another API":      {func(c *keep.Connection) { c.API = "" }, ""},
+		"not at home then": {func(c *keep.Connection) { c.Home = false }, ""},
+		"another account":  {func(c *keep.Connection) { c.AccountID = 8 }, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			now, back := open(t), open(t)
+			theirs := today
+			tc.change(&theirs)
+			theirs.Token, theirs.Binding = "", 3
+			for s, c := range map[*keep.Store]*keep.Connection{now: new(today), back: &theirs} {
+				if err := s.SaveConnection(t.Context(), c, 0); err != nil {
+					t.Fatal(err)
+				}
+			}
+			over(t, now, back, keep.Part.Restored)
+			if all, err := back.Connections(t.Context()); err != nil || len(all) != 1 || all[0].Token != tc.token || (all[0].Binding == 5) != (tc.token != "") {
+				t.Errorf("the connections = %+v, %v, want the token %q", all, err, tc.token)
+			}
+		})
+	}
+}
+
+// TestAWayBackBringsNoTokenBack has a token in the earlier state that was taken away
+// since.
+func TestAWayBackBringsNoTokenBack(t *testing.T) {
+	now, back := open(t), open(t)
+	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", AccountID: 7, Token: "old"}
+	if err := back.SaveConnection(t.Context(), &c, 0); err != nil {
+		t.Fatal(err)
+	}
+	c = keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", AccountID: 7}
+	if err := now.SaveConnection(t.Context(), &c, 0); err != nil {
+		t.Fatal(err)
+	}
+	over(t, now, back, keep.Part.WentBack)
+	if all, err := back.Connections(t.Context()); err != nil || len(all) != 1 || all[0].Token != "" {
+		t.Errorf("the connections = %+v, %v, want none with a token", all, err)
+	}
+}
+
+// over has take carry over from now what no backup holds, into back.
+func over(t *testing.T, now, back *keep.Store, take func(ctx context.Context, today, tx *sqlitestore.Tx) error) {
+	t.Helper()
+	if err := now.DB().Read(t.Context(), func(ctx context.Context, today *sqlitestore.Tx) error {
+		return back.DB().Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return take(ctx, today, tx) })
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

@@ -223,6 +223,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
+	a.keepBackups(ctx)
 	c := &server.Config{
 		HTTPS: e.https, Plain: e.plain, Logger: p.logger, Errors: httpwire.ListenerResponder(wirespec.Catalog),
 		Credentials: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
@@ -379,7 +380,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		},
 	})
 	lists = &view.View{
-		Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, Wrong: a.watch.Now,
+		Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, Wrong: a.watch.Now, OnWrong: a.watch.OnChange,
 		LeavesOut: func(it *forge.Item) bool { return chosen.Now().Item(it) }, Unread: func(r *forge.Repo) bool { return chosen.Now().Repository(r) },
 	}
 	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
@@ -397,10 +398,6 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		return nil, err
 	}
 	a.later(chosen.Close)
-	err = a.backups.Apply(ctx)
-	if err != nil {
-		return nil, err
-	}
 	a.runs(ctx, "a reading", a.rounds.Run)
 	calls, err := conns.Calls(a.rounds.Standing)
 	if err != nil {
@@ -505,6 +502,14 @@ func (f *faults) told(logger *slog.Logger, file, look string, err error) bool {
 		}
 	}
 	return false
+}
+
+// keepBackups has as many backups stay from now on as a person has chosen, or all of
+// them while the settings do not open.
+func (a *app) keepBackups(ctx context.Context) {
+	if err := a.backups.Apply(ctx); err != nil {
+		a.logger.Warn("backups.settings.unread", "error", err, "hint", "until the settings open again no backup is removed")
+	}
 }
 
 // nights makes the nightly backups until ctx ends.

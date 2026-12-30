@@ -39,7 +39,7 @@ func TestEveryKindOfAChangeIsAList(t *testing.T) {
 			}
 		}
 	}
-	if kinds < 13 || !named["settings"] {
+	if kinds < 12 || !named["settings"] {
 		t.Errorf("%d kinds are found, and the reads name %v", kinds, named)
 	}
 }

@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/connections"
@@ -52,9 +53,17 @@ func (f *Facts) failing(file string) bool {
 // Watch answers what is wrong now, and remembers since when.
 type Watch struct {
 	// Read reads the facts.
-	Read  func(ctx context.Context) (*Facts, error)
-	began map[of]time.Time
-	mu    sync.Mutex
+	Read    func(ctx context.Context) (*Facts, error)
+	began   map[of]time.Time
+	changed atomic.Pointer[func()]
+	mu      sync.Mutex
+}
+
+// OnChange calls changed whenever [Watch.Follow] sees something begin or end to be
+// wrong, until stop. There is one at a time.
+func (w *Watch) OnChange(changed func()) (stop func()) {
+	w.changed.Store(&changed)
+	return func() { w.changed.Store(nil) }
 }
 
 type of struct{ code, id string }

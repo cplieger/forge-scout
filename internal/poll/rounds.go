@@ -255,9 +255,15 @@ func (r *Rounds) Refresh(connection int64) (n int) {
 	return n
 }
 
-// Rejudge says anew what waits at every site, from what is stored.
+// Rejudge says anew what waits at every site, from what is stored and what a person has
+// chosen since.
 func (r *Rounds) Rejudge(ctx context.Context) {
+	var named error
+	if by := r.c.Choices().Branches; by != nil {
+		named = r.c.Store.NameBranches(ctx, by, time.Now())
+	}
 	all, err := r.c.Store.Connections(ctx)
+	err = errors.Join(named, err)
 	done := map[int64]bool{}
 	for i := range all {
 		if site := all[i].Site; !done[site] {
@@ -411,9 +417,7 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 		{func() error { return d.judge(ctx) }, daily},
 		{func() error { return c.Runs(ctx, now, daily && again, told) }, true},
 		{func() error { return c.ReadWorkflows(ctx, now, daily, told) }, all},
-		{func() error {
-			return c.Store.SaveRead(ctx, c.ID, keep.DaysOfRuns, now, told.missed(keep.RunsOf("")) == 0, "")
-		}, daily},
+		{func() error { return c.daysAreRead(ctx, now, told.missed(keep.RunsOf("")) == 0) }, daily},
 		{func() error { return d.judge(ctx) }, true},
 		{func() error { return c.Store.SaveUsage(ctx, d.r.c.Gate.Usage()) }, true},
 	} {
@@ -425,6 +429,16 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 		}
 	}
 	return nil
+}
+
+// daysAreRead says that all days of runs were tried at now, whole or not.
+func (c *Connection) daysAreRead(ctx context.Context, now time.Time, whole bool) error {
+	if whole {
+		if err := c.Store.RunsAreRead(ctx, c.Site); err != nil {
+			return err
+		}
+	}
+	return c.Store.SaveRead(ctx, c.ID, keep.DaysOfRuns, now, whole, "")
 }
 
 func (d *reader) judge(ctx context.Context) error { return d.r.Judge(ctx, d.at.Site) }

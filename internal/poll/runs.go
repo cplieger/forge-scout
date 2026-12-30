@@ -45,7 +45,11 @@ func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.
 	if err != nil {
 		return nil, err
 	}
-	asks := runsAsks(inAnyOrder(repos), since, now)
+	first, err := c.Store.FirstRuns(ctx, c.Site, now)
+	if err != nil {
+		return nil, err
+	}
+	asks := runsAsks(inAnyOrder(repos), since, first)
 	for i, l := range c.Reader.Runs(ctx, asks) {
 		if err := c.saveRuns(ctx, told, l.Asked, l.Rows, &l.Cut); err != nil {
 			return nil, err
@@ -80,7 +84,8 @@ func (c *Connection) saveRuns(ctx context.Context, told *Told, asked time.Time, 
 	return err
 }
 
-func runsAsks(repos []forge.Repo, since map[int64]time.Time, now time.Time) []sites.RunsAsk {
+// runsAsks asks for the runs of repos since, or since first where none were read yet.
+func runsAsks(repos []forge.Repo, since map[int64]time.Time, first time.Time) []sites.RunsAsk {
 	var asks []sites.RunsAsk
 	for i := range repos {
 		if repos[i].Unread() {
@@ -88,7 +93,7 @@ func runsAsks(repos []forge.Repo, since map[int64]time.Time, now time.Time) []si
 		}
 		from, ok := since[repos[i].ForgeID]
 		if !ok {
-			from = keep.RunsFrom(now)
+			from = first
 		}
 		asks = append(asks, sites.RunsAsk{Repo: repos[i], Since: from})
 	}
@@ -172,7 +177,7 @@ func (c *Connection) saveAsked(ctx context.Context, told *Told, answers []sites.
 		case a.Gone:
 			err = c.Store.DropRun(ctx, c.Site, a.Ask.Repo.ForgeID, a.Ask.ID)
 		case a.Reason == "":
-			err = c.saveRuns(ctx, told, a.Asked, []forge.Run{a.Run}, new(string))
+			err = c.saveRuns(ctx, told, a.Asked, []forge.Run{a.Run}, new(string)) // the store has it, so a full one takes it
 		}
 		if err != nil {
 			return err

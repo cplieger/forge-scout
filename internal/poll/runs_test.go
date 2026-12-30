@@ -1,6 +1,7 @@
 package poll_test
 
 import (
+	"context"
 	"slices"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 func workflowRun(f *githubtest.Fake, id int64, created time.Time, status, conclusion string) {
@@ -242,4 +244,25 @@ func TestABranchThatAPersonNames(t *testing.T) {
 	}
 	named = nil
 	step("with none named again", 5)
+}
+
+// TestTheFirstReadingGoesOnWhereABackupEnds has a run of 20 days ago, which is in no
+// backup, and one that would come first in 25.
+func TestTheFirstReadingGoesOnWhereABackupEnds(t *testing.T) {
+	f, c := home(t)
+	then := time.Now().AddDate(0, 0, -20)
+	f.Actions.AddRun(&githubtest.WorkflowRun{
+		Repo: "me/app", RepoID: 11, ID: 7, RunNumber: 7, WorkflowID: 5, Path: ci, Name: "ci", HeadBranch: "other",
+		HeadSHA: "a1", Event: "push", Status: "completed", Conclusion: "success", CreatedAt: then, UpdatedAt: then,
+	})
+	if err := c.Store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update sites set runs_until = ?`, time.Now().AddDate(0, 0, -25).UnixMilli())
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	turn(t, c, 1)
+	if all, err := c.Store.Runs(t.Context()); err != nil || len(all) != 1 || all[0].ID != 7 {
+		t.Errorf("the runs = %+v, %v, want the one since the backup", all, err)
+	}
 }

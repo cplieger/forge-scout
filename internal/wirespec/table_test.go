@@ -57,7 +57,7 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{Store: keep.New(storetest.DB(t, keep.Part))}).Calls(), choices, (&act.Service{}).Calls(), kept.Adapter())...)
+	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{Store: keep.New(storetest.DB(t, keep.Part)), OnWrong: func(func()) func() { return func() {} }}).Calls(), choices, (&act.Service{}).Calls(), kept.Adapter())...)
 }
 
 // TestWhoMayCallWhat sends every call as every kind of caller: nobody, people and

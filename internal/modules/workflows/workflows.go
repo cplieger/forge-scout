@@ -44,8 +44,8 @@ func (Source) List(ctx context.Context, r *sites.Reader, repos []forge.Repo) []s
 var ended = []forgeapi.ListOption{forgeapi.WithRunState(forgeapi.RunCompleted), forgeapi.WithPageBound(100)}
 
 // Newest reads the newest ended runs of each workflow, one page of them, and
-// where that holds none that says how the default branch is while there are
-// more, one page of the default branch's.
+// where that holds none that says how a branch is that counts while there are
+// more, one page of that branch's.
 func (Source) Newest(ctx context.Context, r *sites.Reader, asks []sites.WorkflowAsk) []sites.List[forge.Run] {
 	return sites.Each(asks, func(a sites.WorkflowAsk) sites.List[forge.Run] {
 		l := sites.List[forge.Run]{Of: a.Repo.Ref, Asked: time.Now()}
@@ -55,10 +55,13 @@ func (Source) Newest(ctx context.Context, r *sites.Reader, asks []sites.Workflow
 		}
 		page, err := actions.ListWorkflowRuns(ctx, r.Client(), ref, strconv.FormatInt(a.Workflow.ID, 10), ended...)
 		// A workflow GitHub makes itself has no file to ask by.
-		if err == nil && page.Next != "" && path.Dir(a.Workflow.Path) == ".github/workflows" && !saysHow(runsOf(page.Items, a.Repo.ForgeID), a.Repo.DefaultBranch) {
-			var theirs forgeapi.Page[forgeapi.Run]
-			theirs, err = r.Client().ListRuns(ctx, ref, append(slices.Clone(ended), forgeapi.WithWorkflow(a.Workflow.Path), forgeapi.WithBranch(a.Repo.DefaultBranch))...)
-			page.Items = append(page.Items, theirs.Items...)
+		more := page.Next != "" && path.Dir(a.Workflow.Path) == ".github/workflows"
+		for _, branch := range a.Repo.Counting() {
+			if err == nil && more && !saysHow(runsOf(page.Items, a.Repo.ForgeID), branch) {
+				var theirs forgeapi.Page[forgeapi.Run]
+				theirs, err = r.Client().ListRuns(ctx, ref, append(slices.Clone(ended), forgeapi.WithWorkflow(a.Workflow.Path), forgeapi.WithBranch(branch))...)
+				page.Items = append(page.Items, theirs.Items...)
+			}
 		}
 		l.Rows = runsOf(page.Items, a.Repo.ForgeID)
 		if err != nil {

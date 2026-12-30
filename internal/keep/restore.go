@@ -3,6 +3,7 @@ package keep
 import (
 	"context"
 	"database/sql"
+	"errors"
 
 	"github.com/cplieger/go/sqlitestore"
 )
@@ -12,6 +13,12 @@ import (
 // number it is sealed for. Every other connection stays as the backup has it, and a
 // person has to sign in there again.
 func restored(ctx context.Context, today, tx *sqlitestore.Tx) error {
+	// The first reading goes on where the backup ends, or its days since would count
+	// as days without a run.
+	return errors.Join(exec(ctx, tx, `update sites set runs_until = (select max(started_at) from counted_runs where site = sites.id)`), signInsOf(ctx, today, tx))
+}
+
+func signInsOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	if today == nil {
 		return nil
 	}
@@ -46,5 +53,5 @@ func wentBack(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	if err := exec(ctx, tx, `update connections set token = null`); err != nil {
 		return err
 	}
-	return restored(ctx, today, tx)
+	return signInsOf(ctx, today, tx)
 }

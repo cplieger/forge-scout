@@ -76,11 +76,11 @@ func (c *Connection) quietRuns(ctx context.Context, now time.Time, told *Told, r
 }
 
 // quietOnes are the workflows in use of repos without a run in judging that
-// judges the default branch.
+// judges one of the branches that count.
 func quietOnes(all []forge.Workflow, judging []forge.Run, repos []forge.Repo) []sites.WorkflowAsk {
 	type line struct {
-		workflow string
-		repo     int64
+		workflow, branch string
+		repo             int64
 	}
 	of, known := map[int64]*forge.Repo{}, map[line]bool{}
 	for i := range repos {
@@ -88,14 +88,14 @@ func quietOnes(all []forge.Workflow, judging []forge.Run, repos []forge.Repo) []
 	}
 	for i := range judging {
 		r := &judging[i]
-		if repo := of[r.RepoID]; repo != nil && r.Branch == repo.DefaultBranch && judged(r, repo.DefaultBranch) {
-			known[line{r.Workflow, r.RepoID}] = true
+		if repo := of[r.RepoID]; repo != nil && judged(r, repo.Counting()...) {
+			known[line{r.Workflow, r.Branch, r.RepoID}] = true
 		}
 	}
 	var asks []sites.WorkflowAsk
 	for i := range all {
 		w := &all[i]
-		if repo := of[w.RepoID]; repo != nil && w.State != forge.WorkflowDeleted && !known[line{w.Path, w.RepoID}] {
+		if repo := of[w.RepoID]; repo != nil && w.State != forge.WorkflowDeleted && slices.ContainsFunc(repo.Counting(), func(b string) bool { return !known[line{w.Path, b, w.RepoID}] }) {
 			asks = append(asks, sites.WorkflowAsk{Repo: *repo, Workflow: *w})
 		}
 	}

@@ -10,9 +10,6 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 )
 
-// ChangedMarks is the kind of a change of when somebody last left the list.
-const ChangedMarks = "marks"
-
 // Need is one reason with what it is of.
 type Need struct {
 	Waits
@@ -87,13 +84,10 @@ func (s *Store) Seen(ctx context.Context, person int64) (at time.Time, _ error) 
 }
 
 // See keeps that the person saw at at what waits, never an earlier time than
-// before.
+// before. No open page hears of it, since it is nobody else's business.
 func (s *Store) See(ctx context.Context, person int64, at time.Time) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return errors.Join(
-			exec(ctx, tx, `insert into marks(person, seen_at) values(?1, ?2) on conflict do update set seen_at = max(seen_at, ?2)`, person, at.UnixMilli()),
-			changed(ctx, tx, ChangedMarks),
-		)
+		return exec(ctx, tx, `insert into marks(person, seen_at) values(?1, ?2) on conflict do update set seen_at = max(seen_at, ?2)`, person, at.UnixMilli())
 	})
 }
 

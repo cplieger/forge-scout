@@ -56,15 +56,25 @@ func attempts(all []keptRun) []forge.Run {
 
 // SaveRuns writes the runs that are new or that tell something new, asked for
 // at asked, and says how many those were. They are what makes the file grow, so a full
-// one refuses them with [sqlitestore.ErrFull].
+// one takes only what became of those it has, and refuses the others with
+// [sqlitestore.ErrFull].
 func (s *Store) SaveRuns(ctx context.Context, site int64, asked time.Time, runs []forge.Run) (changed int64, _ error) {
+	var refused error
 	for part := range slices.Chunk(runs, runsASave) {
 		var n int64
 		err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-			if full := s.room(ctx, tx); full != nil {
-				return full
+			rows, full := part, s.room(ctx, tx)
+			if errors.Is(full, sqlitestore.ErrFull) {
+				if rows, err = knownRuns(ctx, tx, site, part); len(rows) < len(part) {
+					refused = full
+				}
+			} else {
+				err = full
 			}
-			n, err = saveRuns(ctx, tx, site, asked, part)
+			if err != nil {
+				return err
+			}
+			n, err = saveRuns(ctx, tx, site, asked, rows)
 			return err
 		})
 		if err != nil {
@@ -72,7 +82,21 @@ func (s *Store) SaveRuns(ctx context.Context, site int64, asked time.Time, runs 
 		}
 		changed += n
 	}
-	return changed, nil
+	return changed, refused
+}
+
+// knownRuns are those of runs that the store has.
+func knownRuns(ctx context.Context, tx *sqlitestore.Tx, site int64, runs []forge.Run) (known []forge.Run, err error) {
+	for i := range runs {
+		var has bool
+		if err := tx.QueryRowContext(ctx, `select exists(select 1 from runs where site = ? and repository = ? and id = ?)`, site, runs[i].RepoID, runs[i].ID).Scan(&has); err != nil {
+			return nil, err
+		}
+		if has {
+			known = append(known, runs[i])
+		}
+	}
+	return known, nil
 }
 
 func saveRuns(ctx context.Context, tx *sqlitestore.Tx, site int64, asked time.Time, runs []forge.Run) (n int64, _ error) {

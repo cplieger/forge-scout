@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -153,6 +154,32 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 		}
 	}
 	return nil
+}
+
+// NameBranches keeps the branches that a person names by the path of a repository, from
+// at on, for the repositories the store has. Those that come later bring theirs.
+func (s *Store) NameBranches(ctx context.Context, named func(path string) []string, at time.Time) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		type row struct {
+			path, branches string
+			site, number   int64
+		}
+		all, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (v row, err error) {
+			return v, r.Scan(&v.site, &v.number, &v.path, &v.branches)
+		}, `select site, number, path, branches from repositories`)
+		if err != nil {
+			return err
+		}
+		for i := range all {
+			v := &all[i]
+			if now := strings.Join(named(v.path), "\n"); now != v.branches {
+				if err := exec(ctx, tx, `update repositories set branches = ?, branches_at = ? where site = ? and number = ?`, now, at.UnixMilli(), v.site, v.number); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, r *forge.Repo) error {
