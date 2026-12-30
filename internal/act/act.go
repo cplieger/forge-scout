@@ -37,12 +37,14 @@ type Service struct {
 	Logger *slog.Logger
 	// turn is held by the action under way.
 	turn chan struct{}
+	// sent says that a merge waits for its end.
+	sent chan struct{}
 }
 
 // New is a service with the turn free, after it has ended what was under way when
 // the app stopped.
 func New(ctx context.Context, s *Service) *Service {
-	s.turn = make(chan struct{}, 1)
+	s.turn, s.sent = make(chan struct{}, 1), make(chan struct{}, 1)
 	if err := s.Store.Interrupted(ctx); err != nil {
 		s.Logger.Warn("act.log.unwritten", "error", err)
 	}
@@ -51,7 +53,7 @@ func New(ctx context.Context, s *Service) *Service {
 
 // job is one action: on what, through which connection, and how.
 type job struct {
-	send func(ctx context.Context, r *sites.Reader) error
+	send func(ctx context.Context, r *sites.Reader) (sites.Merging, error)
 	by   keep.Connection
 	keep.Action
 }
@@ -75,6 +77,11 @@ func (s *Service) do(ctx context.Context, find func(ctx context.Context) (*job, 
 	if err != nil {
 		return keep.Action{}, err
 	}
+	return s.send(ctx, j)
+}
+
+// send does j, writes its entry before and after, and reads what it changed.
+func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	by := &j.by
 	j.Connection, j.Web, j.Who, j.Began, j.Result = by.Key, by.Web, s.Who(ctx), time.Now(), keep.Pending
 	client, err := s.Open(ctx, by)
@@ -86,18 +93,28 @@ func (s *Service) do(ctx context.Context, find func(ctx context.Context) (*job, 
 	if err != nil {
 		return j.Action, refusal(err)
 	}
-	if err := s.Store.Begin(ctx, &j.Action); err != nil {
+	err = s.Store.Begin(ctx, &j.Action)
+	if err != nil {
 		return j.Action, err
 	}
-	failed := refusal(j.send(ctx, reader))
+	answer, err := j.send(ctx, reader)
+	failed := refusal(err)
 	j.Ended, j.Result = time.Now(), keep.Done
-	if failed != nil {
+	switch {
+	case failed != nil && failed.Code == httpwire.CodeOutcomeUnknown:
+		j.Result = keep.Unknown
+	case failed != nil:
 		j.Result, j.Reason = keep.Refused, failed.Reason
-		if failed.Code == httpwire.CodeOutcomeUnknown {
-			j.Result = keep.Unknown
-		}
+	case answer.Waits:
+		j.Ended, j.Result, j.Ticket = time.Time{}, keep.Pending, answer.Ticket
 	}
 	s.end(ctx, &j.Action)
+	if j.Result == keep.Pending {
+		select {
+		case s.sent <- struct{}{}:
+		default:
+		}
+	}
 	// It has been done, so a reading that fails is no failure of it.
 	if err := s.Rounds.Reread(ctx, by, reader, &j.Target); err != nil {
 		s.Logger.Warn("act.unread", "action", j.Number, "error", err)
@@ -158,7 +175,7 @@ func at(id string) (site int64, repository string, number int64, err error) {
 }
 
 // onItem is an action on an open item.
-func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, detail string, send func(ctx context.Context, r *sites.Reader, it *forge.Item) error) (keep.Action, error) {
+func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, detail string, send func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error)) (keep.Action, error) {
 	return s.do(ctx, func(ctx context.Context) (*job, error) {
 		site, repository, number, err := at(id)
 		if err != nil {
@@ -174,7 +191,7 @@ func (s *Service) onItem(ctx context.Context, what string, kind forge.Kind, id, 
 			return nil, err
 		}
 		return &job{
-			by: by, send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &it) },
+			by: by, send: func(ctx context.Context, r *sites.Reader) (sites.Merging, error) { return send(ctx, r, &it) },
 			What: what, Detail: detail, Site: site, Repo: repoOf(&it), Kind: string(kind), ID: number, Title: it.Title, URL: it.URL,
 		}, nil
 	})
@@ -185,8 +202,8 @@ func repoOf(it *forge.Item) forge.Repo {
 }
 
 func (s *Service) close(ctx context.Context, what string, kind forge.Kind, id string) (keep.Action, error) {
-	return s.onItem(ctx, what, kind, id, "", func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
-		return r.Close(ctx, new(repoOf(it)), kind, it.Number)
+	return s.onItem(ctx, what, kind, id, "", func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+		return sites.Merging{}, r.Close(ctx, new(repoOf(it)), kind, it.Number)
 	})
 }
 
@@ -213,7 +230,9 @@ func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id s
 		}
 		return &job{
 			by: by, What: what, Target: was.Target,
-			send: func(ctx context.Context, r *sites.Reader) error { return r.Reopen(ctx, &was.Repo, kind, int(number)) },
+			send: func(ctx context.Context, r *sites.Reader) (sites.Merging, error) {
+				return sites.Merging{}, r.Reopen(ctx, &was.Repo, kind, int(number))
+			},
 		}, nil
 	})
 }
@@ -226,8 +245,8 @@ func (s *Service) label(ctx context.Context, what string, kind forge.Kind, id st
 	for _, l := range remove {
 		detail = append(detail, "-"+l)
 	}
-	return s.onItem(ctx, what, kind, id, string(view.Cut(strings.Join(detail, " "))), func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
-		return r.Label(ctx, new(repoOf(it)), kind, it.Number, add, remove)
+	return s.onItem(ctx, what, kind, id, string(view.Cut(strings.Join(detail, " "))), func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+		return sites.Merging{}, r.Label(ctx, new(repoOf(it)), kind, it.Number, add, remove)
 	})
 }
 
@@ -238,12 +257,25 @@ func (s *Service) rerunChecks(ctx context.Context, what, id, head string) (keep.
 	if err != nil {
 		return keep.Action{}, err
 	}
-	return s.onItem(ctx, what, forge.KindPullRequest, id, head, func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
+	return s.onItem(ctx, what, forge.KindPullRequest, id, head, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
 		failed, err := s.Store.FailedRuns(ctx, site, it.RepoID, head)
 		if err != nil {
-			return err
+			return sites.Merging{}, err
 		}
-		return r.RerunChecks(ctx, new(repoOf(it)), it.Number, head, failed)
+		return sites.Merging{}, r.RerunChecks(ctx, new(repoOf(it)), it.Number, head, failed)
+	})
+}
+
+// merge merges a pull request as the person saw it, now or once its checks pass.
+func (s *Service) merge(ctx context.Context, what, id string, m *sites.Merge) (keep.Action, error) {
+	return s.onItem(ctx, what, forge.KindPullRequest, id, strings.TrimSpace(m.Head+" "+m.Method), func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+		return r.Merge(ctx, it, m)
+	})
+}
+
+func (s *Service) cancelMerge(ctx context.Context, what, id, head, target string) (keep.Action, error) {
+	return s.onItem(ctx, what, forge.KindPullRequest, id, head, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+		return sites.Merging{}, r.CancelMerge(ctx, it, head, target)
 	})
 }
 
@@ -282,7 +314,9 @@ func (s *Service) onRepository(ctx context.Context, what, id string, find func(c
 		}
 		return &job{
 			by: by, What: what, Target: t,
-			send: func(ctx context.Context, r *sites.Reader) error { return send(ctx, r, &t) },
+			send: func(ctx context.Context, r *sites.Reader) (sites.Merging, error) {
+				return sites.Merging{}, send(ctx, r, &t)
+			},
 		}, nil
 	})
 }

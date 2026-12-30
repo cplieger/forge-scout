@@ -119,6 +119,25 @@
         ],
         "type": "object"
       },
+      "ActionUnresolved": {
+        "additionalProperties": true,
+        "properties": {
+          "action_id": {
+            "type": "string"
+          },
+          "since": {
+            "format": "date-time",
+            "maxLength": 35,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action_id",
+          "since"
+        ],
+        "type": "object"
+      },
       "AppRequest": {
         "additionalProperties": false,
         "properties": {
@@ -141,6 +160,35 @@
         ],
         "type": "object"
       },
+      "ArmRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "head": {
+            "maxLength": 64,
+            "type": "string",
+            "x-max-bytes": 64,
+            "x-min-bytes": 7
+          },
+          "later_commits": {
+            "type": "boolean"
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "target": {
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
+          }
+        },
+        "required": [
+          "head",
+          "target",
+          "later_commits"
+        ],
+        "type": "object"
+      },
       "Band": {
         "enum": [
           "broken",
@@ -148,6 +196,28 @@
           "stale"
         ],
         "type": "string"
+      },
+      "CancelRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "head": {
+            "maxLength": 64,
+            "type": "string",
+            "x-max-bytes": 64,
+            "x-min-bytes": 7
+          },
+          "target": {
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
+          }
+        },
+        "required": [
+          "head",
+          "target"
+        ],
+        "type": "object"
       },
       "CapsDetail": {
         "additionalProperties": true,
@@ -710,6 +780,51 @@
         ],
         "type": "object"
       },
+      "Envelope.action_unresolved": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "action_unresolved",
+            "type": "string"
+          },
+          "detail": {
+            "$ref": "#/components/schemas/ActionUnresolved"
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
       "Envelope.connection_account_changed": {
         "additionalProperties": true,
         "properties": {
@@ -1120,6 +1235,51 @@
         "properties": {
           "code": {
             "const": "reconnect_required",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.site_refused": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "site_refused",
             "type": "string"
           },
           "detail": {
@@ -2106,6 +2266,41 @@
           "level"
         ],
         "type": "object"
+      },
+      "MergeRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "head": {
+            "maxLength": 64,
+            "type": "string",
+            "x-max-bytes": 64,
+            "x-min-bytes": 7
+          },
+          "method": {
+            "$ref": "#/components/schemas/Method"
+          },
+          "target": {
+            "maxLength": 1024,
+            "type": "string",
+            "x-max-bytes": 1024,
+            "x-min-bytes": 1
+          }
+        },
+        "required": [
+          "head",
+          "target"
+        ],
+        "type": "object"
+      },
+      "Method": {
+        "enum": [
+          "merge",
+          "squash",
+          "rebase",
+          "rebase-merge",
+          "fast-forward-only"
+        ],
+        "type": "string"
       },
       "MuteRequest": {
         "additionalProperties": false,
@@ -8917,25 +9112,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "site_refused",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
             "description": "Conflict",
             "x-error-codes": [
               "site_refused",
+              "action_unresolved",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -9239,25 +9445,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "site_refused",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
             "description": "Conflict",
             "x-error-codes": [
               "site_refused",
+              "action_unresolved",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -9592,25 +9809,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "site_refused",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
             "description": "Conflict",
             "x-error-codes": [
               "site_refused",
+              "action_unresolved",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -11548,6 +11776,762 @@
         "x-adapter": "view"
       }
     },
+    "/api/pulls/{id}/arm": {
+      "post": {
+        "description": "Has the site merge it once everything it asks for has passed, or now where nothing is open. GitHub, Gitea and Forgejo merge whatever commit is the newest by then: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes.",
+        "operationId": "pulls.arm",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 400,
+              "type": "string",
+              "x-max-bytes": 400,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArmRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_body",
+                        "invalid_body",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "bad_body",
+              "invalid_body",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "target_unknown",
+                        "invalid_path",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "target_unknown",
+              "invalid_path",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "site_refused",
+              "action_unresolved",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "site_unreachable",
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "site_unreachable",
+              "outcome_unknown"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "merge"
+            ]
+          },
+          {
+            "key": [
+              "merge"
+            ]
+          }
+        ],
+        "summary": "Merge once the checks pass",
+        "tags": [
+          "pulls"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "merge"
+        },
+        "x-adapter": "act",
+        "x-max-body-bytes": 65536,
+        "x-reasons": {
+          "site_refused": {
+            "listed": [],
+            "open": true
+          },
+          "site_unreachable": {
+            "listed": [],
+            "open": true
+          }
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
+    "/api/pulls/{id}/cancel-auto-merge": {
+      "post": {
+        "description": "The pull request stays open. Where no merge waits, nothing happens and the result is done.",
+        "operationId": "pulls.cancel_auto_merge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 400,
+              "type": "string",
+              "x-max-bytes": 400,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_body",
+                        "invalid_body",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "bad_body",
+              "invalid_body",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "target_unknown",
+                        "invalid_path",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "target_unknown",
+              "invalid_path",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "site_refused",
+              "action_unresolved",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "site_unreachable",
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "site_unreachable",
+              "outcome_unknown"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "merge"
+            ]
+          },
+          {
+            "key": [
+              "merge"
+            ]
+          }
+        ],
+        "summary": "Take back a merge that waits for its checks",
+        "tags": [
+          "pulls"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "merge"
+        },
+        "x-adapter": "act",
+        "x-max-body-bytes": 65536,
+        "x-reasons": {
+          "site_refused": {
+            "listed": [],
+            "open": true
+          },
+          "site_unreachable": {
+            "listed": [],
+            "open": true
+          }
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
     "/api/pulls/{id}/close": {
       "post": {
         "description": "Closes the pull request at its site. pulls.reopen takes it back.",
@@ -11721,25 +12705,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "site_refused",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
             "description": "Conflict",
             "x-error-codes": [
               "site_refused",
+              "action_unresolved",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -12043,25 +13038,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "site_refused",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
             "description": "Conflict",
             "x-error-codes": [
               "site_refused",
+              "action_unresolved",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -12205,6 +13211,384 @@
         "x-access": {
           "class": "scoped",
           "scope": "triage"
+        },
+        "x-adapter": "act",
+        "x-max-body-bytes": 65536,
+        "x-reasons": {
+          "site_refused": {
+            "listed": [],
+            "open": true
+          },
+          "site_unreachable": {
+            "listed": [],
+            "open": true
+          }
+        },
+        "x-resend": {
+          "by": "never"
+        }
+      }
+    },
+    "/api/pulls/{id}/merge": {
+      "post": {
+        "description": "Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where GitHub lets a repository merge in several ways, method has to name one, or the reason is strategy_required. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved.",
+        "operationId": "pulls.merge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "maxLength": 400,
+              "type": "string",
+              "x-max-bytes": 400,
+              "x-min-bytes": 1
+            }
+          },
+          {
+            "in": "header",
+            "name": "Wire-Version",
+            "required": false,
+            "schema": {
+              "maxLength": 13,
+              "minLength": 3,
+              "pattern": "^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, \"\" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.",
+            "in": "header",
+            "name": "Account-Expect",
+            "required": false,
+            "schema": {
+              "minLength": 2,
+              "pattern": "^[\\x20-\\x7E]*$",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Action"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "schema": {
+                  "format": "uri-reference",
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "bad_body",
+                        "invalid_body",
+                        "idempotency_key_unsupported",
+                        "non_canonical_path",
+                        "forwarded_proto_required"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Request",
+            "x-error-codes": [
+              "bad_body",
+              "invalid_body",
+              "idempotency_key_unsupported",
+              "non_canonical_path",
+              "forwarded_proto_required"
+            ]
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "host_not_allowed",
+                        "loopback_only",
+                        "auth_https_required",
+                        "cross_origin_refused"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Forbidden",
+            "x-error-codes": [
+              "host_not_allowed",
+              "loopback_only",
+              "auth_https_required",
+              "cross_origin_refused"
+            ]
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "target_unknown",
+                        "invalid_path",
+                        "not_found"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Not Found",
+            "x-error-codes": [
+              "target_unknown",
+              "invalid_path",
+              "not_found"
+            ]
+          },
+          "405": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "method_not_allowed"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Method Not Allowed",
+            "x-error-codes": [
+              "method_not_allowed"
+            ]
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Conflict",
+            "x-error-codes": [
+              "site_refused",
+              "action_unresolved",
+              "wire_mismatch",
+              "account_mismatch"
+            ]
+          },
+          "413": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "body_too_large"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Request Entity Too Large",
+            "x-error-codes": [
+              "body_too_large"
+            ]
+          },
+          "415": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "unsupported_media_type"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Unsupported Media Type",
+            "x-error-codes": [
+              "unsupported_media_type"
+            ]
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "rate_limited"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Too Many Requests",
+            "x-error-codes": [
+              "rate_limited"
+            ]
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "internal_error",
+                        "internal_not_run"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Internal Server Error",
+            "x-error-codes": [
+              "internal_error",
+              "internal_not_run"
+            ]
+          },
+          "502": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "site_unreachable",
+                        "outcome_unknown"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Bad Gateway",
+            "x-error-codes": [
+              "site_unreachable",
+              "outcome_unknown"
+            ]
+          }
+        },
+        "security": [
+          {
+            "session": [
+              "merge"
+            ]
+          },
+          {
+            "key": [
+              "merge"
+            ]
+          }
+        ],
+        "summary": "Merge a pull request",
+        "tags": [
+          "pulls"
+        ],
+        "x-access": {
+          "class": "scoped",
+          "scope": "merge"
         },
         "x-adapter": "act",
         "x-max-body-bytes": 65536,
@@ -12396,25 +13780,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "site_refused",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
             "description": "Conflict",
             "x-error-codes": [
               "site_refused",
+              "action_unresolved",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -12716,25 +14111,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "site_refused",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
             "description": "Conflict",
             "x-error-codes": [
               "site_refused",
+              "action_unresolved",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -13917,25 +15323,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "site_refused",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
             "description": "Conflict",
             "x-error-codes": [
               "site_refused",
+              "action_unresolved",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -19947,25 +21364,36 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Envelope",
-                  "properties": {
-                    "code": {
-                      "enum": [
-                        "site_refused",
-                        "wire_mismatch",
-                        "account_mismatch"
-                      ]
+                  "discriminator": {
+                    "mapping": {
+                      "account_mismatch": "#/components/schemas/Envelope.account_mismatch",
+                      "action_unresolved": "#/components/schemas/Envelope.action_unresolved",
+                      "site_refused": "#/components/schemas/Envelope.site_refused",
+                      "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
-                    "detail": {
-                      "not": {}
+                    "propertyName": "code"
+                  },
+                  "oneOf": [
+                    {
+                      "$ref": "#/components/schemas/Envelope.site_refused"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.action_unresolved"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.wire_mismatch"
+                    },
+                    {
+                      "$ref": "#/components/schemas/Envelope.account_mismatch"
                     }
-                  }
+                  ]
                 }
               }
             },
             "description": "Conflict",
             "x-error-codes": [
               "site_refused",
+              "action_unresolved",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -20188,6 +21616,11 @@
       "no_effect": true,
       "pre_lookup": true,
       "remediation": "Another account is signed in on this server now; reload, then act again as that account or sign in again.",
+      "status": 409
+    },
+    "action_unresolved": {
+      "no_effect": true,
+      "remediation": "An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.",
       "status": 409
     },
     "auth_https_required": {

@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/errcode"
@@ -26,6 +27,9 @@ const (
 	codeSiteRefused     errcode.Code = "site_refused"
 	codeSiteUnreachable errcode.Code = "site_unreachable"
 	codeNothingToDo     errcode.Code = "nothing_to_do"
+
+	// armName is the call that has a site merge later.
+	armName = "pulls.arm"
 )
 
 // TargetParams names what an action is on, by the id its list has.
@@ -56,6 +60,51 @@ type Commit string
 
 // Bytes bounds a Commit.
 func (Commit) Bytes() (lo, hi int) { return 7, 64 }
+
+// Branch is the name of a branch.
+type Branch string
+
+// Bytes bounds a Branch.
+func (Branch) Bytes() (lo, hi int) { return 1, 1024 }
+
+// Method is how a merge puts the commits on the target branch.
+type Method string
+
+// Values lists the methods of all sites. Each repository allows some of them.
+func (Method) Values() []string {
+	return []string{"merge", "squash", "rebase", "rebase-merge", "fast-forward-only"}
+}
+
+// MergeRequest says what the person saw and confirmed.
+type MergeRequest struct {
+	// Method is how, and without it the way the repository is set to.
+	Method *Method `json:"method,omitempty"`
+	Head   Commit  `json:"head"`
+	Target Branch  `json:"target"`
+}
+
+// ArmRequest is a merge that waits for its checks.
+type ArmRequest struct {
+	Method *Method `json:"method,omitempty"`
+	Head   Commit  `json:"head"`
+	Target Branch  `json:"target"`
+	// LaterCommits says that the person knows that commits pushed until then are
+	// merged too.
+	LaterCommits bool `json:"later_commits"`
+}
+
+// CancelRequest takes such a merge back.
+type CancelRequest struct {
+	Head   Commit `json:"head"`
+	Target Branch `json:"target"`
+}
+
+func (m *Method) text() string {
+	if m == nil {
+		return ""
+	}
+	return string(*m)
+}
 
 // RerunRequest says which commit's checks the person saw.
 type RerunRequest struct {
@@ -129,27 +178,27 @@ func (s *Service) Calls() *httpwire.Adapter {
 		}},
 		Bindings: []httpwire.Binding{httpwire.Bind("actions.list", s.list)},
 	}
-	add := func(e httpwire.Endpoint, b httpwire.Binding) {
+	add := func(right string, e httpwire.Endpoint, b httpwire.Binding) {
 		open := map[errcode.Code]httpwire.ReasonSet{codeSiteRefused: {Open: true}, codeSiteUnreachable: {Open: true}}
-		e.Method, e.Access, e.Adapter = http.MethodPost, wire.Right(accounts.RightTriage), name
+		e.Method, e.Access, e.Adapter = http.MethodPost, wire.Right(right), name
 		e.Params, e.Response, e.Reasons = reflect.TypeFor[TargetParams](), reflect.TypeFor[Action](), open
-		e.Codes = append(e.Codes, codeTargetUnknown, codeSiteRefused, codeSiteUnreachable, httpwire.CodeOutcomeUnknown)
+		e.Codes = append(e.Codes, codeTargetUnknown, codeSiteRefused, codeSiteUnreachable, httpwire.CodeOutcomeUnknown, httpwire.CodeActionUnresolved)
 		a.Endpoints, a.Bindings = append(a.Endpoints, e), append(a.Bindings, b)
 	}
 	for kind, of := range map[forge.Kind]struct{ list, word string }{forge.KindPullRequest: {"pulls", "pull request"}, forge.KindIssue: {"issues", "issue"}} {
 		act := func(verb string) (name, path string) { return of.list + "." + verb, "/" + of.list + "/{id}/" + verb }
 		closing, path := act("close")
-		add(httpwire.Endpoint{Name: closing, Path: path, Summary: "Close: " + of.word, Description: "Closes the " + of.word + " at its site. " + of.list + ".reopen takes it back."},
+		add(accounts.RightTriage, httpwire.Endpoint{Name: closing, Path: path, Summary: "Close: " + of.word, Description: "Closes the " + of.word + " at its site. " + of.list + ".reopen takes it back."},
 			httpwire.Bind(closing, func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
 				return answer(s.close(ctx, closing, kind, string(c.Params.ID)))
 			}))
 		opening, path := act("reopen")
-		add(httpwire.Endpoint{Name: opening, Path: path, Summary: "Reopen: " + of.word, Description: "Opens again what was closed from here. It is in the lists after the next round."},
+		add(accounts.RightTriage, httpwire.Endpoint{Name: opening, Path: path, Summary: "Reopen: " + of.word, Description: "Opens again what was closed from here. It is in the lists after the next round."},
 			httpwire.Bind(opening, func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
 				return answer(s.reopen(ctx, opening, kind, string(c.Params.ID)))
 			}))
 		labels, path := act("labels")
-		add(httpwire.Endpoint{
+		add(accounts.RightTriage, httpwire.Endpoint{
 			Name: labels, Path: path, Request: reflect.TypeFor[LabelsRequest](), Codes: []errcode.Code{codeNothingToDo}, Summary: "Change the labels: " + of.word,
 			Description: "Puts the labels add on the " + of.word + " and takes remove off. A label that its repository does not have is refused.",
 		}, httpwire.Bind(labels, func(ctx context.Context, c httpwire.Call[TargetParams, none, LabelsRequest, none]) (Action, error) {
@@ -159,20 +208,41 @@ func (s *Service) Calls() *httpwire.Adapter {
 			return answer(s.label(ctx, labels, kind, string(c.Params.ID), texts(c.Body.Add), texts(c.Body.Remove)))
 		}))
 	}
-	add(httpwire.Endpoint{
+	add(accounts.RightTriage, httpwire.Endpoint{
 		Name: "pulls.rerun_failed", Path: "/pulls/{id}/rerun-failed", Request: reflect.TypeFor[RerunRequest](), Summary: "Run the failed checks again",
 		Description: "Runs what failed on the commit head again, each workflow once. Where the pull request has another commit by now, nothing runs and the reason is stale_head.",
 	}, httpwire.Bind("pulls.rerun_failed", func(ctx context.Context, c httpwire.Call[TargetParams, none, RerunRequest, none]) (Action, error) {
 		return answer(s.rerunChecks(ctx, "pulls.rerun_failed", string(c.Params.ID), string(c.Body.Head)))
 	}))
-	add(httpwire.Endpoint{Name: "runs.rerun_failed", Path: "/runs/{id}/rerun-failed", Summary: "Run what failed in a run again", Description: "Starts the failed jobs of a run again. Only a run that has ended can be started again."},
+	add(accounts.RightTriage, httpwire.Endpoint{Name: "runs.rerun_failed", Path: "/runs/{id}/rerun-failed", Summary: "Run what failed in a run again", Description: "Starts the failed jobs of a run again. Only a run that has ended can be started again."},
 		httpwire.Bind("runs.rerun_failed", func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
 			return answer(s.rerunRun(ctx, "runs.rerun_failed", string(c.Params.ID)))
 		}))
-	add(httpwire.Endpoint{Name: "workflows.enable", Path: "/workflows/{id}/enable", Summary: "Switch a workflow on", Description: "Switches on a workflow that GitHub switched off after 60 days without a change, or that a person switched off."},
+	add(accounts.RightTriage, httpwire.Endpoint{Name: "workflows.enable", Path: "/workflows/{id}/enable", Summary: "Switch a workflow on", Description: "Switches on a workflow that GitHub switched off after 60 days without a change, or that a person switched off."},
 		httpwire.Bind("workflows.enable", func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
 			return answer(s.enable(ctx, "workflows.enable", string(c.Params.ID)))
 		}))
+	add(accounts.RightMerge, httpwire.Endpoint{
+		Name: "pulls.merge", Path: "/pulls/{id}/merge", Request: reflect.TypeFor[MergeRequest](), Summary: "Merge a pull request",
+		Description: "Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where GitHub lets a repository merge in several ways, method has to name one, or the reason is strategy_required. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved.",
+	}, httpwire.Bind("pulls.merge", func(ctx context.Context, c httpwire.Call[TargetParams, none, MergeRequest, none]) (Action, error) {
+		return answer(s.merge(ctx, "pulls.merge", string(c.Params.ID), &sites.Merge{Head: string(c.Body.Head), Target: string(c.Body.Target), Method: c.Body.Method.text()}))
+	}))
+	add(accounts.RightMerge, httpwire.Endpoint{
+		Name: armName, Path: "/pulls/{id}/arm", Request: reflect.TypeFor[ArmRequest](), Summary: "Merge once the checks pass",
+		Description: "Has the site merge it once everything it asks for has passed, or now where nothing is open. GitHub, Gitea and Forgejo merge whatever commit is the newest by then: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes.",
+	}, httpwire.Bind(armName, func(ctx context.Context, c httpwire.Call[TargetParams, none, ArmRequest, none]) (Action, error) {
+		return answer(s.merge(ctx, armName, string(c.Params.ID), &sites.Merge{
+			Head: string(c.Body.Head), Target: string(c.Body.Target), Method: c.Body.Method.text(), WhenGreen: true, LaterCommits: c.Body.LaterCommits,
+		}))
+	}))
+	const cancel = "pulls.cancel_auto_merge"
+	add(accounts.RightMerge, httpwire.Endpoint{
+		Name: cancel, Path: "/pulls/{id}/cancel-auto-merge", Request: reflect.TypeFor[CancelRequest](), Summary: "Take back a merge that waits for its checks",
+		Description: "The pull request stays open. Where no merge waits, nothing happens and the result is done.",
+	}, httpwire.Bind(cancel, func(ctx context.Context, c httpwire.Call[TargetParams, none, CancelRequest, none]) (Action, error) {
+		return answer(s.cancelMerge(ctx, cancel, string(c.Params.ID), string(c.Body.Head), string(c.Body.Target)))
+	}))
 	return a
 }
 
@@ -191,6 +261,12 @@ func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, no
 func answer(a keep.Action, err error) (Action, error) {
 	if errors.Is(err, keep.ErrNoTarget) || errors.Is(err, keep.ErrNoConnection) {
 		err = &httpwire.Error{Code: codeTargetUnknown, Message: "nothing is open under this id"}
+	}
+	if e, ok := errors.AsType[*keep.UnderWayError](err); ok {
+		err = &httpwire.Error{
+			Code: httpwire.CodeActionUnresolved, Message: "nobody knows yet how an earlier action on this ended",
+			Detail: httpwire.ActionUnresolved{ActionID: strconv.FormatInt(e.Number, 10), Since: e.Began},
+		}
 	}
 	if errors.Is(err, keep.ErrNoActor) {
 		err = &httpwire.Error{Code: codeSiteRefused, Reason: "not_seen", Message: "no connected account sees this now"}

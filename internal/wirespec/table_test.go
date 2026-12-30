@@ -79,7 +79,7 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 	}
 	want := map[string]string{
 		"pulls.close": "triage", "pulls.reopen": "triage", "pulls.labels": "triage", "pulls.rerun_failed": "triage", "issues.close": "triage", "issues.reopen": "triage", "issues.labels": "triage",
-		"runs.rerun_failed": "triage", "workflows.enable": "triage",
+		"runs.rerun_failed": "triage", "workflows.enable": "triage", "pulls.merge": "merge", "pulls.arm": "merge", "pulls.cancel_auto_merge": "merge",
 		"connections.save": "connections", "connections.refresh": "triage", "needs.mute": "triage", "needs.unmute": "triage", "needs.seen": "view, a person",
 		"forge.detect": "connections, a person, confirmed", "forge.check": "connections, a person, confirmed", "forge.connect": "connections, a person, confirmed", "forge.delete": "connections, a person, confirmed",
 		"forge.device.begin": "connections, a person, confirmed", "forge.device.read": "connections, a person, confirmed", "forge.device.cancel": "connections, a person, confirmed",

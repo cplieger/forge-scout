@@ -59,6 +59,8 @@ type Action struct {
 	Result     Result
 	// Reason is why the site refused, in one word.
 	Reason string
+	// Ticket is the site's own for what it does after its answer, or empty.
+	Ticket string
 	// Web is the address the site had then.
 	Web string
 	Target
@@ -92,11 +94,28 @@ func (s *Store) Actor(ctx context.Context, site, repository int64, item *forge.A
 	return all[0], nil
 }
 
-// Begin writes that a is sent now, before it is.
+// UnderWayError says that nobody knows yet how an earlier action on the same ended.
+type UnderWayError struct {
+	Began  time.Time
+	Number int64
+}
+
+func (e *UnderWayError) Error() string { return "keep: an earlier action on this has not ended" }
+
+// Begin writes that a is sent now, before it is, and refuses with an
+// [UnderWayError] while an earlier one on the same has not ended.
 func (s *Store) Begin(ctx context.Context, a *Action) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if err := tx.QueryRowContext(ctx, `insert into actions(site, web, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, result, reason)
-			values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '') returning id`,
+		var earlier, began int64
+		switch err := tx.QueryRowContext(ctx, `select id, began_at from actions where result = 'pending' and site = ? and ref = ? and kind = ? and number = ? limit 1`,
+			a.Site, a.Repo.Ref, a.Kind, a.ID).Scan(&earlier, &began); {
+		case err == nil:
+			return &UnderWayError{Number: earlier, Began: time.UnixMilli(began).UTC()}
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+		if err := tx.QueryRowContext(ctx, `insert into actions(site, web, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, result, reason, ticket)
+			values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', '', '') returning id`,
 			a.Site, a.Web, a.Connection, a.What, a.Repo.ForgeID, a.Repo.Ref, a.Repo.Path, a.Kind, a.ID, a.Title, a.URL, a.Detail, a.Who, a.Began.UnixMilli()).Scan(&a.Number); err != nil {
 			return err
 		}
@@ -107,21 +126,30 @@ func (s *Store) Begin(ctx context.Context, a *Action) error {
 	})
 }
 
-// End writes how a ended.
+// End writes how a ended, or with a pending result what is known of it until then.
 func (s *Store) End(ctx context.Context, a *Action) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return errors.Join(
-			exec(ctx, tx, `update actions set ended_at = ?, result = ?, reason = ? where id = ?`, a.Ended.UnixMilli(), a.Result, a.Reason, a.Number),
+			exec(ctx, tx, `update actions set ended_at = ?, result = ?, reason = ?, ticket = ? where id = ?`, millis(a.Ended), a.Result, a.Reason, a.Ticket, a.Number),
 			changed(ctx, tx, ChangedActions),
 		)
 	})
 }
 
-// Interrupted ends what stands as under way while nothing is: the app stopped, or
-// how it ended could not be written. Nobody knows what became of it.
+// followed are the actions whose end is looked for at the site, however long that
+// takes.
+const followed = `('pulls.merge', 'pulls.arm')`
+
+// Followed are those of them that have not ended, the oldest first.
+func (s *Store) Followed(ctx context.Context) ([]Action, error) {
+	return read(ctx, s, func(r *sql.Rows) (Action, error) { return scanAction(r) }, `select `+actionColumns+` from actions a where a.result = 'pending' and a.what in `+followed+` order by a.id`)
+}
+
+// Interrupted ends what else stands as under way while nothing is: the app stopped,
+// or how it ended could not be written. Nobody knows what became of it.
 func (s *Store) Interrupted(ctx context.Context) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, `update actions set result = 'unknown', reason = 'interrupted' where result = 'pending'`)
+		return exec(ctx, tx, `update actions set result = 'unknown', reason = 'interrupted' where result = 'pending' and what not in `+followed)
 	})
 }
 
@@ -130,12 +158,12 @@ func (s *Store) Actions(ctx context.Context) ([]Action, error) {
 	return read(ctx, s, func(r *sql.Rows) (Action, error) { return scanAction(r) }, `select `+actionColumns+` from actions a order by a.id desc`)
 }
 
-const actionColumns = `a.id, a.site, a.web, a.connection, a.what, a.repository, a.ref, a.path, a.kind, a.number, a.title, a.url, a.detail, a.who, a.began_at, a.ended_at, a.result, a.reason`
+const actionColumns = `a.id, a.site, a.web, a.connection, a.what, a.repository, a.ref, a.path, a.kind, a.number, a.title, a.url, a.detail, a.who, a.began_at, a.ended_at, a.result, a.reason, a.ticket`
 
 func scanAction(r *sql.Rows, more ...any) (a Action, err error) {
 	var began int64
 	var ended sql.NullInt64
-	err = r.Scan(append([]any{&a.Number, &a.Site, &a.Web, &a.Connection, &a.What, &a.Repo.ForgeID, &a.Repo.Ref, &a.Repo.Path, &a.Kind, &a.ID, &a.Title, &a.URL, &a.Detail, &a.Who, &began, &ended, &a.Result, &a.Reason}, more...)...)
+	err = r.Scan(append([]any{&a.Number, &a.Site, &a.Web, &a.Connection, &a.What, &a.Repo.ForgeID, &a.Repo.Ref, &a.Repo.Path, &a.Kind, &a.ID, &a.Title, &a.URL, &a.Detail, &a.Who, &began, &ended, &a.Result, &a.Reason, &a.Ticket}, more...)...)
 	a.Began, a.Ended = time.UnixMilli(began).UTC(), timeOf(ended)
 	return a, err
 }

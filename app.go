@@ -266,18 +266,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		return nil, err
 	}
 	a.later(chosen.Close)
-	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
-	done := make(chan error, 1)
-	go func() { done <- a.rounds.Run(ctx) }()
-	a.later(func(ctx context.Context) error {
-		stop()
-		select {
-		case ended := <-done:
-			return ended
-		case <-ctx.Done():
-			return errors.New("a reading did not end in time")
-		}
-	})
+	a.runs(ctx, "a reading", a.rounds.Run)
 	calls, err := conns.Calls(a.rounds.Standing)
 	if err != nil {
 		return nil, err
@@ -290,7 +279,24 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	acts := act.New(ctx, &act.Service{
 		Store: own, Open: conns.OpenActing, Rounds: a.rounds, Logger: c.Logger, Who: func(ctx context.Context) string { _, name := caller(ctx); return name },
 	})
+	a.runs(ctx, "a merge", acts.Run)
 	return append(calls, a.rounds.Calls(), lists.Calls(), choices, acts.Calls()), nil
+}
+
+// runs has run go on until the app closes, which waits for its end.
+func (a *app) runs(ctx context.Context, what string, run func(ctx context.Context) error) {
+	ctx, stop := context.WithCancel(context.WithoutCancel(ctx))
+	done := make(chan error, 1)
+	go func() { done <- run(ctx) }()
+	a.later(func(ctx context.Context) error {
+		stop()
+		select {
+		case ended := <-done:
+			return ended
+		case <-ctx.Done():
+			return errors.New(what + " did not end in time")
+		}
+	})
 }
 
 // choicesOf is what of the settings v concerns the reading.

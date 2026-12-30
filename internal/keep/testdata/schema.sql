@@ -16,7 +16,8 @@ CREATE TABLE actions(
   began_at    integer not null,
   ended_at    integer,
   result      text    not null check(result in ('pending', 'done', 'refused', 'unknown')),
-  reason      text    not null
+  reason      text    not null,
+  ticket      text    not null
 ) strict;
 CREATE TABLE connection_owners(
   connection integer not null references connections on delete cascade,

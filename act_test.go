@@ -1,6 +1,7 @@
 package main
 
 import (
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -198,5 +199,63 @@ func TestEachPressSendsItsOwnChange(t *testing.T) {
 	}
 	if a := p.do(t, http.MethodPost, "/issues/1.0.1/close", nil, nil); a.status != http.StatusNotFound {
 		t.Errorf("repository 0 = %d %s", a.status, a.body)
+	}
+}
+
+// TestAPersonMergesNowAndLater has one pull request wait for its checks, takes that
+// back, and merges another one.
+func TestAPersonMergesNowAndLater(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	f, web := hub(t, "me", 1)
+	now := time.Now().UTC()
+	for number, state := range map[int]string{2: "BLOCKED", 3: "CLEAN"} {
+		f.Pulls.Add("me/app", &githubtest.PullRequest{
+			Number: number, Title: "a request", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: "a1b2c3d", BaseRef: "main", Mergeable: "MERGEABLE", MergeState: state, CreatedAt: now, UpdatedAt: now,
+		})
+	}
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	pulls := func() int {
+		t.Helper()
+		var l struct{ Total int }
+		p.do(t, http.MethodGet, "/pulls", nil, &l)
+		return l.Total
+	}
+	for deadline := time.Now().Add(20 * time.Second); pulls() != 2; time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("the pull requests are not read")
+		}
+	}
+	saw := func(more m) m {
+		body := m{"head": "a1b2c3d", "target": "main"}
+		maps.Copy(body, more)
+		return body
+	}
+	for _, step := range []struct {
+		path   string
+		body   m
+		status int
+		reason string
+		waits  bool
+	}{
+		{"/pulls/1.11.2/arm", saw(m{"later_commits": false}), http.StatusConflict, "later_commits", false},
+		{"/pulls/1.11.2/arm", saw(m{"later_commits": true}), http.StatusOK, "", true},
+		{"/pulls/1.11.2/cancel-auto-merge", saw(nil), http.StatusOK, "", false},
+		{"/pulls/1.11.3/merge", saw(m{"head": "b2c3d4e"}), http.StatusConflict, "stale_head", false},
+		{"/pulls/1.11.3/merge", saw(m{"method": "merge"}), http.StatusOK, "", false},
+		{"/pulls/1.11.3/merge", saw(nil), http.StatusNotFound, "", false},
+		{"/pulls/1.11.2/merge", saw(m{"method": "any"}), http.StatusBadRequest, "", false},
+	} {
+		if a := p.do(t, http.MethodPost, step.path, step.body, nil); a.status != step.status || !strings.Contains(a.body, step.reason) {
+			t.Errorf("%s with %v = %d %s, want %d %s", step.path, step.body, a.status, a.body, step.status, step.reason)
+		}
+		if pr := f.Pulls.Get("me/app", 2); pr.AutoMerge != step.waits {
+			t.Errorf("after %s with %v it waits for its checks: %v, want %v", step.path, step.body, pr.AutoMerge, step.waits)
+		}
+	}
+	if pr := f.Pulls.Get("me/app", 3); pr.State != "MERGED" || pulls() != 1 {
+		t.Errorf("the merged one is %s, and %d pull requests are listed, want it gone at once", pr.State, pulls())
 	}
 }

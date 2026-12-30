@@ -67,16 +67,20 @@ func TestWhyASiteDidNotDoIt(t *testing.T) {
 	}
 }
 
+// head is the commit of pull request 2.
+const head = "a1b2c3d4"
+
 // atWork is a service over a simulated GitHub, whose connection "home" has read
-// issue 1 of repository 11, with the label old on it.
+// issue 1 of repository 11, with the label old on it, and pull request 2.
 func atWork(t *testing.T) (s *Service, f *githubtest.Fake, id string) {
 	t.Helper()
 	f = githubtest.New(t, forgeapi.ProductGitHubCom)
 	f.SetUser(&githubtest.User{Login: "me", ID: 1})
-	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true, Push: true})
+	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: "me", ForgeID: 1, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true, Push: true, SquashMerge: true})
 	for _, l := range []string{"old", "new"} {
 		f.Issues.AddLabel("me/app", &githubtest.Label{Name: l})
 	}
+	f.Pulls.Add("me/app", &githubtest.PullRequest{Number: 2, Title: "two", Author: "her", AuthorType: "User", State: "OPEN", HeadRef: "f", HeadSHA: head, BaseRef: "main", Mergeable: "MERGEABLE", MergeState: "CLEAN", CreatedAt: time.Now(), UpdatedAt: time.Now()})
 	f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "one", Author: "her", AuthorType: "User", State: "open", Labels: []githubtest.Label{{Name: "old"}}, CreatedAt: time.Now(), UpdatedAt: time.Now()})
 	store := keep.New(storetest.DB(t, keep.Part))
 	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}}
@@ -102,6 +106,17 @@ func atWork(t *testing.T) (s *Service, f *githubtest.Fake, id string) {
 			t.Fatal("the site is not read within 20 seconds")
 		}
 	}
+}
+
+// changes are the routes of what was sent since request before that changes
+// something.
+func changes(f *githubtest.Fake, before int) (sent []string) {
+	for _, r := range f.Requests()[before:] {
+		if method, _, _ := strings.Cut(r.Route, " "); method != http.MethodGet && r.Route != "POST /graphql" {
+			sent = append(sent, r.Route)
+		}
+	}
+	return sent
 }
 
 func last(t *testing.T, s *Service) keep.Action {
@@ -132,9 +147,9 @@ func TestAHalfDoneChangeIsNotCalledRefused(t *testing.T) {
 func TestWhatTheSiteDidIsToldWithoutItsEntry(t *testing.T) {
 	s, _, id := atWork(t)
 	var undo func()
-	a, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, "", func(context.Context, *sites.Reader, *forge.Item) error {
+	a, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, "", func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 		undo = storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
-		return nil
+		return sites.Merging{}, nil
 	})
 	if err != nil || a.Result != keep.Done {
 		t.Errorf("the change = %q, %v, want it done", a.Result, err)
@@ -273,14 +288,15 @@ func TestNothingIsSentWithoutItsEntry(t *testing.T) {
 func TestAnActionGoesOnWhenItsCallerGoes(t *testing.T) {
 	s, _, id := atWork(t)
 	ctx, leave := context.WithCancel(t.Context())
-	a, err := s.onItem(ctx, "issues.close", forge.KindIssue, id, "", func(ctx context.Context, r *sites.Reader, it *forge.Item) error {
+	a, err := s.onItem(ctx, "issues.close", forge.KindIssue, id, "", func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
 		leave()
-		return r.Close(ctx, new(repoOf(it)), forge.KindIssue, it.Number)
+		return sites.Merging{}, r.Close(ctx, new(repoOf(it)), forge.KindIssue, it.Number)
 	})
 	if err != nil || a.Result != keep.Done {
 		t.Errorf("the close = %q, %v, want it done", a.Result, err)
 	}
-	if needs, err := s.Store.Needs(t.Context()); err != nil || len(needs) != 0 {
-		t.Errorf("%+v, %v still waits, want nothing after the close", needs, err)
+	needs, err := s.Store.Needs(t.Context())
+	if err != nil || slices.ContainsFunc(needs, func(n keep.Need) bool { return n.Kind == "issue" }) {
+		t.Errorf("%+v, %v still waits, want the issue gone after the close", needs, err)
 	}
 }

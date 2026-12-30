@@ -262,7 +262,8 @@ create table actions(
   began_at    integer not null,
   ended_at    integer,
   result      text    not null check(result in ('pending', 'done', 'refused', 'unknown')),
-  reason      text    not null
+  reason      text    not null,
+  ticket      text    not null
 ) strict;
 create index actions_by_target on actions(site, repository, kind, number, id);
 

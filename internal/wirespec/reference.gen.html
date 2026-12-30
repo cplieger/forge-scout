@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="b5f2c1213583ee7b">
+<meta name="document-digest" content="bdae10667898a61d">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -136,9 +136,12 @@ footer { margin-top: 3rem; color: var(--muted); }
 </li>
 <li><a href="#areaPulls">Area <code>pulls</code></a>
 <ul>
+<li><a href="#opPullsArm"><code>POST /api/pulls/{id}/arm</code> pulls.arm</a></li>
+<li><a href="#opPullsCancelAutoMerge"><code>POST /api/pulls/{id}/cancel-auto-merge</code> pulls.cancel_auto_merge</a></li>
 <li><a href="#opPullsClose"><code>POST /api/pulls/{id}/close</code> pulls.close</a></li>
 <li><a href="#opPullsLabels"><code>POST /api/pulls/{id}/labels</code> pulls.labels</a></li>
 <li><a href="#opPullsList"><code>GET /api/pulls</code> pulls.list</a></li>
+<li><a href="#opPullsMerge"><code>POST /api/pulls/{id}/merge</code> pulls.merge</a></li>
 <li><a href="#opPullsReopen"><code>POST /api/pulls/{id}/reopen</code> pulls.reopen</a></li>
 <li><a href="#opPullsRerunFailed"><code>POST /api/pulls/{id}/rerun-failed</code> pulls.rerun_failed</a></li>
 </ul>
@@ -182,8 +185,11 @@ footer { margin-top: 3rem; color: var(--muted); }
 <ul>
 <li><a href="#shapeAccountDetail">Shape <code>AccountDetail</code></a></li>
 <li><a href="#shapeAction">Shape <code>Action</code></a></li>
+<li><a href="#shapeActionUnresolved">Shape <code>ActionUnresolved</code></a></li>
 <li><a href="#shapeAppRequest">Shape <code>AppRequest</code></a></li>
+<li><a href="#shapeArmRequest">Shape <code>ArmRequest</code></a></li>
 <li><a href="#shapeBand">Shape <code>Band</code></a></li>
+<li><a href="#shapeCancelRequest">Shape <code>CancelRequest</code></a></li>
 <li><a href="#shapeCapsDetail">Shape <code>CapsDetail</code></a></li>
 <li><a href="#shapeChange">Shape <code>Change</code></a></li>
 <li><a href="#shapeCheckAnswer">Shape <code>CheckAnswer</code></a></li>
@@ -202,6 +208,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEdit">Shape <code>Edit</code></a></li>
 <li><a href="#shapeEnvelope">Shape <code>Envelope</code></a></li>
 <li><a href="#shapeEnvelopeAccountMismatch">Shape <code>Envelope.account_mismatch</code></a></li>
+<li><a href="#shapeEnvelopeActionUnresolved">Shape <code>Envelope.action_unresolved</code></a></li>
 <li><a href="#shapeEnvelopeConnectionAccountChanged">Shape <code>Envelope.connection_account_changed</code></a></li>
 <li><a href="#shapeEnvelopeConnectionChanged">Shape <code>Envelope.connection_changed</code></a></li>
 <li><a href="#shapeEnvelopeConnectionInvalid">Shape <code>Envelope.connection_invalid</code></a></li>
@@ -212,6 +219,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeForgeRefused">Shape <code>Envelope.forge_refused</code></a></li>
 <li><a href="#shapeEnvelopeGrantConsumed">Shape <code>Envelope.grant_consumed</code></a></li>
 <li><a href="#shapeEnvelopeReconnectRequired">Shape <code>Envelope.reconnect_required</code></a></li>
+<li><a href="#shapeEnvelopeSiteRefused">Shape <code>Envelope.site_refused</code></a></li>
 <li><a href="#shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></a></li>
 <li><a href="#shapeEnvelopeField">Shape <code>EnvelopeField</code></a></li>
 <li><a href="#shapeEnvelopeRange">Shape <code>EnvelopeRange</code></a></li>
@@ -241,6 +249,8 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeListWorkflow">Shape <code>List_Workflow</code></a></li>
 <li><a href="#shapeLog">Shape <code>Log</code></a></li>
 <li><a href="#shapeLogInput">Shape <code>LogInput</code></a></li>
+<li><a href="#shapeMergeRequest">Shape <code>MergeRequest</code></a></li>
+<li><a href="#shapeMethod">Shape <code>Method</code></a></li>
 <li><a href="#shapeMuteRequest">Shape <code>MuteRequest</code></a></li>
 <li><a href="#shapeNeed">Shape <code>Need</code></a></li>
 <li><a href="#shapeNeeds">Shape <code>Needs</code></a></li>
@@ -1340,7 +1350,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>site_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -1401,7 +1411,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -1516,7 +1526,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>site_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -1736,6 +1746,132 @@ footer { margin-top: 3rem; color: var(--muted); }
 <section aria-labelledby="areaPulls">
 <h2 id="areaPulls">Area <code>pulls</code></h2>
 <p>The open pull requests.</p>
+<h3 id="opPullsArm"><code>POST /api/pulls/{id}/arm</code> pulls.arm</h3>
+<p>Merge once the checks pass</p>
+<p>Has the site merge it once everything it asks for has passed, or now where nothing is open. GitHub, Gitea and Forgejo merge whatever commit is the newest by then: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>merge</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>merge</code> or <code>key</code> (HTTP bearer) with scope <code>merge</code></dd>
+<dt>Adapter</dt>
+<dd><code>act</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeArmRequest"><code>ArmRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of pulls.arm</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>400</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of pulls.arm</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeAction"><code>Action</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Reasons of pulls.arm</caption>
+<thead>
+<tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
+</thead>
+<tbody>
+<tr><td><code>site_refused</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>site_unreachable</code></td><td>, and reasons not listed here</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of pulls.arm</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>site_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
+</tbody>
+</table>
+<h3 id="opPullsCancelAutoMerge"><code>POST /api/pulls/{id}/cancel-auto-merge</code> pulls.cancel_auto_merge</h3>
+<p>Take back a merge that waits for its checks</p>
+<p>The pull request stays open. Where no merge waits, nothing happens and the result is done.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>merge</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>merge</code> or <code>key</code> (HTTP bearer) with scope <code>merge</code></dd>
+<dt>Adapter</dt>
+<dd><code>act</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeCancelRequest"><code>CancelRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of pulls.cancel_auto_merge</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>400</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of pulls.cancel_auto_merge</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeAction"><code>Action</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Reasons of pulls.cancel_auto_merge</caption>
+<thead>
+<tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
+</thead>
+<tbody>
+<tr><td><code>site_refused</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>site_unreachable</code></td><td>, and reasons not listed here</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of pulls.cancel_auto_merge</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>site_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opPullsClose"><code>POST /api/pulls/{id}/close</code> pulls.close</h3>
 <p>Close: pull request</p>
 <p>Closes the pull request at its site. pulls.reopen takes it back.</p>
@@ -1789,7 +1925,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>site_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -1850,7 +1986,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -1914,6 +2050,69 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>503 Service Unavailable</td><td><a href="#errors"><code>sealing_key_unavailable</code></a></td></tr>
 </tbody>
 </table>
+<h3 id="opPullsMerge"><code>POST /api/pulls/{id}/merge</code> pulls.merge</h3>
+<p>Merge a pull request</p>
+<p>Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where GitHub lets a repository merge in several ways, method has to name one, or the reason is strategy_required. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved.</p>
+<dl>
+<dt>Access</dt>
+<dd>an API key with scope <code>merge</code></dd>
+<dt>Credentials</dt>
+<dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>merge</code> or <code>key</code> (HTTP bearer) with scope <code>merge</code></dd>
+<dt>Adapter</dt>
+<dd><code>act</code></dd>
+<dt>After a lost answer</dt>
+<dd><a href="#conceptResend"><code>x-resend</code></a> no client sends it again by itself</dd>
+<dt>Request body</dt>
+<dd>JSON <a href="#shapeMergeRequest"><code>MergeRequest</code></a></dd>
+</dl>
+<table>
+<caption>Parameters of pulls.merge</caption>
+<thead>
+<tr><th scope="col">Name</th><th scope="col">In</th><th scope="col">Required</th><th scope="col">Type</th><th scope="col">Constraints</th><th scope="col">Description</th></tr>
+</thead>
+<tbody>
+<tr><td><code>id</code></td><td>path</td><td>yes</td><td>string</td><td><code>1</code> to <code>400</code> bytes</td><td></td></tr>
+<tr><td><code>Wire-Version</code></td><td>header</td><td>no</td><td>string</td><td><code>3</code> to <code>13</code> characters; pattern <code>&#34;^[1-9][0-9]{0,5}\\.(?:0|[1-9][0-9]{0,5})$&#34;</code></td><td></td></tr>
+<tr><td><code>Account-Expect</code></td><td>header</td><td>no</td><td>string</td><td>at least <code>2</code> characters; pattern <code>&#34;^[\\x20-\\x7E]*$&#34;</code></td><td>The account the request was built for, as an RFC 9651 String: the Account-Hint of the answer the screen was built from, &#34;&#34; signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account_mismatch.</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Answers of pulls.merge</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Answer</th></tr>
+</thead>
+<tbody>
+<tr><td>200 OK</td><td>JSON <a href="#shapeAction"><code>Action</code></a></td></tr>
+</tbody>
+</table>
+<table>
+<caption>Reasons of pulls.merge</caption>
+<thead>
+<tr><th scope="col">Code</th><th scope="col">Reasons</th></tr>
+</thead>
+<tbody>
+<tr><td><code>site_refused</code></td><td>, and reasons not listed here</td></tr>
+<tr><td><code>site_unreachable</code></td><td>, and reasons not listed here</td></tr>
+</tbody>
+</table>
+<table>
+<caption>Errors of pulls.merge</caption>
+<thead>
+<tr><th scope="col">Status</th><th scope="col">Codes</th></tr>
+</thead>
+<tbody>
+<tr><td>400 Bad Request</td><td><a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a>, <a href="#errors"><code>idempotency_key_unsupported</code></a>, <a href="#errors"><code>non_canonical_path</code></a>, <a href="#errors"><code>forwarded_proto_required</code></a></td></tr>
+<tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
+<tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
+<tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
+<tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
+<tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
+<tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
+<tr><td>502 Bad Gateway</td><td><a href="#errors"><code>site_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
+</tbody>
+</table>
 <h3 id="opPullsReopen"><code>POST /api/pulls/{id}/reopen</code> pulls.reopen</h3>
 <p>Reopen: pull request</p>
 <p>Opens again what was closed from here. It is in the lists after the next round.</p>
@@ -1967,7 +2166,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>site_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -2028,7 +2227,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
@@ -2202,7 +2401,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>site_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -2924,7 +3123,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>host_not_allowed</code></a>, <a href="#errors"><code>loopback_only</code></a>, <a href="#errors"><code>auth_https_required</code></a>, <a href="#errors"><code>cross_origin_refused</code></a></td></tr>
 <tr><td>404 Not Found</td><td><a href="#errors"><code>target_unknown</code></a>, <a href="#errors"><code>invalid_path</code></a>, <a href="#errors"><code>not_found</code></a></td></tr>
 <tr><td>405 Method Not Allowed</td><td><a href="#errors"><code>method_not_allowed</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>site_refused</code></a>, <a href="#errors"><code>action_unresolved</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>site_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
@@ -2991,6 +3190,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>account_mismatch</code></td><td>409</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Another account is signed in on this server now; reload, then act again as that account or sign in again.</td></tr>
+<tr><td><code>action_unresolved</code></td><td>409</td><td>yes</td><td>no</td><td></td><td><a href="#shapeEnvelopeActionUnresolved"><code>Envelope.action_unresolved</code></a></td><td>An earlier action on this object has not settled. Read the action the detail names, then act again once it settles.</td></tr>
 <tr><td><code>auth_https_required</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>This needs HTTPS.</td></tr>
 <tr><td><code>bad_body</code></td><td>400</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the request body as the fields describe, then resend it.</td></tr>
 <tr><td><code>bad_query</code></td><td>400</td><td>yes</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Fix the query parameters as the fields describe, then resend the request.</td></tr>
@@ -3094,6 +3294,18 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>who</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 </tbody>
 </table>
+<h3 id="shapeActionUnresolved">Shape <code>ActionUnresolved</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of ActionUnresolved</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>action_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>since</code></td><td>string</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+</tbody>
+</table>
 <h3 id="shapeAppRequest">Shape <code>AppRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>
@@ -3106,8 +3318,34 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>private_key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>16384</code> bytes</td></tr>
 </tbody>
 </table>
+<h3 id="shapeArmRequest">Shape <code>ArmRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of ArmRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>head</code></td><td>string</td><td>yes</td><td><code>7</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>later_commits</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>method</code></td><td><a href="#shapeMethod"><code>Method</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>target</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
+</tbody>
+</table>
 <h3 id="shapeBand">Shape <code>Band</code></h3>
 <p>Type: one of <code>&#34;broken&#34;</code>, <code>&#34;decide&#34;</code>, <code>&#34;stale&#34;</code></p>
+<h3 id="shapeCancelRequest">Shape <code>CancelRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of CancelRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>head</code></td><td>string</td><td>yes</td><td><code>7</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>target</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
+</tbody>
+</table>
 <h3 id="shapeCapsDetail">Shape <code>CapsDetail</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -3353,6 +3591,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeEnvelopeActionUnresolved">Shape <code>Envelope.action_unresolved</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.action_unresolved</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;action_unresolved&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td><a href="#shapeActionUnresolved"><code>ActionUnresolved</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
 <h3 id="shapeEnvelopeConnectionAccountChanged">Shape <code>Envelope.connection_account_changed</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -3533,6 +3790,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;reconnect_required&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeSiteRefused">Shape <code>Envelope.site_refused</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.site_refused</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;site_refused&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
@@ -3901,6 +4177,21 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
 </tbody>
 </table>
+<h3 id="shapeMergeRequest">Shape <code>MergeRequest</code></h3>
+<p>A member not listed here is refused.</p>
+<table>
+<caption>Members of MergeRequest</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>head</code></td><td>string</td><td>yes</td><td><code>7</code> to <code>64</code> bytes</td></tr>
+<tr><td><code>method</code></td><td><a href="#shapeMethod"><code>Method</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>target</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>1024</code> bytes</td></tr>
+</tbody>
+</table>
+<h3 id="shapeMethod">Shape <code>Method</code></h3>
+<p>Type: one of <code>&#34;merge&#34;</code>, <code>&#34;squash&#34;</code>, <code>&#34;rebase&#34;</code>, <code>&#34;rebase-merge&#34;</code>, <code>&#34;fast-forward-only&#34;</code></p>
 <h3 id="shapeMuteRequest">Shape <code>MuteRequest</code></h3>
 <p>A member not listed here is refused.</p>
 <table>

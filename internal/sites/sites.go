@@ -36,6 +36,9 @@ type Reader struct {
 	heads bool
 	// dated is whether the site gives its runs a date.
 	dated bool
+	// pins is whether the site drops a merge that waits for its checks when another
+	// commit is pushed.
+	pins bool
 	// Robot reports an account that a person counts as a robot. Nil names none.
 	Robot func(login string) bool
 }
@@ -49,9 +52,10 @@ func NewReader(ctx context.Context, c *forgeapi.Client) (*Reader, error) {
 	caps := c.Caps()
 	heads, _ := caps.Field(forgeapi.FieldMyPRsHead)
 	dated, _ := caps.Field(forgeapi.FieldRunCreatedAt)
+	pins, _ := caps.Field(forgeapi.FieldArmPinsHead)
 	return &Reader{
 		c: c, login: me.Login, id: me.ID,
-		heads: heads == forgeapi.SupportYes, dated: dated != forgeapi.SupportNo,
+		heads: heads == forgeapi.SupportYes, dated: dated != forgeapi.SupportNo, pins: pins == forgeapi.SupportYes,
 	}, nil
 }
 

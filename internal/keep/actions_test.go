@@ -61,7 +61,7 @@ func TestNobodyActsOnWhatNobodySees(t *testing.T) {
 func TestTheLogForgetsWhatIsOld(t *testing.T) {
 	s, site, _, _ := store(t)
 	for _, day := range []int{0, 89, 91} {
-		a := &keep.Action{Began: at(day * 24 * 60), What: "issues.close", Result: keep.Pending, Site: site}
+		a := &keep.Action{Began: at(day * 24 * 60), What: "issues.close", Result: keep.Pending, Site: site, ID: int64(day)}
 		if err := s.Begin(t.Context(), a); err != nil {
 			t.Fatal(err)
 		}

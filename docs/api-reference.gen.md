@@ -47,9 +47,12 @@ Version\: `1.0`
   - [`POST /api/needs/seen` needs.seen](#post-apineedsseen-needsseen)
   - [`POST /api/needs/unmute` needs.unmute](#post-apineedsunmute-needsunmute)
 - [Area `pulls`](#area-pulls)
+  - [`POST /api/pulls/{id}/arm` pulls.arm](#post-apipullsidarm-pullsarm)
+  - [`POST /api/pulls/{id}/cancel-auto-merge` pulls.cancel\_auto\_merge](#post-apipullsidcancel-auto-merge-pullscancel_auto_merge)
   - [`POST /api/pulls/{id}/close` pulls.close](#post-apipullsidclose-pullsclose)
   - [`POST /api/pulls/{id}/labels` pulls.labels](#post-apipullsidlabels-pullslabels)
   - [`GET /api/pulls` pulls.list](#get-apipulls-pullslist)
+  - [`POST /api/pulls/{id}/merge` pulls.merge](#post-apipullsidmerge-pullsmerge)
   - [`POST /api/pulls/{id}/reopen` pulls.reopen](#post-apipullsidreopen-pullsreopen)
   - [`POST /api/pulls/{id}/rerun-failed` pulls.rerun\_failed](#post-apipullsidrerun-failed-pullsrerun_failed)
 - [Area `repositories`](#area-repositories)
@@ -78,8 +81,11 @@ Version\: `1.0`
 - [Shapes](#shapes)
   - [Shape `AccountDetail`](#shape-accountdetail)
   - [Shape `Action`](#shape-action)
+  - [Shape `ActionUnresolved`](#shape-actionunresolved)
   - [Shape `AppRequest`](#shape-apprequest)
+  - [Shape `ArmRequest`](#shape-armrequest)
   - [Shape `Band`](#shape-band)
+  - [Shape `CancelRequest`](#shape-cancelrequest)
   - [Shape `CapsDetail`](#shape-capsdetail)
   - [Shape `Change`](#shape-change)
   - [Shape `CheckAnswer`](#shape-checkanswer)
@@ -98,6 +104,7 @@ Version\: `1.0`
   - [Shape `Edit`](#shape-edit)
   - [Shape `Envelope`](#shape-envelope)
   - [Shape `Envelope.account_mismatch`](#shape-envelopeaccount_mismatch)
+  - [Shape `Envelope.action_unresolved`](#shape-envelopeaction_unresolved)
   - [Shape `Envelope.connection_account_changed`](#shape-envelopeconnection_account_changed)
   - [Shape `Envelope.connection_changed`](#shape-envelopeconnection_changed)
   - [Shape `Envelope.connection_invalid`](#shape-envelopeconnection_invalid)
@@ -108,6 +115,7 @@ Version\: `1.0`
   - [Shape `Envelope.forge_refused`](#shape-envelopeforge_refused)
   - [Shape `Envelope.grant_consumed`](#shape-envelopegrant_consumed)
   - [Shape `Envelope.reconnect_required`](#shape-envelopereconnect_required)
+  - [Shape `Envelope.site_refused`](#shape-envelopesite_refused)
   - [Shape `Envelope.wire_mismatch`](#shape-envelopewire_mismatch)
   - [Shape `EnvelopeField`](#shape-envelopefield)
   - [Shape `EnvelopeRange`](#shape-enveloperange)
@@ -137,6 +145,8 @@ Version\: `1.0`
   - [Shape `List_Workflow`](#shape-list_workflow)
   - [Shape `Log`](#shape-log)
   - [Shape `LogInput`](#shape-loginput)
+  - [Shape `MergeRequest`](#shape-mergerequest)
+  - [Shape `Method`](#shape-method)
   - [Shape `MuteRequest`](#shape-muterequest)
   - [Shape `Need`](#shape-need)
   - [Shape `Needs`](#shape-needs)
@@ -1145,7 +1155,7 @@ Errors of issues.close
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
@@ -1195,7 +1205,7 @@ Errors of issues.labels
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1291,7 +1301,7 @@ Errors of issues.reopen
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
@@ -1478,6 +1488,110 @@ Errors of needs.unmute
 
 The open pull requests.
 
+### `POST /api/pulls/{id}/arm` pulls.arm
+
+Merge once the checks pass
+
+Has the site merge it once everything it asks for has passed, or now where nothing is open. GitHub, Gitea and Forgejo merge whatever commit is the newest by then\: there later\_commits has to be true, or the reason is later\_commits. GitLab drops the merge when somebody pushes.
+
+Access\: an API key with scope `merge`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `merge` or `key` (HTTP bearer) with scope `merge`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`ArmRequest`](#shape-armrequest)
+
+Parameters of pulls.arm
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of pulls.arm
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of pulls.arm
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of pulls.arm
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
+### `POST /api/pulls/{id}/cancel-auto-merge` pulls.cancel\_auto\_merge
+
+Take back a merge that waits for its checks
+
+The pull request stays open. Where no merge waits, nothing happens and the result is done.
+
+Access\: an API key with scope `merge`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `merge` or `key` (HTTP bearer) with scope `merge`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`CancelRequest`](#shape-cancelrequest)
+
+Parameters of pulls.cancel\_auto\_merge
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of pulls.cancel\_auto\_merge
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of pulls.cancel\_auto\_merge
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of pulls.cancel\_auto\_merge
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
 ### `POST /api/pulls/{id}/close` pulls.close
 
 Close\: pull request
@@ -1521,7 +1635,7 @@ Errors of pulls.close
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
@@ -1571,7 +1685,7 @@ Errors of pulls.labels
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1626,6 +1740,58 @@ Errors of pulls.list
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 503 Service Unavailable | [`sealing_key_unavailable`](#errors) |
 
+### `POST /api/pulls/{id}/merge` pulls.merge
+
+Merge a pull request
+
+Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale\_head or merge\_target\_changed. Where GitHub lets a repository merge in several ways, method has to name one, or the reason is strategy\_required. A site can finish a merge after its answer\: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action\_unresolved.
+
+Access\: an API key with scope `merge`
+
+Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `merge` or `key` (HTTP bearer) with scope `merge`
+
+Adapter\: `act`
+
+After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
+
+Request body\: JSON [`MergeRequest`](#shape-mergerequest)
+
+Parameters of pulls.merge
+
+| Name | In | Required | Type | Constraints | Description |
+| --- | --- | --- | --- | --- | --- |
+| `id` | path | yes | string | `1` to `400` bytes | |
+| `Wire-Version` | header | no | string | `3` to `13` characters; pattern `"^[1-9][0-9]{0,5}\\.(?:0\|[1-9][0-9]{0,5})$"` | |
+| `Account-Expect` | header | no | string | at least `2` characters; pattern `"^[\\x20-\\x7E]*$"` | The account the request was built for, as an RFC 9651 String\: the Account-Hint of the answer the screen was built from, "" signed out. Required on a write by a signed-in session; a write with no principal may omit it. A request authenticated by anything but a session must omit it. A malformed value, or one naming another account, is refused account\_mismatch. |
+
+Answers of pulls.merge
+
+| Status | Answer |
+| --- | --- |
+| 200 OK | JSON [`Action`](#shape-action) |
+
+Reasons of pulls.merge
+
+| Code | Reasons |
+| --- | --- |
+| `site_refused` | , and reasons not listed here |
+| `site_unreachable` | , and reasons not listed here |
+
+Errors of pulls.merge
+
+| Status | Codes |
+| --- | --- |
+| 400 Bad Request | [`bad_body`](#errors), [`invalid_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
+| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
+| 405 Method Not Allowed | [`method_not_allowed`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 413 Request Entity Too Large | [`body_too_large`](#errors) |
+| 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
+| 429 Too Many Requests | [`rate_limited`](#errors) |
+| 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
+| 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
+
 ### `POST /api/pulls/{id}/reopen` pulls.reopen
 
 Reopen\: pull request
@@ -1669,7 +1835,7 @@ Errors of pulls.reopen
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
@@ -1719,7 +1885,7 @@ Errors of pulls.rerun\_failed
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
@@ -1866,7 +2032,7 @@ Errors of runs.rerun\_failed
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
@@ -2488,7 +2654,7 @@ Errors of workflows.enable
 | 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`target_unknown`](#errors), [`invalid_path`](#errors), [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
-| 409 Conflict | [`site_refused`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
+| 409 Conflict | [`site_refused`](#errors), [`action_unresolved`](#errors), [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`site_unreachable`](#errors), [`outcome_unknown`](#errors) |
@@ -2543,6 +2709,7 @@ Every error code
 | Code | Status | No effect | Before lookup | Adapter | Body | Remediation |
 | --- | --- | --- | --- | --- | --- | --- |
 | `account_mismatch` | 409 | yes | yes | | [the error envelope](#the-error-envelope) | Another account is signed in on this server now; reload, then act again as that account or sign in again. |
+| `action_unresolved` | 409 | yes | no | | [`Envelope.action_unresolved`](#shape-envelopeaction_unresolved) | An earlier action on this object has not settled. Read the action the detail names, then act again once it settles. |
 | `auth_https_required` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | This needs HTTPS. |
 | `bad_body` | 400 | yes | yes | | [the error envelope](#the-error-envelope) | Fix the request body as the fields describe, then resend it. |
 | `bad_query` | 400 | yes | no | | [the error envelope](#the-error-envelope) | Fix the query parameters as the fields describe, then resend the request. |
@@ -2642,6 +2809,17 @@ Members of Action
 | `what` | string | yes | at most `4096` bytes |
 | `who` | string | yes | at most `4096` bytes |
 
+### Shape `ActionUnresolved`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ActionUnresolved
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `action_id` | string | yes | |
+| `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
 ### Shape `AppRequest`
 
 A member not listed here is refused.
@@ -2653,9 +2831,33 @@ Members of AppRequest
 | `issuer` | string | yes | `1` to `128` bytes |
 | `private_key` | string | yes | `1` to `16384` bytes |
 
+### Shape `ArmRequest`
+
+A member not listed here is refused.
+
+Members of ArmRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `head` | string | yes | `7` to `64` bytes |
+| `later_commits` | boolean | yes | |
+| `method` | [`Method`](#shape-method) | no | |
+| `target` | string | yes | `1` to `1024` bytes |
+
 ### Shape `Band`
 
 Type\: one of `"broken"`, `"decide"`, `"stale"`
+
+### Shape `CancelRequest`
+
+A member not listed here is refused.
+
+Members of CancelRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `head` | string | yes | `7` to `64` bytes |
+| `target` | string | yes | `1` to `1024` bytes |
 
 ### Shape `CapsDetail`
 
@@ -2890,6 +3092,24 @@ Members of Envelope.account\_mismatch
 | `retry_after_ms` | integer | no | `0` to `9007199254740991` |
 | `upstream` | [`Upstream`](#shape-upstream) | no | |
 
+### Shape `Envelope.action_unresolved`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.action\_unresolved
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"action_unresolved"` | yes | |
+| `detail` | [`ActionUnresolved`](#shape-actionunresolved) | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
 ### Shape `Envelope.connection_account_changed`
 
 An answer may carry members not listed here; a client ignores them.
@@ -3061,6 +3281,24 @@ Members of Envelope.reconnect\_required
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `code` | `"reconnect_required"` | yes | |
+| `detail` | never sent | no | |
+| `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
+| `message` | string | yes | |
+| `reason` | string | no | |
+| `remediation` | string | yes | |
+| `request_id` | string | yes | |
+| `retry_after_ms` | integer | no | `0` to `9007199254740991` |
+| `upstream` | [`Upstream`](#shape-upstream) | no | |
+
+### Shape `Envelope.site_refused`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Envelope.site\_refused
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `code` | `"site_refused"` | yes | |
 | `detail` | never sent | no | |
 | `fields` | array of [`EnvelopeField`](#shape-envelopefield) | no | |
 | `message` | string | yes | |
@@ -3416,6 +3654,22 @@ Members of LogInput
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `level` | [`Level`](#shape-level) | yes | |
+
+### Shape `MergeRequest`
+
+A member not listed here is refused.
+
+Members of MergeRequest
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `head` | string | yes | `7` to `64` bytes |
+| `method` | [`Method`](#shape-method) | no | |
+| `target` | string | yes | `1` to `1024` bytes |
+
+### Shape `Method`
+
+Type\: one of `"merge"`, `"squash"`, `"rebase"`, `"rebase-merge"`, `"fast-forward-only"`
 
 ### Shape `MuteRequest`
 

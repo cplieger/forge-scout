@@ -28,7 +28,7 @@ func hub(t *testing.T, login string, id int64) (*githubtest.Fake, string) {
 	t.Helper()
 	f := githubtest.New(t, forgeapi.ProductGHES)
 	f.SetUser(&githubtest.User{Login: login, ID: id})
-	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: login, ForgeID: id, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true, Push: true})
+	f.AddRepo(&githubtest.Repo{Name: "app", ID: 11, Owner: forgeapi.Owner{Login: login, ForgeID: id, Kind: forgeapi.OwnerUser}, DefaultBranch: "main", HasIssues: true, Push: true, MergeCommit: true})
 	conn, _ := f.Connection()
 	return f, conn.WebBaseURL
 }
