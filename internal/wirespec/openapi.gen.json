@@ -653,6 +653,7 @@
           "connection_without_encryption",
           "store_unavailable",
           "store_end_unknown",
+          "store_saves_failing",
           "store_limit_reached",
           "store_limit_near",
           "store_disk_low",

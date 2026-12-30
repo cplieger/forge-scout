@@ -23,7 +23,8 @@ func TestThePage(t *testing.T) {
 			return []obs.Reading{{Connection: "home", Last: at, Deadline: at.Add(time.Hour)}, {Connection: "work"}}, nil
 		},
 	})
-	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "GET /api/version", Status: 200, Latency: time.Millisecond})
+	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "/api/version", Status: 200, Latency: time.Millisecond})
+	m.RecordHTTP(httpserver.RequestMetric{Method: "POST", Path: "unmatched", Status: 403, Refusal: "host_not_allowed"})
 	rec := httptest.NewRecorder()
 	m.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
 	for _, line := range []string{
@@ -35,8 +36,9 @@ func TestThePage(t *testing.T) {
 		`forge_scout_reading_last_success_timestamp_seconds{connection="home"} 1.7980000005e+09`,
 		`forge_scout_reading_deadline_timestamp_seconds{connection="home"} 1.7980036005e+09`,
 		`forge_scout_reading_deadline_timestamp_seconds{connection="work"} 0`,
-		`forge_scout_http_requests_total{method="GET",path="GET /api/version",status="200"} 1`,
-		`forge_scout_http_request_duration_seconds_count 1`,
+		`forge_scout_http_requests_total{code="200",method="GET",refusal="",route="/api/version"} 1`,
+		`forge_scout_http_requests_total{code="403",method="POST",refusal="host_not_allowed",route="unmatched"} 1`,
+		`forge_scout_http_request_duration_seconds_count 2`,
 	} {
 		if !strings.Contains(rec.Body.String(), "\n"+line+"\n") {
 			t.Errorf("the page lacks %q", line)

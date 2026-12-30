@@ -26,6 +26,7 @@ const (
 	allowanceUsed       ConditionCode = "connection_allowance_used"
 	storeUnavailable    ConditionCode = "store_unavailable"
 	storeEndUnknown     ConditionCode = sqlitestore.CondUnknown
+	storeFailing        ConditionCode = sqlitestore.CondFailing
 	storeFull           ConditionCode = sqlitestore.CondFull
 	storeNearFull       ConditionCode = sqlitestore.CondNearFull
 	storeDiskLow        ConditionCode = sqlitestore.CondDiskLow
@@ -86,6 +87,7 @@ var Codes = slices.Concat(health.Codes{
 	code(connectionPlain, subjectConnection, health.LevelWarning, "The token of a connection goes over the network without encryption, since its address begins with http://."),
 	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open, so what is in it is not served. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(code(storeEndUnknown, subjectFile, health.LevelProblem, "Nobody knows how a save ended, and the file takes no more until forge-scout starts again.")),
+	urgent(code(storeFailing, subjectFile, health.LevelProblem, "The disk has refused every save of a file of the store for two minutes or longer, so nothing new is kept.")),
 	urgent(code(storeFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit and takes no more.", reading(factInUse, "What the file holds."), limit)),
 	code(storeNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.", reading(factInUse, "What the file holds."), limit),
 	code(storeDiskLow, subjectFile, health.LevelWarning, "The disk has less room than a file of the store is large, so an update or a backup may not fit.", reading(factFree, "The room left on the disk.")),

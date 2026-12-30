@@ -39,7 +39,7 @@ type Metrics struct {
 func New(version string, src *Source) *Metrics {
 	m := &Metrics{
 		registry: measure.NewRegistry("forge_scout"),
-		requests: measure.NewLabeledCounter("http_requests_total", "HTTP requests by method, route and status.", measure.UnitCount, []string{"method", "path", "status"}),
+		requests: measure.NewLabeledCounter("http_requests_total", "HTTP requests by method, route, status and why one was refused before it reached a call.", measure.UnitCount, []string{"method", "route", "code", "refusal"}),
 		duration: measure.NewHistogram("http_request_duration_seconds", "HTTP request latency.", measure.UnitSeconds, measure.WithBuckets(measure.APIBuckets())),
 	}
 	build := measure.NewInfo("build_info", "The running version.", []string{"version"})
@@ -94,5 +94,5 @@ func (m *Metrics) Handler() http.Handler { return m.registry.Handler() }
 // RecordHTTP records one completed request, whose method and route httpserver
 // bounds.
 func (m *Metrics) RecordHTTP(r httpserver.RequestMetric) {
-	measure.RecordHTTP(m.requests, m.duration, r.Latency, r.Method, r.Path, strconv.Itoa(r.Status))
+	measure.RecordHTTP(m.requests, m.duration, r.Latency, r.Method, r.Path, strconv.Itoa(r.Status), string(r.Refusal))
 }

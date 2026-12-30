@@ -150,7 +150,11 @@ func (cs *conditions) files(files map[string]sqlitestore.State) {
 	for name := range files {
 		s := files[name]
 		for _, c := range s.Conditions() {
-			f := cs.add(ConditionCode(c), name, time.Time{})
+			since := time.Time{}
+			if ConditionCode(c) == storeFailing {
+				since = s.FailingSince
+			}
+			f := cs.add(ConditionCode(c), name, since)
 			switch ConditionCode(c) {
 			case storeFull, storeNearFull:
 				f.SetNumber(factInUse, float64(s.Bytes-s.FreeBytes))

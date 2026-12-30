@@ -1,0 +1,87 @@
+# Monitoring and alerts
+
+forge-scout serves a metrics page and ships alert rules for Prometheus. The rules tell you when forge-scout itself cannot do its work, such as a token that a site no longer takes. What waits for you on your sites is not an alert: forge-scout shows it.
+
+## What you get
+
+| You run | You get | You set up |
+| --- | --- | --- |
+| Prometheus, Mimir or VictoriaMetrics, with Alertmanager | Alerts, `up` and the series below | A scrape of the ops port as job `forge-scout`, and `alerts/promql.yaml` |
+| Loki and Alertmanager, without a metric store | No alerts yet | An uptime prober on `/healthz` |
+| Grafana-managed alerting only | The same rules, imported into Grafana | A Prometheus data source and the rules |
+| Docker or Unraid only | The status in forge-scout, and Docker health | An uptime prober on `/healthz`, or something that watches Docker health |
+
+## Metrics
+
+The page is at `http://<host>:29241/metrics`. `OPS_LISTEN_ADDR` sets the address. The page has no login, so keep the port on your network. The scraper must use the IP address of the host or a name in `ALLOWED_HOSTS`.
+
+No label names a repository, a person or a token. The label `connection` and, for some codes, `id` hold the name you gave a connection when you connected the site.
+
+| Series | Type | Labels | Meaning |
+| --- | --- | --- | --- |
+| `forge_scout_condition` | gauge | `code`, `id` | 1 while something is wrong, 0 otherwise. [Conditions](#conditions) lists the codes |
+| `forge_scout_reading_last_success_timestamp_seconds` | gauge | `connection` | When something was read last through this connection, 0 before the first time |
+| `forge_scout_reading_deadline_timestamp_seconds` | gauge | `connection` | By when the next reading has ended, 0 where none comes by itself |
+| `forge_scout_http_requests_total` | counter | `method`, `route`, `code`, `refusal` | Requests to the app, with why one was refused before it reached a call |
+| `forge_scout_http_request_duration_seconds` | histogram | none | How long they took |
+| `forge_scout_build_info` | gauge | `version` | 1, with the running version |
+
+The page also carries the Go runtime and process families (`go_*`, `process_*`) under the names of Go's official Prometheus client, so stock Go dashboards work.
+
+## Conditions
+
+`GET /api/status` lists what is wrong now, and the metric `forge_scout_condition` reads the same list. `GET /api/status/codes/all` describes every code to a program.
+
+| Code | What it means | What to do |
+| --- | --- | --- |
+| `connection_refused` | A site does not take the token of a connection any more. Nothing is read or done there | Connect the site again with a new token |
+| `connection_token_lost` | The stored token does not open, because the key file is another one | Put the old key file back, or connect the site again |
+| `connection_unread` | Nothing can be read at a site, so what you see of it is old | Check that the site answers. forge-scout tries again by itself |
+| `connection_allowance_used` | forge-scout used half of what the site allows your account in an hour | Nothing. Reading goes on when the hour is over, and what you press still goes through |
+| `connection_partial` | A site did not give some lists whole, so something can be missing | See `GET /api/capabilities` for what the site offers |
+| `connection_without_encryption` | The address of a site begins with `http://`, so the token is sent in the clear | Give the site a certificate and connect it by `https://` |
+| `store_unavailable` | A file of the store does not open | Read the log for the cause, then restore the newest backup |
+| `store_end_unknown` | Nobody knows how a save ended, and the file takes no more | Restart forge-scout |
+| `store_saves_failing` | The disk has refused every save for two minutes or longer | Check the disk and who may write to the data folder |
+| `store_limit_reached` | A file of the store is full and takes no more | Leave out repositories you do not need |
+| `store_limit_near` | A file of the store holds more than four fifths of its limit | The same, before it is full |
+| `store_disk_low` | The disk has less room than the file is large | Free some room |
+| `store_log_long` | The log of a file does not get shorter | Check whether the disk is slow, then restart forge-scout |
+| `tls_root_expiring` | The local root certificate ends within 90 days | Make a new root and trust it on your devices |
+| `tls_reissue_failed` | A new serving certificate could not be made. The old one is still served | Read the log for the cause |
+| `tls_leaf_file_unwritten` | The serving certificate could not be written to its file | Check the folder `tls` in the data folder |
+| `tls_candidate_root_invalid` | The new root you put into the folder does not load | Replace the file |
+
+## Alerting
+
+Load [`alerts/promql.yaml`](../alerts/promql.yaml) as [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) describes.
+
+| Alert | Fires when | Severity |
+| --- | --- | --- |
+| `ForgeScoutDown` | The scrape failed or found no target for 5 minutes | critical |
+| `ForgeScoutProblem` | A condition that stops a part of the work has stood for 30 minutes | warning |
+| `ForgeScoutWarning` | A condition that needs you later has stood for an hour | info |
+| `ForgeScoutReadingStalled` | A reading that was due has not ended 10 minutes after its deadline | warning |
+
+Three conditions have no alert, because they end by themselves or are your choice: `connection_allowance_used`, `connection_partial` and `connection_without_encryption`. Thresholds and the `severity` labels are starting points. Keep the scrape job name that `ForgeScoutDown` names.
+
+## Knowing the app is alive
+
+| Route | Method | Port | Login | Answers |
+| --- | --- | --- | --- | --- |
+| `/healthz` | `GET`, `HEAD` | 29241 (`OPS_LISTEN_ADDR`) | none. `ALLOWED_HOSTS` applies, and loopback is always let in | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
+| `/metrics` | `GET` | the same port | none. Keep the port on your network | Prometheus text format |
+
+**What healthy means.** The listeners serve, every file of the store opened, no reading hangs, and forge-scout is not starting or stopping. A site that does not answer never makes forge-scout unhealthy: it is the condition `connection_unread`.
+
+**Docker health.** The image checks itself every 30 seconds with `forge-scout health`, which reads `/healthz` on loopback. Docker marks the container unhealthy after 3 failures. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container.
+
+**Who is told.**
+
+| You run | A dead app | A wedged app |
+| --- | --- | --- |
+| Prometheus with these rules | `ForgeScoutDown` | `ForgeScoutReadingStalled` |
+| Loki only | An uptime prober on `/healthz` | The same |
+| Docker or Unraid only | An uptime prober on `/healthz`, or something that watches Docker health | The same |
+
+**Probing from outside.** Check `GET http://<host>:29241/healthz` and pass on status 200 only. Do not match the body. Use a 5-second timeout, check every 60 seconds and alert after 3 failures. Address forge-scout by its IP address or by a name in `ALLOWED_HOSTS`, or it refuses the request with a 403. A Kubernetes liveness probe that must ignore readiness uses a `tcpSocket` probe on the port.

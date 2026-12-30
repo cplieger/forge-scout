@@ -1,0 +1,289 @@
+# promtool test rules alerts/promql_test.yaml: each rule fires in a case, and
+# stays silent just before.
+rule_files:
+  - promql.yaml
+evaluation_interval: 1m
+tests:
+  - name: ForgeScoutDown on a failing scrape
+    interval: 1m
+    input_series:
+      - series: 'up{job="forge-scout", instance="forge-scout:29241"}'
+        values: 1 1 1 0x10
+    alert_rule_test:
+      - eval_time: 7m
+        alertname: ForgeScoutDown
+        exp_alerts: []
+      - eval_time: 9m
+        alertname: ForgeScoutDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: forge-scout
+              instance: forge-scout:29241
+            exp_annotations: &down
+              summary: "forge-scout is not answering its metrics scrape"
+              description: >
+                The scrape of forge-scout failed or found no target, so nobody
+                looks what waits for you. The container stopped, restarts in a
+                loop, or the scrape job has another name than "forge-scout".
+
+  - name: ForgeScoutDown on a missing target
+    interval: 1m
+    input_series:
+      - series: 'up{job="other", instance="other:1"}'
+        values: 1x10
+    alert_rule_test:
+      - eval_time: 4m
+        alertname: ForgeScoutDown
+        exp_alerts: []
+      - eval_time: 6m
+        alertname: ForgeScoutDown
+        exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: forge-scout
+            exp_annotations: *down
+
+  - name: ForgeScoutProblem for each problem, and not for one that ends in time
+    interval: 1m
+    input_series:
+      - series: 'forge_scout_condition{code="connection_refused", id="home", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="connection_token_lost", id="home", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="connection_unread", id="home", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="store_end_unknown", id="accounts", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="store_limit_reached", id="accounts", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="store_saves_failing", id="accounts", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="store_unavailable", id="accounts", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="tls_reissue_failed", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="connection_unread", id="work", job="forge-scout"}'
+        values: 1x20 0x20
+    alert_rule_test:
+      - eval_time: 29m
+        alertname: ForgeScoutProblem
+        exp_alerts: []
+      - eval_time: 31m
+        alertname: ForgeScoutProblem
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: connection_refused
+              id: home
+            exp_annotations:
+              summary: "forge-scout: connection_refused home"
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: connection_token_lost
+              id: home
+            exp_annotations:
+              summary: "forge-scout: connection_token_lost home"
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: connection_unread
+              id: home
+            exp_annotations:
+              summary: "forge-scout: connection_unread home"
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: store_end_unknown
+              id: accounts
+            exp_annotations:
+              summary: "forge-scout: store_end_unknown accounts"
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: store_limit_reached
+              id: accounts
+            exp_annotations:
+              summary: "forge-scout: store_limit_reached accounts"
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: store_saves_failing
+              id: accounts
+            exp_annotations:
+              summary: "forge-scout: store_saves_failing accounts"
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: store_unavailable
+              id: accounts
+            exp_annotations:
+              summary: "forge-scout: store_unavailable accounts"
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: tls_reissue_failed
+            exp_annotations:
+              summary: "forge-scout: tls_reissue_failed "
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+
+  - name: ForgeScoutWarning for each warning
+    interval: 1m
+    input_series:
+      - series: 'forge_scout_condition{code="store_disk_low", id="accounts", job="forge-scout"}'
+        values: 1x70
+      - series: 'forge_scout_condition{code="store_limit_near", id="accounts", job="forge-scout"}'
+        values: 1x70
+      - series: 'forge_scout_condition{code="store_log_long", id="accounts", job="forge-scout"}'
+        values: 1x70
+      - series: 'forge_scout_condition{code="tls_candidate_root_invalid", job="forge-scout"}'
+        values: 1x70
+      - series: 'forge_scout_condition{code="tls_leaf_file_unwritten", job="forge-scout"}'
+        values: 1x70
+      - series: 'forge_scout_condition{code="tls_root_expiring", job="forge-scout"}'
+        values: 1x70
+    alert_rule_test:
+      - eval_time: 59m
+        alertname: ForgeScoutWarning
+        exp_alerts: []
+      - eval_time: 61m
+        alertname: ForgeScoutWarning
+        exp_alerts:
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: store_disk_low
+              id: accounts
+            exp_annotations:
+              summary: "forge-scout: store_disk_low accounts"
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: store_limit_near
+              id: accounts
+            exp_annotations:
+              summary: "forge-scout: store_limit_near accounts"
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: store_log_long
+              id: accounts
+            exp_annotations:
+              summary: "forge-scout: store_log_long accounts"
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: tls_candidate_root_invalid
+            exp_annotations:
+              summary: "forge-scout: tls_candidate_root_invalid "
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: tls_leaf_file_unwritten
+            exp_annotations:
+              summary: "forge-scout: tls_leaf_file_unwritten "
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: tls_root_expiring
+            exp_annotations:
+              summary: "forge-scout: tls_root_expiring "
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+
+  - name: No alert for what the page alone tells
+    interval: 1m
+    input_series:
+      - series: 'forge_scout_condition{code="connection_allowance_used", id="home", job="forge-scout"}'
+        values: 1x90
+      - series: 'forge_scout_condition{code="connection_partial", id="home", job="forge-scout"}'
+        values: 1x90
+      - series: 'forge_scout_condition{code="connection_without_encryption", id="home", job="forge-scout"}'
+        values: 1x90
+    alert_rule_test:
+      - eval_time: 90m
+        alertname: ForgeScoutProblem
+        exp_alerts: []
+      - eval_time: 90m
+        alertname: ForgeScoutWarning
+        exp_alerts: []
+
+  - name: ForgeScoutReadingStalled once the deadline has passed, and not where none is
+    interval: 1m
+    input_series:
+      - series: 'forge_scout_reading_deadline_timestamp_seconds{connection="home", job="forge-scout"}'
+        values: 600x40
+      - series: 'forge_scout_reading_deadline_timestamp_seconds{connection="work", job="forge-scout"}'
+        values: 0x40
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: ForgeScoutReadingStalled
+        exp_alerts: []
+      - eval_time: 22m
+        alertname: ForgeScoutReadingStalled
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              connection: home
+            exp_annotations:
+              summary: "forge-scout does not read home any more"
+              description: >
+                The next reading through this connection should have ended by
+                now, so what is shown of it is old. forge-scout hangs. A restart
+                begins anew, and the log shows what came last.

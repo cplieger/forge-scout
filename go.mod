@@ -6,22 +6,25 @@ require (
 	github.com/cplieger/access v1.0.0-dev.78
 	github.com/cplieger/access/accessdb v1.0.0-dev.2
 	github.com/cplieger/access/accesswire v1.0.0-dev.7
-	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.6
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.133
+	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.8
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.134
+	github.com/cplieger/go/apptest v1.0.0-dev.31
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.18
-	github.com/cplieger/go/core v1.0.0-dev.4
+	github.com/cplieger/go/core v1.0.0-dev.6
 	github.com/cplieger/go/health/v2 v2.1.0-dev.19
-	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.90
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.91
 	github.com/cplieger/go/httpwire v1.0.0-dev.120
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.7
 	github.com/cplieger/go/ownersock v1.1.0-dev.22
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.14
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.17
 	github.com/cplieger/go/storewire v1.0.0-dev.8
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.104
 	golang.org/x/mod v0.44.0
 )
 
 require (
+	github.com/VictoriaMetrics/metrics v1.45.1 // indirect
+	github.com/VictoriaMetrics/metricsql v0.87.6 // indirect
 	github.com/cplieger/go/httpcache/v2 v2.0.0-dev.2 // indirect
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.45 // indirect
 	github.com/cplieger/go/keyenc v1.4.0-dev.4 // indirect
@@ -33,6 +36,9 @@ require (
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/ncruces/go-strftime v1.3.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
+	github.com/valyala/fastrand v1.1.0 // indirect
+	github.com/valyala/histogram v1.2.0 // indirect
+	go.yaml.in/yaml/v4 v4.0.0 // indirect
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect

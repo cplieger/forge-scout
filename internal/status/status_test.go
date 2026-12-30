@@ -63,6 +63,7 @@ func TestWhatIsWrong(t *testing.T) {
 		"a full file":                        {facts: file(sqlitestore.State{Bytes: 100, MaxBytes: 100}), want: "store_limit_reached accounts ?"},
 		"a file nearly full":                 {facts: file(sqlitestore.State{Bytes: 85, MaxBytes: 100}), want: "store_limit_near accounts ?"},
 		"a save nobody knows the end of":     {facts: file(sqlitestore.State{Unknown: true}), want: "store_end_unknown accounts ?"},
+		"a disk that refuses saves":          {facts: file(sqlitestore.State{FailingSince: *at(6)}), want: "store_saves_failing accounts 08:06"},
 		"a long log":                         {facts: file(sqlitestore.State{LogBytes: 1 << 30}), want: "store_log_long accounts ?"},
 		"a root near its end":                {facts: &status.Facts{Certs: &httpserver.CertFacts{RootFinalWindowSince: *at(3), RootNotAfter: *at(9)}}, want: "tls_root_expiring  08:03"},
 		"a certificate that was not renewed": {facts: &status.Facts{Certs: &httpserver.CertFacts{ReissueFailedSince: *at(4)}}, want: "tls_reissue_failed  08:04"},
