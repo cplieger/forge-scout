@@ -25,7 +25,7 @@ func TestWhoMayPushActsFirst(t *testing.T) {
 			key  string
 			push forge.Known
 		}{{"first", tc.first}, {"second", tc.second}} {
-			at1 := &keep.Connection{Key: c.key, Kind: "github", Web: "https://github.com", Shared: true}
+			at1 := &keep.Connection{Key: c.key, Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 			if err := s.SaveConnection(t.Context(), at1, 0); err != nil {
 				t.Fatal(err)
 			}
@@ -106,8 +106,9 @@ func TestWhatFailedOnACommit(t *testing.T) {
 		r.Workflow, r.Head = workflow, head
 		return r
 	}
-	const fails, passes, pull, push = forge.VerdictFailing, forge.VerdictPassing, forge.TriggerPullRequest, forge.TriggerOther
+	const fails, passes, pull, push = forge.VerdictFailing, forge.VerdictPassing, forge.TriggerPullRequest, forge.TriggerPush
 	if _, err := s.SaveRuns(t.Context(), site, at(3), []forge.Run{
+		run(7, "deploy", "a1", fails, push), run(8, "deploy", "a1", passes, forge.TriggerManual),
 		run(1, "ci", "a1", fails, pull), run(2, "ci", "a1", fails, pull), run(3, "ci", "a1", fails, push), run(4, "lint", "a1", fails, pull), run(5, "lint", "a1", passes, pull), run(6, "ci", "b2", fails, pull),
 	}); err != nil {
 		t.Fatal(err)

@@ -94,7 +94,8 @@ func number(n int64) string { return strconv.FormatInt(n, 10) }
 
 func (v *View) itemRow(i *keep.ListedItem) Item {
 	r := itemRow(i)
-	r.LeftOut = v.LeavesOut(i.Web, &i.Item)
+	rule := v.LeavesOut(i.Web, &i.Item)
+	r.LeftOut, r.LeftOutBy = rule != 0, Number(rule)
 	return r
 }
 
@@ -186,7 +187,7 @@ func (v *View) runs(ctx context.Context, c httpwire.Call[none, RunQuery, none, n
 	return listed(&c, all, func(v *keep.ListedRun) Run {
 		return Run{
 			CreatedAt: told(v.Created), StartedAt: told(v.Started), ID: ID(number(v.Site) + "." + number(v.RepoID) + "." + number(v.ID)), Site: Text(v.Web), Repository: Text(v.Repo),
-			Workflow: Cut(v.Workflow), Name: Cut(v.Name), Branch: Cut(v.Branch), Head: Text(v.Head), URL: Cut(v.URL), Result: ResultOf(v.Verdict), StartedBy: Trigger(v.Trigger), Waiting: v.Waiting, Repaired: v.Repaired,
+			Workflow: Cut(v.Workflow), Name: Cut(v.Name), Branch: Cut(v.Branch), Head: Text(v.Head), URL: Cut(v.URL), Result: ResultOf(v.Verdict), StartedBy: Trigger(v.Trigger), Waiting: v.Waiting, Repaired: v.Repaired, Number: Number(v.Number), TookMS: Number(v.Took.Milliseconds()),
 		}
 	}, (*RunQuery).takes, func(a, b *Run) int {
 		return cmp.Or(newest(a.StartedAt, b.StartedAt), strings.Compare(string(b.ID), string(a.ID)))
@@ -201,7 +202,7 @@ func (v *View) workflows(ctx context.Context, c httpwire.Call[none, WorkflowQuer
 	return listed(&c, all, func(v *keep.ListedWorkflow) Workflow {
 		w := Workflow{
 			OffSince: told(v.OffSince), LastRunAt: told(v.LastAt), ID: ID(number(v.Site) + "." + number(v.RepoID) + "." + number(v.ID)), Site: Text(v.Web), Repository: Text(v.Repo),
-			Name: Cut(v.Name), Path: Cut(v.Path), URL: Cut(v.URL), State: Switch(v.State), LastResult: ResultOf(v.Last), LastRunURL: Cut(v.LastURL), Failing: !v.Failing.IsZero(),
+			Name: Cut(v.Name), Path: Cut(v.Path), URL: Cut(v.URL), State: Switch(v.State), LastResult: ResultOf(v.Last), LastRunURL: Cut(v.LastURL), Failing: !v.Failing.IsZero(), Failures: Number(v.Failures),
 		}
 		if v.Failing.Unix() > 0 { // 0 where it fails and nobody knows since when
 			w.FailingSince = told(v.Failing)

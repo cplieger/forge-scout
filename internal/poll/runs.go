@@ -22,25 +22,22 @@ const (
 )
 
 // Runs reads the runs each repository started since the last whole reading, then
-// those by their number that can still change what waits. With days it reads all
-// of the last [keep.FirstDays] days: an old one that was started again is in no list
+// those by their number that can still change what waits. With days it reads at least
+// all of the last [keep.FirstDays] days: an old one that was started again is in no list
 // of new ones.
 func (c *Connection) Runs(ctx context.Context, now time.Time, days bool, told *Told) error {
-	var since map[int64]time.Time
-	if !days {
-		var err error
-		if since, err = c.Store.RunWalks(ctx, c.ID); err != nil {
-			return err
-		}
+	since, err := c.Store.RunWalks(ctx, c.ID)
+	if err != nil {
+		return err
 	}
-	asks, err := c.runs(ctx, told, since, now)
+	asks, err := c.runs(ctx, told, since, now, days)
 	if err != nil {
 		return err
 	}
 	return c.askRuns(ctx, now, told, asks)
 }
 
-func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.Time, now time.Time) ([]sites.RunsAsk, error) {
+func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.Time, now time.Time, days bool) ([]sites.RunsAsk, error) {
 	repos, err := c.Store.Repositories(ctx, c.ID)
 	if err != nil {
 		return nil, err
@@ -49,7 +46,7 @@ func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.
 	if err != nil {
 		return nil, err
 	}
-	asks := runsAsks(inAnyOrder(repos), since, first)
+	asks := runsAsks(inAnyOrder(repos), since, first, days)
 	for i, l := range c.Reader.Runs(ctx, asks) {
 		if err := c.saveRuns(ctx, told, l.Asked, l.Rows, &l.Cut); err != nil {
 			return nil, err
@@ -59,8 +56,8 @@ func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.
 		}
 		// The time stands still while nothing is new, so that the site can
 		// answer "unchanged".
-		_, begun := since[asks[i].Repo.ForgeID]
-		if from := next(asks[i].Since, l.Rows); l.Whole() && (!begun || from.After(asks[i].Since)) {
+		was, begun := since[asks[i].Repo.ForgeID]
+		if from := next(asks[i].Since, l.Rows); l.Whole() && (!begun || from.After(was)) {
 			if err := c.Store.SaveRunWalk(ctx, c.Site, c.ID, asks[i].Repo.ForgeID, from); err != nil {
 				return nil, err
 			}
@@ -84,15 +81,16 @@ func (c *Connection) saveRuns(ctx context.Context, told *Told, asked time.Time, 
 	return err
 }
 
-// runsAsks asks for the runs of repos since, or since first where none were read yet.
-func runsAsks(repos []forge.Repo, since map[int64]time.Time, first time.Time) []sites.RunsAsk {
+// runsAsks asks for the runs of repos since, or since first where none were read yet, and
+// with days since the earlier of both.
+func runsAsks(repos []forge.Repo, since map[int64]time.Time, first time.Time, days bool) []sites.RunsAsk {
 	var asks []sites.RunsAsk
 	for i := range repos {
 		if repos[i].Unread() {
 			continue
 		}
 		from, ok := since[repos[i].ForgeID]
-		if !ok {
+		if !ok || days && from.After(first) {
 			from = first
 		}
 		asks = append(asks, sites.RunsAsk{Repo: repos[i], Since: from})

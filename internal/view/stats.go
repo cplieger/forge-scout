@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/wire"
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/chartdata/v2"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
@@ -280,6 +281,30 @@ func (v *View) runsRead(ctx context.Context, site Text, first time.Time) (measur
 	return measure.Read{State: measure.ReadComplete}, nil
 }
 
+// notReadable is why a chart of findings lacks some: a site does not show them to the
+// account of a connection.
+const notReadable = "not_readable"
+
+// findingsRead is whether the findings were ever read at every one of conns to site, but
+// for repositories that have none and those that a person leaves out.
+func (v *View) findingsRead(ctx context.Context, conns []keep.Connection, site Text) (measure.Read, error) {
+	for i := range conns {
+		if site != "" && !same(site, Text(conns[i].Web)) {
+			continue
+		}
+		reads, err := v.Store.Reads(ctx, conns[i].ID)
+		if err != nil {
+			return measure.Read{}, err
+		}
+		for name, r := range reads {
+			if strings.HasPrefix(name, "findings ") && r.FirstWhole.IsZero() && r.Cut != keep.LeftOut && r.Cut != forgeapi.CodeFeatureOff {
+				return measure.Read{State: measure.ReadPartial, Reason: notReadable}, nil
+			}
+		}
+	}
+	return measure.Read{State: measure.ReadComplete}, nil
+}
+
 func (v *View) runStats(ctx context.Context, c httpwire.Call[none, RunStatsQuery, none, none]) (f chartdata.BinsFrame, _ error) {
 	bounds, err := v.bounds(&c.Query.Counted)
 	if err != nil {
@@ -525,7 +550,8 @@ func (v *View) openStats(ctx context.Context, c httpwire.Call[none, OpenStatsQue
 	if err != nil {
 		return f, err
 	}
-	all, err := v.Store.OpenCounts(ctx, bounds[0])
+	person, _ := v.Caller(ctx)
+	all, err := v.Store.OpenCounts(ctx, person, bounds[0])
 	if err != nil {
 		return f, err
 	}
@@ -540,7 +566,13 @@ func (v *View) openStats(ctx context.Context, c httpwire.Call[none, OpenStatsQue
 	for i := range conns {
 		still[conns[i].Site] = true
 	}
-	return chartdata.NewSeriesFrame(openNow, starts(bounds), openLines(all, bounds, still, c.Query.Of.lines()), chartdata.WithOpen(true))
+	read := measure.Read{State: measure.ReadComplete}
+	if c.Query.Of == ofFindings {
+		if read, err = v.findingsRead(ctx, conns, c.Query.Site); err != nil {
+			return f, err
+		}
+	}
+	return chartdata.NewSeriesFrame(openNow, starts(bounds), openLines(all, bounds, still, c.Query.Of.lines()), chartdata.WithOpen(true), chartdata.WithRead(read))
 }
 
 // openLines are what was open at the end of each day, added over the sites: the last
@@ -552,19 +584,20 @@ func openLines(all []keep.OpenCount, bounds []time.Time, still map[int64]bool, w
 	for i := range lines {
 		lines[i] = chartdata.Series{Key: wanted[i].key, Values: slices.Repeat([]float64{math.NaN()}, n)}
 	}
-	last, ends := map[int64]*keep.OpenCount{}, map[int64]time.Time{}
+	type of struct{ site, person int64 }
+	last, ends := map[of]*keep.OpenCount{}, map[int64]time.Time{}
 	for i := range all {
 		ends[all[i].Site] = all[i].At
 	}
 	for day := range n {
 		var newest time.Time
 		for ; len(all) > 0 && all[0].At.Before(bounds[day+1]); all = all[1:] {
-			last[all[0].Site], newest = &all[0], all[0].At
+			last[of{all[0].Site, all[0].Person}], newest = &all[0], all[0].At
 		}
 		if newest.Before(bounds[day]) {
 			continue
 		}
-		maps.DeleteFunc(last, func(site int64, _ *keep.OpenCount) bool { return !still[site] && ends[site].Before(bounds[day]) })
+		maps.DeleteFunc(last, func(k of, _ *keep.OpenCount) bool { return !still[k.site] && ends[k.site].Before(bounds[day]) })
 		for i := range wanted {
 			lines[i].Values[day] = 0
 			for _, o := range last {
@@ -575,23 +608,57 @@ func openLines(all []keep.OpenCount, bounds []time.Time, still map[int64]bool, w
 	return lines
 }
 
-// Count keeps how much is open at a site now, as the lists have it for all people
-// together. What waits for two of them counts once.
+// Count keeps how much is open at a site now, as the lists have it: for everybody, and
+// what each person with an account of their own there sees beyond that.
 func (v *View) Count(ctx context.Context, site int64) error {
-	c := keep.OpenCount{At: time.Now(), Site: site}
-	if err := errors.Join(
-		v.countItems(ctx, &c, forge.KindPullRequest, &c.Pulls, &c.PullAges), v.countItems(ctx, &c, forge.KindIssue, &c.Issues, &c.IssueAges),
-		v.countFindings(ctx, &c), v.countWaiting(ctx, &c),
-	); err != nil {
+	conns, err := v.Store.Connections(ctx)
+	if err != nil {
 		return err
 	}
-	return v.Store.SaveOpen(ctx, &c)
+	people, err := v.Store.CountedPeople(ctx, site)
+	if err != nil {
+		return err
+	}
+	for i := range conns {
+		if c := &conns[i]; c.Site == site && c.Person != 0 {
+			people = append(people, c.Person)
+		}
+	}
+	now := time.Now()
+	all, err := v.count(ctx, site, 0, now)
+	if err != nil {
+		return err
+	}
+	if err := v.Store.SaveOpen(ctx, all); err != nil {
+		return err
+	}
+	slices.Sort(people)
+	for _, person := range slices.Compact(people) {
+		c, err := v.count(ctx, site, person, now)
+		if err != nil {
+			return err
+		}
+		c.Less(all)
+		if err := v.Store.SaveOpen(ctx, c); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// count is what person sees of what is open at site.
+func (v *View) count(ctx context.Context, site, person int64, now time.Time) (*keep.OpenCount, error) {
+	c := &keep.OpenCount{At: now, Site: site, Person: person}
+	return c, errors.Join(
+		v.countItems(ctx, c, forge.KindPullRequest, &c.Pulls, &c.PullAges), v.countItems(ctx, c, forge.KindIssue, &c.Issues, &c.IssueAges),
+		v.countFindings(ctx, c), v.countWaiting(ctx, c),
+	)
 }
 
 func (v *View) countItems(ctx context.Context, c *keep.OpenCount, kind forge.Kind, n *int, young *[3]int) error {
-	all, err := v.Store.OpenItems(ctx, keep.Everyone, kind)
+	all, err := v.Store.OpenItems(ctx, c.Person, kind)
 	for i := range all {
-		if all[i].Site != c.Site || v.LeavesOut(all[i].Web, &all[i].Item) {
+		if all[i].Site != c.Site || v.LeavesOut(all[i].Web, &all[i].Item) != 0 {
 			continue
 		}
 		*n++
@@ -613,7 +680,7 @@ func (v *View) countFindings(ctx context.Context, c *keep.OpenCount) error {
 }
 
 func (v *View) countWaiting(ctx context.Context, c *keep.OpenCount) error {
-	all, err := v.Store.Needs(ctx, keep.Everyone)
+	all, err := v.Store.Needs(ctx, c.Person)
 	counted := map[string]bool{}
 	for i := range all {
 		if all[i].Site == c.Site && all[i].MutedAt.IsZero() && !v.leavesOut(&all[i]) {
@@ -645,7 +712,7 @@ func (v *View) stats() ([]httpwire.Endpoint, []httpwire.Binding) {
 		row("stats.runs", "/stats/runs", reflect.TypeFor[RunStatsQuery](), reflect.TypeFor[chartdata.BinsFrame](), "Count the runs day by day",
 			"A chart of the runs that ended, on the day they began, told apart by result, owner or repository. Where that gives more than five, the smaller ones are together as (others). One started again within eight days counts once, as it went last. The key of an owner or a repository begins with the address of its site, as in github.com/me/app. Runs are counted from eight days before a site was connected on: a day before the first of them is a gap, and read says connected_later where one of the sites came later than the first day, not_kept where what is older has been dropped, and not_read_yet while the last days are still being read for the first time."),
 		row("stats.open", "/stats/open", reflect.TypeFor[OpenStatsQuery](), reflect.TypeFor[chartdata.SeriesFrame](), "Count what is open day by day",
-			"A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. of tells one kind apart instead: pulls and issues by how long ago each was made, findings by how bad they are. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap."),
+			"A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, as the lists have it for whoever asks, without what a rule leaves out and what is muted. of tells one kind apart instead: pulls and issues by how long ago each was made, findings by how bad they are, where read says not_readable if a site does not show them to an account. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap."),
 		row("stats.times", "/stats/times", reflect.TypeFor[TimeStatsQuery](), reflect.TypeFor[chartdata.SeriesFrame](), "Say how long runs take day by day",
 			"A chart of how long the runs of a day took on the default branch and for versions: half of them no longer than median, and 95 of 100 no longer than p95. workflow is as stats.workflows has it. A day without a timed run is a gap."),
 		repositories, workflows,

@@ -25,7 +25,7 @@ It is for people who look after more repositories than they can open every day, 
 
 ## Quick start
 
-forge-scout 4 is still being built on this branch. Everything above works through its [API](docs/api-reference.md), and the web pages are not here yet. It starts empty and reads no configuration file, token variable or run state of forge-scout 3.
+forge-scout 4 is still being built on this branch. Everything above works through its [API](docs/api-reference.md), and the web pages are not here yet: until they are, steps 4 and 5 are calls: `POST /api/auth/setup/password` with a user name and a password, then `forge.test` and `forge.connect`. forge-scout starts empty and reads no configuration file, token variable or run state of forge-scout 3.
 
 1. Save this as `compose.yaml` in a folder of its own, with the names you open forge-scout by in `ALLOWED_HOSTS`:
 

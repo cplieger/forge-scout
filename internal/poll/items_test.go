@@ -166,7 +166,7 @@ func TestAMuteOfTwoAccountsAfterARestore(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	conn := &keep.Connection{Key: "work", Token: "x", Kind: "github", Web: "https://github.com", Shared: true}
+	conn := &keep.Connection{Key: "work", Token: "x", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	if err := c.Store.SaveConnection(t.Context(), conn, 0); err != nil {
 		t.Fatal(err)
 	}

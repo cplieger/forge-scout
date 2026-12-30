@@ -82,7 +82,7 @@ func runsOf(items []forgeapi.Run, repo int64) []forge.Run {
 // saysHow reports that one of runs passed or failed on branch.
 func saysHow(runs []forge.Run, branch string) bool {
 	return slices.ContainsFunc(runs, func(r forge.Run) bool {
-		return r.Trigger == forge.TriggerOther && r.Branch == branch && (r.Verdict == forge.VerdictPassing || r.Verdict == forge.VerdictFailing)
+		return r.Trigger.Own() && r.Branch == branch && (r.Verdict == forge.VerdictPassing || r.Verdict == forge.VerdictFailing)
 	})
 }
 
@@ -95,6 +95,10 @@ func workflowOf(w *actions.Workflow, repo int64) forge.Workflow {
 		out.State = forge.WorkflowOffInactivity
 	case actions.WorkflowDeleted:
 		out.State = forge.WorkflowDeleted
+	case actions.WorkflowDisabledManually:
+		out.State = forge.WorkflowOffByPerson
+	case actions.WorkflowDisabledFork:
+		out.State = forge.WorkflowOffFork
 	}
 	return out
 }

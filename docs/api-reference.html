@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="b419226cdb10f98a">
+<meta name="document-digest" content="df34a449249945ed">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -5156,7 +5156,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>The runs and what is open, day by day, as charts take them.</p>
 <h3 id="opStatsOpen"><code>GET /api/stats/open</code> stats.open</h3>
 <p>Count what is open day by day</p>
-<p>A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. of tells one kind apart instead: pulls and issues by how long ago each was made, findings by how bad they are. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, or in the time zone of the settings, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
+<p>A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, as the lists have it for whoever asks, without what a rule leaves out and what is muted. of tells one kind apart instead: pulls and issues by how long ago each was made, findings by how bad they are, where read says not_readable if a site does not show them to an account. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, or in the time zone of the settings, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -6811,6 +6811,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>kept</code></td><td><a href="#shapeKept"><code>Kept</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>labels</code></td><td>array of string or null</td><td>yes</td><td><code>0</code> to <code>1000</code> items</td></tr>
 <tr><td><code>left_out</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>left_out_by</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>not_seen_since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>number</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>reasons</code></td><td>array of <a href="#shapeReason"><code>Reason</code></a> or null</td><td>yes</td><td><code>0</code> to <code>20</code> items</td></tr>
@@ -7526,6 +7527,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>kept</code></td><td><a href="#shapeKept"><code>Kept</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>labels</code></td><td>array of string or null</td><td>yes</td><td><code>0</code> to <code>1000</code> items</td></tr>
 <tr><td><code>left_out</code></td><td>boolean</td><td>no</td><td></td></tr>
+<tr><td><code>left_out_by</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>left_queue_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>mergeable</code></td><td><a href="#shapeKnown"><code>Known</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>not_seen_since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
@@ -7626,6 +7628,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>forks_findings</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>idle_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
 <tr><td><code>leave_out_forks</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>private_findings</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>robots</code></td><td>array of string or null</td><td>yes</td><td><code>0</code> to <code>100</code> items</td></tr>
 </tbody>
 </table>
@@ -7642,6 +7645,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>forks_findings</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>idle_days</code></td><td>integer</td><td>yes</td><td><code>1</code> to <code>365</code></td></tr>
 <tr><td><code>leave_out_forks</code></td><td>boolean</td><td>yes</td><td></td></tr>
+<tr><td><code>private_findings</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>robots</code></td><td>array of string or null</td><td>yes</td><td><code>0</code> to <code>100</code> items</td></tr>
 </tbody>
 </table>
@@ -7783,7 +7787,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeResult">Shape <code>Result</code></h3>
-<p>Type: one of <code>&#34;passing&#34;</code>, <code>&#34;failing&#34;</code>, <code>&#34;pending&#34;</code>, <code>&#34;none&#34;</code>, <code>&#34;neutral&#34;</code>, <code>&#34;cancelled&#34;</code>, <code>&#34;skipped&#34;</code>, <code>&#34;unknown&#34;</code></p>
+<p>Type: one of <code>&#34;passing&#34;</code>, <code>&#34;failing&#34;</code>, <code>&#34;pending&#34;</code>, <code>&#34;none&#34;</code>, <code>&#34;unreadable&#34;</code>, <code>&#34;neutral&#34;</code>, <code>&#34;cancelled&#34;</code>, <code>&#34;skipped&#34;</code>, <code>&#34;unknown&#34;</code></p>
 <h3 id="shapeRule">Shape <code>Rule</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -7837,12 +7841,14 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>head</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>400</code> bytes</td></tr>
 <tr><td><code>name</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
+<tr><td><code>number</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>repaired</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>repository</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 <tr><td><code>result</code></td><td><a href="#shapeResult"><code>Result</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>site</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 <tr><td><code>started_at</code></td><td>string or null</td><td>yes</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>started_by</code></td><td><a href="#shapeTrigger"><code>Trigger</code></a></td><td>yes</td><td></td></tr>
+<tr><td><code>took_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>url</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 <tr><td><code>waiting</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>workflow</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
@@ -8155,7 +8161,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeSwitch">Shape <code>Switch</code></h3>
-<p>Type: one of <code>&#34;on&#34;</code>, <code>&#34;off_inactivity&#34;</code>, <code>&#34;deleted&#34;</code>, <code>&#34;other&#34;</code></p>
+<p>Type: one of <code>&#34;on&#34;</code>, <code>&#34;off_inactivity&#34;</code>, <code>&#34;off_by_person&#34;</code>, <code>&#34;off_fork&#34;</code>, <code>&#34;deleted&#34;</code>, <code>&#34;other&#34;</code></p>
 <h3 id="shapeTargetKind">Shape <code>TargetKind</code></h3>
 <p>Type: one of <code>&#34;pull_request&#34;</code>, <code>&#34;issue&#34;</code>, <code>&#34;run&#34;</code>, <code>&#34;workflow&#34;</code></p>
 <h3 id="shapeTestResult">Shape <code>TestResult</code></h3>
@@ -8195,7 +8201,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeTrigger">Shape <code>Trigger</code></h3>
-<p>Type: one of <code>&#34;other&#34;</code>, <code>&#34;pull_request&#34;</code>, <code>&#34;merge_queue&#34;</code></p>
+<p>Type: one of <code>&#34;push&#34;</code>, <code>&#34;pull_request&#34;</code>, <code>&#34;merge_queue&#34;</code>, <code>&#34;schedule&#34;</code>, <code>&#34;manual&#34;</code>, <code>&#34;other&#34;</code></p>
 <h3 id="shapeTrouble">Shape <code>Trouble</code></h3>
 <p>Type: one of <code>&#34;running&#34;</code>, <code>&#34;not_kept&#34;</code>, <code>&#34;folder_gone&#34;</code>, <code>&#34;no_room&#34;</code>, <code>&#34;damaged&#34;</code>, <code>&#34;refused&#34;</code>, <code>&#34;unknown&#34;</code>, <code>&#34;failed&#34;</code></p>
 <h3 id="shapeUnmuteRequest">Shape <code>UnmuteRequest</code></h3>
@@ -8386,6 +8392,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td><code>failing</code></td><td>boolean</td><td>yes</td><td></td></tr>
 <tr><td><code>failing_since</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>failures</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>400</code> bytes</td></tr>
 <tr><td><code>last_result</code></td><td><a href="#shapeResult"><code>Result</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>last_run_at</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>

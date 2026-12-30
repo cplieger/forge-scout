@@ -27,7 +27,7 @@ func TestThePage(t *testing.T) {
 			return []poll.Reading{{Connection: "home", Last: at, Deadline: at.Add(time.Hour), Took: 90 * time.Second, Budget: budget}, {Connection: "work"}}
 		},
 		Taken: func() map[half.Taken]int {
-			return map[half.Taken]int{{Connection: "home", Pool: "core", Operation: "ListRuns"}: 17}
+			return map[half.Taken]int{{Connection: "home", Pool: "core", Operation: "ListRuns"}: 17, {Connection: "removed", Pool: "core", Operation: "ListRuns"}: 3}
 		},
 	})
 	m.RecordHTTP(httpserver.RequestMetric{Method: "GET", Path: "/api/version", Status: 200, Latency: time.Millisecond})
@@ -57,5 +57,8 @@ func TestThePage(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "\n"+line+"\n") {
 			t.Errorf("the page lacks %q", line)
 		}
+	}
+	if strings.Contains(rec.Body.String(), "removed") {
+		t.Error("the page names a connection that is gone")
 	}
 }

@@ -524,7 +524,10 @@ func labelsOf(labels []forgeapi.Label) []string {
 // checksOf is the checks of a pull request's newest commit. The library says
 // "unknown" both for none and for not read: a row it marked was not read.
 func checksOf(a *forgeapi.ActionState, p *forgeapi.Partial) forge.Verdict {
-	if a.Checks == forgeapi.CheckUnknown && a.ChecksTotal == 0 && p == nil {
+	switch {
+	case p != nil && p.Reason == forgeapi.PartialForbidden && a.Checks == forgeapi.CheckUnknown:
+		return forge.VerdictUnreadable
+	case a.Checks == forgeapi.CheckUnknown && a.ChecksTotal == 0 && p == nil:
 		return forge.VerdictNone
 	}
 	return verdictOf(a.Checks)
@@ -561,7 +564,7 @@ func verdictOf(s forgeapi.CheckState) forge.Verdict {
 // RunOf is v as a fact about repository repo.
 func RunOf(v *forgeapi.Run, repo int64) forge.Run {
 	out := forge.Run{
-		RepoID: repo, ID: v.Ref.ID, Workflow: v.WorkflowPath, Name: v.Name, Branch: v.Branch, Head: v.HeadSHA, URL: v.WebURL,
+		RepoID: repo, ID: v.Ref.ID, Workflow: v.WorkflowPath, Name: v.Name, Branch: v.Branch, Head: v.HeadSHA, URL: v.WebURL, Number: v.Ref.Number,
 		Created: v.CreatedAt, Started: v.StartedAt, Trigger: forge.TriggerOther, Verdict: forge.VerdictPending,
 	}
 	if out.Workflow == "" {
@@ -575,6 +578,12 @@ func RunOf(v *forgeapi.Run, repo int64) forge.Run {
 		out.Trigger = forge.TriggerPullRequest
 	case forgeapi.TriggerMergeQueue:
 		out.Trigger = forge.TriggerMergeQueue
+	case forgeapi.TriggerPush:
+		out.Trigger = forge.TriggerPush
+	case forgeapi.TriggerSchedule:
+		out.Trigger = forge.TriggerSchedule
+	case forgeapi.TriggerManual:
+		out.Trigger = forge.TriggerManual
 	}
 	switch v.State {
 	case forgeapi.RunCompleted:

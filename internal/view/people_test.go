@@ -1,45 +1,75 @@
 package view
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/needs"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
 
-// TestWhatWaitsForTwoCountsOnce has two people asked about one pull request: the
-// statistics count what waits, and not for how many.
-func TestWhatWaitsForTwoCountsOnce(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), LeavesOut: func(string, *forge.Item) bool { return false }, Unread: func(string, *forge.Repo) bool { return false }}
+// TestTheChartOfWhatIsOpenIsEachPersonsOwn has two people asked about one pull request that
+// nobody else sees, beside an issue for everybody. One of them ends their account later.
+func TestTheChartOfWhatIsOpenIsEachPersonsOwn(t *testing.T) {
+	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc, LeavesOut: func(string, *forge.Item) int { return 0 }, Unread: func(string, *forge.Repo) bool { return false }}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	it := forge.Item{RepoRef: "r", Repo: "them/app", RepoID: 11, Kind: forge.KindPullRequest, Number: 1, Author: "her", Why: forge.Why{Review: true}, Robot: forge.No}
-	var site int64
+	const web = "https://github.com"
+	all := &keep.Connection{Key: "all", Shared: true, Owners: []string{"me"}, Kind: "github", Web: web}
+	if err := v.Store.SaveConnection(t.Context(), all, 0); err != nil {
+		t.Fatal(err)
+	}
+	issue := forge.Item{RepoRef: "a", Repo: "me/app", Owner: "me", RepoID: 12, Kind: forge.KindIssue, Number: 5, Author: "him", Why: forge.Why{Owner: true}, Created: now, Robot: forge.No}
+	if err := v.Store.SaveItems(t.Context(), all.Site, all.ID, []forge.Held{{Item: issue, Asked: now}}, nil); err != nil {
+		t.Fatal(err)
+	}
+	theirs := map[int64]*keep.Connection{}
 	for _, person := range []int64{501, 502} {
-		c := &keep.Connection{Key: number(person), Person: person, Kind: "github", Web: "https://github.com"}
+		c := &keep.Connection{Key: number(person), Person: person, Kind: "github", Web: web}
 		if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
 			t.Fatal(err)
 		}
 		if err := v.Store.SaveItems(t.Context(), c.Site, c.ID, []forge.Held{{Item: it, Asked: now}}, nil); err != nil {
 			t.Fatal(err)
 		}
-		site = c.Site
+		theirs[person] = c
 	}
-	wait := func(reason needs.Reason, person int64) needs.Waiting {
-		return needs.Waiting{Reason: reason, Item: it.Address(), RepoID: 11, Person: person}
+	wait := func(reason needs.Reason, at forge.Address, person int64) needs.Waiting {
+		return needs.Waiting{Reason: reason, Item: at, RepoID: 11, Person: person}
 	}
-	if _, _, err := v.Store.Judge(t.Context(), site, now, func(*keep.Stand) []needs.Waiting {
-		return []needs.Waiting{wait(needs.ReviewRequested, 501), wait(needs.ReviewRequested, 502), wait(needs.Assigned, 502)}
-	}); err != nil {
+	judge := func(waits ...needs.Waiting) {
+		t.Helper()
+		if _, _, err := v.Store.Judge(t.Context(), all.Site, now, func(*keep.Stand) []needs.Waiting { return append(waits, wait(needs.Idle, issue.Address(), 0)) }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	at := it.Address()
+	judge(wait(needs.ReviewRequested, at, 501), wait(needs.ReviewRequested, at, 502), wait(needs.Assigned, at, 502))
+	sees := func(when string, want map[int64]string) {
+		t.Helper()
+		if err := v.Count(t.Context(), all.Site); err != nil {
+			t.Fatal(err)
+		}
+		for person, line := range want {
+			v.Caller = as(person)
+			f, err := v.openStats(t.Context(), httpwire.Call[none, OpenStatsQuery, none, none]{Query: OpenStatsQuery{Counted: Counted{Days: 1}}})
+			if err != nil || len(f.Series) != 3 {
+				t.Fatalf("the chart = %+v, %v", f, err)
+			}
+			if got := fmt.Sprintf("%v pulls, %v issues, %v waiting", *f.Series[0].Values[0], *f.Series[1].Values[0], *f.Series[2].Values[0]); got != line {
+				t.Errorf("%s %d sees %s, want %s", when, person, got, line)
+			}
+		}
+	}
+	const rest = "0 pulls, 1 issues, 1 waiting"
+	sees("at first", map[int64]string{501: "1 pulls, 1 issues, 2 waiting", 502: "1 pulls, 1 issues, 3 waiting", 503: rest})
+	if _, err := v.Store.RemoveConnection(t.Context(), theirs[502].Key, theirs[502].Binding); err != nil {
 		t.Fatal(err)
 	}
-	if err := v.Count(t.Context(), site); err != nil {
-		t.Fatal(err)
-	}
-	all, err := v.Store.OpenCounts(t.Context(), now.Add(-time.Hour))
-	if err != nil || len(all) != 1 || all[0].Pulls != 1 || all[0].Waiting != 2 {
-		t.Errorf("what is counted = %+v, %v, want one pull request with two reasons", all, err)
-	}
+	judge(wait(needs.ReviewRequested, at, 501))
+	sees("later", map[int64]string{501: "1 pulls, 1 issues, 2 waiting", 502: rest, 503: rest})
 }

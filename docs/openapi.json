@@ -2654,6 +2654,11 @@
           "left_out": {
             "type": "boolean"
           },
+          "left_out_by": {
+            "maximum": 1099511627776,
+            "minimum": 0,
+            "type": "integer"
+          },
           "not_seen_since": {
             "format": "date-time",
             "maxLength": 35,
@@ -4615,6 +4620,11 @@
           "left_out": {
             "type": "boolean"
           },
+          "left_out_by": {
+            "maximum": 1099511627776,
+            "minimum": 0,
+            "type": "integer"
+          },
           "left_queue_at": {
             "format": "date-time",
             "maxLength": 35,
@@ -4954,6 +4964,9 @@
           "leave_out_forks": {
             "type": "boolean"
           },
+          "private_findings": {
+            "type": "boolean"
+          },
           "robots": {
             "items": {
               "maxLength": 255,
@@ -4973,6 +4986,7 @@
           "idle_days",
           "leave_out_forks",
           "forks_findings",
+          "private_findings",
           "robots",
           "branches"
         ],
@@ -5008,6 +5022,9 @@
           "leave_out_forks": {
             "type": "boolean"
           },
+          "private_findings": {
+            "type": "boolean"
+          },
           "robots": {
             "items": {
               "maxLength": 255,
@@ -5027,6 +5044,7 @@
           "idle_days",
           "leave_out_forks",
           "forks_findings",
+          "private_findings",
           "robots",
           "branches"
         ],
@@ -5402,6 +5420,7 @@
           "failing",
           "pending",
           "none",
+          "unreadable",
           "neutral",
           "cancelled",
           "skipped",
@@ -5563,6 +5582,11 @@
             "type": "string",
             "x-max-bytes": 4096
           },
+          "number": {
+            "maximum": 1099511627776,
+            "minimum": 0,
+            "type": "integer"
+          },
           "repaired": {
             "type": "boolean"
           },
@@ -5590,6 +5614,11 @@
           },
           "started_by": {
             "$ref": "#/components/schemas/Trigger"
+          },
+          "took_ms": {
+            "maximum": 1099511627776,
+            "minimum": 0,
+            "type": "integer"
           },
           "url": {
             "maxLength": 4096,
@@ -6306,6 +6335,8 @@
         "enum": [
           "on",
           "off_inactivity",
+          "off_by_person",
+          "off_fork",
           "deleted",
           "other"
         ],
@@ -6449,9 +6480,12 @@
       },
       "Trigger": {
         "enum": [
-          "other",
+          "push",
           "pull_request",
-          "merge_queue"
+          "merge_queue",
+          "schedule",
+          "manual",
+          "other"
         ],
         "type": "string"
       },
@@ -6867,6 +6901,11 @@
             "maxLength": 35,
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
+          },
+          "failures": {
+            "maximum": 1099511627776,
+            "minimum": 0,
+            "type": "integer"
           },
           "id": {
             "maxLength": 400,
@@ -36797,7 +36836,7 @@
     },
     "/api/stats/open": {
       "get": {
-        "description": "A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. of tells one kind apart instead: pulls and issues by how long ago each was made, findings by how bad they are. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, or in the time zone of the settings, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.",
+        "description": "A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, as the lists have it for whoever asks, without what a rule leaves out and what is muted. of tells one kind apart instead: pulls and issues by how long ago each was made, findings by how bad they are, where read says not_readable if a site does not show them to an account. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, or in the time zone of the settings, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.",
         "operationId": "stats.open",
         "parameters": [
           {

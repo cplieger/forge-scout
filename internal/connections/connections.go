@@ -216,7 +216,10 @@ func (s *Service) save(ctx context.Context, v *forgewire.Saving, r *Request) err
 		Key: v.Key, Name: string(r.Name), Kind: v.Record.Family.String(), Web: v.Record.WebBaseURL, API: v.Connection.APIBaseURL,
 		Client: string(r.ClientID), Home: v.Reach.PrivateAddresses, Account: v.Record.Account, AccountID: v.Record.AccountID, Binding: v.Record.Binding, Owners: r.Owners.each(),
 	}
-	c.Person, _ = person(ctx)
+	var all bool
+	if c.Person, all = person(ctx); !all {
+		c.Client = "" // the site's stays, whatever it is by now
+	}
 	if v.Stored != nil {
 		token, err := s.seal(v.Key, v.Stored)
 		if err != nil {

@@ -47,7 +47,7 @@ func TestWorkflowsAndTheNewestRunOfAQuietOne(t *testing.T) {
 			t.Errorf("workflow %d belongs to repository %d", w.ID, w.RepoID)
 		}
 	}
-	if !list.Whole() || len(got) != 4 || got[5] != forge.WorkflowOn || got[6] != forge.WorkflowOffInactivity || got[7] != forge.WorkflowDeleted || got[8] != forge.WorkflowOther {
+	if !list.Whole() || len(got) != 4 || got[5] != forge.WorkflowOn || got[6] != forge.WorkflowOffInactivity || got[7] != forge.WorkflowDeleted || got[8] != forge.WorkflowOffByPerson {
 		t.Errorf("List = %v (cut %q)", got, list.Cut)
 	}
 	newest := workflows.Source{}.Newest(t.Context(), r, []sites.WorkflowAsk{{Repo: repos[0], Workflow: quiet}})[0]

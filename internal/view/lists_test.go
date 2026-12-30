@@ -41,6 +41,15 @@ func TestWhatAnItemQueryTakes(t *testing.T) {
 	}
 }
 
+func TestWhichRuleLeavesAnItemOut(t *testing.T) {
+	for _, rule := range []int{0, 2} {
+		v := &View{LeavesOut: func(string, *forge.Item) int { return rule }}
+		if r := v.itemRow(&keep.ListedItem{}); r.LeftOut != (rule != 0) || r.LeftOutBy != Number(rule) {
+			t.Errorf("by rule %d: left out %v by %d", rule, r.LeftOut, r.LeftOutBy)
+		}
+	}
+}
+
 func TestTheIDOfAnItem(t *testing.T) {
 	if id := item(nil).ID; id != "2.11.7" {
 		t.Errorf("the id = %s, want site, repository and number", id)
@@ -88,7 +97,7 @@ func TestEveryStoredWordHasOneOnTheWire(t *testing.T) {
 			t.Errorf("%v has no word", k)
 		}
 	}
-	for _, v := range []forge.Verdict{forge.VerdictUnknown, forge.VerdictPassing, forge.VerdictFailing, forge.VerdictPending, forge.VerdictNone, forge.VerdictNeutral, forge.VerdictCancelled, forge.VerdictSkipped} {
+	for _, v := range []forge.Verdict{forge.VerdictUnknown, forge.VerdictPassing, forge.VerdictFailing, forge.VerdictPending, forge.VerdictNone, forge.VerdictNeutral, forge.VerdictCancelled, forge.VerdictSkipped, forge.VerdictUnreadable} {
 		if !slices.Contains(Result("").Values(), string(ResultOf(v))) {
 			t.Errorf("%q has no word", v)
 		}

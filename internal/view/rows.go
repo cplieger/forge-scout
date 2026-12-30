@@ -46,7 +46,7 @@ type Result string
 // Values lists the results.
 func (Result) Values() []string {
 	return []string{
-		string(forge.VerdictPassing), string(forge.VerdictFailing), string(forge.VerdictPending), string(forge.VerdictNone), string(forge.VerdictNeutral),
+		string(forge.VerdictPassing), string(forge.VerdictFailing), string(forge.VerdictPending), string(forge.VerdictNone), string(forge.VerdictUnreadable), string(forge.VerdictNeutral),
 		string(forge.VerdictCancelled), string(forge.VerdictSkipped), unknown,
 	}
 }
@@ -98,6 +98,8 @@ type Item struct {
 	Kept     Kept    `json:"kept"`
 	// LeftOut says that a rule of the settings leaves it out.
 	LeftOut bool `json:"left_out,omitempty"`
+	// LeftOutBy is the number of that rule in the settings, counted from 1.
+	LeftOutBy Number `json:"left_out_by,omitempty"`
 }
 
 // Pull is an open pull request.
@@ -193,6 +195,10 @@ type Run struct {
 	Waiting bool `json:"waiting"`
 	// Repaired says that it failed and then passed when it ran again.
 	Repaired bool `json:"repaired"`
+	// Number is its place in the repository's own counting, as its site shows it.
+	Number Number `json:"number,omitempty"`
+	// TookMS is how long its latest attempt ran, where the site says so.
+	TookMS Number `json:"took_ms,omitempty"`
 }
 
 // Trigger is what started a run.
@@ -200,7 +206,9 @@ type Trigger string
 
 // Values lists the triggers.
 func (Trigger) Values() []string {
-	return []string{string(forge.TriggerOther), string(forge.TriggerPullRequest), string(forge.TriggerMergeQueue)}
+	return []string{
+		string(forge.TriggerPush), string(forge.TriggerPullRequest), string(forge.TriggerMergeQueue), string(forge.TriggerSchedule), string(forge.TriggerManual), string(forge.TriggerOther),
+	}
 }
 
 // RunQuery chooses among runs.
@@ -231,15 +239,20 @@ type Workflow struct {
 	LastResult   Result     `json:"last_result"`
 	LastRunURL   Text       `json:"last_run_url,omitempty"`
 	Failing      bool       `json:"failing"`
+	// Failures is how many runs in a row have failed there.
+	Failures Number `json:"failures,omitempty"`
 }
 
 // Switch is whether a workflow runs.
 type Switch string
 
-// Values lists the states: it runs, its site switched it off because nothing
-// happened, it is deleted, or a person switched it off.
+// Values lists the states: it runs, its site switched it off because nothing happened, a
+// person switched it off, it is a fork's that nobody has switched on, it is deleted, or its
+// site has a word that forge-scout does not know.
 func (Switch) Values() []string {
-	return []string{string(forge.WorkflowOn), string(forge.WorkflowOffInactivity), string(forge.WorkflowDeleted), string(forge.WorkflowOther)}
+	return []string{
+		string(forge.WorkflowOn), string(forge.WorkflowOffInactivity), string(forge.WorkflowOffByPerson), string(forge.WorkflowOffFork), string(forge.WorkflowDeleted), string(forge.WorkflowOther),
+	}
 }
 
 // Bytes bounds a Switch.

@@ -65,7 +65,7 @@ func home(t *testing.T) (*githubtest.Fake, *poll.Connection) {
 	f, r := gitHub(t, "app")
 	s := keep.New(storetest.DB(t, keep.Part))
 	c := &poll.Connection{Reader: r, Store: s, Owners: []string{"me"}}
-	at := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Shared: true}
+	at := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	if err := s.SaveConnection(t.Context(), at, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -250,7 +250,7 @@ func TestTwoAccountsAtOneSiteAreJudgedTogether(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	at := &keep.Connection{Key: "work", Kind: "github", Web: "https://github.com", Shared: true}
+	at := &keep.Connection{Key: "work", Kind: "github", Web: "https://github.com", Owners: []string{"firm"}, Shared: true}
 	if err := c.Store.SaveConnection(t.Context(), at, 0); err != nil {
 		t.Fatal(err)
 	}

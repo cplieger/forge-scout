@@ -27,7 +27,7 @@ func team(t *testing.T) (s *keep.Store, site int64, of map[string]*keep.Connecti
 	t.Helper()
 	s, of = open(t), map[string]*keep.Connection{}
 	for i, c := range []*keep.Connection{{Key: "ann", Person: ann, Account: "ann-at-work"}, {Key: "ben", Person: ben, Account: "Ben"}, {Key: "all", Shared: true, Account: "robot"}, {Key: "gone", Account: "old"}} {
-		c.Kind, c.Web, c.Name = "github", "https://github.com", c.Key
+		c.Kind, c.Web, c.Name, c.Owners = "github", "https://github.com", c.Key, []string{"me"}
 		if err := s.SaveConnection(t.Context(), c, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -518,8 +518,11 @@ func TestAnAuthorClosesTheirOwn(t *testing.T) {
 	if err := s.SaveItems(t.Context(), site, of["ben"].ID, []forge.Held{it}, nil); err != nil {
 		t.Fatal(err)
 	}
-	if c, err := s.StandIn(t.Context(), of["ben"], 11, new(it.Item.Address())); !errors.Is(err, keep.ErrNoActor) {
+	if c, err := s.StandIn(t.Context(), of["ben"], 11, new(it.Item.Address()), true); !errors.Is(err, keep.ErrNoActor) {
 		t.Errorf("for the author stands in %q, %v", c.Key, err)
+	}
+	if c, err := s.StandIn(t.Context(), of["ben"], 11, new(it.Item.Address()), false); err != nil || c.Key != "all" {
+		t.Errorf("for what an author may not do stands in %q, %v, want everybody's account", c.Key, err)
 	}
 }
 
@@ -595,12 +598,93 @@ func TestWhoStandsInForMe(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		c, err := s.StandIn(t.Context(), of["ben"], 11, nil)
+		c, err := s.StandIn(t.Context(), of["ben"], 11, nil, false)
 		if c.Key != want || (want == "") != errors.Is(err, keep.ErrNoActor) {
 			t.Errorf("step %d: for ben stands in %q, %v, want %q", step, c.Key, err, want)
 		}
-		if c, err = s.StandIn(t.Context(), of["ben"], 11, review); c.Key != want || (want == "") != errors.Is(err, keep.ErrNoActor) {
+		if c, err = s.StandIn(t.Context(), of["ben"], 11, review, true); c.Key != want || (want == "") != errors.Is(err, keep.ErrNoActor) {
 			t.Errorf("step %d: for ben, who is asked, stands in %q, %v, want %q", step, c.Key, err, want)
 		}
+	}
+}
+
+// TestAnAnswerAfterAnOwnerWasTakenOff comes when nobody names the owner any more.
+func TestAnAnswerAfterAnOwnerWasTakenOff(t *testing.T) {
+	s, site, _ := team(t)
+	c, err := s.ConnectionAt(t.Context(), "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Owners = nil
+	if c, err = s.ChangeConnection(t.Context(), &c); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveRepositories(t.Context(), site, c.ID, "me", at(1), []forge.Repo{{ForgeID: 31, Ref: "v1.z", Path: "me/hidden", Owner: "me", DefaultBranch: "main"}}); err != nil {
+		t.Fatal(err)
+	}
+	late, mine := full(7), full(8)
+	late.Asked, late.Lost, late.Item.RepoID, late.Item.RepoRef, late.Item.Why = at(2), time.Time{}, 31, "v1.z", forge.Why{Owner: true}
+	mine.Asked, mine.Lost, mine.Item.RepoID, mine.Item.RepoRef, mine.Item.Why = at(2), time.Time{}, 31, "v1.z", forge.Why{Owner: true, Assigned: true}
+	if err := s.SaveItems(t.Context(), site, c.ID, []forge.Held{late, mine}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := s.AllRepositories(t.Context()); err != nil || slices.ContainsFunc(all, func(r keep.ListedRepository) bool { return r.Path == "me/hidden" }) {
+		t.Errorf("the repositories = %+v, %v, want none of that owner", all, err)
+	}
+	for who, want := range map[int64]bool{ann: true, eve: false} {
+		all, err := s.OpenItems(t.Context(), who, forge.KindPullRequest)
+		if err != nil {
+			t.Fatal(err)
+		}
+		has := func(n int) bool {
+			return slices.ContainsFunc(all, func(i keep.ListedItem) bool { return i.Number == n })
+		}
+		if has(7) || has(8) != want {
+			t.Errorf("%d sees the owner's %v and what is theirs %v, want false and %v", who, has(7), has(8), want)
+		}
+	}
+}
+
+// TestAMuteOutlivesARuleOnFindings mutes a finding that nobody wants to know of for longer
+// than a mute whose reason is gone lasts.
+func TestAMuteOutlivesARuleOnFindings(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	r := forge.Repo{ForgeID: 11, Ref: "v1.a"}
+	leak := forge.Finding{RepoID: 11, Kind: forge.FindingSecret, ID: "1", Rule: "a key", Severity: forge.SeverityHigh}
+	look := func(day int, there bool) []keep.Need {
+		t.Helper()
+		var waits []needs.Waiting
+		if there {
+			if _, _, err := s.SaveFindings(t.Context(), site, 11, forge.FindingSecret, []forge.Finding{leak}, func(*forge.Finding) bool { return true }); err != nil {
+				t.Fatal(err)
+			}
+			waits = []needs.Waiting{{Reason: needs.FindingSevere, RepoID: 11, Finding: "secret 1", Mark: "1"}}
+		} else if err := s.ForgetFindings(t.Context(), site, &r); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.Judge(t.Context(), site, at(day*24*60), func(*keep.Stand) []needs.Waiting { return waits }); err != nil {
+			t.Fatal(err)
+		}
+		all, err := s.Needs(t.Context(), keep.Everyone)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return all
+	}
+	all := look(0, true)
+	if len(all) != 1 {
+		t.Fatalf("Setup: %+v waits", all)
+	}
+	if muted, err := s.Mute(t.Context(), eve, all[0].ID, all[0].Mark, "eve", at(1)); err != nil || !muted {
+		t.Fatalf("Setup: muted %v, %v", muted, err)
+	}
+	for _, day := range []int{1, 40, 80} {
+		if all = look(day, false); len(all) != 0 {
+			t.Fatalf("on day %d %+v waits", day, all)
+		}
+	}
+	if all = look(81, true); len(all) != 1 || all[0].MutedAt.IsZero() {
+		t.Errorf("without the rule %+v waits, want it muted as before", all)
 	}
 }

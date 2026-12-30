@@ -104,10 +104,15 @@ func (s *Store) Actor(ctx context.Context, person, site, repository int64, item 
 
 // StandIn is everybody's account that knows the repository and may push there, for where
 // nobody knows whether by, which acts, may. It is [ErrNoActor] where that is known, where
-// by opened the item, which its author may close, and where there is none.
-func (s *Store) StandIn(ctx context.Context, by *Connection, repository int64, item *forge.Address) (Connection, error) {
+// there is none, and where the author of the item may do it, as author says, and by is
+// theirs.
+func (s *Store) StandIn(ctx context.Context, by *Connection, repository int64, item *forge.Address, author bool) (Connection, error) {
 	const sees = "coalesce(k.item, o.number) is not null"
-	return s.through(ctx, `c.shared = 1 and `+sees+` and coalesce(o.push, 0) <> 2 and not exists(select 1 from kept k where k.connection = @first and k.item = i.id and k.opened)
+	mine := ""
+	if author {
+		mine = ` and not exists(select 1 from kept k where k.connection = @first and k.item = i.id and k.opened)`
+	}
+	return s.through(ctx, `c.shared = 1 and `+sees+` and coalesce(o.push, 0) <> 2`+mine+`
 		and not exists(select 1 from repository_owners o where o.connection = @first and o.number = ?4 and o.push <> 0) order by coalesce(o.push, 0) = 1 desc, c.id limit 1`,
 		Everyone, by.ID, by.Site, repository, item)
 }
@@ -333,7 +338,8 @@ func (s *Store) FailedRuns(ctx context.Context, site, repository int64, head str
 		err = r.Scan(&id)
 		return id, err
 	}, `select r.id from runs r where r.site = ? and r.repository = ? and r.head = ? and r.verdict = 'failing'
-		and not exists(select 1 from runs n where n.site = r.site and n.repository = r.repository and n.head = r.head and n.workflow = r.workflow and n.started_by = r.started_by and n.id > r.id)
+		and not exists(select 1 from runs n where n.site = r.site and n.repository = r.repository and n.head = r.head and n.workflow = r.workflow and n.id > r.id
+			and (n.started_by = r.started_by or n.started_by not in ('pull_request', 'merge_queue') and `+ownStart+`))
 		order by r.id`, site, repository, head)
 }
 

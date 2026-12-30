@@ -91,13 +91,17 @@ func saveFinding(ctx context.Context, tx *sqlitestore.Tx, site int64, f *forge.F
 	return err
 }
 
-// ForgetFindings forgets the findings of a repository, which nobody wants to know of, and
-// that connection has ever read them: what was there before the app looked is no news when
-// somebody wants to know again. What a person muted of them stays.
-func (s *Store) ForgetFindings(ctx context.Context, site, connection int64, r *forge.Repo) error {
+// LeftOut is why a list was not read that nobody wants to know of.
+const LeftOut = "left_out"
+
+// ForgetFindings forgets the findings of a repository, which nobody wants to know of. What a
+// person muted of them stays, and none is news when somebody wants to know again.
+func (s *Store) ForgetFindings(ctx context.Context, site int64, r *forge.Repo) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if err := dropReads(ctx, tx, connection, findingsOf(r.Ref)...); err != nil {
-			return err
+		for _, list := range ListsOfFindings(r.Ref) {
+			if err := exec(ctx, tx, `update reads set first_whole_at = null, whole_at = null, cut = ? where list = ? and connection in (select id from connections where site = ?)`, LeftOut, list, site); err != nil {
+				return err
+			}
 		}
 		res, err := tx.ExecContext(ctx, `delete from findings where site = ? and repository = ?`, site, r.ForgeID)
 		if err != nil {
@@ -113,8 +117,8 @@ func (s *Store) ForgetFindings(ctx context.Context, site, connection int64, r *f
 	})
 }
 
-// findingsOf are the names of all lists of a repository's findings.
-func findingsOf(ref string) []string {
+// ListsOfFindings are the names of all lists of a repository's findings.
+func ListsOfFindings(ref string) []string {
 	return []string{FindingsOf(forge.FindingCode, ref), FindingsOf(forge.FindingDependency, ref), FindingsOf(forge.FindingSecret, ref)}
 }
 

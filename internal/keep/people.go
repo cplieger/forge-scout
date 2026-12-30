@@ -56,6 +56,7 @@ func (s *Store) Settle(ctx context.Context, gone []int64) error {
 		return errors.Join(
 			exec(ctx, tx, `update connections set person = null, revision = `+anew+theirs, ids),
 			exec(ctx, tx, `delete from waiting`+theirs, ids), exec(ctx, tx, `delete from mutes`+theirs, ids), exec(ctx, tx, `delete from marks`+theirs, ids),
+			exec(ctx, tx, `delete from open_counts`+theirs, ids),
 			changed(ctx, tx, ChangedConnections, ChangedWaiting, ChangedMutes),
 		)
 	})

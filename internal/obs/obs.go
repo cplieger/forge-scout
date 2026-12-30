@@ -100,8 +100,14 @@ func readings(src *Source) *measure.Collector {
 func requests(src *Source) *measure.Collector {
 	d := measure.NewCounterDesc("site_requests_total", "What forge-scout's own requests took of what a site allows, in the site's unit: requests, or points for a query.", measure.UnitCount, []string{byConnection, byPool, "operation"})
 	return measure.NewCollector(func(_ context.Context, e *measure.Emitter) error {
+		here := map[string]bool{}
+		for _, r := range src.Readings() {
+			here[r.Connection] = true
+		}
 		for of, n := range src.Taken() {
-			e.Emit(d, float64(n), of.Connection, of.Pool, of.Operation)
+			if here[of.Connection] { // not of one that was removed
+				e.Emit(d, float64(n), of.Connection, of.Pool, of.Operation)
+			}
 		}
 		return nil
 	}, d)

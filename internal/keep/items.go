@@ -3,6 +3,7 @@ package keep
 import (
 	"context"
 	"database/sql"
+	"slices"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
@@ -93,10 +94,14 @@ func (s *Store) SaveItems(ctx context.Context, site, connection int64, write []f
 		return nil
 	}
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		named, err := named(ctx, tx, connection)
+		if err != nil {
+			return err
+		}
 		changed := map[forge.Kind]bool{}
-		for i := range write {
-			changed[write[i].Item.Kind] = true
-			if err := saveItem(ctx, tx, site, connection, &write[i]); err != nil {
+		for _, h := range wanted(write, named) {
+			changed[h.Item.Kind] = true
+			if err := saveItem(ctx, tx, site, connection, &h); err != nil {
 				return err
 			}
 		}
@@ -108,6 +113,16 @@ func (s *Store) SaveItems(ctx context.Context, site, connection int64, write []f
 		}
 		return tell(ctx, tx, changed, len(leave) > 0)
 	})
+}
+
+// wanted are those of write that something keeps still: somebody can have taken an owner off
+// while the site answered.
+func wanted(write []forge.Held, named func(owner string) bool) []forge.Held {
+	out := slices.Clone(write)
+	for i := range out {
+		out[i].Item.Why.Owner = out[i].Item.Why.Owner && named(out[i].Item.Owner)
+	}
+	return slices.DeleteFunc(out, func(h forge.Held) bool { return h.Item.Why == (forge.Why{}) })
 }
 
 // tell names the lists that changed. What waited on an item that leaves goes
@@ -177,11 +192,12 @@ func saveItem(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h
 		site, it.RepoRef, it.Kind, it.Number).Scan(&id, &asked); err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `insert into kept(connection, item, owner, listed, opened, assigned, review, lost_at, hidden, quiet) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	if _, err := tx.ExecContext(ctx, `insert into kept(connection, item, owner, listed, opened, assigned, review, lost_at, hidden, quiet) values(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
+			?10 or not exists(select 1 from kept where connection = ?1 and item = ?2) and exists(select 1 from repositories where site = ?11 and number = ?12 and chosen_at >= ?13))
 		on conflict(connection, item) do update set owner = excluded.owner, listed = excluded.listed, opened = excluded.opened,
 			assigned = excluded.assigned, review = excluded.review, lost_at = excluded.lost_at, hidden = excluded.hidden,
 			quiet = iif(excluded.quiet = 1, 1, quiet)`,
-		connection, id, it.Owner, it.Why.Owner, it.Why.Opened, it.Why.Assigned, it.Why.Review, millis(h.Lost), h.Hidden, h.Quiet); err != nil {
+		connection, id, it.Owner, it.Why.Owner, it.Why.Opened, it.Why.Assigned, it.Why.Review, millis(h.Lost), h.Hidden, h.Quiet, site, it.RepoID, millis(it.Created)); err != nil {
 		return err
 	}
 	if asked > h.Asked.UnixMilli() {

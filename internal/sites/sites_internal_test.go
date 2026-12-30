@@ -50,3 +50,22 @@ func TestHowLongARunTook(t *testing.T) {
 		}
 	}
 }
+
+// TestChecksThatTheTokenMayNotRead tells them from checks there are none of and from those
+// that were not read.
+func TestChecksThatTheTokenMayNotRead(t *testing.T) {
+	for name, tc := range map[string]struct {
+		state forgeapi.CheckState
+		why   *forgeapi.Partial
+		want  forge.Verdict
+	}{
+		"none":                       {want: forge.VerdictNone},
+		"refused":                    {why: &forgeapi.Partial{Reason: forgeapi.PartialForbidden}, want: forge.VerdictUnreadable},
+		"cut short":                  {why: &forgeapi.Partial{Reason: forgeapi.PartialPaginationCap}, want: forge.VerdictUnknown},
+		"one failed, others refused": {state: forgeapi.CheckFailing, why: &forgeapi.Partial{Reason: forgeapi.PartialForbidden}, want: forge.VerdictFailing},
+	} {
+		if got := checksOf(&forgeapi.ActionState{Checks: tc.state}, tc.why); got != tc.want {
+			t.Errorf("%s: %q, want %q", name, got, tc.want)
+		}
+	}
+}

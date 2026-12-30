@@ -63,7 +63,7 @@ func TestHowFullTheQueuesAre(t *testing.T) {
 // the site since today, and days on which nobody looked.
 func TestTheDaysOfTheQueues(t *testing.T) {
 	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc, Unread: func(string, *forge.Repo) bool { return false }, Caller: func(context.Context) (int64, string) { return 7, "kim" }}
-	c := &keep.Connection{Key: "a", Kind: "github", Web: "https://github.com", Shared: true}
+	c := &keep.Connection{Key: "a", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	ago := func(days int) time.Time { return time.Now().UTC().AddDate(0, 0, -days) }
 	ask := forge.InQueue{Repo: forge.Repo{ForgeID: 11, Ref: "r", Path: "me/app"}, Numbers: []int{1}}
 	if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
@@ -79,7 +79,7 @@ func TestTheDaysOfTheQueues(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := v.Store.SaveConnection(t.Context(), &keep.Connection{Key: "b", Kind: "github", Web: "https://github.com", Shared: true}, 0); err != nil {
+	if err := v.Store.SaveConnection(t.Context(), &keep.Connection{Key: "b", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}, 0); err != nil {
 		t.Fatal(err)
 	}
 	for q, want := range map[QueueStatsQuery]string{

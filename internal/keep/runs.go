@@ -19,7 +19,7 @@ const ChangedRuns = "runs"
 // waits for all of them.
 const runsASave = 1000
 
-const runColumns = `r.repository, r.id, r.workflow, r.name, r.branch, r.head, r.url, r.started_by, r.verdict, r.waiting, r.created_at, r.started_at, r.judged, r.judged_at`
+const runColumns = `r.repository, r.id, r.number, r.workflow, r.name, r.branch, r.head, r.url, r.started_by, r.verdict, r.waiting, r.created_at, r.started_at, ifnull(r.took_ms, 0), r.judged, r.judged_at`
 
 // keptRun is a run as it is stored: its newest attempt, and the one before it that
 // passed or failed where the newest did neither.
@@ -31,9 +31,10 @@ type keptRun struct {
 func scanRun(r *sql.Rows, more ...any) (v keptRun, err error) {
 	var created, started, judgedAt sql.NullInt64
 	var judged forge.Verdict
+	var took int64
 	n := &v.run
-	err = r.Scan(append([]any{&n.RepoID, &n.ID, &n.Workflow, &n.Name, &n.Branch, &n.Head, &n.URL, &n.Trigger, &n.Verdict, &n.Waiting, &created, &started, &judged, &judgedAt}, more...)...)
-	n.Created, n.Started = timeOf(created), timeOf(started)
+	err = r.Scan(append([]any{&n.RepoID, &n.ID, &n.Number, &n.Workflow, &n.Name, &n.Branch, &n.Head, &n.URL, &n.Trigger, &n.Verdict, &n.Waiting, &created, &started, &took, &judged, &judgedAt}, more...)...)
+	n.Created, n.Started, n.Took = timeOf(created), timeOf(started), time.Duration(took)*time.Millisecond
 	if judged != "" {
 		was := v.run
 		was.Verdict, was.Waiting, was.Started = judged, false, timeOf(judgedAt)
@@ -117,17 +118,17 @@ func saveRuns(ctx context.Context, tx *sqlitestore.Tx, site int64, asked time.Ti
 // saveRun writes a run. One started again keeps how it went before until the new
 // attempt passes or fails.
 func saveRun(ctx context.Context, tx *sqlitestore.Tx, site int64, asked time.Time, v *forge.Run) (int64, error) {
-	res, err := tx.ExecContext(ctx, `insert into runs(site, repository, id, workflow, name, branch, head, url, started_by, verdict, waiting, version, created_at, started_at, judged, asked_at)
-		values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '', ?)
+	res, err := tx.ExecContext(ctx, `insert into runs(site, repository, id, number, workflow, name, branch, head, url, started_by, verdict, waiting, version, created_at, started_at, took_ms, judged, asked_at)
+		values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, nullif(?, 0), '', ?)
 		on conflict(site, repository, id) do update set workflow = excluded.workflow, name = excluded.name, branch = excluded.branch, head = excluded.head,
 			url = excluded.url, started_by = excluded.started_by, verdict = excluded.verdict, waiting = excluded.waiting, version = excluded.version,
-			created_at = excluded.created_at, started_at = excluded.started_at, asked_at = excluded.asked_at,
+			created_at = excluded.created_at, started_at = excluded.started_at, took_ms = excluded.took_ms, asked_at = excluded.asked_at,
 			judged = case when excluded.verdict in ('passing', 'failing') then '' when verdict in ('passing', 'failing') then verdict else judged end,
 			judged_at = case when excluded.verdict in ('passing', 'failing') then null when verdict in ('passing', 'failing') then started_at else judged_at end
-		where excluded.asked_at >= asked_at and (workflow, name, branch, head, url, started_by, verdict, waiting, created_at, started_at) is not
+		where excluded.asked_at >= asked_at and (workflow, name, branch, head, url, started_by, verdict, waiting, created_at, started_at, took_ms) is not
 			(excluded.workflow, excluded.name, excluded.branch, excluded.head, excluded.url, excluded.started_by, excluded.verdict, excluded.waiting,
-			excluded.created_at, excluded.started_at)`,
-		site, v.RepoID, v.ID, v.Workflow, v.Name, v.Branch, v.Head, v.URL, v.Trigger, v.Verdict, v.Waiting, v.Version(), millis(v.Created), millis(v.Started), asked.UnixMilli())
+			excluded.created_at, excluded.started_at, excluded.took_ms)`,
+		site, v.RepoID, v.ID, v.Number, v.Workflow, v.Name, v.Branch, v.Head, v.URL, v.Trigger, v.Verdict, v.Waiting, v.Version(), millis(v.Created), millis(v.Started), v.Took.Milliseconds(), asked.UnixMilli())
 	if err != nil {
 		return 0, err
 	}
@@ -149,6 +150,9 @@ func (s *Store) DropRun(ctx context.Context, site, repository, id int64) error {
 	})
 }
 
+// ownStart is [forge.Trigger.Own] of a run r.
+const ownStart = `r.started_by not in ('pull_request', 'merge_queue')`
+
 // counting is whether a run r is for a version, or on a branch of its repository p on
 // which a failure counts.
 const counting = `(r.version = 1 or r.branch = p.default_branch or instr(char(10) || p.branches || char(10), char(10) || r.branch || char(10)) > 0)`
@@ -167,7 +171,7 @@ func (s *Store) DropOldRuns(ctx context.Context, site int64, now time.Time) erro
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return errors.Join(
 			exec(ctx, tx, `delete from runs as r where r.site = ?1 and (`+beganAt+` < ?2 or `+beganAt+` < ?3 and r.verdict <> 'pending'
-				and not (r.started_by = 'other' and exists(select 1 from repositories p where p.site = r.site and p.number = r.repository and `+counting+`)))`,
+				and not (`+ownStart+` and exists(select 1 from repositories p where p.site = r.site and p.number = r.repository and `+counting+`)))`,
 				site, now.Add(-judgingLife).UnixMilli(), now.Add(-runLife).UnixMilli()),
 			exec(ctx, tx, `delete from counted_runs where started_at < ?`, s.historyFrom(now)),
 			exec(ctx, tx, `delete from queue_departures where left_at < ?`, s.historyFrom(now)),
@@ -187,7 +191,7 @@ func (s *Store) JudgingRuns(ctx context.Context, connection int64) ([]forge.Run,
 	return s.runs(ctx, `select `+runColumns+` from repository_owners o
 		join repositories p on p.site = o.site and p.number = o.number and not p.archived and not p.left_out
 		join runs r on r.site = o.site and r.repository = o.number
-		where o.connection = ? and r.started_by = 'other' and `+counting, connection)
+		where o.connection = ? and `+ownStart+` and `+counting, connection)
 }
 
 // PendingRuns are the runs that have not ended in a repository of connection's

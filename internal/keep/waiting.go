@@ -71,7 +71,7 @@ func stand(ctx context.Context, tx *sqlitestore.Tx, site int64) (v Stand, err er
 	}
 	runs, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (keptRun, error) { return scanRun(r) }, `select `+runColumns+` from repositories p join runs r on r.site = p.site and r.repository = p.number
 		where p.site = ? and not p.archived and not p.left_out and exists(select 1 from repository_owners o where o.site = p.site and o.number = p.number)
-			and (r.started_by = 'other' and `+counting+`
+			and (`+ownStart+` and `+counting+`
 				or exists(select 1 from runs w where w.site = r.site and w.repository = r.repository and w.workflow = r.workflow and w.branch = r.branch and w.verdict = 'pending'))`, site)
 	if err != nil {
 		return v, err
@@ -215,7 +215,7 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 					or ?13 <> '' and exists(select 1 from findings where site = ?1 and repository = ?5 and kind || ' ' || id = ?13 and quiet = 1)
 					or ?4 = 0 and ?13 = '' and iif(?9 is null, ?2 = 'workflow_disabled_inactivity' or exists(select 1 from repository_owners where site = ?1 and number = ?5 and quiet = 1),
 						?9 <= max(coalesce((select min(r.first_whole_at) from repository_owners o join reads r on r.connection = o.connection and r.list = 'repositories ' || o.owner
-							where o.site = ?1 and o.number = ?5), ?9), coalesce((select branches_at from repositories where site = ?1 and number = ?5), 0))),
+							where o.site = ?1 and o.number = ?5), ?9), coalesce((select chosen_at from repositories where site = ?1 and number = ?5), 0))),
 					null, ?10)), ?11, ?12, ?13, nullif(?14, 0))`,
 			site, w.Reason, w.Reason.Band(), k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, up, w.Mark, w.Commit, w.Finding, w.Person, moved.id != 0)
 		return true, err

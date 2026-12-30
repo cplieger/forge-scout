@@ -185,7 +185,7 @@ func (v *View) queueStats(ctx context.Context, c httpwire.Call[none, QueueStatsQ
 	if err != nil {
 		return f, err
 	}
-	counts, err := v.Store.OpenCounts(ctx, bounds[0])
+	counts, err := v.Store.OpenCounts(ctx, 0, bounds[0])
 	if err != nil {
 		return f, err
 	}

@@ -40,14 +40,16 @@ type Verdict string
 
 // The Verdict members. VerdictNone is a commit with no checks at all.
 const (
-	VerdictUnknown   Verdict = ""
-	VerdictPassing   Verdict = "passing"
-	VerdictFailing   Verdict = "failing"
-	VerdictPending   Verdict = "pending"
-	VerdictNone      Verdict = "none"
-	VerdictNeutral   Verdict = "neutral"
-	VerdictCancelled Verdict = "cancelled"
-	VerdictSkipped   Verdict = "skipped"
+	VerdictUnknown Verdict = ""
+	VerdictPassing Verdict = "passing"
+	VerdictFailing Verdict = "failing"
+	VerdictPending Verdict = "pending"
+	VerdictNone    Verdict = "none"
+	// VerdictUnreadable is of checks that the site refuses to the token.
+	VerdictUnreadable Verdict = "unreadable"
+	VerdictNeutral    Verdict = "neutral"
+	VerdictCancelled  Verdict = "cancelled"
+	VerdictSkipped    Verdict = "skipped"
 )
 
 // Why is why the app keeps an open item. An item with none is no longer the
@@ -185,9 +187,13 @@ type Held struct {
 // Trigger is what started a run, where it matters who may start one.
 type Trigger string
 
-// The Trigger members. TriggerOther is every start of the repository itself.
+// The Trigger members. TriggerOther is a start of the repository itself that the site
+// names otherwise, or not at all.
 const (
 	TriggerOther       Trigger = "other"
+	TriggerPush        Trigger = "push"
+	TriggerSchedule    Trigger = "schedule"
+	TriggerManual      Trigger = "manual"
 	TriggerPullRequest Trigger = "pull_request"
 	TriggerMergeQueue  Trigger = "merge_queue"
 )
@@ -206,6 +212,8 @@ type Run struct {
 	Head     string
 	URL      string
 	Trigger  Trigger
+	// Number is the run's place in its repository's own counting, 0 where the site has none.
+	Number int64
 	// Verdict is VerdictPending while the run has not ended.
 	Verdict Verdict
 	// Took is how long the latest attempt ran, zero where the site does not say.
@@ -217,6 +225,10 @@ type Run struct {
 	Waiting bool
 }
 
+// Own reports a start of the repository itself, and not for a proposal or in a queue, so
+// that how it ended says how the branch stands.
+func (t Trigger) Own() bool { return t != TriggerPullRequest && t != TriggerMergeQueue }
+
 // versionTag is a branch or tag name in the form of a version: a site names
 // both alike in a run.
 var versionTag = regexp.MustCompile(`^v?\d+\.\d+\.\d+([-+.][0-9A-Za-z.+-]+)?$`)
@@ -227,12 +239,14 @@ func (r *Run) Version() bool { return versionTag.MatchString(r.Branch) }
 // WorkflowState is whether a workflow runs.
 type WorkflowState string
 
-// The WorkflowState members. WorkflowOther is one a person switched off, or
-// one in a state the site added later.
+// The WorkflowState members. WorkflowOffFork is one of a fork, which stays off until a
+// person switches it on, and WorkflowOther one in a state the site added later.
 const (
 	WorkflowOn            WorkflowState = "on"
 	WorkflowOffInactivity WorkflowState = "off_inactivity"
 	WorkflowDeleted       WorkflowState = "deleted"
+	WorkflowOffByPerson   WorkflowState = "off_by_person"
+	WorkflowOffFork       WorkflowState = "off_fork"
 	WorkflowOther         WorkflowState = "other"
 )
 

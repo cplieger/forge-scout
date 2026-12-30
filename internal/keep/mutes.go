@@ -61,7 +61,8 @@ const oneTime = `('pr_checks_failing', 'review_requested', 'changes_requested', 
 
 // settleMutes ends the mutes at site whose reason was raised anew or has been
 // gone for long. One whose reason is only away for a while stays, and so does one in
-// a repository that a person leaves out, however long. After a restore nobody can say
+// a repository, or on a finding, that a person leaves out, however long: a finding that
+// ends takes its mute along. After a restore nobody can say
 // that a reason is gone before each account at the site was read.
 func settleMutes(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time) error {
 	const waits = ` from waiting w left join items i on i.id = w.item where ` + sameLine
@@ -79,7 +80,8 @@ func settleMutes(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 	}
 	if _, err = tx.ExecContext(ctx, `update mutes as m set gone_at = iif(m.gone_at is null, ?2, null)
 		where m.site = ?1 and (m.gone_at is null) = not exists(select 1`+waits+`)
-			and not (m.gone_at is null and exists(select 1 from repositories r where r.site = m.site and r.number = m.repository and r.left_out))`, site, at.UnixMilli()); err != nil || ended == 0 {
+			and not (m.gone_at is null and exists(select 1 from repositories r where r.site = m.site and r.number = m.repository and (r.left_out or m.finding <> ''
+				and not exists(select 1 from findings f where f.site = m.site and f.repository = m.repository and f.kind || ' ' || f.id = m.finding))))`, site, at.UnixMilli()); err != nil || ended == 0 {
 		return err
 	}
 	_, err = tx.Changed(ctx, ChangedMutes)

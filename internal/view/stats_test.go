@@ -13,6 +13,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
@@ -20,6 +21,11 @@ import (
 )
 
 func utc() *time.Location { return time.UTC }
+
+// as is the caller of a view.
+func as(person int64) func(context.Context) (int64, string) {
+	return func(context.Context) (int64, string) { return person, "" }
+}
 
 func TestAZoneNobodyKnowsIsRefused(t *testing.T) {
 	paris, err := time.LoadLocation("Europe/Paris")
@@ -126,7 +132,7 @@ func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
 	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc}
 	connect := func(key, web string) *keep.Connection {
 		t.Helper()
-		c := &keep.Connection{Key: key, Kind: "github", Web: web, Shared: true}
+		c := &keep.Connection{Key: key, Kind: "github", Web: web, Owners: []string{"me"}, Shared: true}
 		if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -224,10 +230,10 @@ func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
 // TestASiteThatIsAwayStillCounts asks for two days, on the second of which only one of
 // three sites was read. One is still connected.
 func TestASiteThatIsAwayStillCounts(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc, Caller: as(7)}
 	now := time.Now().UTC()
 	for i, key := range []string{"home", "away", "gone"} {
-		c := &keep.Connection{Key: key, Kind: "github", Web: "https://" + key + ".example", Shared: true}
+		c := &keep.Connection{Key: key, Kind: "github", Web: "https://" + key + ".example", Owners: []string{"me"}, Shared: true}
 		if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -284,7 +290,7 @@ func TestHowLongWorkflowsRun(t *testing.T) {
 // long, and asks for a month.
 func TestDaysThatAreNoLongerKeptAreNotNone(t *testing.T) {
 	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc}
-	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Shared: true}
+	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	now := time.Now()
 	if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
 		t.Fatal(err)
@@ -351,7 +357,7 @@ func TestDaysThatAreNoLongerKeptAreNotNone(t *testing.T) {
 // TestWhatIsOpenByAge counts items around each border, and a finding of each kind.
 func TestWhatIsOpenByAge(t *testing.T) {
 	v := &View{
-		Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc, LeavesOut: func(_ string, it *forge.Item) bool { return it.Number == 99 },
+		Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc, Caller: as(7), LeavesOut: func(_ string, it *forge.Item) int { return it.Number / 99 },
 		Unread: func(string, *forge.Repo) bool { return false },
 	}
 	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
@@ -397,8 +403,17 @@ func TestWhatIsOpenByAge(t *testing.T) {
 		for _, s := range f.Series {
 			got = append(got, s.Key, strconv.Itoa(int(*s.Values[0])))
 		}
-		if line := strings.Join(got, " "); line != want {
-			t.Errorf("of %q: %s, want %s", of, line, want)
+		if line := strings.Join(got, " "); line != want || f.Read != nil {
+			t.Errorf("of %q: %s, read %+v, want %s", of, line, f.Read, want)
+		}
+	}
+	for why, whole := range map[string]bool{keep.LeftOut: true, forgeapi.CodeRoleRequired: false} {
+		if err := v.Store.SaveRead(t.Context(), c.ID, keep.FindingsOf(forge.FindingSecret, "app"), now, false, why); err != nil {
+			t.Fatal(err)
+		}
+		f, err := v.openStats(t.Context(), httpwire.Call[none, OpenStatsQuery, none, none]{Query: OpenStatsQuery{Counted: Counted{Days: 1}, Of: ofFindings}})
+		if err != nil || (f.Read == nil) != whole {
+			t.Errorf("with a list that is %s the chart is read %+v, %v, want whole %v", why, f.Read, err, whole)
 		}
 	}
 }

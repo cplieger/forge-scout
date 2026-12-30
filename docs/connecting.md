@@ -24,7 +24,7 @@ A GitHub App gives forge-scout the permissions below on the repositories you cho
 5. Select **Enable Device Flow**. Without it GitHub refuses the short code.
 6. Under **Webhook**, clear **Active**. forge-scout asks GitHub by itself and takes no webhooks.
 7. Under **Repository permissions**, set what the table below lists.
-8. Under **Where can this GitHub App be installed?**, select **Any account** if your repositories belong to more than one account. Otherwise keep **Only on this account**.
+8. Under **Where can this GitHub App be installed?**, select **Any account** if your repositories belong to more than one account, or if somebody else signs in with this App too. Otherwise keep **Only on this account**. A private App of an organization works for its members.
 9. Click **Create GitHub App**, and copy the **Client ID** from the App's page. You need no client secret and no private key.
 
 | Permission | Access | What forge-scout does with it |
@@ -39,10 +39,10 @@ A GitHub App gives forge-scout the permissions below on the repositories you cho
 | Merge queues | Read and write | shows a merge queue and puts a pull request on it |
 | Metadata | Read-only | lists repositories. GitHub selects it by itself |
 | Pull requests | Read and write | reads, closes, reopens and merges pull requests |
-| Secret scanning alerts | Read-only | shows that an alert is open, never the secret |
+| Secret scanning alerts | Read-only | shows that an alert is open, never the secret. GitHub shows these to administrators of the repository and to security managers alone |
 | Workflows | Read and write | merges a pull request that changes a workflow file |
 
-A permission you leave out only takes away its row. With **Read-only** in every row, forge-scout shows everything and changes nothing.
+A permission you leave out takes away what its row says, and forge-scout says what is missing. With **Read-only** in every row and without **Workflows**, which has no such choice, forge-scout shows all of this and changes nothing. You never get more than your own account may do in a repository.
 
 ### Install it and sign in
 
@@ -74,7 +74,7 @@ With a token, create a personal access token with the scope `api`. The scope `re
 
 ## Gitea and Forgejo
 
-These two offer no sign-in with a short code. Create an access token in your account's settings, under **Applications**, with these permissions:
+forge-scout signs in here with an access token. Create one in your account's settings, under **Applications**, with these permissions:
 
 | Permission | Access |
 | --- | --- |

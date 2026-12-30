@@ -85,8 +85,11 @@ func TestHowManyThingsWait(t *testing.T) {
 func TestWhatOfALeftOutRepositoryIsNotShown(t *testing.T) {
 	v := &View{
 		Unread: func(_ string, r *forge.Repo) bool { return r.Path == "me/quiet" },
-		LeavesOut: func(_ string, it *forge.Item) bool {
-			return it.Kind == forge.KindIssue && it.Author == "her" && len(it.Labels) == 1
+		LeavesOut: func(_ string, it *forge.Item) int {
+			if it.Kind == forge.KindIssue && it.Author == "her" && len(it.Labels) == 1 {
+				return 1
+			}
+			return 0
 		},
 	}
 	for name, tc := range map[string]struct {

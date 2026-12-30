@@ -176,7 +176,7 @@ func TestATrainOfStrangers(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := keep.New(storetest.DB(t, keep.Part))
-	conn := &keep.Connection{Key: "home", Kind: "gitlab", Web: f.WebURL(), Shared: true}
+	conn := &keep.Connection{Key: "home", Kind: "gitlab", Web: f.WebURL(), Owners: []string{"me"}, Shared: true}
 	if err := s.SaveConnection(t.Context(), conn, 0); err != nil {
 		t.Fatal(err)
 	}
@@ -199,7 +199,7 @@ func TestATrainOfStrangers(t *testing.T) {
 func TestAQueueOfTwoConnections(t *testing.T) {
 	f, a := home(t)
 	a.Queues = mergequeue.Source{}
-	conn := &keep.Connection{Key: "work", Kind: "github", Web: "https://github.com", Shared: true}
+	conn := &keep.Connection{Key: "work", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	if err := a.Store.SaveConnection(t.Context(), conn, 0); err != nil {
 		t.Fatal(err)
 	}

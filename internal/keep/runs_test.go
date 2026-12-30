@@ -37,9 +37,10 @@ func TestRunsComeBackAsTheyWereSaved(t *testing.T) {
 	app(t, s, site, first)
 	const pass, pending = forge.VerdictPassing, forge.VerdictPending
 	all := []forge.Run{
-		ran(1, "main", pass, forge.TriggerOther), ran(2, "v1.2.3", pending, forge.TriggerOther), ran(3, "next", pass, forge.TriggerOther),
+		ran(1, "main", pass, forge.TriggerPush), ran(2, "v1.2.3", pending, forge.TriggerSchedule), ran(3, "next", pass, forge.TriggerManual),
 		ran(4, "main", pending, forge.TriggerPullRequest),
 	}
+	all[0].Number, all[0].Took = 1060, 90*time.Second
 	saved := func(asked time.Time, runs ...forge.Run) int64 {
 		t.Helper()
 		n, err := s.SaveRuns(t.Context(), site, asked, runs)

@@ -2,7 +2,6 @@ package poll
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -41,14 +40,18 @@ func (c *Connection) ReadFindings(ctx context.Context, told *Told) error {
 	if c.Findings == nil {
 		return nil
 	}
+	repos, err := c.Store.Repositories(ctx, c.ID)
+	if err == nil && c.NoFindings != nil {
+		err = forgetFindings(ctx, c.Store, c.Site, c.ID, repos, c.NoFindings) // a fork can be new
+	}
+	if err != nil {
+		return err
+	}
 	reads, err := c.Store.Reads(ctx, c.ID)
 	if err != nil {
 		return err
 	}
-	asks, err := c.findingsAsks(ctx, reads)
-	if err != nil {
-		return err
-	}
+	asks := c.findingsAsks(repos, reads)
 	var lacking []lackingFinding
 	for i, l := range c.Findings.List(ctx, c.Reader, asks) {
 		a := asks[i]
@@ -135,35 +138,36 @@ func before(reads map[string]keep.Read, a *sites.FindingsAsk) func(*forge.Findin
 	}
 	known := !list.FirstWhole.IsZero() || list.Cut == sites.NotProven
 	return func(f *forge.Finding) bool {
-		return !known && (kind.IsZero() || !f.Created.After(since))
+		return list.Cut == keep.LeftOut || !known && (kind.IsZero() || !f.Created.After(since))
 	}
 }
 
-// findingsAsks are the lists to ask for. It forgets what was read of a repository whose
-// findings nobody wants to know of any more.
-func (c *Connection) findingsAsks(ctx context.Context, reads map[string]keep.Read) ([]sites.FindingsAsk, error) {
-	repos, err := c.Store.Repositories(ctx, c.ID)
-	if err != nil {
-		return nil, err
-	}
+// findingsAsks are the lists to ask for.
+func (c *Connection) findingsAsks(repos []forge.Repo, reads map[string]keep.Read) []sites.FindingsAsk {
 	kinds := c.Findings.Kinds(c.Reader.Client())
 	var asks []sites.FindingsAsk
 	for i := range repos {
-		if repos[i].Unread() {
+		if repos[i].Unread() || c.NoFindings != nil && c.NoFindings(&repos[i]) {
 			continue
 		}
-		of := make([]sites.FindingsAsk, len(kinds))
-		for k, kind := range kinds {
-			of[k] = sites.FindingsAsk{Repo: repos[i], Kind: kind}
-		}
-		last := func(a sites.FindingsAsk) keep.Read { return reads[keep.FindingsOf(a.Kind, a.Repo.Ref)] }
-		if c.NoFindings == nil || !c.NoFindings(&repos[i]) {
-			asks = append(asks, slices.DeleteFunc(of, func(a sites.FindingsAsk) bool {
-				return time.Since(last(a).Asked) < refusedFor && slices.Contains(refusals, last(a).Cut)
-			})...)
-		} else if slices.ContainsFunc(of, func(a sites.FindingsAsk) bool { return !last(a).Asked.IsZero() }) {
-			err = errors.Join(err, c.Store.ForgetFindings(ctx, c.Site, c.ID, &repos[i]))
+		for _, kind := range kinds {
+			last := reads[keep.FindingsOf(kind, repos[i].Ref)]
+			if time.Since(last.Asked) >= refusedFor || !slices.Contains(refusals, last.Cut) {
+				asks = append(asks, sites.FindingsAsk{Repo: repos[i], Kind: kind})
+			}
 		}
 	}
-	return inAnyOrder(asks), err
+	return inAnyOrder(asks)
+}
+
+// forgetFindings forgets what connection has read of the findings of those of repos that
+// skip names, which nobody wants to know of.
+func forgetFindings(ctx context.Context, s *keep.Store, site, connection int64, repos []forge.Repo, skip func(*forge.Repo) bool) error {
+	reads, err := s.Reads(ctx, connection)
+	for i := range repos {
+		if err == nil && skip(&repos[i]) && slices.ContainsFunc(keep.ListsOfFindings(repos[i].Ref), func(list string) bool { r, read := reads[list]; return read && r.Cut != keep.LeftOut }) {
+			err = s.ForgetFindings(ctx, site, &repos[i])
+		}
+	}
+	return err
 }

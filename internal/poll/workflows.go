@@ -104,5 +104,5 @@ func quietOnes(all []forge.Workflow, judging []forge.Run, repos []forge.Repo) []
 
 // judged reports a run that passed or failed on one of branches or for a version.
 func judged(r *forge.Run, branches ...string) bool {
-	return r.Trigger == forge.TriggerOther && (slices.Contains(branches, r.Branch) || r.Version()) && (r.Verdict == forge.VerdictPassing || r.Verdict == forge.VerdictFailing)
+	return r.Trigger.Own() && (slices.Contains(branches, r.Branch) || r.Version()) && (r.Verdict == forge.VerdictPassing || r.Verdict == forge.VerdictFailing)
 }

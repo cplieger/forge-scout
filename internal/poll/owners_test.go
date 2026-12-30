@@ -1,14 +1,18 @@
 package poll_test
 
 import (
+	"context"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/modules/findings"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/forgeapi/v3/gitlab/gitlabtest"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 // nameOwners has the connection of c name owners.
@@ -63,5 +67,85 @@ func TestAnOldPullRequestOfAnOwnerNamedAgain(t *testing.T) {
 		if n := news(t, c); len(n) > 0 || (len(open) > 0) != (owners != nil) {
 			t.Errorf("step %d: open is %v and new %v, want the old pull request while its owner is named, and never as news", step, open, n)
 		}
+	}
+}
+
+// TestWhatARuleHidIsNoNews leaves a repository out, and then its findings alone, after an
+// issue, a failure and a finding came up there, and takes each rule back.
+func TestWhatARuleHidIsNoNews(t *testing.T) {
+	f, c := home(t)
+	c.Findings = findings.Source{}
+	now := time.Now()
+	minute := 0
+	round := func(what string, want int, news bool) {
+		t.Helper()
+		minute++
+		var told poll.Told
+		for _, err := range []error{c.Repositories(t.Context(), &told), c.Items(t.Context(), &told), c.ReadFindings(t.Context(), &told), c.Runs(t.Context(), now, false, &told)} {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+		site := poll.Site{Store: c.Store, ID: c.Site, Accounts: []poll.Account{{Login: "Me", Shared: true}}}
+		if _, _, err := site.Judge(t.Context(), now.Add(time.Duration(minute)*time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		all := waiting(t, c.Store)
+		if len(all) != want {
+			t.Fatalf("%s %d wait, want %d: %+v", what, len(all), want, all)
+		}
+		for i := range all {
+			if all[i].Up.IsZero() == news {
+				t.Errorf("%s %s came up at %v, want it to be news: %v", what, all[i].Reason, all[i].Up, news)
+			}
+		}
+	}
+	round("at first", 0, false)
+	// A site tells times in whole seconds, so the first reading was a while ago.
+	if err := c.Store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update reads set first_whole_at = first_whole_at - 5000`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	created := time.Now()
+	f.Issues.Add("me/app", &githubtest.Issue{Number: 2, ID: 2, Title: "hers", Author: "her", AuthorType: "User", State: "open", CreatedAt: created, UpdatedAt: created})
+	workflowRun(f, 1, created, "completed", "failure")
+	f.Security.Add("me/app", githubtest.AlertCode, map[string]any{
+		"number": 1, "state": "open", "created_at": created.Format(time.RFC3339), "html_url": "https://github.com/me/app/security/1", "tool": map[string]any{"name": "CodeQL"},
+		"rule": map[string]any{"id": "go/path", "severity": "error", "security_severity_level": "critical"},
+	})
+	round("when they come up", 3, true)
+	c.Unread = func(*forge.Repo) bool { return true }
+	round("with the repository left out", 0, false)
+	c.Unread = nil
+	round("without that rule", 3, false)
+	c.NoFindings = func(*forge.Repo) bool { return true }
+	round("with its findings left out", 2, false)
+	c.NoFindings = nil
+	round("without a rule", 3, false)
+}
+
+// TestDaysWithoutAReadingAreMadeUpFor has nothing read for 20 days.
+func TestDaysWithoutAReadingAreMadeUpFor(t *testing.T) {
+	f, c := home(t)
+	now := time.Now()
+	ago := func(days int) time.Time { return now.AddDate(0, 0, -days) }
+	workflowRun(f, 1, ago(21), "completed", "success")
+	var told poll.Told
+	if err := c.Repositories(t.Context(), &told); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Runs(t.Context(), ago(20), true, &told); err != nil {
+		t.Fatal(err)
+	}
+	workflowRun(f, 2, ago(15), "completed", "failure")
+	workflowRun(f, 3, ago(2), "completed", "success")
+	if err := c.Runs(t.Context(), now, true, &told); err != nil {
+		t.Fatal(err)
+	}
+	runs, err := c.Store.Runs(t.Context())
+	if err != nil || len(runs) != 3 {
+		t.Errorf("the runs = %+v, %v, want all three", runs, err)
 	}
 }

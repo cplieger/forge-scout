@@ -571,10 +571,14 @@ func TestARuleOnFindings(t *testing.T) {
 		t.Fatalf("the rule = %d %s", a.status, a.body)
 	}
 	found("with the rule", 0)
-	a := p.call(t, http.MethodGet, "http://"+p.ops+"/metrics", "", nil)
 	for _, series := range []string{`site_requests_total{connection="home",operation="ListRepos",pool="graphql"}`, `site_allowance_limit{connection="home",pool="core"}`, `reading_last_duration_seconds{connection="home"}`} {
-		if _, value, ok := strings.Cut(a.body, "\nforge_scout_"+series+" "); !ok || strings.HasPrefix(value, "0\n") {
-			t.Errorf("the metrics have no number for %s", series)
+		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+			a := p.call(t, http.MethodGet, "http://"+p.ops+"/metrics", "", nil)
+			if _, value, ok := strings.Cut(a.body, "\nforge_scout_"+series+" "); ok && !strings.HasPrefix(value, "0\n") {
+				break
+			} else if time.Now().After(deadline) {
+				t.Fatalf("the metrics have no number for %s", series)
+			}
 		}
 	}
 }

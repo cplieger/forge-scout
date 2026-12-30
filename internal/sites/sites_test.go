@@ -146,13 +146,13 @@ func TestGitHubRepositoriesAndRuns(t *testing.T) {
 	got := map[int64][3]string{}
 	for _, run := range runs {
 		got[run.ID] = [3]string{string(run.Verdict), string(run.Trigger), run.Branch}
-		if run.RepoID != 11 || run.Workflow != ".github/workflows/ci.yaml" || run.Started.IsZero() || run.Waiting != (run.ID == 6) {
+		if run.RepoID != 11 || run.Workflow != ".github/workflows/ci.yaml" || run.Started.IsZero() || run.Number != run.ID || run.Waiting != (run.ID == 6) {
 			t.Errorf("run %d = %+v", run.ID, run)
 		}
 	}
 	want := map[int64][3]string{
-		2: {"failing", "other", "main"}, 3: {"failing", "pull_request", "main"}, 4: {"cancelled", "other", "main"},
-		5: {"pending", "other", "v1.2.3"}, 6: {"pending", "other", "main"},
+		2: {"failing", "push", "main"}, 3: {"failing", "pull_request", "main"}, 4: {"cancelled", "push", "main"},
+		5: {"pending", "push", "v1.2.3"}, 6: {"pending", "manual", "main"},
 	}
 	if len(got) != len(want) {
 		t.Errorf("Runs = %v, want those since the day began: %v", got, want)

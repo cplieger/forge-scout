@@ -180,6 +180,7 @@ CREATE TABLE mutes(
 ) strict;
 CREATE TABLE open_counts(
   site       integer not null references sites on delete cascade,
+  person     integer not null,
   counted_at integer not null,
   pulls      integer not null,
   issues     integer not null,
@@ -196,7 +197,7 @@ CREATE TABLE open_counts(
   low        integer not null,
   info       integer not null,
   unknown    integer not null,
-  primary key(site, counted_at)
+  primary key(site, person, counted_at)
 ) strict, without rowid;
 CREATE TABLE queue_departures(
   id         integer primary key autoincrement,
@@ -246,7 +247,7 @@ CREATE TABLE repositories(
   path           text    not null,
   default_branch text    not null,
   branches       text    not null,
-  branches_at    integer,
+  chosen_at      integer,
   methods        text    not null,
   url            text    not null,
   archived       integer not null check(archived in (0, 1)),
@@ -279,17 +280,19 @@ CREATE TABLE runs(
   site       integer not null,
   repository integer not null,
   id         integer not null,
+  number     integer not null,
   workflow   text    not null,
   name       text    not null,
   branch     text    not null,
   head       text    not null,
   url        text    not null,
-  started_by text    not null check(started_by in ('other', 'pull_request', 'merge_queue')),
+  started_by text    not null check(started_by in ('other', 'push', 'schedule', 'manual', 'pull_request', 'merge_queue')),
   verdict    text    not null,
   waiting    integer not null check(waiting in (0, 1)),
   version    integer not null check(version in (0, 1)),
   created_at integer,
   started_at integer,
+  took_ms    integer,
   judged     text    not null check(judged in ('', 'passing', 'failing')),
   judged_at  integer,
   asked_at   integer not null,
@@ -355,7 +358,7 @@ CREATE TABLE workflows(
   path       text    not null,
   name       text    not null,
   url        text    not null,
-  state      text    not null check(state in ('on', 'off_inactivity', 'deleted', 'other')),
+  state      text    not null check(state in ('on', 'off_inactivity', 'off_by_person', 'off_fork', 'deleted', 'other')),
   primary key(site, repository, id),
   foreign key(site, repository) references repositories on delete cascade
 ) strict, without rowid;

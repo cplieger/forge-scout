@@ -4393,7 +4393,7 @@ The runs and what is open, day by day, as charts take them.
 
 Count what is open day by day
 
-A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, without what a rule leaves out and what is muted. of tells one kind apart instead\: pulls and issues by how long ago each was made, findings by how bad they are. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, or in the time zone of the settings, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.
+A chart of the open pull requests, the open issues and what waits, each as it was at the end of a day, as the lists have it for whoever asks, without what a rule leaves out and what is muted. of tells one kind apart instead\: pulls and issues by how long ago each was made, findings by how bad they are, where read says not\_readable if a site does not show them to an account. A site that cannot be read keeps its last count, and a day on which forge-scout did not run is a gap. A day begins at midnight in zone, or in the time zone of the settings, and the last one is today, which is not over yet. What is counted is kept for as many days as the settings say, 90 at first.
 
 Access\: an API key with scope `view`
 
@@ -5926,6 +5926,7 @@ Members of Item
 | `kept` | [`Kept`](#shape-kept) | yes | |
 | `labels` | array of string or null | yes | `0` to `1000` items |
 | `left_out` | boolean | no | |
+| `left_out_by` | integer | no | `0` to `1099511627776` |
 | `not_seen_since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `number` | integer | yes | `0` to `1099511627776` |
 | `reasons` | array of [`Reason`](#shape-reason) or null | yes | `0` to `20` items |
@@ -6631,6 +6632,7 @@ Members of Pull
 | `kept` | [`Kept`](#shape-kept) | yes | |
 | `labels` | array of string or null | yes | `0` to `1000` items |
 | `left_out` | boolean | no | |
+| `left_out_by` | integer | no | `0` to `1099511627776` |
 | `left_queue_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `mergeable` | [`Known`](#shape-known) | yes | |
 | `not_seen_since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
@@ -6732,6 +6734,7 @@ Members of Reading
 | `forks_findings` | boolean | yes | |
 | `idle_days` | integer | yes | `1` to `365` |
 | `leave_out_forks` | boolean | yes | |
+| `private_findings` | boolean | yes | |
 | `robots` | array of string or null | yes | `0` to `100` items |
 
 ### Shape `ReadingInput`
@@ -6747,6 +6750,7 @@ Members of ReadingInput
 | `forks_findings` | boolean | yes | |
 | `idle_days` | integer | yes | `1` to `365` |
 | `leave_out_forks` | boolean | yes | |
+| `private_findings` | boolean | yes | |
 | `robots` | array of string or null | yes | `0` to `100` items |
 
 ### Shape `Reason`
@@ -6885,7 +6889,7 @@ Members of Restore
 
 ### Shape `Result`
 
-Type\: one of `"passing"`, `"failing"`, `"pending"`, `"none"`, `"neutral"`, `"cancelled"`, `"skipped"`, `"unknown"`
+Type\: one of `"passing"`, `"failing"`, `"pending"`, `"none"`, `"unreadable"`, `"neutral"`, `"cancelled"`, `"skipped"`, `"unknown"`
 
 ### Shape `Rule`
 
@@ -6942,12 +6946,14 @@ Members of Run
 | `head` | string | yes | at most `4096` bytes |
 | `id` | string | yes | `1` to `400` bytes |
 | `name` | string | yes | at most `4096` bytes |
+| `number` | integer | no | `0` to `1099511627776` |
 | `repaired` | boolean | yes | |
 | `repository` | string | yes | at most `4096` bytes |
 | `result` | [`Result`](#shape-result) | yes | |
 | `site` | string | yes | at most `4096` bytes |
 | `started_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `started_by` | [`Trigger`](#shape-trigger) | yes | |
+| `took_ms` | integer | no | `0` to `1099511627776` |
 | `url` | string | yes | at most `4096` bytes |
 | `waiting` | boolean | yes | |
 | `workflow` | string | yes | at most `4096` bytes |
@@ -7252,7 +7258,7 @@ Members of SupportEntry
 
 ### Shape `Switch`
 
-Type\: one of `"on"`, `"off_inactivity"`, `"deleted"`, `"other"`
+Type\: one of `"on"`, `"off_inactivity"`, `"off_by_person"`, `"off_fork"`, `"deleted"`, `"other"`
 
 ### Shape `TargetKind`
 
@@ -7296,7 +7302,7 @@ Members of TokenResult
 
 ### Shape `Trigger`
 
-Type\: one of `"other"`, `"pull_request"`, `"merge_queue"`
+Type\: one of `"push"`, `"pull_request"`, `"merge_queue"`, `"schedule"`, `"manual"`, `"other"`
 
 ### Shape `Trouble`
 
@@ -7484,6 +7490,7 @@ Members of Workflow
 | --- | --- | --- | --- |
 | `failing` | boolean | yes | |
 | `failing_since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `failures` | integer | no | `0` to `1099511627776` |
 | `id` | string | yes | `1` to `400` bytes |
 | `last_result` | [`Result`](#shape-result) | yes | |
 | `last_run_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |

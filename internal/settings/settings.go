@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"reflect"
 	"regexp"
+	"regexp/syntax"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -38,8 +39,7 @@ func (TimeZone) Bytes() (lo, hi int) { return 1, 64 }
 
 // General is what every part of forge-scout goes by.
 type General struct {
-	// TimeZone is where a day begins at midnight: for the statistics, and for the hour of
-	// the nightly backup. The log is in UTC.
+	// TimeZone is where a day of the statistics begins at midnight. The log is in UTC.
 	TimeZone TimeZone `json:"time_zone"`
 }
 
@@ -80,6 +80,8 @@ type Reading struct {
 	// ForksFindings reads the security findings of forks too: GitHub reports what is
 	// wrong in the code a fork copied as the fork's own.
 	ForksFindings bool `json:"forks_findings"`
+	// PrivateFindings reads those of private repositories too.
+	PrivateFindings bool `json:"private_findings"`
 	// Robots are accounts that count as robots although their site does not say so.
 	Robots Texts `json:"robots"`
 	// Branches are those on which a failed workflow counts beside the default one of
@@ -232,7 +234,9 @@ type Settings struct {
 func New() (*Settings, error) {
 	s := &Settings{
 		general: &settings.Section[General]{Name: "general", Default: func() General { return General{TimeZone: "UTC"} }, Check: checkGeneral},
-		reading: &settings.Section[Reading]{Name: "reading", Default: func() Reading { return Reading{EveryMinutes: 2, IdleDays: 30, Robots: Texts{}, Branches: Branches{}} }, Check: checkReading},
+		reading: &settings.Section[Reading]{Name: "reading", Default: func() Reading {
+			return Reading{EveryMinutes: 2, IdleDays: 30, PrivateFindings: true, Robots: Texts{}, Branches: Branches{}}
+		}, Check: checkReading},
 		leftOut: &settings.Section[LeftOut]{Name: "left_out", Default: func() LeftOut { return LeftOut{Rules: Rules{}} }, Check: checkLeftOut},
 		log:     &settings.Section[Log]{Name: "log", Default: func() Log { return Log{Level: "info"} }, Local: true},
 		space:   &settings.Section[Space]{Name: "store", Default: func() Space { return Space{MaxMiB: 512} }},
@@ -323,8 +327,25 @@ func webAddress(t Text) bool {
 	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
+// maxSteps is how long the program of a title may be: one that counts to a thousand over
+// and over takes a second for each title it is held against.
+const maxSteps = 2000
+
 // pattern is a rule's title.
-func pattern(title Text) (*regexp.Regexp, error) { return regexp.Compile("(?i)" + string(title)) }
+func pattern(title Text) (*regexp.Regexp, error) {
+	parsed, err := syntax.Parse("(?i)"+string(title), syntax.Perl)
+	if err != nil {
+		return nil, err
+	}
+	program, err := syntax.Compile(parsed.Simplify())
+	if err != nil {
+		return nil, err
+	}
+	if len(program.Inst) > maxSteps {
+		return nil, fmt.Errorf("settings: a title of %d steps, more than %d", len(program.Inst), maxSteps)
+	}
+	return regexp.Compile("(?i)" + string(title))
+}
 
 // compiled is v with the titles of its rules. One that is no expression fits nothing.
 func (v *Values) compiled() *Values {
@@ -463,17 +484,18 @@ func (v *Values) Repository(site string, r *forge.Repo) bool {
 
 // NoFindings reports a repository at site whose findings nobody wants to read.
 func (v *Values) NoFindings(site string, r *forge.Repo) bool {
-	return r.Fork && !v.Reading.ForksFindings || slices.ContainsFunc(v.LeftOut.Rules, func(rule Rule) bool { return rule.Kind == Finding && rule.of(site, r.Path) })
+	return r.Fork && !v.Reading.ForksFindings || r.Private && !v.Reading.PrivateFindings || slices.ContainsFunc(v.LeftOut.Rules, func(rule Rule) bool { return rule.Kind == Finding && rule.of(site, r.Path) })
 }
 
-// Item reports an item at site that a rule leaves out.
-func (v *Values) Item(site string, it *forge.Item) bool {
+// Item is the number of the first rule that leaves out an item at site, counted from 1, and
+// 0 where none does.
+func (v *Values) Item(site string, it *forge.Item) int {
 	for i := range v.LeftOut.Rules {
 		if r := &v.LeftOut.Rules[i]; r.of(site, it.Repo) && r.takes(it) && (r.Title == "" || v.titles[i] != nil && v.titles[i].MatchString(it.Title)) {
-			return true
+			return i + 1
 		}
 	}
-	return false
+	return 0
 }
 
 // of reports a repository that fits the rule's.

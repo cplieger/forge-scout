@@ -36,9 +36,9 @@ type View struct {
 	// Caller is the person behind a request, or whose key it carries, and
 	// their name.
 	Caller func(ctx context.Context) (id int64, name string)
-	// LeavesOut reports an item, at the site with this web address, that a rule of the
-	// settings leaves out.
-	LeavesOut func(site string, it *forge.Item) bool
+	// LeavesOut is the number of the first rule of the settings that leaves out an item at
+	// the site with this web address, counted from 1, and 0 where none does.
+	LeavesOut func(site string, it *forge.Item) int
 	// Unread reports a repository there that a person does not want to read.
 	Unread func(site string, r *forge.Repo) bool
 	// Offers are what the site of a connection has, and false until it has said so.
@@ -201,7 +201,7 @@ func (v *View) leavesOut(n *keep.Need) bool {
 	if n.Item.Number == 0 {
 		return v.Unread(n.Web, &forge.Repo{Path: n.Repo})
 	}
-	return v.LeavesOut(n.Web, &forge.Item{Kind: n.Item.Kind, Repo: n.Repo, Author: n.Author, Robot: n.Robot, Labels: n.Labels, Title: n.Title, Draft: n.Draft})
+	return v.LeavesOut(n.Web, &forge.Item{Kind: n.Item.Kind, Repo: n.Repo, Author: n.Author, Robot: n.Robot, Labels: n.Labels, Title: n.Title, Draft: n.Draft}) != 0
 }
 
 // thing names what a reason is of.

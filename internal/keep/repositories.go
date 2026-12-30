@@ -67,6 +67,9 @@ func scanRepository(r *sql.Rows, more ...any) (v forge.Repo, err error) {
 // repositories' runs show is not news.
 func (s *Store) SaveRepositories(ctx context.Context, site, connection int64, owner string, asked time.Time, read []forge.Repo) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		if named, err := named(ctx, tx, connection); err != nil || !named(owner) {
+			return err // somebody took the owner off while the site answered
+		}
 		known, err := repositories(ctx, tx, connection)
 		if err != nil {
 			return err
@@ -78,6 +81,17 @@ func (s *Store) SaveRepositories(ctx context.Context, site, connection int64, ow
 		_, err = tx.Changed(ctx, ChangedRepositories)
 		return err
 	})
+}
+
+// named says of an owner whether connection still names them.
+func named(ctx context.Context, tx *sqlitestore.Tx, connection int64) (func(owner string) bool, error) {
+	owners, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (o string, err error) {
+		err = r.Scan(&o)
+		return o, err
+	}, `select owner from connection_owners where connection = ?`, connection)
+	return func(owner string) bool {
+		return slices.ContainsFunc(owners, func(o string) bool { return strings.EqualFold(o, owner) })
+	}, err
 }
 
 // DropRepositories ends gone for connection, and what was kept of the lists of
@@ -130,10 +144,12 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 		sql  string
 		args []any
 	}{
+		// What was there while nobody wanted to read it is no news.
+		{`update findings set quiet = 1 where site = ?1 and repository = ?2 and ?3 = 0 and exists(select 1 from repositories where site = ?1 and number = ?2 and left_out = 1)`, []any{site, r.ForgeID, r.LeftOut}},
 		{
 			`insert into repositories(site, number, ref, path, default_branch, branches, methods, url, archived, left_out, fork, private, asked_at) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict(site, number) do update set ref = excluded.ref, path = excluded.path, default_branch = excluded.default_branch, methods = excluded.methods, url = excluded.url,
-				branches = excluded.branches, branches_at = iif(branches = excluded.branches, branches_at, excluded.asked_at),
+				branches = excluded.branches, chosen_at = iif(branches = excluded.branches and (left_out = 0 or excluded.left_out = 1), chosen_at, excluded.asked_at),
 				archived = excluded.archived, left_out = excluded.left_out, fork = excluded.fork, private = excluded.private, asked_at = excluded.asked_at
 			where excluded.asked_at >= asked_at`,
 			[]any{site, r.ForgeID, r.Ref, r.Path, r.DefaultBranch, r.Branches, r.Methods, r.URL, r.Archived, r.LeftOut, r.Fork, r.Private, asked.UnixMilli()},
@@ -157,7 +173,8 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 }
 
 // NameBranches keeps the branches that a person names by the path of a repository, from
-// at on, for the repositories the store has. Those that come later bring theirs.
+// at on, for the repositories the store has. Those that come later bring theirs. What was
+// there before a person chose to read it is no news.
 func (s *Store) NameBranches(ctx context.Context, named func(path string) []string, at time.Time) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		type row struct {
@@ -173,7 +190,7 @@ func (s *Store) NameBranches(ctx context.Context, named func(path string) []stri
 		for i := range all {
 			v := &all[i]
 			if now := strings.Join(named(v.path), "\n"); now != v.branches {
-				if err := exec(ctx, tx, `update repositories set branches = ?, branches_at = ? where site = ? and number = ?`, now, at.UnixMilli(), v.site, v.number); err != nil {
+				if err := exec(ctx, tx, `update repositories set branches = ?, chosen_at = ? where site = ? and number = ?`, now, at.UnixMilli(), v.site, v.number); err != nil {
 					return err
 				}
 			}
@@ -186,7 +203,7 @@ func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 	if _, err := tx.ExecContext(ctx, `delete from repository_owners where connection = ? and number = ?`, connection, r.ForgeID); err != nil {
 		return err
 	}
-	lists := append(findingsOf(r.Ref), RunsOf(r.Ref), WorkflowsOf(r.Ref), RepositorysList(forge.KindPullRequest, r.Ref), RepositorysList(forge.KindIssue, r.Ref))
+	lists := append(ListsOfFindings(r.Ref), RunsOf(r.Ref), WorkflowsOf(r.Ref), RepositorysList(forge.KindPullRequest, r.Ref), RepositorysList(forge.KindIssue, r.Ref))
 	if err := dropReads(ctx, tx, connection, lists...); err != nil {
 		return err
 	}

@@ -92,7 +92,7 @@ func linesOf(runs []forge.Run, branches map[int64][]string) map[lineKey][]*forge
 	for _, r := range newestAttempts(runs) {
 		// A pull request's run tests a proposal, whatever its branch is called,
 		// so a stranger's fork never judges here.
-		if r.Trigger != forge.TriggerOther {
+		if !r.Trigger.Own() {
 			continue
 		}
 		if slices.Contains(branches[r.RepoID], r.Branch) || r.Version() {

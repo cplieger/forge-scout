@@ -153,3 +153,35 @@ func TestAWorkflowIsJudgedByItsOwnRuns(t *testing.T) {
 		}
 	}
 }
+
+// TestHowManyRunsFailedInARow has a workflow fail twice since it last passed, beside runs
+// that say nothing of the default branch.
+func TestHowManyRunsFailedInARow(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	const fails = forge.VerdictFailing
+	runs := []forge.Run{
+		ran(1, "main", fails, forge.TriggerPush), ran(2, "main", forge.VerdictPassing, forge.TriggerPush), ran(3, "main", fails, forge.TriggerPush), ran(4, "main", forge.VerdictCancelled, forge.TriggerPush),
+		ran(5, "main", fails, forge.TriggerSchedule), ran(6, "main", fails, forge.TriggerPullRequest), ran(7, "next", fails, forge.TriggerPush),
+	}
+	for i := range runs {
+		runs[i].Started = at(i + 1)
+	}
+	if _, err := s.SaveRuns(t.Context(), site, at(9), runs); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SaveWorkflows(t.Context(), site, 11, at(9), []forge.Workflow{{RepoID: 11, ID: 5, Path: runs[0].Workflow, Name: "Checks", State: forge.WorkflowOn}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, step := range []struct {
+		waits []needs.Waiting
+		want  int
+	}{{nil, 0}, {[]needs.Waiting{{Reason: needs.WorkflowFailing, RepoID: 11, Workflow: runs[0].Workflow, Branch: "main", Run: 5, Since: at(3), Mark: "5"}}, 2}} {
+		if _, _, err := s.Judge(t.Context(), site, at(9), func(*keep.Stand) []needs.Waiting { return step.waits }); err != nil {
+			t.Fatal(err)
+		}
+		if all, err := s.AllWorkflows(t.Context()); err != nil || len(all) != 1 || all[0].Failures != step.want {
+			t.Errorf("the workflow = %+v, %v, want %d failures", all, err, step.want)
+		}
+	}
+}

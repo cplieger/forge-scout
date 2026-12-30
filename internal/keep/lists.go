@@ -110,25 +110,34 @@ type ListedWorkflow struct {
 	LastAt  time.Time
 	LastURL string
 	Last    forge.Verdict
+	// Failures is how many of its runs there have failed since then.
+	Failures int
 	At
 	forge.Workflow
 }
+
+// What a workflow w of a repository p has on its default branch: a run n of its own, and a
+// reason a that it fails.
+const (
+	onDefault  = `n.site = w.site and n.repository = w.repository and n.workflow = w.path and n.branch = p.default_branch and n.started_by not in ('pull_request', 'merge_queue')`
+	failsThere = `a.site = w.site and a.item is null and a.repository = w.repository and a.workflow = w.path and a.branch = p.default_branch and a.head = '' and a.finding = '' and a.reason = 'workflow_failing'`
+)
 
 // AllWorkflows are the workflows of every site.
 func (s *Store) AllWorkflows(ctx context.Context) ([]ListedWorkflow, error) {
 	return read(ctx, s, func(r *sql.Rows) (v ListedWorkflow, err error) {
 		var failing, last sql.NullInt64
-		v.Workflow, err = scanWorkflow(r, &v.Site, &v.Web, &v.Repo, &failing, &last, &v.LastURL, &v.Last)
+		v.Workflow, err = scanWorkflow(r, &v.Site, &v.Web, &v.Repo, &failing, &last, &v.LastURL, &v.Last, &v.Failures)
 		v.Failing, v.LastAt = timeOf(failing), timeOf(last)
 		return v, err
 	}, `select w.repository, w.id, w.path, w.name, w.url, w.state, o.since_at, w.site, s.web, p.path,
-			(select coalesce(a.since_at, 0) from waiting a where a.site = w.site and a.item is null and a.repository = w.repository and a.workflow = w.path
-				and a.branch = p.default_branch and a.head = '' and a.finding = '' and a.reason = 'workflow_failing'),
-			coalesce(r.started_at, r.created_at), coalesce(r.url, ''), coalesce(r.verdict, '')
+			(select coalesce(a.since_at, 0) from waiting a where `+failsThere+`),
+			coalesce(r.started_at, r.created_at), coalesce(r.url, ''), coalesce(r.verdict, ''),
+			(select count(*) from runs n join waiting a on `+failsThere+` where `+onDefault+` and n.verdict = 'failing' and coalesce(n.started_at, n.created_at, 0) >= coalesce(a.since_at, 0))
 		from workflows w join sites s on s.id = w.site join repositories p on p.site = w.site and p.number = w.repository
 			left join workflow_off_since o on o.site = w.site and o.repository = w.repository and o.workflow = w.id
 			left join runs r on r.site = w.site and r.repository = w.repository and r.id = (select n.id from runs n
-				where n.site = w.site and n.repository = w.repository and n.workflow = w.path and n.branch = p.default_branch and n.started_by = 'other'
+				where `+onDefault+`
 				order by n.started_at desc, n.id desc limit 1)
 		where not p.archived and not p.left_out`)
 }

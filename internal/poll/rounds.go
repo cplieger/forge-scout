@@ -268,12 +268,19 @@ func (r *Rounds) Refresh(connection int64) (n int) {
 // Rejudge says anew what waits at every site, from what is stored and what a person has
 // chosen since.
 func (r *Rounds) Rejudge(ctx context.Context) {
+	choices := r.c.Choices()
 	var named error
-	if by := r.c.Choices().Branches; by != nil {
-		named = r.c.Store.NameBranches(ctx, by, time.Now())
+	if choices.Branches != nil {
+		named = r.c.Store.NameBranches(ctx, choices.Branches, time.Now())
 	}
 	all, err := r.c.Store.Connections(ctx)
 	err = errors.Join(named, err)
+	for i := range all {
+		if skip := at(all[i].Web, choices.NoFindings); skip != nil {
+			repos, failed := r.c.Store.Repositories(ctx, all[i].ID)
+			err = errors.Join(err, failed, forgetFindings(ctx, r.c.Store, all[i].Site, all[i].ID, repos, skip))
+		}
+	}
 	done := map[int64]bool{}
 	for i := range all {
 		if site := all[i].Site; !done[site] {
@@ -459,12 +466,10 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 
 // daysAreRead says that all days of runs were tried at now, whole or not.
 func (c *Connection) daysAreRead(ctx context.Context, now time.Time, whole bool) error {
-	if whole {
-		if err := c.Store.RunsAreRead(ctx, c.Site); err != nil {
-			return err
-		}
+	if err := c.Store.SaveRead(ctx, c.ID, keep.DaysOfRuns, now, whole, ""); err != nil || !whole {
+		return err
 	}
-	return c.Store.SaveRead(ctx, c.ID, keep.DaysOfRuns, now, whole, "")
+	return c.Store.RunsAreRead(ctx, c.Site)
 }
 
 func (d *reader) judge(ctx context.Context) error { return d.r.Judge(ctx, d.at.Site) }

@@ -135,7 +135,7 @@ func capability(f forge.Feature, offer forge.Offer, said bool, reads map[string]
 func (c *Capability) count(lists string, reads map[string]keep.Read) {
 	lacks, unread := map[Missing]Number{}, Number(0)
 	for name, r := range reads {
-		if !strings.HasPrefix(name, lists) {
+		if !strings.HasPrefix(name, lists) || r.Cut == keep.LeftOut {
 			continue
 		}
 		if why := missings[r.Cut]; why != "" {

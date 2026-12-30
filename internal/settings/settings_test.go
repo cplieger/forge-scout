@@ -4,6 +4,7 @@ import (
 	"context"
 	"log/slog"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -57,14 +58,14 @@ func TestWhatARuleLeavesOut(t *testing.T) {
 		"all of several but one":         {Rule{Kind: Pull, Owner: "group", Label: "bug", Draft: IsDraft}, false},
 		"a rule for drafts, on an issue": {Rule{Kind: Issue, Draft: IsDraft}, false},
 	} {
-		if got := rules(tc.rule).Item("https://git.example", pull); got != tc.want {
+		if got := rules(tc.rule).Item("https://git.example", pull) == 1; got != tc.want {
 			t.Errorf("%s: left out %v, want %v", name, got, tc.want)
 		}
 	}
-	if !rules(Rule{Author: "renovate"}).Item("", &forge.Item{Author: "Renovate[bot]", Robot: forge.Yes}) || rules(Rule{Author: "renovate[bot]"}).Item("", &forge.Item{Author: "renovate", Robot: forge.No}) {
+	if rules(Rule{Author: "renovate"}).Item("", &forge.Item{Author: "Renovate[bot]", Robot: forge.Yes}) == 0 || rules(Rule{Author: "renovate[bot]"}).Item("", &forge.Item{Author: "renovate", Robot: forge.No}) != 0 {
 		t.Error("an App is not known by both of its names, or a person by an App's")
 	}
-	if rules().Item("", pull) || !rules(Rule{Kind: Issue}, Rule{Kind: Pull}).Item("", pull) {
+	if rules().Item("", pull) != 0 || rules(Rule{Kind: Issue}, Rule{Kind: Pull}).Item("", pull) != 2 {
 		t.Error("no rule leaves something out, or one of two does not")
 	}
 }
@@ -97,7 +98,7 @@ func TestWhichRepositoriesAreNotRead(t *testing.T) {
 
 // TestWhoseFindingsAreNotRead has rules on findings, and a fork.
 func TestWhoseFindingsAreNotRead(t *testing.T) {
-	own, fork := &forge.Repo{Path: "me/app"}, &forge.Repo{Path: "me/copy", Fork: true}
+	own, fork, private := &forge.Repo{Path: "me/app"}, &forge.Repo{Path: "me/copy", Fork: true}, &forge.Repo{Path: "me/own", Private: true}
 	asked := &Values{Reading: Reading{ForksFindings: true}}
 	for name, tc := range map[string]struct {
 		v    *Values
@@ -107,6 +108,8 @@ func TestWhoseFindingsAreNotRead(t *testing.T) {
 		"nothing chosen":       {rules(), own, false},
 		"a fork":               {rules(), fork, true},
 		"a fork, asked for":    {asked, fork, false},
+		"a private one":        {rules(), private, true},
+		"a private, asked for": {&Values{Reading: Reading{PrivateFindings: true}}, private, false},
 		"all findings":         {rules(Rule{Kind: Finding}), own, true},
 		"its own":              {rules(Rule{Kind: Finding, Repository: "me/app"}), own, true},
 		"those at its site":    {rules(Rule{Kind: Finding, Site: "https://git.example"}), own, true},
@@ -141,11 +144,11 @@ func (r refused) RefuseRange(path string, _ errcode.Range, restsOn ...string) {
 func TestWhatASaveRefuses(t *testing.T) {
 	var _ settings.Findings = refused{}
 	got := refused{}
-	checkLeftOut(got, rules(Rule{}, Rule{Kind: Pull}, Rule{Title: "a\nb"}, Rule{Title: " "}, Rule{Title: "a("}, Rule{Kind: Finding, Label: "x"}, Rule{Kind: Issue, Draft: IsDraft}, Rule{Site: "github.com"}, Rule{Kind: Finding}, Rule{Site: "https://github.com"}).LeftOut)
+	checkLeftOut(got, rules(Rule{}, Rule{Kind: Pull}, Rule{Title: "a\nb"}, Rule{Title: " "}, Rule{Title: "a("}, Rule{Kind: Finding, Label: "x"}, Rule{Kind: Issue, Draft: IsDraft}, Rule{Site: "github.com"}, Rule{Kind: Finding}, Rule{Site: "https://github.com"}, Rule{Title: Text(strings.Repeat("(a?){1000}", 3))}, Rule{Title: `^(chore|build)\(deps(-dev)?\): .{1,200}$`}).LeftOut)
 	checkReading(got, Reading{Robots: Texts{"bot", "", "a\tb", " bot"}, Branches: Branches{{Branch: "release/1"}, {Repository: "me/app"}, {Repository: "me/app\n", Branch: "two words"}}})
 	want := refused{
 		"rules[0]": errcode.FieldRequired, "rules[2].title": errcode.FieldMalformed, "robots[1]": errcode.FieldMalformed, "robots[2]": errcode.FieldMalformed, "robots[3]": errcode.FieldMalformed, "rules[3].title": errcode.FieldMalformed,
-		"rules[4].title": errcode.FieldMalformed, "rules[5].label": errcode.FieldMalformed, "rules[6].draft": errcode.FieldMalformed, "rules[7].site": errcode.FieldMalformed,
+		"rules[4].title": errcode.FieldMalformed, "rules[5].label": errcode.FieldMalformed, "rules[6].draft": errcode.FieldMalformed, "rules[7].site": errcode.FieldMalformed, "rules[10].title": errcode.FieldMalformed,
 		"branches[1].branch": errcode.FieldRequired, "branches[2].branch": errcode.FieldMalformed, "branches[2].repository": errcode.FieldMalformed,
 	}
 	for path, code := range want {

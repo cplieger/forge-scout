@@ -305,7 +305,7 @@ func TestTheLastCountOfAQuarterOfAnHourStays(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		kept, err := s.OpenCounts(t.Context(), at(-daysOf))
+		kept, err := s.OpenCounts(t.Context(), 0, at(-daysOf))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -319,7 +319,7 @@ func TestTheLastCountOfAQuarterOfAnHourStays(t *testing.T) {
 	if got := counts(keep.OpenCount{At: at(0), Pulls: 1, Issues: 2, Waiting: 3}, full, keep.OpenCount{At: at(29), Pulls: 7}); !slices.Equal(got, want) {
 		t.Errorf("the counts = %+v, want %+v", got, want)
 	}
-	if got, err := s.OpenCounts(t.Context(), at(20)); err != nil || !slices.Equal(got, want[1:]) {
+	if got, err := s.OpenCounts(t.Context(), 0, at(20)); err != nil || !slices.Equal(got, want[1:]) {
 		t.Errorf("since a later time = %+v, %v, want the last one before it", got, err)
 	}
 	if got := counts(keep.OpenCount{At: at(92 * daysOf), Issues: 8}); len(got) != 1 || got[0].Issues != 8 {
@@ -329,7 +329,7 @@ func TestTheLastCountOfAQuarterOfAnHourStays(t *testing.T) {
 
 // TestTheDaysSinceABackupAreRead brings a backup back whose newest run is 20 days old.
 func TestTheDaysSinceABackupAreRead(t *testing.T) {
-	s, site, first, _ := store(t)
+	s, site, first, second := store(t)
 	app(t, s, site, first)
 	now := time.Now()
 	last := ran(1, "main", forge.VerdictPassing, forge.TriggerOther)
@@ -351,10 +351,15 @@ func TestTheDaysSinceABackupAreRead(t *testing.T) {
 	s.KeepHistory(12 * 24 * time.Hour)
 	from("with a short history", now.Add(-12*24*time.Hour-25*time.Hour))
 	s.KeepHistory(90 * 24 * time.Hour)
-	if err := s.RunsAreRead(t.Context(), site); err != nil {
-		t.Fatal(err)
+	for i, connection := range []int64{first, second} {
+		if err := s.SaveRead(t.Context(), connection, keep.DaysOfRuns, now, true, ""); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.RunsAreRead(t.Context(), site); err != nil {
+			t.Fatal(err)
+		}
+		from([]string{"once one of two connections has read them", "once both have"}[i], []time.Time{last.Started, keep.RunsFrom(now)}[i])
 	}
-	from("once they are read", keep.RunsFrom(now))
 }
 
 // TestADepartureIsKeptAsLongAsHistory has one pull request leave its queue.
