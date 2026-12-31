@@ -403,13 +403,14 @@ func TestANewServerIsSetUpFromABackup(t *testing.T) {
 		return fmt.Sprint(c.stdout)
 	}
 	var names []string
-	for word := range strings.FieldsSeq(command("backups", from)) {
-		if strings.HasSuffix(word, ".db") && !slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "accounts") == strings.Contains(word, "accounts") }) {
-			names = append(names, word)
+	for line := range strings.Lines(command("backups", from)) {
+		// The first start made one too, before anybody had an account.
+		if words := strings.Fields(line); len(words) > 0 && words[len(words)-1] == "by_hand" {
+			names = append(names, words[0])
 		}
 	}
 	if len(names) != 2 {
-		t.Fatalf("the newest backups are %v", names)
+		t.Fatalf("the backups that somebody asked for are %v", names)
 	}
 	command(append([]string{"restore", from}, names...)...)
 
