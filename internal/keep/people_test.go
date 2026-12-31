@@ -1,6 +1,7 @@
 package keep_test
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -660,7 +661,7 @@ func TestAMuteOutlivesARuleOnFindings(t *testing.T) {
 				t.Fatal(err)
 			}
 			waits = []needs.Waiting{{Reason: needs.FindingSevere, RepoID: 11, Finding: "secret 1", Mark: "1"}}
-		} else if err := s.ForgetFindings(t.Context(), site, &r); err != nil {
+		} else if err := s.ForgetFindings(t.Context(), site, &r, forge.FindingSecret); err != nil {
 			t.Fatal(err)
 		}
 		if _, _, err := s.Judge(t.Context(), site, at(day*24*60), func(*keep.Stand) []needs.Waiting { return waits }); err != nil {
@@ -671,6 +672,9 @@ func TestAMuteOutlivesARuleOnFindings(t *testing.T) {
 			t.Fatal(err)
 		}
 		return all
+	}
+	if err := s.SaveRead(t.Context(), first, keep.FindingsOf(forge.FindingSecret, "v1.a"), at(0), true, ""); err != nil {
+		t.Fatal(err)
 	}
 	all := look(0, true)
 	if len(all) != 1 {
@@ -684,7 +688,59 @@ func TestAMuteOutlivesARuleOnFindings(t *testing.T) {
 			t.Fatalf("on day %d %+v waits", day, all)
 		}
 	}
+	if err := s.WantFindings(t.Context(), site, &r, forge.FindingSecret, at(81*24*60)); err != nil {
+		t.Fatal(err)
+	}
 	if all = look(81, true); len(all) != 1 || all[0].MutedAt.IsZero() {
 		t.Errorf("without the rule %+v waits, want it muted as before", all)
 	}
+	// It ends at its site, and comes up again after more than a month.
+	for _, day := range []int{82, 83, 120} {
+		if err := s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, `delete from findings`)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := s.Judge(t.Context(), site, at(day*24*60), func(*keep.Stand) []needs.Waiting { return nil }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if all = look(121, true); len(all) != 1 || !all[0].MutedAt.IsZero() {
+		t.Errorf("a month after it had gone %+v waits, want no mute any more", all)
+	}
+}
+
+// TestWhatWaitedForAllEndsWithTheOwner has an issue that is Ann's own too wait for
+// everybody, until nobody names its owner any more.
+func TestWhatWaitedForAllEndsWithTheOwner(t *testing.T) {
+	s, site, _ := team(t)
+	c, err := s.ConnectionAt(t.Context(), "ann")
+	if err != nil {
+		t.Fatal(err)
+	}
+	it := full(9)
+	it.Asked, it.Lost, it.Item.Why = at(2), time.Time{}, forge.Why{Owner: true, Assigned: true}
+	if err := s.SaveItems(t.Context(), site, c.ID, []forge.Held{it}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Judge(t.Context(), site, at(3), func(*keep.Stand) []needs.Waiting {
+		return []needs.Waiting{{Reason: needs.Idle, Item: it.Item.Address(), RepoID: it.Item.RepoID}, {Reason: needs.Assigned, Item: it.Item.Address(), RepoID: it.Item.RepoID, Person: ann}}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sees := func(when string, want map[int64]int) {
+		t.Helper()
+		for who, n := range want {
+			if all, err := s.Needs(t.Context(), who); err != nil || len(all) != n {
+				t.Errorf("%s %d has %+v wait, %v, want %d", when, who, all, err, n)
+			}
+		}
+	}
+	sees("while the owner is named", map[int64]int{ann: 2, eve: 1})
+	c.Owners = nil
+	if _, err := s.ChangeConnection(t.Context(), &c); err != nil {
+		t.Fatal(err)
+	}
+	sees("without the owner", map[int64]int{ann: 1, eve: 0})
 }

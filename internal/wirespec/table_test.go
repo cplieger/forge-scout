@@ -54,7 +54,7 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	choices, err := chosen.Calls(nobody, func(context.Context, string) bool { return false }, kept, conns.Table())
+	choices, err := chosen.Calls(nobody, func(context.Context, string) bool { return false }, kept, kept.Apply, conns.Table())
 	if err != nil {
 		t.Fatal(err)
 	}

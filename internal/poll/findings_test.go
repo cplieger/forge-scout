@@ -134,7 +134,7 @@ func TestAForksFindingsAreReadOnlyWhenAskedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []int{0, 1} {
-		c.NoFindings = func(r *forge.Repo) bool { return r.Fork && want == 0 }
+		c.NoFindings = func(r *forge.Repo, _ forge.FindingKind) bool { return r.Fork && want == 0 }
 		told = poll.Told{}
 		if err := c.ReadFindings(t.Context(), &told); err != nil || told.Findings != want {
 			t.Errorf("%+v, %v, want %d findings", told, err, want)
@@ -350,7 +350,7 @@ func TestAForksFindingsGoWithTheWishForThem(t *testing.T) {
 		"rule": map[string]any{"id": "go/path", "severity": "error", "security_severity_level": "critical"},
 	})
 	for _, wanted := range []bool{true, false, true} {
-		c.NoFindings = func(r *forge.Repo) bool { return r.Fork && !wanted }
+		c.NoFindings = func(r *forge.Repo, _ forge.FindingKind) bool { return r.Fork && !wanted }
 		var told poll.Told
 		if err := c.Repositories(t.Context(), &told); err != nil {
 			t.Fatal(err)

@@ -178,6 +178,11 @@ func reading(at *poll.Standing) Progress {
 	for _, o := range at.Empty {
 		r.OwnersEmpty = append(r.OwnersEmpty, Owner(o))
 	}
+	for _, p := range at.Budget.Pools {
+		if len(r.Allowances) < 20 {
+			r.Allowances = append(r.Allowances, Allowance{Pool: Name(p.Name), Limit: int64(p.Limit), Remaining: int64(p.Remaining), RenewsAt: told(p.Reset)})
+		}
+	}
 	switch {
 	case at.Trouble != "":
 		r.State, r.Since = StateFailing, told(at.Since)

@@ -187,7 +187,27 @@ type Progress struct {
 	// OwnersEmpty are those of the owners in whose place the site shows the account no
 	// repository, as with a name that is mistyped.
 	OwnersEmpty Owners `json:"owners_empty,omitempty"`
+	// Allowances are what the site said last of what it allows the account in an hour, or at
+	// GitLab in a minute, for every program that uses it. forge-scout reads by itself with
+	// half of it at most.
+	Allowances Allowances `json:"allowances,omitempty"`
 }
+
+// Allowance is one count that a site keeps for an account.
+type Allowance struct {
+	// RenewsAt is when it begins anew, where the site says so.
+	RenewsAt *time.Time `json:"renews_at,omitempty"`
+	// Pool is what the site counts there, such as core and graphql at GitHub.
+	Pool      Name  `json:"pool"`
+	Limit     int64 `json:"limit"`
+	Remaining int64 `json:"remaining"`
+}
+
+// Allowances are several.
+type Allowances []Allowance
+
+// Count bounds the list.
+func (Allowances) Count() (lo, hi int) { return 0, 20 }
 
 // State is a reading's state in one word.
 type State string

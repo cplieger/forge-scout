@@ -636,6 +636,17 @@ func TestARuleOnFindings(t *testing.T) {
 		t.Fatalf("the rule = %d %s", a.status, a.body)
 	}
 	found("with the rule", 0)
+	var c struct {
+		Reading struct {
+			Allowances []struct {
+				Pool             string
+				Limit, Remaining int
+			}
+		}
+	}
+	if a := p.do(t, http.MethodGet, "/connections/home", nil, &c); len(c.Reading.Allowances) == 0 || c.Reading.Allowances[0].Pool != "core" || c.Reading.Allowances[0].Limit != 5000 {
+		t.Errorf("what the site allows = %s", a.body)
+	}
 	for _, series := range []string{`site_requests_total{connection="home",operation="ListRepos",pool="graphql"}`, `site_allowance_limit{connection="home",pool="core"}`, `reading_last_duration_seconds{connection="home"}`} {
 		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
 			a := p.call(t, http.MethodGet, "http://"+p.ops+"/metrics", "", nil)

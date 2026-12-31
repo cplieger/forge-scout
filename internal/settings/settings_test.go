@@ -111,12 +111,14 @@ func TestWhoseFindingsAreNotRead(t *testing.T) {
 		"a private one":        {rules(), private, true},
 		"a private, asked for": {&Values{Reading: Reading{PrivateFindings: true}}, private, false},
 		"all findings":         {rules(Rule{Kind: Finding}), own, true},
+		"those in code":        {rules(Rule{Kind: CodeFinding}), own, true},
+		"those of packages":    {rules(Rule{Kind: DependencyFinding}), own, false},
 		"its own":              {rules(Rule{Kind: Finding, Repository: "me/app"}), own, true},
 		"those at its site":    {rules(Rule{Kind: Finding, Site: "https://git.example"}), own, true},
 		"those at another one": {rules(Rule{Kind: Finding, Site: "https://github.com"}), own, false},
 		"its pull requests":    {rules(Rule{Kind: Pull, Repository: "me/app"}), own, false},
 	} {
-		if got := tc.v.NoFindings("https://git.example", tc.repo); got != tc.want {
+		if got := tc.v.NoFindings("https://git.example", tc.repo, forge.FindingCode); got != tc.want {
 			t.Errorf("%s: not read %v, want %v", name, got, tc.want)
 		}
 	}
@@ -144,7 +146,7 @@ func (r refused) RefuseRange(path string, _ errcode.Range, restsOn ...string) {
 func TestWhatASaveRefuses(t *testing.T) {
 	var _ settings.Findings = refused{}
 	got := refused{}
-	checkLeftOut(got, rules(Rule{}, Rule{Kind: Pull}, Rule{Title: "a\nb"}, Rule{Title: " "}, Rule{Title: "a("}, Rule{Kind: Finding, Label: "x"}, Rule{Kind: Issue, Draft: IsDraft}, Rule{Site: "github.com"}, Rule{Kind: Finding}, Rule{Site: "https://github.com"}, Rule{Title: Text(strings.Repeat("(a?){1000}", 3))}, Rule{Title: `^(chore|build)\(deps(-dev)?\): .{1,200}$`}).LeftOut)
+	checkLeftOut(got, rules(Rule{}, Rule{Kind: Pull}, Rule{Title: "a\nb"}, Rule{Title: " "}, Rule{Title: "a("}, Rule{Kind: SecretFinding, Label: "x"}, Rule{Kind: Issue, Draft: IsDraft}, Rule{Site: "github.com"}, Rule{Kind: Finding}, Rule{Site: "https://github.com"}, Rule{Title: Text(strings.Repeat("(a?){1000}", 3))}, Rule{Title: `^(chore|build)\(deps(-dev)?\): .{1,200}$`}).LeftOut)
 	checkReading(got, Reading{Robots: Texts{"bot", "", "a\tb", " bot"}, Branches: Branches{{Branch: "release/1"}, {Repository: "me/app"}, {Repository: "me/app\n", Branch: "two words"}}})
 	want := refused{
 		"rules[0]": errcode.FieldRequired, "rules[2].title": errcode.FieldMalformed, "robots[1]": errcode.FieldMalformed, "robots[2]": errcode.FieldMalformed, "robots[3]": errcode.FieldMalformed, "rules[3].title": errcode.FieldMalformed,

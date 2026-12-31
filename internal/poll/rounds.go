@@ -167,6 +167,8 @@ type Standing struct {
 	// Empty are the owners that had no repository then: a name can be mistyped, or their
 	// repositories are hidden from the account.
 	Empty []string
+	// Budget is what the site said last of what it allows the account.
+	Budget forgeapi.BudgetState
 	// cutWhole is that number of the last round that asked for all.
 	cutWhole int
 }
@@ -214,7 +216,11 @@ func (r *Rounds) Standing(connection int64) (Standing, bool) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	return d.standing, true
+	s := d.standing
+	if d.client != nil {
+		s.Budget = d.client.BudgetState()
+	}
+	return s, true
 }
 
 // Offers are what the site of the connection has, and false until it has said so.
@@ -269,14 +275,11 @@ func (r *Rounds) Refresh(connection int64) (n int) {
 // chosen since.
 func (r *Rounds) Rejudge(ctx context.Context) {
 	choices := r.c.Choices()
-	var named error
-	if choices.Branches != nil {
-		named = r.c.Store.NameBranches(ctx, choices.Branches, time.Now())
-	}
+	chosen := r.c.Store.Choose(ctx, choices.Unread, choices.Branches, time.Now())
 	all, err := r.c.Store.Connections(ctx)
-	err = errors.Join(named, err)
+	err = errors.Join(chosen, err)
 	for i := range all {
-		if skip := at(all[i].Web, choices.NoFindings); skip != nil {
+		if skip := findingsAt(all[i].Web, choices.NoFindings); skip != nil {
 			repos, failed := r.c.Store.Repositories(ctx, all[i].ID)
 			err = errors.Join(err, failed, forgetFindings(ctx, r.c.Store, all[i].Site, all[i].ID, repos, skip))
 		}
@@ -407,12 +410,12 @@ func (d *reader) open(ctx context.Context) error {
 	return nil
 }
 
-// at is what of one site asks, nil for nil.
-func at(site string, of func(site string, r *forge.Repo) bool) func(*forge.Repo) bool {
-	if of == nil {
+// findingsAt is no at one site, nil for nil.
+func findingsAt(site string, no func(string, *forge.Repo, forge.FindingKind) bool) func(*forge.Repo, forge.FindingKind) bool {
+	if no == nil {
 		return nil
 	}
-	return func(r *forge.Repo) bool { return of(site, r) }
+	return func(r *forge.Repo, kind forge.FindingKind) bool { return no(site, r, kind) }
 }
 
 // read is what one round reads, and what then waits. Its error is one of the
@@ -420,7 +423,10 @@ func at(site string, of func(site string, r *forge.Repo) bool) func(*forge.Repo)
 func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) error {
 	c := d.c
 	choices := d.r.c.Choices()
-	c.Unread, c.NoFindings, c.Branches, c.Reader.Robot = at(d.at.Web, choices.Unread), at(d.at.Web, choices.NoFindings), choices.Branches, choices.Robot
+	c.Unread, c.NoFindings, c.Branches, c.Reader.Robot = nil, findingsAt(d.at.Web, choices.NoFindings), choices.Branches, choices.Robot
+	if choices.Unread != nil {
+		c.Unread = func(r *forge.Repo) bool { return choices.Unread(d.at.Web, r) }
+	}
 	// The first reading of the runs goes on where it was cut. After that all days
 	// are tried once a day, whether they come whole or not.
 	var daily, again bool

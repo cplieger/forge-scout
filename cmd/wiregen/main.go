@@ -66,7 +66,7 @@ func generate(ctx context.Context, root string) error {
 	if err != nil {
 		return err
 	}
-	choices, err := chosen.Calls(nobody, func(context.Context, string) bool { return false }, kept, conns.Table())
+	choices, err := chosen.Calls(nobody, func(context.Context, string) bool { return false }, kept, kept.Apply, conns.Table())
 	if err != nil {
 		return err
 	}

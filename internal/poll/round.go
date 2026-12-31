@@ -31,8 +31,9 @@ type Connection struct {
 	Store  *keep.Store
 	Modules
 	// Unread reports a repository nobody wants to read, and NoFindings one whose findings
-	// nobody wants to. Nil reads all.
-	Unread, NoFindings func(r *forge.Repo) bool
+	// of a kind nobody wants to. Nil reads all.
+	Unread     func(r *forge.Repo) bool
+	NoFindings func(r *forge.Repo, kind forge.FindingKind) bool
 	// Branches are those that count beside a repository's default one. Nil is none.
 	Branches func(path string) []string
 	// Owners are those whose items are all the person's.

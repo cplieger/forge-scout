@@ -19,8 +19,9 @@ const idleAfter = 30 * 24 * time.Hour
 // everything and leaves nothing out.
 type Choices struct {
 	// Unread reports a repository nobody wants to read, at the site with this web address,
-	// and NoFindings one whose findings nobody wants to.
-	Unread, NoFindings func(site string, r *forge.Repo) bool
+	// and NoFindings one whose findings of a kind nobody wants to.
+	Unread     func(site string, r *forge.Repo) bool
+	NoFindings func(site string, r *forge.Repo, kind forge.FindingKind) bool
 	// Robot reports an account that counts as a robot.
 	Robot func(login string) bool
 	// Every is the time between two rounds of one connection.

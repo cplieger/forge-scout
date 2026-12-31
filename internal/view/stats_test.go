@@ -313,13 +313,16 @@ func TestDaysThatAreNoLongerKeptAreNotNone(t *testing.T) {
 		t.Fatal(err)
 	}
 	v.Store.KeepHistory(7 * 24 * time.Hour)
+	// The first whole day that is kept, of the 30 that end with today: a week is, and 25 hours.
+	whole := now.UTC().Add(-7*24*time.Hour-25*time.Hour).Truncate(24*time.Hour).AddDate(0, 0, 1)
+	gone := 29 - int(now.UTC().Truncate(24*time.Hour).Sub(whole)/(24*time.Hour))
 	if err := v.Store.DropOldRuns(t.Context(), c.Site, now); err != nil {
 		t.Fatal(err)
 	}
 	for days, want := range map[StatDays]struct {
 		gaps int
 		read string
-	}{7: {0, ""}, 30: {21, "not_kept"}} {
+	}{7: {0, ""}, 30: {gone, "not_kept"}} {
 		f, err := v.runStats(t.Context(), httpwire.Call[none, RunStatsQuery, none, none]{Query: RunStatsQuery{Counted: Counted{Days: days}}})
 		if err != nil || len(f.Series) != 1 {
 			t.Fatalf("the chart = %+v, %v", f, err)

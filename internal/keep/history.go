@@ -200,25 +200,32 @@ func after(counts []*int, args ...any) []any {
 	return args
 }
 
-// SaveOpen keeps c as the count of the quarter of an hour it is from, whose last one
-// stays.
-func (s *Store) SaveOpen(ctx context.Context, c *OpenCount) error {
-	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		all, now := strings.Join(openColumns, ", "), "excluded."+strings.Join(openColumns, ", excluded.")
-		res, err := tx.ExecContext(ctx, `insert into open_counts(site, person, counted_at, `+all+`) values(?, ?, ?`+strings.Repeat(", ?", len(openColumns))+`)
-			on conflict(site, person, counted_at) do update set (`+all+`) = (`+now+`) where (`+all+`) is not (`+now+`)`,
-			after(c.counts(), c.Site, c.Person, c.At.Truncate(countEvery).UnixMilli())...)
-		if err != nil {
-			return err
+// SaveOpen keeps each count as the one of the quarter of an hour it is from, whose last one
+// stays, all of them or none.
+func (s *Store) SaveOpen(ctx context.Context, counts ...*OpenCount) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		for _, c := range counts {
+			err = errors.Join(err, s.saveOpen(ctx, tx, c))
 		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			return err
-		}
-		return errors.Join(
-			exec(ctx, tx, `delete from open_counts where counted_at < ?`, s.historyFrom(c.At)),
-			changed(ctx, tx, ChangedHistory),
-		)
+		return err
 	})
+}
+
+func (s *Store) saveOpen(ctx context.Context, tx *sqlitestore.Tx, c *OpenCount) error {
+	all, now := strings.Join(openColumns, ", "), "excluded."+strings.Join(openColumns, ", excluded.")
+	res, err := tx.ExecContext(ctx, `insert into open_counts(site, person, counted_at, `+all+`) values(?, ?, ?`+strings.Repeat(", ?", len(openColumns))+`)
+		on conflict(site, person, counted_at) do update set (`+all+`) = (`+now+`) where (`+all+`) is not (`+now+`)`,
+		after(c.counts(), c.Site, c.Person, c.At.Truncate(countEvery).UnixMilli())...)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return err
+	}
+	return errors.Join(
+		exec(ctx, tx, `delete from open_counts where counted_at < ?`, s.historyFrom(c.At)),
+		changed(ctx, tx, ChangedHistory),
+	)
 }
 
 // OpenCounts are the counts for everybody and those of person since a time, with the last

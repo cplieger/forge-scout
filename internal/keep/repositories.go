@@ -3,6 +3,7 @@ package keep
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"strings"
 	"time"
@@ -140,12 +141,13 @@ func saveList(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, o
 }
 
 func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, owner string, asked time.Time, r *forge.Repo) error {
+	if err := hushFindings(ctx, tx, site, r.ForgeID, r.LeftOut); err != nil {
+		return err
+	}
 	for _, q := range []struct {
 		sql  string
 		args []any
 	}{
-		// What was there while nobody wanted to read it is no news.
-		{`update findings set quiet = 1 where site = ?1 and repository = ?2 and ?3 = 0 and exists(select 1 from repositories where site = ?1 and number = ?2 and left_out = 1)`, []any{site, r.ForgeID, r.LeftOut}},
 		{
 			`insert into repositories(site, number, ref, path, default_branch, branches, methods, url, archived, left_out, fork, private, asked_at) values(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 			on conflict(site, number) do update set ref = excluded.ref, path = excluded.path, default_branch = excluded.default_branch, methods = excluded.methods, url = excluded.url,
@@ -172,38 +174,59 @@ func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection in
 	return nil
 }
 
-// NameBranches keeps the branches that a person names by the path of a repository, from
-// at on, for the repositories the store has. Those that come later bring theirs. What was
-// there before a person chose to read it is no news.
-func (s *Store) NameBranches(ctx context.Context, named func(path string) []string, at time.Time) error {
+// Choose keeps what a person chose of each repository the store has, from at on: whether to
+// read it, by the web address of its site, and which branches count beside the default one.
+// Those that come later bring theirs. What was there before is no news.
+func (s *Store) Choose(ctx context.Context, unread func(site string, r *forge.Repo) bool, branches func(path string) []string, at time.Time) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		type row struct {
-			path, branches string
-			site, number   int64
+			forge.Repo
+			web  string
+			site int64
 		}
 		all, err := sqlitestore.All(ctx, tx, func(r *sql.Rows) (v row, err error) {
-			return v, r.Scan(&v.site, &v.number, &v.path, &v.branches)
-		}, `select site, number, path, branches from repositories`)
+			return v, r.Scan(&v.site, &v.web, &v.ForgeID, &v.Path, &v.Branches, &v.LeftOut, &v.Fork, &v.Private)
+		}, `select r.site, s.web, r.number, r.path, r.branches, r.left_out, r.fork, r.private from repositories r join sites s on s.id = r.site`)
 		if err != nil {
 			return err
 		}
 		for i := range all {
 			v := &all[i]
-			if now := strings.Join(named(v.path), "\n"); now != v.branches {
-				if err := exec(ctx, tx, `update repositories set branches = ?, chosen_at = ? where site = ? and number = ?`, now, at.UnixMilli(), v.site, v.number); err != nil {
-					return err
-				}
+			out, names := v.LeftOut, v.Branches
+			if unread != nil {
+				out = unread(v.web, &v.Repo)
 			}
+			if branches != nil {
+				names = strings.Join(branches(v.Path), "\n")
+			}
+			if out == v.LeftOut && names == v.Branches {
+				continue
+			}
+			err = errors.Join(err, hushFindings(ctx, tx, v.site, v.ForgeID, out),
+				exec(ctx, tx, `update repositories set branches = ?1, left_out = ?2, chosen_at = iif(branches <> ?1 or left_out = 1 and ?2 = 0, ?3, chosen_at) where site = ?4 and number = ?5`,
+					names, out, at.UnixMilli(), v.site, v.ForgeID))
 		}
-		return nil
+		return err
 	})
+}
+
+// hushFindings has the findings of a repository that nobody wanted to read be no news, now
+// that somebody does.
+func hushFindings(ctx context.Context, tx *sqlitestore.Tx, site, repository int64, leftOut bool) error {
+	if leftOut {
+		return nil
+	}
+	return exec(ctx, tx, `update findings set quiet = 1 where site = ?1 and repository = ?2 and exists(select 1 from repositories where site = ?1 and number = ?2 and left_out = 1)`, site, repository)
 }
 
 func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, r *forge.Repo) error {
 	if _, err := tx.ExecContext(ctx, `delete from repository_owners where connection = ? and number = ?`, connection, r.ForgeID); err != nil {
 		return err
 	}
-	lists := append(ListsOfFindings(r.Ref), RunsOf(r.Ref), WorkflowsOf(r.Ref), RepositorysList(forge.KindPullRequest, r.Ref), RepositorysList(forge.KindIssue, r.Ref))
+	lists := []string{RunsOf(r.Ref), WorkflowsOf(r.Ref), RepositorysList(forge.KindPullRequest, r.Ref), RepositorysList(forge.KindIssue, r.Ref)}
+	for _, kind := range forge.FindingKinds {
+		lists = append(lists, FindingsOf(kind, r.Ref))
+	}
 	if err := dropReads(ctx, tx, connection, lists...); err != nil {
 		return err
 	}

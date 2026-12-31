@@ -12,6 +12,9 @@ const (
 	FindingSecret     FindingKind = "secret"
 )
 
+// FindingKinds are all of them.
+var FindingKinds = []FindingKind{FindingCode, FindingDependency, FindingSecret}
+
 // Severity is how bad a finding is.
 type Severity string
 

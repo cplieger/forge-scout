@@ -411,7 +411,9 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	}
 	a.later(chosen.Close)
 	a.runs(ctx, "a reading", a.rounds.Run)
-	calls, err := conns.Calls(a.rounds.Standing, a.rounds.Judge)
+	calls, err := conns.Calls(a.rounds.Standing, func(ctx context.Context, site int64) error {
+		return errors.Join(a.rounds.Judge(ctx, site), lists.Count(ctx, site))
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -419,7 +421,10 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		has, failed := guard.MayRead(ctx, httpwire.PrincipalOf(ctx), []httpwire.Access{wire.Right(right)})
 		return failed == nil && has[0], failed
 	}
-	choices, err := chosen.Calls(name, func(ctx context.Context, right string) bool { has, _ := may(ctx, right); return has }, a.backups, conns.Table())
+	choices, err := chosen.Calls(name, func(ctx context.Context, right string) bool { has, _ := may(ctx, right); return has }, a.backups, func(ctx context.Context) error {
+		a.rounds.Rejudge(ctx) // a file can have taken an owner off
+		return a.backups.Apply(ctx)
+	}, conns.Table())
 	if err != nil {
 		return nil, err
 	}

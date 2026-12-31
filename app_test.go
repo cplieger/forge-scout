@@ -410,7 +410,7 @@ func TestTheSettingsReachTheReading(t *testing.T) {
 	c := choicesOf(&settings.Values{
 		Reading: settings.Reading{EveryMinutes: 7, IdleDays: 9, ForksFindings: true, LeaveOutForks: true, Robots: settings.Texts{"Tidy"}, Branches: settings.Branches{{Branch: "next"}}},
 	})
-	if c.Every != 7*time.Minute || c.IdleAfter != 9*24*time.Hour || c.NoFindings("", &forge.Repo{Fork: true}) || !c.Robot("tidy") || c.Robot("her") || !c.Unread("", &forge.Repo{Fork: true}) || c.Unread("", &forge.Repo{}) || !slices.Equal(c.Branches("me/app"), []string{"next"}) {
+	if c.Every != 7*time.Minute || c.IdleAfter != 9*24*time.Hour || c.NoFindings("", &forge.Repo{Fork: true}, forge.FindingCode) || !c.Robot("tidy") || c.Robot("her") || !c.Unread("", &forge.Repo{Fork: true}) || c.Unread("", &forge.Repo{}) || !slices.Equal(c.Branches("me/app"), []string{"next"}) {
 		t.Errorf("the reading gets %+v", c)
 	}
 }

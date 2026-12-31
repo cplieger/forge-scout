@@ -297,7 +297,11 @@ func (v *View) findingsRead(ctx context.Context, conns []keep.Connection, site T
 			return measure.Read{}, err
 		}
 		for name, r := range reads {
-			if strings.HasPrefix(name, "findings ") && r.FirstWhole.IsZero() && r.Cut != keep.LeftOut && r.Cut != forgeapi.CodeFeatureOff {
+			switch {
+			case !strings.HasPrefix(name, "findings ") || !r.FirstWhole.IsZero() || r.Cut == keep.LeftOut || r.Cut == forgeapi.CodeFeatureOff || r.Cut == forgeapi.CodeTierRequired:
+			case r.Cut == "":
+				return measure.Read{State: measure.ReadPartial, Reason: string(notReadYet)}, nil
+			default:
 				return measure.Read{State: measure.ReadPartial, Reason: notReadable}, nil
 			}
 		}
@@ -338,11 +342,12 @@ func (v *View) runStats(ctx context.Context, c httpwire.Call[none, RunStatsQuery
 	return chartdata.NewBinsFrame(runsEnded, chartdata.AxisTime, dayBins(bounds), lines, chartdata.WithOpen(true), chartdata.WithRead(read))
 }
 
-// uncounted makes each day a gap that ended before the first of from.
+// uncounted makes each day a gap that began before the first of from: a part of a day looks
+// like a quiet one.
 func uncounted(lines []chartdata.Series, bounds []time.Time, from map[string]time.Time) {
 	for day := range len(bounds) - 1 {
 		for _, t := range from {
-			if t.Before(bounds[day+1]) {
+			if !t.After(bounds[day]) {
 				return
 			}
 		}
@@ -629,9 +634,7 @@ func (v *View) Count(ctx context.Context, site int64) error {
 	if err != nil {
 		return err
 	}
-	if err := v.Store.SaveOpen(ctx, all); err != nil {
-		return err
-	}
+	counts := []*keep.OpenCount{all}
 	slices.Sort(people)
 	for _, person := range slices.Compact(people) {
 		c, err := v.count(ctx, site, person, now)
@@ -639,11 +642,9 @@ func (v *View) Count(ctx context.Context, site int64) error {
 			return err
 		}
 		c.Less(all)
-		if err := v.Store.SaveOpen(ctx, c); err != nil {
-			return err
-		}
+		counts = append(counts, c)
 	}
-	return nil
+	return v.Store.SaveOpen(ctx, counts...)
 }
 
 // count is what person sees of what is open at site.

@@ -94,16 +94,14 @@ func saveFinding(ctx context.Context, tx *sqlitestore.Tx, site int64, f *forge.F
 // LeftOut is why a list was not read that nobody wants to know of.
 const LeftOut = "left_out"
 
-// ForgetFindings forgets the findings of a repository, which nobody wants to know of. What a
-// person muted of them stays, and none is news when somebody wants to know again.
-func (s *Store) ForgetFindings(ctx context.Context, site int64, r *forge.Repo) error {
+// ForgetFindings forgets the findings of one kind in a repository, which nobody wants to know
+// of. What a person muted of them stays, and none is news when somebody wants to know again.
+func (s *Store) ForgetFindings(ctx context.Context, site int64, r *forge.Repo, kind forge.FindingKind) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		for _, list := range ListsOfFindings(r.Ref) {
-			if err := exec(ctx, tx, `update reads set first_whole_at = null, whole_at = null, cut = ? where list = ? and connection in (select id from connections where site = ?)`, LeftOut, list, site); err != nil {
-				return err
-			}
+		if err := exec(ctx, tx, `update reads set first_whole_at = null, whole_at = null, since_at = null, cut = ? where list = ? and connection in (select id from connections where site = ?)`, LeftOut, FindingsOf(kind, r.Ref), site); err != nil {
+			return err
 		}
-		res, err := tx.ExecContext(ctx, `delete from findings where site = ? and repository = ?`, site, r.ForgeID)
+		res, err := tx.ExecContext(ctx, `delete from findings where site = ? and repository = ? and kind = ?`, site, r.ForgeID, kind)
 		if err != nil {
 			return err
 		}
@@ -111,15 +109,18 @@ func (s *Store) ForgetFindings(ctx context.Context, site int64, r *forge.Repo) e
 			return failed
 		}
 		return errors.Join(
-			exec(ctx, tx, `delete from waiting where site = ? and repository = ? and finding <> ''`, site, r.ForgeID),
+			exec(ctx, tx, `delete from waiting where site = ? and repository = ? and finding like ? || ' %'`, site, r.ForgeID, kind),
 			changed(ctx, tx, ChangedFindings, ChangedWaiting),
 		)
 	})
 }
 
-// ListsOfFindings are the names of all lists of a repository's findings.
-func ListsOfFindings(ref string) []string {
-	return []string{FindingsOf(forge.FindingCode, ref), FindingsOf(forge.FindingDependency, ref), FindingsOf(forge.FindingSecret, ref)}
+// WantFindings has the findings of one kind in a repository be read again from at on, after
+// nobody wanted to know of them. What was there before is no news.
+func (s *Store) WantFindings(ctx context.Context, site int64, r *forge.Repo, kind forge.FindingKind, at time.Time) error {
+	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return exec(ctx, tx, `update reads set since_at = ?, cut = '' where list = ? and cut = ? and connection in (select id from connections where site = ?)`, at.UnixMilli(), FindingsOf(kind, r.Ref), LeftOut, site)
+	})
 }
 
 // DropFindings ends findings that their site closed, no longer has or no

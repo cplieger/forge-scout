@@ -360,12 +360,15 @@ func (s *Store) SaveToken(ctx context.Context, key string, binding int64, token 
 	return saved && err == nil, err
 }
 
-// What nobody has read any more at the site ?1.
+// What nobody has read any more at the site ?1, and what waits for everybody although only
+// some see it by now.
 var orphans = []string{
 	`delete from items where site = ?1 and not exists(select 1 from kept where item = items.id)`,
 	`delete from repositories where site = ?1 and not exists(select 1 from repository_owners o where o.site = ?1 and o.number = repositories.number)`,
 	`delete from workflow_off_since where site = ?1 and not exists(select 1 from repositories r where r.site = ?1 and r.number = workflow_off_since.repository)`,
 	`delete from waiting where site = ?1 and item is null and not exists(select 1 from repositories r where r.site = ?1 and r.number = waiting.repository)`,
+	`delete from waiting where site = ?1 and item is not null and person is null
+		and not exists(select 1 from kept k join connections c on c.id = k.connection where k.item = waiting.item and (k.listed = 1 or c.shared = 1))`,
 }
 
 // RemoveConnection ends the connection with key, whose binding is expected, and

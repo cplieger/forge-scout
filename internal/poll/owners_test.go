@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/modules/findings"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
@@ -120,10 +121,30 @@ func TestWhatARuleHidIsNoNews(t *testing.T) {
 	round("with the repository left out", 0, false)
 	c.Unread = nil
 	round("without that rule", 3, false)
-	c.NoFindings = func(*forge.Repo) bool { return true }
+	c.NoFindings = func(_ *forge.Repo, kind forge.FindingKind) bool { return kind == forge.FindingCode }
 	round("with its findings left out", 2, false)
 	c.NoFindings = nil
 	round("without a rule", 3, false)
+
+	c.NoFindings = func(*forge.Repo, forge.FindingKind) bool { return true }
+	round("with its findings left out again", 2, false)
+	c.NoFindings = nil
+	f.Security.Add("me/app", githubtest.AlertCode, map[string]any{
+		"number": 2, "state": "open", "created_at": time.Now().Add(2 * time.Second).Format(time.RFC3339), "html_url": "https://github.com/me/app/security/2", "tool": map[string]any{"name": "CodeQL"},
+		"rule": map[string]any{"id": "go/other", "severity": "error", "security_severity_level": "critical"},
+	})
+	var told poll.Told
+	if err := c.ReadFindings(t.Context(), &told); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := (&poll.Site{Store: c.Store, ID: c.Site}).Judge(t.Context(), now.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range waiting(t, c.Store) {
+		if w.Finding != "" && w.Up.IsZero() == (w.Finding == "code 2") {
+			t.Errorf("%s came up at %v, want the one from after the rule alone to be news", w.Finding, w.Up)
+		}
+	}
 }
 
 // TestDaysWithoutAReadingAreMadeUpFor has nothing read for 20 days.
@@ -141,11 +162,26 @@ func TestDaysWithoutAReadingAreMadeUpFor(t *testing.T) {
 	}
 	workflowRun(f, 2, ago(15), "completed", "failure")
 	workflowRun(f, 3, ago(2), "completed", "success")
-	if err := c.Runs(t.Context(), now, true, &told); err != nil {
+	repos, err := c.Store.Repositories(t.Context(), c.ID)
+	if err != nil {
 		t.Fatal(err)
 	}
-	runs, err := c.Store.Runs(t.Context())
-	if err != nil || len(runs) != 3 {
-		t.Errorf("the runs = %+v, %v, want all three", runs, err)
+	list := keep.RunsOf(repos[0].Ref)
+	for _, step := range []struct {
+		cut  string
+		want int
+	}{{sites.TooManyRows, 2}, {"timeout", 3}} {
+		if err := c.Store.SaveRunWalk(t.Context(), c.Site, c.ID, 11, ago(20)); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Store.SaveRead(t.Context(), c.ID, list, time.Now(), false, step.cut); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Runs(t.Context(), now, true, &told); err != nil {
+			t.Fatal(err)
+		}
+		if runs, err := c.Store.Runs(t.Context()); err != nil || len(runs) != step.want {
+			t.Errorf("after a reading that was cut by %s the runs = %+v, %v, want %d", step.cut, runs, err, step.want)
+		}
 	}
 }

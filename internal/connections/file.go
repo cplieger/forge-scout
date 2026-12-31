@@ -98,6 +98,9 @@ func fromFile(row map[string]any) (c *keep.Connection, wrong string) {
 	if err = json.Unmarshal(b, &f); err != nil {
 		return nil, "id"
 	}
+	if _, most := f.Owners.Count(); len(f.Owners) > most {
+		return nil, "owners"
+	}
 	r := &Request{Kind: f.Kind, WebURL: f.WebURL, APIURL: f.APIURL, HomeNetwork: f.HomeNetwork}
 	if f.ClientID != "" && r.ClientID.UnmarshalText([]byte(f.ClientID)) != nil {
 		return nil, "client_id"

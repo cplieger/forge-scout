@@ -138,6 +138,7 @@ Version\: `1.0`
   - [Shape `AccountDetail`](#shape-accountdetail)
   - [Shape `Action`](#shape-action)
   - [Shape `ActionUnresolved`](#shape-actionunresolved)
+  - [Shape `Allowance`](#shape-allowance)
   - [Shape `AppRequest`](#shape-apprequest)
   - [Shape `ArmRequest`](#shape-armrequest)
   - [Shape `Asked`](#shape-asked)
@@ -4935,6 +4936,19 @@ Members of ActionUnresolved
 | `action_id` | string | yes | |
 | `since` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 
+### Shape `Allowance`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Allowance
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `limit` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `pool` | string | yes | at most `100` bytes |
+| `remaining` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `renews_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
 ### Shape `AppRequest`
 
 A member not listed here is refused.
@@ -6603,6 +6617,7 @@ Members of Progress
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `allowances` | array of [`Allowance`](#shape-allowance) | no | `0` to `20` items |
 | `next_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `owners_empty` | array of string | no | `0` to `100` items |
 | `read_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
@@ -6930,7 +6945,7 @@ Members of RuleInput
 
 ### Shape `RuleKind`
 
-Type\: one of `"any"`, `"pull_request"`, `"issue"`, `"finding"`
+Type\: one of `"any"`, `"pull_request"`, `"issue"`, `"finding"`, `"code_finding"`, `"dependency_finding"`, `"secret_finding"`
 
 ### Shape `Run`
 

@@ -112,11 +112,15 @@ const (
 	Pull    RuleKind = "pull_request"
 	Issue   RuleKind = "issue"
 	Finding RuleKind = "finding"
+	// A finding of one kind.
+	CodeFinding       RuleKind = "code_finding"
+	DependencyFinding RuleKind = "dependency_finding"
+	SecretFinding     RuleKind = "secret_finding"
 )
 
 // Values lists the kinds.
 func (RuleKind) Values() []string {
-	return []string{string(Any), string(Pull), string(Issue), string(Finding)}
+	return []string{string(Any), string(Pull), string(Issue), string(Finding), string(CodeFinding), string(DependencyFinding), string(SecretFinding)}
 }
 
 // RuleDraft is whether a rule asks for a draft.
@@ -314,12 +318,12 @@ func checkLeftOut(f settings.Findings, v LeftOut) {
 // wrong says of each field whether nothing could fit it: a finding has no author, label
 // or title, and only a pull request is a draft.
 func (r *Rule) wrong() map[string]bool {
-	none := func(t Text) bool { return r.Kind == Finding && t != "" }
+	none := func(t Text) bool { return r.Kind.findings("") && t != "" }
 	_, noPattern := pattern(r.Title)
 	return map[string]bool{
 		"site": !oneLine(r.Site) || r.Site != "" && !webAddress(r.Site), "owner": !oneLine(r.Owner), "repository": !oneLine(r.Repository),
 		"author": !oneLine(r.Author) || none(r.Author), "label": !oneLine(r.Label) || none(r.Label), "title": !oneLine(r.Title) || noPattern != nil || none(r.Title),
-		"draft": r.Draft != EitherWay && (r.Kind == Finding || r.Kind == Issue),
+		"draft": r.Draft != EitherWay && (r.Kind.findings("") || r.Kind == Issue),
 	}
 }
 
@@ -424,11 +428,12 @@ func (s *Settings) Place() *time.Location {
 func (s *Settings) Now() *Values { return s.now.Load() }
 
 // Calls are the calls that read and change the settings, those of the backups among
-// them. who names the person behind a request, and may says whether they have a right.
-func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx context.Context, right string) bool, backups *backupapi.Calls, tables ...settingsapi.Table) (*httpwire.Adapter, error) {
+// them. who names the person behind a request, may says whether they have a right, and
+// landed runs once a save or a file is stored.
+func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx context.Context, right string) bool, backups *backupapi.Calls, landed func(ctx context.Context) error, tables ...settingsapi.Table) (*httpwire.Adapter, error) {
 	right := wire.Right(access.RightSettings)
 	a, err := settingsapi.Adapter(settingsapi.Set{
-		Name: "settings", Settings: s.all, File: func() (*sqlitestore.DB, error) { return s.db, nil }, Read: right, Save: right, Who: who, May: may, Landed: backups.Apply,
+		Name: "settings", Settings: s.all, File: func() (*sqlitestore.DB, error) { return s.db, nil }, Read: right, Save: right, Who: who, May: may, Landed: landed,
 		Tables: tables, Needs: needed(tables),
 		Rows: []settingsapi.Row{
 			&settingsapi.Section[General, settingsapi.NoSecrets]{Section: s.general, Title: "General"},
@@ -500,9 +505,14 @@ func (v *Values) Repository(site string, r *forge.Repo) bool {
 	})
 }
 
-// NoFindings reports a repository at site whose findings nobody wants to read.
-func (v *Values) NoFindings(site string, r *forge.Repo) bool {
-	return r.Fork && !v.Reading.ForksFindings || r.Private && !v.Reading.PrivateFindings || slices.ContainsFunc(v.LeftOut.Rules, func(rule Rule) bool { return rule.Kind == Finding && rule.of(site, r.Path) })
+// findings reports a rule on the findings of kind, or on some of any kind for "".
+func (k RuleKind) findings(kind forge.FindingKind) bool {
+	return k == Finding || kind != "" && k == RuleKind(string(kind)+"_finding") || kind == "" && strings.HasSuffix(string(k), "_finding")
+}
+
+// NoFindings reports a repository at site whose findings of a kind nobody wants to read.
+func (v *Values) NoFindings(site string, r *forge.Repo, kind forge.FindingKind) bool {
+	return r.Fork && !v.Reading.ForksFindings || r.Private && !v.Reading.PrivateFindings || slices.ContainsFunc(v.LeftOut.Rules, func(rule Rule) bool { return rule.Kind.findings(kind) && rule.of(site, r.Path) })
 }
 
 // Item is the number of the first rule that leaves out an item at site, counted from 1, and
