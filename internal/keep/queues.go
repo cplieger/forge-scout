@@ -21,9 +21,9 @@ const lookedAt = 24 * time.Hour
 func QueueOf(ref string) string { return "queue " + ref }
 
 // InQueues are the open pull requests that connection sees and that are merged through a
-// queue, with those that stood in one at the last look. GitHub says of one in a stack
-// only that it is in one, and its stack can stand in a queue.
-func (s *Store) InQueues(ctx context.Context, connection int64) (all []forge.InQueue, err error) {
+// queue, with those that stood in one at the last look. With doubt, those are among them of
+// which the site does not say whether a queue merges them.
+func (s *Store) InQueues(ctx context.Context, connection int64, doubt bool) (all []forge.InQueue, err error) {
 	const read = ` and coalesce(r.archived + r.left_out, 0) = 0`
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return sqlitestore.Each(ctx, tx, func(r *sql.Rows) error {
@@ -43,12 +43,11 @@ func (s *Store) InQueues(ctx context.Context, connection int64) (all []forge.InQ
 			}
 			return failed
 		}, `select i.repo_number, i.repo_ref, i.repo, i.number, 0 from items i join kept k on k.item = i.id left join repositories r on r.site = i.site and r.number = i.repo_number
-				join sites s on s.id = i.site
 				where k.connection = ?1 and k.lost_at is null and i.kind = 'pull_request' and i.repo_number > 0
-					and (i.by_queue = 1 or i.by_queue = 0 and i.head <> '' and s.kind = 'github')`+read+`
+					and (i.by_queue = 1 or i.by_queue = 0 and i.head <> '' and ?2)`+read+`
 			union all select q.repository, q.ref, q.path, q.number, 1 from queue_places q left join repositories r on r.site = q.site and r.number = q.repository
 				where (q.connection = ?1 or exists(select 1 from repository_owners o where o.connection = ?1 and o.site = q.site and o.number = q.repository))`+read+`
-			order by 1, 5, 4`, connection)
+			order by 1, 5, 4`, connection, doubt)
 	})
 	return all, err
 }

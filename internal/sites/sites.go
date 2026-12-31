@@ -62,6 +62,17 @@ func NewReader(ctx context.Context, c *forgeapi.Client) (*Reader, error) {
 	}, nil
 }
 
+// FamilyOf is the family of the library that a stored kind of site names, and the unknown one
+// for a kind that no family has.
+func FamilyOf(kind string) forgeapi.Family {
+	for f := forgeapi.FamilyUnknown + 1; f.String() != forgeapi.FamilyUnknown.String(); f++ {
+		if f.String() == kind {
+			return f
+		}
+	}
+	return forgeapi.FamilyUnknown
+}
+
 // Login is the account the readings are made as.
 func (r *Reader) Login() string { return r.login }
 

@@ -12,6 +12,7 @@ import (
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
@@ -167,10 +168,6 @@ const (
 	reasonUnreadable = "token_unreadable"
 )
 
-var families = map[string]forgeapi.Family{
-	forgeapi.FamilyGitHub.String(): forgeapi.FamilyGitHub, forgeapi.FamilyGitLab.String(): forgeapi.FamilyGitLab, forgeapi.FamilyGitea.String(): forgeapi.FamilyGitea,
-}
-
 func (s *Service) draft(ctx context.Context, key string, r *Request) (*forgewire.Draft, error) {
 	if key != "" {
 		if err := new(wire.ConnectionID).UnmarshalText([]byte(key)); err != nil {
@@ -188,7 +185,7 @@ func (s *Service) draft(ctx context.Context, key string, r *Request) (*forgewire
 
 func draftOf(r *Request) (*forgewire.Draft, error) {
 	d := &forgewire.Draft{
-		Connection: forgeapi.Connection{WebBaseURL: string(r.WebURL), APIBaseURL: string(r.APIURL), Family: families[string(r.Kind)]},
+		Connection: forgeapi.Connection{WebBaseURL: string(r.WebURL), APIBaseURL: string(r.APIURL), Family: sites.FamilyOf(string(r.Kind))},
 		Reach:      forgewire.Reach{PrivateAddresses: r.HomeNetwork},
 		Keep:       forgewire.Keep{Credential: r.KeepToken},
 	}
@@ -281,7 +278,7 @@ func (s *Service) remove(ctx context.Context, v *forgewire.Removing) error {
 
 // address is where c's token goes.
 func address(c *keep.Connection) (forgeapi.Connection, forgewire.Reach) {
-	return forgeapi.Connection{WebBaseURL: c.Web, APIBaseURL: c.API, Family: families[c.Kind]},
+	return forgeapi.Connection{WebBaseURL: c.Web, APIBaseURL: c.API, Family: sites.FamilyOf(c.Kind)},
 		forgewire.Reach{PrivateAddresses: c.Home, PlaintextHTTP: overPlainHTTP(Address(c.Web)) || overPlainHTTP(Address(c.API))}
 }
 

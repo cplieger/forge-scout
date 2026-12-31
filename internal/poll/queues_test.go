@@ -182,7 +182,7 @@ func TestATrainOfStrangers(t *testing.T) {
 	}
 	c := &poll.Connection{Reader: r, Store: s, ID: conn.ID, Site: conn.Site, Queues: mergequeue.Source{}}
 	look(t, c)
-	if asks, err := s.InQueues(t.Context(), c.ID); err != nil || len(asks) != 1 || !slices.Equal(asks[0].Numbers, []int{1}) {
+	if asks, err := s.InQueues(t.Context(), c.ID, true); err != nil || len(asks) != 1 || !slices.Equal(asks[0].Numbers, []int{1}) {
 		t.Errorf("asked for are %+v, %v, want the person's own alone", asks, err)
 	}
 	if in, _ := lines(t, s); len(in) != 0 {

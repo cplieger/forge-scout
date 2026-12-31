@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/forgeapi/forgewire"
 	"github.com/cplieger/forgeapi/v3"
@@ -109,7 +110,7 @@ func fromFile(row map[string]any) (c *keep.Connection, wrong string) {
 	if f.ID == "" {
 		return nil, "id"
 	}
-	if families[string(f.Kind)] == 0 {
+	if sites.FamilyOf(string(f.Kind)) == forgeapi.FamilyUnknown {
 		return nil, "kind"
 	}
 	d, err := draftOf(r)

@@ -141,10 +141,8 @@ func (t *Told) which(kind string) []string {
 // list of one.
 func readable(list, kind string) string {
 	at := strings.LastIndexByte(list, ' ') + 1
-	for _, f := range []forgeapi.Family{forgeapi.FamilyGitHub, forgeapi.FamilyGitLab, forgeapi.FamilyGitea} {
-		if ref, err := forgeapi.DecodeRepoRef(list[at:], f); err == nil && f.String() == kind {
-			return list[:at] + ref.DisplayPath
-		}
+	if ref, err := forgeapi.DecodeRepoRef(list[at:], sites.FamilyOf(kind)); err == nil {
+		return list[:at] + ref.DisplayPath
 	}
 	return list
 }

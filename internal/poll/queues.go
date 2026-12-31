@@ -11,6 +11,8 @@ import (
 
 // QueueSource reads where pull requests stand that are merged through a queue.
 type QueueSource interface {
+	// Doubts says that the site does not say of every pull request whether a queue merges it.
+	Doubts(r *sites.Reader) bool
 	Places(ctx context.Context, r *sites.Reader, asks []forge.InQueue) []sites.List[forge.Place]
 }
 
@@ -21,7 +23,7 @@ func (c *Connection) ReadQueues(ctx context.Context, told *Told, repository int6
 	if c.Queues == nil {
 		return nil
 	}
-	all, err := c.Store.InQueues(ctx, c.ID)
+	all, err := c.Store.InQueues(ctx, c.ID, c.Queues.Doubts(c.Reader))
 	if err != nil {
 		return err
 	}

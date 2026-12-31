@@ -442,11 +442,7 @@ func (s *Service) merge(ctx context.Context, what, id string, m *sites.Merge) (k
 
 func (s *Service) cancelMerge(ctx context.Context, what, id, head, target string) (keep.Action, error) {
 	return s.onItem(ctx, what, forge.KindPullRequest, id, keep.Action{Detail: string(view.Cut(head + " into " + target))}, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
-		err := r.CancelMerge(ctx, it, head, target)
-		if fe, ok := errors.AsType[*forgeapi.Error](err); ok && fe.Code == forgeapi.CodeQueueRequired && fe.Family == forgeapi.FamilyGitHub {
-			err = mergequeue.CancelMerge(ctx, r, it, head, target)
-		}
-		return sites.Merging{}, err
+		return sites.Merging{}, mergequeue.CancelMerge(ctx, r, it, head, target, r.CancelMerge(ctx, it, head, target))
 	})
 }
 

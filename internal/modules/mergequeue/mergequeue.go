@@ -32,6 +32,10 @@ func Offered(c *forgeapi.Client) bool {
 // Source reads queues for a round.
 type Source struct{}
 
+// Doubts says that GitHub tells of a pull request in a stack only that it is in one, and its
+// stack can stand in a queue.
+func (Source) Doubts(r *sites.Reader) bool { return r.Client().Caps().Family == forgeapi.FamilyGitHub }
+
 // Places reads where the pull requests of each ask stand. Of is the repository's
 // address. A repository that is gone has none of them any more.
 func (Source) Places(ctx context.Context, r *sites.Reader, asks []forge.InQueue) []sites.List[forge.Place] {
@@ -166,8 +170,13 @@ func Merged(ctx context.Context, r *sites.Reader, repo *forge.Repo, number int, 
 	return o.merging(whenGreen)
 }
 
-// CancelMerge takes back what waits for its checks to join a queue of GitHub.
-func CancelMerge(ctx context.Context, r *sites.Reader, it *forge.Item, head, target string) error {
+// CancelMerge takes back what waits for its checks to join a queue of GitHub, where failed
+// is why the site did not take it back as another merge. It is failed itself elsewhere.
+func CancelMerge(ctx context.Context, r *sites.Reader, it *forge.Item, head, target string, failed error) error {
+	fe, ok := errors.AsType[*forgeapi.Error](failed)
+	if !ok || fe.Code != forgeapi.CodeQueueRequired || fe.Family != forgeapi.FamilyGitHub {
+		return failed
+	}
 	ref, err := r.Ref(&forge.Repo{Ref: it.RepoRef, Path: it.Repo})
 	if err != nil {
 		return err
