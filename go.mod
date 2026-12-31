@@ -12,7 +12,7 @@ require (
 	github.com/cplieger/go/masked v1.1.0-dev.5
 	github.com/cplieger/go/scheduler/v3 v3.0.0-dev.37
 	github.com/cplieger/go/slogx v1.2.0-dev.8
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.26
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.29
 	github.com/cplieger/go/textsafe v1.2.0-dev.4
 	github.com/cplieger/go/yamlenv v1.2.0-dev.3
 	go.yaml.in/yaml/v4 v4.0.0
