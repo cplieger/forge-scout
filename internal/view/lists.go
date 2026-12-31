@@ -33,7 +33,7 @@ func (v *View) lists() (rows []httpwire.Endpoint, calls []httpwire.Binding) {
 		Description: "Every open pull request of your owners, and those elsewhere that you opened, are assigned to or are asked to review, the last changed first. An item has to have each label that is asked for. left_out=true has those that a rule of the settings leaves out, in place of the others.",
 	}, httpwire.Bind("pulls.list", v.pulls))
 	add(httpwire.Endpoint{
-		Name: "issues.list", Path: "/issues", Searches: []string{fieldTitle, fieldRepository}, Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[httpwire.List[Item]](), Summary: "List the open issues",
+		Name: "issues.list", Path: "/issues", Searches: []string{fieldTitle, fieldRepository}, Query: reflect.TypeFor[ItemQuery](), Response: reflect.TypeFor[httpwire.List[Issue]](), Summary: "List the open issues",
 		Description: "Every open issue of your owners, and those elsewhere that you opened or are assigned to, the last changed first. The conditions are those of pulls.list. left_out=true has those that a rule of the settings leaves out.",
 	}, httpwire.Bind("issues.list", v.issues))
 	add(httpwire.Endpoint{
@@ -144,13 +144,14 @@ func (q *ItemQuery) before(a, b *Item) int {
 	return cmp.Or(n, strings.Compare(string(a.ID), string(b.ID)))
 }
 
-func (v *View) issues(ctx context.Context, c httpwire.Call[none, ItemQuery, none, none]) (l httpwire.List[Item], err error) {
+func (v *View) issues(ctx context.Context, c httpwire.Call[none, ItemQuery, none, none]) (l httpwire.List[Issue], err error) {
 	person, _ := v.Caller(ctx)
 	all, err := v.Store.OpenItems(ctx, person, forge.KindIssue)
 	if err != nil {
 		return l, err
 	}
-	return listed(&c, all, v.itemRow, (*ItemQuery).takes, c.Query.before, func(r *Item) ID { return r.ID })
+	return withOffers(ctx, c.Query.Offers, v.offerIssue)(listed(&c, all, func(i *keep.ListedItem) Issue { return Issue{Item: v.itemRow(i)} },
+		func(q *ItemQuery, r *Issue) bool { return q.takes(&r.Item) }, func(a, b *Issue) int { return c.Query.before(&a.Item, &b.Item) }, func(r *Issue) ID { return r.ID }))
 }
 
 func (v *View) pulls(ctx context.Context, c httpwire.Call[none, PullQuery, none, none]) (l httpwire.List[Pull], err error) {
@@ -159,14 +160,14 @@ func (v *View) pulls(ctx context.Context, c httpwire.Call[none, PullQuery, none,
 	if err != nil {
 		return l, err
 	}
-	return listed(&c, all, func(i *keep.ListedItem) Pull {
+	return withOffers(ctx, c.Query.Offers, v.offerPull)(listed(&c, all, func(i *keep.ListedItem) Pull {
 		return Pull{
 			Item: v.itemRow(i), Head: Text(i.Head), Target: Cut(i.Target), Checks: ResultOf(i.Checks), Mergeable: KnownOf(i.Mergeable),
 			ChangesRequested: KnownOf(i.ChangesRequested), ByQueue: KnownOf(i.ByQueue), Queued: KnownOf(i.Queued), Queue: placeOf(i.Place), LeftQueueAt: told(i.LeftQueue), Draft: i.Draft,
 		}
 	}, func(q *PullQuery, r *Pull) bool {
 		return q.takes(&r.Item) && wished(q.Draft, r.Draft) && (q.Queued == nil || r.Queued == KnownOf(forge.KnownOf(*q.Queued))) && among(q.Check, r.Checks)
-	}, func(a, b *Pull) int { return c.Query.before(&a.Item, &b.Item) }, func(r *Pull) ID { return r.ID })
+	}, func(a, b *Pull) int { return c.Query.before(&a.Item, &b.Item) }, func(r *Pull) ID { return r.ID }))
 }
 
 func (q *RunQuery) takes(r *Run) bool {
@@ -184,14 +185,14 @@ func (v *View) runs(ctx context.Context, c httpwire.Call[none, RunQuery, none, n
 	if err != nil {
 		return l, err
 	}
-	return listed(&c, all, func(v *keep.ListedRun) Run {
+	return withOffers(ctx, c.Query.Offers, v.offerRun)(listed(&c, all, func(v *keep.ListedRun) Run {
 		return Run{
 			CreatedAt: told(v.Created), StartedAt: told(v.Started), ID: ID(number(v.Site) + "." + number(v.RepoID) + "." + number(v.ID)), Site: Text(v.Web), Repository: Text(v.Repo),
 			Workflow: Cut(v.Workflow), Name: Cut(v.Name), Branch: Cut(v.Branch), Head: Text(v.Head), URL: Cut(v.URL), Result: ResultOf(v.Verdict), StartedBy: Trigger(v.Trigger), Waiting: v.Waiting, Repaired: v.Repaired, Number: Number(v.Number), TookMS: Number(v.Took.Milliseconds()),
 		}
 	}, (*RunQuery).takes, func(a, b *Run) int {
 		return cmp.Or(newest(a.StartedAt, b.StartedAt), strings.Compare(string(b.ID), string(a.ID)))
-	}, func(r *Run) ID { return r.ID })
+	}, func(r *Run) ID { return r.ID }))
 }
 
 func (v *View) workflows(ctx context.Context, c httpwire.Call[none, WorkflowQuery, none, none]) (l httpwire.List[Workflow], err error) {
@@ -199,7 +200,7 @@ func (v *View) workflows(ctx context.Context, c httpwire.Call[none, WorkflowQuer
 	if err != nil {
 		return l, err
 	}
-	return listed(&c, all, func(v *keep.ListedWorkflow) Workflow {
+	return withOffers(ctx, c.Query.Offers, v.offerWorkflow)(listed(&c, all, func(v *keep.ListedWorkflow) Workflow {
 		w := Workflow{
 			OffSince: told(v.OffSince), LastRunAt: told(v.LastAt), ID: ID(number(v.Site) + "." + number(v.RepoID) + "." + number(v.ID)), Site: Text(v.Web), Repository: Text(v.Repo),
 			Name: Cut(v.Name), Path: Cut(v.Path), URL: Cut(v.URL), State: Switch(v.State), LastResult: ResultOf(v.Last), LastRunURL: Cut(v.LastURL), Failing: !v.Failing.IsZero(), Failures: Number(v.Failures),
@@ -218,7 +219,7 @@ func (v *View) workflows(ctx context.Context, c httpwire.Call[none, WorkflowQuer
 			return 1
 		}
 		return cmp.Or(alphabetic(a.Repository, b.Repository), alphabetic(a.Name, b.Name), strings.Compare(string(a.ID), string(b.ID)))
-	}, func(r *Workflow) ID { return r.ID })
+	}, func(r *Workflow) ID { return r.ID }))
 }
 
 func (v *View) findings(ctx context.Context, c httpwire.Call[none, FindingQuery, none, none]) (l httpwire.List[Finding], err error) {

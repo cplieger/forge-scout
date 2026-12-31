@@ -189,12 +189,7 @@ const lostArm = `what = '` + whatArm + `' and ticket = ''`
 func (s *Store) Begin(ctx context.Context, a *Action) error {
 	var number int64
 	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		var earlier, began int64
-		switch err := tx.QueryRowContext(ctx, `select id, began_at from actions where `+onSame+` and not (? = '`+whatCancel+`' and `+lostArm+`) limit 1`,
-			a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID, a.What).Scan(&earlier, &began); {
-		case err == nil:
-			return &UnderWayError{Number: earlier, Began: time.UnixMilli(began).UTC()}
-		case !errors.Is(err, sql.ErrNoRows):
+		if err := underWay(ctx, tx, a); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, `insert into actions(site, web, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, by_queue, person, result, reason, ticket)
@@ -219,6 +214,33 @@ func (s *Store) Begin(ctx context.Context, a *Action) error {
 		a.Number = number
 	}
 	return err
+}
+
+func underWay(ctx context.Context, tx *sqlitestore.Tx, a *Action) error {
+	var earlier, began int64
+	err := tx.QueryRowContext(ctx, `select id, began_at from actions where `+onSame+` and not (? = '`+whatCancel+`' and `+lostArm+`) limit 1`,
+		a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID, a.What).Scan(&earlier, &began)
+	switch {
+	case err == nil:
+		return &UnderWayError{Number: earlier, Began: time.UnixMilli(began).UTC()}
+	case errors.Is(err, sql.ErrNoRows):
+		return nil
+	}
+	return err
+}
+
+// UnderWay is the [UnderWayError] with which [Store.Begin] would refuse a now, or nil.
+func (s *Store) UnderWay(ctx context.Context, a *Action) error {
+	return s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return underWay(ctx, tx, a) })
+}
+
+// MayWrite is whether the account of the connection may write in the repository, as its site
+// said last.
+func (s *Store) MayWrite(ctx context.Context, connection, repository int64) (may forge.Known, _ error) {
+	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return tx.QueryRowContext(ctx, `select coalesce(max(push), 0) from repository_owners where connection = ? and number = ?`, connection, repository).Scan(&may)
+	})
+	return may, err
 }
 
 // End writes how a ended, or with a pending result what is known of it until then.

@@ -57,6 +57,9 @@
             "type": "string",
             "x-max-bytes": 4096
           },
+          "offers": {
+            "$ref": "#/components/schemas/ActionOffers"
+          },
           "reason": {
             "maxLength": 4096,
             "type": "string",
@@ -116,6 +119,81 @@
           "kind",
           "title",
           "url"
+        ],
+        "type": "object"
+      },
+      "ActionOffers": {
+        "items": {
+          "discriminator": {
+            "mapping": {
+              "issues.reopen": "#/components/schemas/ActionOffers.issues.reopen",
+              "pulls.reopen": "#/components/schemas/ActionOffers.pulls.reopen"
+            },
+            "propertyName": "call"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/ActionOffers.pulls.reopen"
+            },
+            {
+              "$ref": "#/components/schemas/ActionOffers.issues.reopen"
+            }
+          ],
+          "x-extensible-one-of": true
+        },
+        "type": "array"
+      },
+      "ActionOffers.issues.reopen": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "call": {
+            "const": "issues.reopen"
+          },
+          "detail": {},
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object"
+      },
+      "ActionOffers.pulls.reopen": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "call": {
+            "const": "pulls.reopen"
+          },
+          "detail": {},
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
         ],
         "type": "object"
       },
@@ -2643,7 +2721,7 @@
         ],
         "type": "object"
       },
-      "Item": {
+      "Issue": {
         "additionalProperties": true,
         "properties": {
           "author": {
@@ -2706,6 +2784,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "offers": {
+            "$ref": "#/components/schemas/IssueOffers"
+          },
           "reasons": {
             "items": {
               "$ref": "#/components/schemas/Reason"
@@ -2767,6 +2848,94 @@
           "kept"
         ],
         "type": "object"
+      },
+      "IssueOffers": {
+        "items": {
+          "discriminator": {
+            "mapping": {
+              "issues.close": "#/components/schemas/IssueOffers.issues.close",
+              "issues.labels": "#/components/schemas/IssueOffers.issues.labels"
+            },
+            "propertyName": "call"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/IssueOffers.issues.close"
+            },
+            {
+              "$ref": "#/components/schemas/IssueOffers.issues.labels"
+            }
+          ],
+          "x-extensible-one-of": true
+        },
+        "type": "array"
+      },
+      "IssueOffers.issues.close": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "call": {
+            "const": "issues.close"
+          },
+          "detail": {},
+          "may_write": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object",
+        "x-offer-holds": [
+          "may_write"
+        ]
+      },
+      "IssueOffers.issues.labels": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "nothing_to_do",
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "call": {
+            "const": "issues.labels"
+          },
+          "detail": {},
+          "may_write": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object",
+        "x-offer-holds": [
+          "may_write"
+        ]
       },
       "ItemState": {
         "enum": [
@@ -3361,12 +3530,12 @@
         ],
         "type": "object"
       },
-      "List_Item": {
+      "List_Issue": {
         "additionalProperties": true,
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/Item"
+              "$ref": "#/components/schemas/Issue"
             },
             "type": [
               "array",
@@ -4208,6 +4377,9 @@
               "null"
             ]
           },
+          "offers": {
+            "$ref": "#/components/schemas/IssueOffers"
+          },
           "state": {
             "$ref": "#/components/schemas/ItemState"
           },
@@ -4238,7 +4410,8 @@
           "labels",
           "body",
           "comments",
-          "body_cut"
+          "body_cut",
+          "offers"
         ],
         "type": "object"
       },
@@ -4307,6 +4480,9 @@
           "mergeable": {
             "$ref": "#/components/schemas/Known"
           },
+          "offers": {
+            "$ref": "#/components/schemas/PullOffers"
+          },
           "state": {
             "$ref": "#/components/schemas/ItemState"
           },
@@ -4338,6 +4514,7 @@
           "checks",
           "mergeable",
           "merge_methods",
+          "offers",
           "updated_at",
           "id",
           "state",
@@ -4692,6 +4869,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "offers": {
+            "$ref": "#/components/schemas/PullOffers"
+          },
           "queue": {
             "$ref": "#/components/schemas/QueuePlace"
           },
@@ -4772,6 +4952,274 @@
           "draft"
         ],
         "type": "object"
+      },
+      "PullOffers": {
+        "items": {
+          "discriminator": {
+            "mapping": {
+              "pulls.arm": "#/components/schemas/PullOffers.pulls.arm",
+              "pulls.cancel_auto_merge": "#/components/schemas/PullOffers.pulls.cancel_auto_merge",
+              "pulls.close": "#/components/schemas/PullOffers.pulls.close",
+              "pulls.labels": "#/components/schemas/PullOffers.pulls.labels",
+              "pulls.merge": "#/components/schemas/PullOffers.pulls.merge",
+              "pulls.rerun_failed": "#/components/schemas/PullOffers.pulls.rerun_failed"
+            },
+            "propertyName": "call"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/PullOffers.pulls.merge"
+            },
+            {
+              "$ref": "#/components/schemas/PullOffers.pulls.arm"
+            },
+            {
+              "$ref": "#/components/schemas/PullOffers.pulls.cancel_auto_merge"
+            },
+            {
+              "$ref": "#/components/schemas/PullOffers.pulls.close"
+            },
+            {
+              "$ref": "#/components/schemas/PullOffers.pulls.labels"
+            },
+            {
+              "$ref": "#/components/schemas/PullOffers.pulls.rerun_failed"
+            }
+          ],
+          "x-extensible-one-of": true
+        },
+        "type": "array"
+      },
+      "PullOffers.pulls.arm": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "by_queue": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "call": {
+            "const": "pulls.arm"
+          },
+          "detail": {},
+          "may_write": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/Method"
+            },
+            "maxItems": 5,
+            "minItems": 0,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object",
+        "x-offer-holds": [
+          "may_write",
+          "by_queue",
+          "methods"
+        ]
+      },
+      "PullOffers.pulls.cancel_auto_merge": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "call": {
+            "const": "pulls.cancel_auto_merge"
+          },
+          "detail": {},
+          "may_write": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object",
+        "x-offer-holds": [
+          "may_write"
+        ]
+      },
+      "PullOffers.pulls.close": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "call": {
+            "const": "pulls.close"
+          },
+          "detail": {},
+          "may_write": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object",
+        "x-offer-holds": [
+          "may_write"
+        ]
+      },
+      "PullOffers.pulls.labels": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "nothing_to_do",
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "call": {
+            "const": "pulls.labels"
+          },
+          "detail": {},
+          "may_write": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object",
+        "x-offer-holds": [
+          "may_write"
+        ]
+      },
+      "PullOffers.pulls.merge": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "by_queue": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "call": {
+            "const": "pulls.merge"
+          },
+          "detail": {},
+          "may_write": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "methods": {
+            "items": {
+              "$ref": "#/components/schemas/Method"
+            },
+            "maxItems": 5,
+            "minItems": 0,
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object",
+        "x-offer-holds": [
+          "may_write",
+          "by_queue",
+          "methods"
+        ]
+      },
+      "PullOffers.pulls.rerun_failed": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "call": {
+            "const": "pulls.rerun_failed"
+          },
+          "detail": {},
+          "may_write": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object",
+        "x-offer-holds": [
+          "may_write"
+        ]
       },
       "Queue": {
         "additionalProperties": true,
@@ -5680,6 +6128,9 @@
             "minimum": 0,
             "type": "integer"
           },
+          "offers": {
+            "$ref": "#/components/schemas/RunOffers"
+          },
           "repaired": {
             "type": "boolean"
           },
@@ -5744,6 +6195,56 @@
           "repaired"
         ],
         "type": "object"
+      },
+      "RunOffers": {
+        "items": {
+          "discriminator": {
+            "mapping": {
+              "runs.rerun_failed": "#/components/schemas/RunOffers.runs.rerun_failed"
+            },
+            "propertyName": "call"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/RunOffers.runs.rerun_failed"
+            }
+          ],
+          "x-extensible-one-of": true
+        },
+        "type": "array"
+      },
+      "RunOffers.runs.rerun_failed": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "call": {
+            "const": "runs.rerun_failed"
+          },
+          "detail": {},
+          "may_write": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object",
+        "x-offer-holds": [
+          "may_write"
+        ]
       },
       "Runs": {
         "additionalProperties": true,
@@ -7031,6 +7532,9 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
+          "offers": {
+            "$ref": "#/components/schemas/WorkflowOffers"
+          },
           "path": {
             "maxLength": 4096,
             "type": "string",
@@ -7067,6 +7571,56 @@
           "failing"
         ],
         "type": "object"
+      },
+      "WorkflowOffers": {
+        "items": {
+          "discriminator": {
+            "mapping": {
+              "workflows.enable": "#/components/schemas/WorkflowOffers.workflows.enable"
+            },
+            "propertyName": "call"
+          },
+          "oneOf": [
+            {
+              "$ref": "#/components/schemas/WorkflowOffers.workflows.enable"
+            }
+          ],
+          "x-extensible-one-of": true
+        },
+        "type": "array"
+      },
+      "WorkflowOffers.workflows.enable": {
+        "additionalProperties": true,
+        "properties": {
+          "blocked": {
+            "type": "string",
+            "x-extensible-enum": [
+              "access_ended",
+              "own_account_needed",
+              "target_unknown",
+              "site_refused",
+              "action_unresolved",
+              "not_found"
+            ]
+          },
+          "call": {
+            "const": "workflows.enable"
+          },
+          "detail": {},
+          "may_write": {
+            "$ref": "#/components/schemas/Known"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "call"
+        ],
+        "type": "object",
+        "x-offer-holds": [
+          "may_write"
+        ]
       },
       "WorkflowTimes": {
         "additionalProperties": true,
@@ -7322,6 +7876,14 @@
         "description": "The action log, the newest first: each press with who pressed it, on what, and how it ended. unknown is one whose answer was lost. What somebody did where only their own account sees it stands there for them alone. The settings say for how many days it is kept, 90 at first.",
         "operationId": "actions.list",
         "parameters": [
+          {
+            "in": "query",
+            "name": "offers",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "in": "query",
             "name": "cursor",
@@ -17117,6 +17679,14 @@
           },
           {
             "in": "query",
+            "name": "offers",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -17141,7 +17711,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/List_Item"
+                  "$ref": "#/components/schemas/List_Issue"
                 }
               }
             },
@@ -17383,6 +17953,7 @@
         },
         "x-adapter": "view",
         "x-changes": [
+          "actions",
           "connections",
           "issues",
           "repositories",
@@ -21913,6 +22484,14 @@
           },
           {
             "in": "query",
+            "name": "offers",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -22179,6 +22758,7 @@
         },
         "x-adapter": "view",
         "x-changes": [
+          "actions",
           "connections",
           "pulls",
           "repositories",
@@ -26214,6 +26794,14 @@
           },
           {
             "in": "query",
+            "name": "offers",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -26480,6 +27068,8 @@
         },
         "x-adapter": "view",
         "x-changes": [
+          "actions",
+          "connections",
           "repositories",
           "runs"
         ],
@@ -39542,6 +40132,14 @@
           },
           {
             "in": "query",
+            "name": "offers",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "cursor",
             "required": false,
             "schema": {
@@ -39808,6 +40406,8 @@
         },
         "x-adapter": "view",
         "x-changes": [
+          "actions",
+          "connections",
           "repositories",
           "runs",
           "waiting",

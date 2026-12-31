@@ -280,6 +280,8 @@ func TestTwoPeopleWorkBesideEachOther(t *testing.T) {
 	if a := eve.do(t, http.MethodPost, "/issues/"+his[2]+"/close", nil, nil); a.status != http.StatusForbidden || a.code(t) != "own_account_needed" {
 		t.Errorf("eve, who has no account there, closes = %d %s", a.status, a.body)
 	}
+	eve.refusedAsOffered(t, his[2], "own_account_needed")
+	ben.offered(t, "/issues", his[2], "issues.close", "issues.labels")
 	if a := eve.do(t, http.MethodGet, "/issues/"+his[2], nil, nil); a.status != http.StatusOK {
 		t.Errorf("eve reads what is the team's = %d %s", a.status, a.body)
 	}

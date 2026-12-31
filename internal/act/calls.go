@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"reflect"
+	"slices"
 	"strconv"
 	"time"
 
@@ -35,6 +36,9 @@ const (
 	mergeName  = "pulls.merge"
 	armName    = "pulls.arm"
 	cancelName = "pulls.cancel_auto_merge"
+
+	closingPull  = "pulls.close"
+	closingIssue = "issues.close"
 )
 
 // TargetParams names what an action is on, by the id its list has.
@@ -154,17 +158,29 @@ type Action struct {
 	Kind   view.Text `json:"kind"`
 	Title  view.Text `json:"title"`
 	URL    view.Text `json:"url"`
+	// Offers is what can be done about it now: what it closed can be opened again.
+	Offers httpwire.Offers[ActionOffers] `json:"offers,omitzero"`
+}
+
+// ActionQuery asks for a page of the log.
+type ActionQuery struct {
+	httpwire.AskOffers
+	wire.Query
+}
+
+// idOf is the id of what an action was on.
+func idOf(t *keep.Target) string {
+	repository := strconv.FormatInt(t.Repo.ForgeID, 10)
+	if t.Repo.ForgeID == 0 {
+		repository = t.Repo.Ref
+	}
+	return strconv.FormatInt(t.Site, 10) + "." + repository + "." + strconv.FormatInt(t.ID, 10)
 }
 
 func doc(a *keep.Action) Action {
-	n := func(v int64) string { return strconv.FormatInt(v, 10) }
-	repository := n(a.Repo.ForgeID)
-	if a.Repo.ForgeID == 0 {
-		repository = a.Repo.Ref
-	}
 	d := Action{
-		At: a.Began.UTC(), ID: view.ID(n(a.Number)), What: view.Text(a.What), Detail: view.Cut(a.Detail), Who: view.Text(a.Who), Result: Outcome(a.Result), Reason: view.Text(a.Reason),
-		Connection: wire.ConnectionID(a.Connection), Site: view.Text(a.Web), Repository: view.Text(a.Repo.Path), Target: view.ID(n(a.Site) + "." + repository + "." + n(a.ID)),
+		At: a.Began.UTC(), ID: view.ID(strconv.FormatInt(a.Number, 10)), What: view.Text(a.What), Detail: view.Cut(a.Detail), Who: view.Text(a.Who), Result: Outcome(a.Result), Reason: view.Text(a.Reason),
+		Connection: wire.ConnectionID(a.Connection), Site: view.Text(a.Web), Repository: view.Text(a.Repo.Path), Target: view.ID(idOf(&a.Target)),
 		Kind: view.Text(a.Kind), Title: view.Cut(a.Title), URL: view.Cut(a.URL),
 	}
 	if !a.Ended.IsZero() {
@@ -190,7 +206,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		Areas:  []httpwire.Area{{Name: "actions", Description: "What was pressed here, by whom, and how it ended."}},
 		Endpoints: []httpwire.Endpoint{{
 			Name: "actions.list", Method: http.MethodGet, Path: "/actions", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedActions},
-			Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Action]](), Summary: "List what was done here",
+			Query: reflect.TypeFor[ActionQuery](), Response: reflect.TypeFor[httpwire.List[Action]](), Summary: "List what was done here",
 			Description: "The action log, the newest first: each press with who pressed it, on what, and how it ended. unknown is one whose answer was lost. What somebody did where only their own account sees it stands there for them alone. The settings say for how many days it is kept, 90 at first.",
 		}},
 		Bindings: []httpwire.Binding{httpwire.Bind("actions.list", s.list)},
@@ -209,12 +225,12 @@ func (s *Service) Calls() *httpwire.Adapter {
 		closing, path := act("close")
 		add(accounts.RightTriage, httpwire.Endpoint{Name: closing, Path: path, Summary: "Close: " + of.word, Description: "Closes the " + of.word + " at its site. " + of.list + ".reopen takes it back."},
 			httpwire.Bind(closing, func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
-				return answer(s.close(ctx, closing, kind, string(c.Params.ID)))
+				return s.answer(ctx)(s.close(ctx, closing, kind, string(c.Params.ID)))
 			}))
 		opening, path := act("reopen")
 		add(accounts.RightTriage, httpwire.Endpoint{Name: opening, Path: path, Summary: "Reopen: " + of.word, Description: "Opens again what was closed from here. It is in the lists after the next round."},
 			httpwire.Bind(opening, func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
-				return answer(s.reopen(ctx, opening, kind, string(c.Params.ID)))
+				return s.answer(ctx)(s.reopen(ctx, opening, kind, string(c.Params.ID)))
 			}))
 		labels, path := act("labels")
 		add(accounts.RightTriage, httpwire.Endpoint{
@@ -224,34 +240,34 @@ func (s *Service) Calls() *httpwire.Adapter {
 			if len(c.Body.Add)+len(c.Body.Remove) == 0 {
 				return Action{}, &httpwire.Error{Code: codeNothingToDo, Message: "no label is named"}
 			}
-			return answer(s.label(ctx, labels, kind, string(c.Params.ID), texts(c.Body.Add), texts(c.Body.Remove)))
+			return s.answer(ctx)(s.label(ctx, labels, kind, string(c.Params.ID), texts(c.Body.Add), texts(c.Body.Remove)))
 		}))
 	}
 	add(accounts.RightTriage, httpwire.Endpoint{
 		Name: "pulls.rerun_failed", Path: "/pulls/{id}/rerun-failed", Request: reflect.TypeFor[RerunRequest](), Summary: "Run the failed checks again",
 		Description: "Runs what failed on the commit head again, each workflow once. Where the pull request has another commit by now, nothing runs and the reason is stale_head.",
 	}, httpwire.Bind("pulls.rerun_failed", func(ctx context.Context, c httpwire.Call[TargetParams, none, RerunRequest, none]) (Action, error) {
-		return answer(s.rerunChecks(ctx, "pulls.rerun_failed", string(c.Params.ID), string(c.Body.Head)))
+		return s.answer(ctx)(s.rerunChecks(ctx, "pulls.rerun_failed", string(c.Params.ID), string(c.Body.Head)))
 	}))
 	add(accounts.RightTriage, httpwire.Endpoint{Name: "runs.rerun_failed", Path: "/runs/{id}/rerun-failed", Summary: "Run what failed in a run again", Description: "Starts the failed jobs of a run again. Only a run that has ended can be started again."},
 		httpwire.Bind("runs.rerun_failed", func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
-			return answer(s.rerunRun(ctx, "runs.rerun_failed", string(c.Params.ID)))
+			return s.answer(ctx)(s.rerunRun(ctx, "runs.rerun_failed", string(c.Params.ID)))
 		}))
 	add(accounts.RightTriage, httpwire.Endpoint{Name: "workflows.enable", Path: "/workflows/{id}/enable", Summary: "Switch a workflow on", Description: "Switches on a workflow that GitHub switched off after 60 days without a change, or that a person switched off."},
 		httpwire.Bind("workflows.enable", func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (Action, error) {
-			return answer(s.enable(ctx, "workflows.enable", string(c.Params.ID)))
+			return s.answer(ctx)(s.enable(ctx, "workflows.enable", string(c.Params.ID)))
 		}))
 	add(accounts.RightMerge, httpwire.Endpoint{
 		Name: mergeName, Path: "/pulls/{id}/merge", Request: reflect.TypeFor[MergeRequest](), Summary: "Merge a pull request",
 		Description: "Merges the commit head into the branch target, as the person saw both. When either is another one by now, nothing is merged and the reason is stale_head or merge_target_changed. Where a repository of GitHub allows several methods (merge_methods), method has to name one, or the reason is strategy_required. At GitLab the project and the merge request say how, and only squash can be named, where they do so anyway. Where by_queue of the pull request is yes, a merge queue or a train merges it: then path has to be queue, or the reason is queue_required, and method stays out, since the queue says how, and the result is done with the reason queued once it stands in line. A site can finish a merge after its answer: then the result is pending, and actions.list says how it ended. Until then every other action on the pull request answers action_unresolved. The result done has a reason where the site merges it later (waits_for_checks at GitLab while a pipeline runs, or queued), or where it was merged before (already_merged).",
 	}, httpwire.Bind(mergeName, func(ctx context.Context, c httpwire.Call[TargetParams, none, MergeRequest, none]) (Action, error) {
-		return answer(s.merge(ctx, mergeName, string(c.Params.ID), &sites.Merge{Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method), ByQueue: byQueue(c.Body.Path)}))
+		return s.answer(ctx)(s.merge(ctx, mergeName, string(c.Params.ID), &sites.Merge{Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method), ByQueue: byQueue(c.Body.Path)}))
 	}))
 	add(accounts.RightMerge, httpwire.Endpoint{
 		Name: armName, Path: "/pulls/{id}/arm", Request: reflect.TypeFor[ArmRequest](), Summary: "Merge once the checks pass",
 		Description: "Has the site merge it once everything it asks for has passed, or now where nothing is open. With path queue it joins its queue then, and if somebody has taken the queue away by that time, GitHub merges it directly: method says how, where the repository allows several. GitHub, Gitea and Forgejo merge whatever commit is the newest by then, and into another branch if somebody with write access changes the target: there later_commits has to be true, or the reason is later_commits. GitLab drops the merge when somebody pushes. One that waits already is not changed (already_armed). On gitlab.com and on the Enterprise Edition it can be taken back on the page of GitLab alone.",
 	}, httpwire.Bind(armName, func(ctx context.Context, c httpwire.Call[TargetParams, none, ArmRequest, none]) (Action, error) {
-		return answer(s.merge(ctx, armName, string(c.Params.ID), &sites.Merge{
+		return s.answer(ctx)(s.merge(ctx, armName, string(c.Params.ID), &sites.Merge{
 			Head: string(c.Body.Head), Target: string(c.Body.Target), Method: method(c.Body.Method), ByQueue: byQueue(c.Body.Path), WhenGreen: true, LaterCommits: c.Body.LaterCommits,
 		}))
 	}))
@@ -259,12 +275,12 @@ func (s *Service) Calls() *httpwire.Adapter {
 		Name: cancelName, Path: "/pulls/{id}/cancel-auto-merge", Request: reflect.TypeFor[CancelRequest](), Summary: "Take back a merge that waits for its checks",
 		Description: "The pull request stays open. Where no merge waits, nothing happens and the result is done.",
 	}, httpwire.Bind(cancelName, func(ctx context.Context, c httpwire.Call[TargetParams, none, CancelRequest, none]) (Action, error) {
-		return answer(s.cancelMerge(ctx, cancelName, string(c.Params.ID), string(c.Body.Head), string(c.Body.Target)))
+		return s.answer(ctx)(s.cancelMerge(ctx, cancelName, string(c.Params.ID), string(c.Body.Head), string(c.Body.Target)))
 	}))
 	return a
 }
 
-func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[Action], err error) {
+func (s *Service) list(ctx context.Context, c httpwire.Call[none, ActionQuery, none, none]) (l httpwire.List[Action], err error) {
 	person, _ := s.Caller(ctx)
 	all, err := s.Store.Actions(ctx, person)
 	if err != nil {
@@ -274,14 +290,29 @@ func (s *Service) list(ctx context.Context, c httpwire.Call[none, wire.Query, no
 	for i := range all {
 		docs[i] = doc(&all[i])
 	}
-	return wire.Short(&c, docs, func(a *Action) string { return string(a.ID) })
+	l, err = wire.Short(&c, docs, func(a *Action) string { return string(a.ID) })
+	if err != nil || !c.Query.Offers {
+		return l, err
+	}
+	for i := range l.Items {
+		at := slices.IndexFunc(docs, func(a Action) bool { return a.ID == l.Items[i].ID })
+		if l.Items[i].Offers, err = s.offers(ctx, &all[at]); err != nil {
+			return l, err
+		}
+	}
+	return l, nil
 }
 
-func answer(a keep.Action, err error) (Action, error) {
-	if err != nil {
-		return Action{}, toldWhy(err)
+// answer tells how an action ended.
+func (s *Service) answer(ctx context.Context) func(keep.Action, error) (Action, error) {
+	return func(a keep.Action, err error) (Action, error) {
+		if err != nil {
+			return Action{}, toldWhy(err)
+		}
+		d := doc(&a)
+		d.Offers, err = s.offers(context.WithoutCancel(ctx), &a)
+		return d, err
 	}
-	return doc(&a), nil
 }
 
 // toldWhy is err as a call says it.

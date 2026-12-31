@@ -43,6 +43,8 @@ type View struct {
 	Unread func(site string, r *forge.Repo) bool
 	// Offers are what the site of a connection has, and false until it has said so.
 	Offers func(connection int64) (map[forge.Feature]forge.Offer, bool)
+	// Acts is how it stands with what the caller wants to do with a thing.
+	Acts Acts
 	// Zone is where a day begins at midnight, unless a call names another place.
 	Zone func() *time.Location
 	// Trouble is why the last round of a connection read nothing, or empty.
@@ -136,10 +138,10 @@ var shows = map[string][]string{
 	},
 	"queues.list":        {keep.ChangedQueues, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
 	"stats.queues":       {keep.ChangedQueues, keep.ChangedHistory, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
-	"pulls.list":         {keep.ChangedPulls, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
-	"issues.list":        {keep.ChangedIssues, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
-	"runs.list":          {keep.ChangedRuns, keep.ChangedRepositories},
-	"workflows.list":     {keep.ChangedWorkflows, keep.ChangedRuns, keep.ChangedWaiting, keep.ChangedRepositories},
+	"pulls.list":         {keep.ChangedPulls, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings, keep.ChangedActions},
+	"issues.list":        {keep.ChangedIssues, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings, keep.ChangedActions},
+	"runs.list":          {keep.ChangedRuns, keep.ChangedRepositories, keep.ChangedConnections, keep.ChangedActions},
+	"workflows.list":     {keep.ChangedWorkflows, keep.ChangedRuns, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, keep.ChangedActions},
 	"findings.list":      {keep.ChangedFindings, keep.ChangedRepositories},
 	"repositories.list":  {keep.ChangedRepositories, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedFindings},
 	"owners.list":        {keep.ChangedRepositories, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedFindings},

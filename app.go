@@ -428,6 +428,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	lists = &view.View{
 		Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, Wrong: a.watch.Now, OnWrong: a.watch.OnChange,
 		Zone:      func() *time.Location { return chosen.Now().Zone },
+		Acts:      func(ctx context.Context, kind string, id view.ID) view.Stand { return a.acts.Acts(ctx, kind, id) },
 		LeavesOut: func(site string, it *forge.Item) int { return chosen.Now().Item(site, it) }, Unread: func(site string, r *forge.Repo) bool { return chosen.Now().Repository(site, r) },
 	}
 	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {

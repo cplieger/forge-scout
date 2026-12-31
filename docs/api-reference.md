@@ -137,6 +137,9 @@ Version\: `1.0`
 - [Shapes](#shapes)
   - [Shape `AccountDetail`](#shape-accountdetail)
   - [Shape `Action`](#shape-action)
+  - [Shape `ActionOffers`](#shape-actionoffers)
+  - [Shape `ActionOffers.issues.reopen`](#shape-actionoffersissuesreopen)
+  - [Shape `ActionOffers.pulls.reopen`](#shape-actionofferspullsreopen)
   - [Shape `ActionUnresolved`](#shape-actionunresolved)
   - [Shape `Allowance`](#shape-allowance)
   - [Shape `AppRequest`](#shape-apprequest)
@@ -216,7 +219,10 @@ Version\: `1.0`
   - [Shape `History`](#shape-history)
   - [Shape `HistoryInput`](#shape-historyinput)
   - [Shape `Imported`](#shape-imported)
-  - [Shape `Item`](#shape-item)
+  - [Shape `Issue`](#shape-issue)
+  - [Shape `IssueOffers`](#shape-issueoffers)
+  - [Shape `IssueOffers.issues.close`](#shape-issueoffersissuesclose)
+  - [Shape `IssueOffers.issues.labels`](#shape-issueoffersissueslabels)
   - [Shape `ItemState`](#shape-itemstate)
   - [Shape `Job`](#shape-job)
   - [Shape `JobDetail`](#shape-jobdetail)
@@ -238,7 +244,7 @@ Version\: `1.0`
   - [Shape `List_Change`](#shape-list_change)
   - [Shape `List_Doc`](#shape-list_doc)
   - [Shape `List_Finding`](#shape-list_finding)
-  - [Shape `List_Item`](#shape-list_item)
+  - [Shape `List_Issue`](#shape-list_issue)
   - [Shape `List_Job`](#shape-list_job)
   - [Shape `List_OwnerRow`](#shape-list_ownerrow)
   - [Shape `List_Pull`](#shape-list_pull)
@@ -278,6 +284,13 @@ Version\: `1.0`
   - [Shape `Product`](#shape-product)
   - [Shape `Progress`](#shape-progress)
   - [Shape `Pull`](#shape-pull)
+  - [Shape `PullOffers`](#shape-pulloffers)
+  - [Shape `PullOffers.pulls.arm`](#shape-pullofferspullsarm)
+  - [Shape `PullOffers.pulls.cancel_auto_merge`](#shape-pullofferspullscancel_auto_merge)
+  - [Shape `PullOffers.pulls.close`](#shape-pullofferspullsclose)
+  - [Shape `PullOffers.pulls.labels`](#shape-pullofferspullslabels)
+  - [Shape `PullOffers.pulls.merge`](#shape-pullofferspullsmerge)
+  - [Shape `PullOffers.pulls.rerun_failed`](#shape-pullofferspullsrerun_failed)
   - [Shape `Queue`](#shape-queue)
   - [Shape `QueuePlace`](#shape-queueplace)
   - [Shape `QueueState`](#shape-queuestate)
@@ -307,6 +320,8 @@ Version\: `1.0`
   - [Shape `RuleInput`](#shape-ruleinput)
   - [Shape `RuleKind`](#shape-rulekind)
   - [Shape `Run`](#shape-run)
+  - [Shape `RunOffers`](#shape-runoffers)
+  - [Shape `RunOffers.runs.rerun_failed`](#shape-runoffersrunsrerun_failed)
   - [Shape `Runs`](#shape-runs)
   - [Shape `SaveRequest_Request`](#shape-saverequest_request)
   - [Shape `SaveResult`](#shape-saveresult)
@@ -359,6 +374,8 @@ Version\: `1.0`
   - [Shape `Why`](#shape-why)
   - [Shape `Withdraw`](#shape-withdraw)
   - [Shape `Workflow`](#shape-workflow)
+  - [Shape `WorkflowOffers`](#shape-workflowoffers)
+  - [Shape `WorkflowOffers.workflows.enable`](#shape-workflowoffersworkflowsenable)
   - [Shape `WorkflowTimes`](#shape-workflowtimes)
 
 ## Overview
@@ -554,6 +571,7 @@ Parameters of actions.list
 
 | Name | In | Required | Type | Constraints | Description |
 | --- | --- | --- | --- | --- | --- |
+| `offers` | query | no | boolean | | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -2086,6 +2104,7 @@ Parameters of issues.list
 | `reason` | query | no | array of [`Reason`](#shape-reason) | `0` to `20` items; one name=value per element | |
 | `sort` | query | no | [`Sort`](#shape-sort) | | |
 | `left_out` | query | no | boolean | | |
+| `offers` | query | no | boolean | | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -2093,7 +2112,7 @@ Answers of issues.list
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`List_Item`](#shape-list_item) |
+| 200 OK | JSON [`List_Issue`](#shape-list_issue) |
 
 Errors of issues.list
 
@@ -2859,6 +2878,7 @@ Parameters of pulls.list
 | `reason` | query | no | array of [`Reason`](#shape-reason) | `0` to `20` items; one name=value per element | |
 | `sort` | query | no | [`Sort`](#shape-sort) | | |
 | `left_out` | query | no | boolean | | |
+| `offers` | query | no | boolean | | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -3204,6 +3224,7 @@ Parameters of runs.list
 | `result` | query | no | array of [`Result`](#shape-result) | `0` to `20` items; one name=value per element | |
 | `waiting` | query | no | boolean | | |
 | `repaired` | query | no | boolean | | |
+| `offers` | query | no | boolean | | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -4776,6 +4797,7 @@ Parameters of workflows.list
 | `repository` | query | no | string | at most `4096` bytes | |
 | `state` | query | no | array of [`Switch`](#shape-switch) | `0` to `20` items; one name=value per element | |
 | `failing` | query | no | boolean | | |
+| `offers` | query | no | boolean | | |
 | `cursor` | query | no | string | at most `1416` bytes | |
 | `limit` | query | no | integer | `1` to `200` | |
 
@@ -4917,6 +4939,7 @@ Members of Action
 | `ended_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `id` | string | yes | `1` to `400` bytes |
 | `kind` | string | yes | at most `4096` bytes |
+| `offers` | [`ActionOffers`](#shape-actionoffers) | no | |
 | `reason` | string | no | at most `4096` bytes |
 | `repository` | string | yes | at most `4096` bytes |
 | `result` | [`Outcome`](#shape-outcome) | yes | |
@@ -4926,6 +4949,36 @@ Members of Action
 | `url` | string | yes | at most `4096` bytes |
 | `what` | string | yes | at most `4096` bytes |
 | `who` | string | yes | at most `4096` bytes |
+
+### Shape `ActionOffers`
+
+Type\: array of one of [`ActionOffers.pulls.reopen`](#shape-actionofferspullsreopen), [`ActionOffers.issues.reopen`](#shape-actionoffersissuesreopen) by `call`
+
+### Shape `ActionOffers.issues.reopen`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ActionOffers.issues.reopen
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"issues.reopen"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
+
+### Shape `ActionOffers.pulls.reopen`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of ActionOffers.pulls.reopen
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"pulls.reopen"` | yes | |
+| `detail` | any JSON value | no | |
+| `reason` | string | no | |
 
 ### Shape `ActionUnresolved`
 
@@ -5926,11 +5979,11 @@ Members of Imported
 | `sections` | array of string or null | yes | |
 | `unknown` | map of string to integer or null | yes | |
 
-### Shape `Item`
+### Shape `Issue`
 
 An answer may carry members not listed here; a client ignores them.
 
-Members of Item
+Members of Issue
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
@@ -5944,6 +5997,7 @@ Members of Item
 | `left_out_by` | integer | no | `0` to `1099511627776` |
 | `not_seen_since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `number` | integer | yes | `0` to `1099511627776` |
+| `offers` | [`IssueOffers`](#shape-issueoffers) | no | |
 | `reasons` | array of [`Reason`](#shape-reason) or null | yes | `0` to `20` items |
 | `repository` | string | yes | at most `4096` bytes |
 | `robot` | [`Known`](#shape-known) | yes | |
@@ -5951,6 +6005,38 @@ Members of Item
 | `title` | string | yes | at most `4096` bytes |
 | `updated_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `url` | string | yes | at most `4096` bytes |
+
+### Shape `IssueOffers`
+
+Type\: array of one of [`IssueOffers.issues.close`](#shape-issueoffersissuesclose), [`IssueOffers.issues.labels`](#shape-issueoffersissueslabels) by `call`
+
+### Shape `IssueOffers.issues.close`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of IssueOffers.issues.close
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"issues.close"` | yes | |
+| `detail` | any JSON value | no | |
+| `may_write` | [`Known`](#shape-known) | no | |
+| `reason` | string | no | |
+
+### Shape `IssueOffers.issues.labels`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of IssueOffers.issues.labels
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"nothing_to_do"`, `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"issues.labels"` | yes | |
+| `detail` | any JSON value | no | |
+| `may_write` | [`Known`](#shape-known) | no | |
+| `reason` | string | no | |
 
 ### Shape `ItemState`
 
@@ -6181,15 +6267,15 @@ Members of List\_Finding
 | `prev_cursor` | string | no | |
 | `total` | integer | yes | `0` to `999999999999999` |
 
-### Shape `List_Item`
+### Shape `List_Issue`
 
 An answer may carry members not listed here; a client ignores them.
 
-Members of List\_Item
+Members of List\_Issue
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `items` | array of [`Item`](#shape-item) or null | yes | |
+| `items` | array of [`Issue`](#shape-issue) or null | yes | |
 | `next_cursor` | string | no | |
 | `offset` | integer | yes | `0` to `999999999999999` |
 | `prev_cursor` | string | no | |
@@ -6515,6 +6601,7 @@ Members of OpenedIssue
 | `comments` | integer | yes | `0` to `1099511627776` |
 | `id` | string | yes | `1` to `400` bytes |
 | `labels` | array of string or null | yes | `0` to `1000` items |
+| `offers` | [`IssueOffers`](#shape-issueoffers) | yes | |
 | `state` | [`ItemState`](#shape-itemstate) | yes | |
 | `title` | string | yes | at most `4096` bytes |
 | `updated_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
@@ -6539,6 +6626,7 @@ Members of OpenedPull
 | `labels` | array of string or null | yes | `0` to `1000` items |
 | `merge_methods` | array of [`Method`](#shape-method) or null | yes | `0` to `5` items |
 | `mergeable` | [`Known`](#shape-known) | yes | |
+| `offers` | [`PullOffers`](#shape-pulloffers) | yes | |
 | `state` | [`ItemState`](#shape-itemstate) | yes | |
 | `target` | string | yes | at most `4096` bytes |
 | `title` | string | yes | at most `4096` bytes |
@@ -6654,6 +6742,7 @@ Members of Pull
 | `mergeable` | [`Known`](#shape-known) | yes | |
 | `not_seen_since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `number` | integer | yes | `0` to `1099511627776` |
+| `offers` | [`PullOffers`](#shape-pulloffers) | no | |
 | `queue` | [`QueuePlace`](#shape-queueplace) | no | |
 | `queued` | [`Known`](#shape-known) | yes | |
 | `reasons` | array of [`Reason`](#shape-reason) or null | yes | `0` to `20` items |
@@ -6664,6 +6753,98 @@ Members of Pull
 | `title` | string | yes | at most `4096` bytes |
 | `updated_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `url` | string | yes | at most `4096` bytes |
+
+### Shape `PullOffers`
+
+Type\: array of one of [`PullOffers.pulls.merge`](#shape-pullofferspullsmerge), [`PullOffers.pulls.arm`](#shape-pullofferspullsarm), [`PullOffers.pulls.cancel_auto_merge`](#shape-pullofferspullscancel_auto_merge), [`PullOffers.pulls.close`](#shape-pullofferspullsclose), [`PullOffers.pulls.labels`](#shape-pullofferspullslabels), [`PullOffers.pulls.rerun_failed`](#shape-pullofferspullsrerun_failed) by `call`
+
+### Shape `PullOffers.pulls.arm`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of PullOffers.pulls.arm
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `by_queue` | [`Known`](#shape-known) | no | |
+| `call` | `"pulls.arm"` | yes | |
+| `detail` | any JSON value | no | |
+| `may_write` | [`Known`](#shape-known) | no | |
+| `methods` | array of [`Method`](#shape-method) or null | no | `0` to `5` items |
+| `reason` | string | no | |
+
+### Shape `PullOffers.pulls.cancel_auto_merge`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of PullOffers.pulls.cancel\_auto\_merge
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"pulls.cancel_auto_merge"` | yes | |
+| `detail` | any JSON value | no | |
+| `may_write` | [`Known`](#shape-known) | no | |
+| `reason` | string | no | |
+
+### Shape `PullOffers.pulls.close`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of PullOffers.pulls.close
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"pulls.close"` | yes | |
+| `detail` | any JSON value | no | |
+| `may_write` | [`Known`](#shape-known) | no | |
+| `reason` | string | no | |
+
+### Shape `PullOffers.pulls.labels`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of PullOffers.pulls.labels
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"nothing_to_do"`, `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"pulls.labels"` | yes | |
+| `detail` | any JSON value | no | |
+| `may_write` | [`Known`](#shape-known) | no | |
+| `reason` | string | no | |
+
+### Shape `PullOffers.pulls.merge`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of PullOffers.pulls.merge
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `by_queue` | [`Known`](#shape-known) | no | |
+| `call` | `"pulls.merge"` | yes | |
+| `detail` | any JSON value | no | |
+| `may_write` | [`Known`](#shape-known) | no | |
+| `methods` | array of [`Method`](#shape-method) or null | no | `0` to `5` items |
+| `reason` | string | no | |
+
+### Shape `PullOffers.pulls.rerun_failed`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of PullOffers.pulls.rerun\_failed
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"pulls.rerun_failed"` | yes | |
+| `detail` | any JSON value | no | |
+| `may_write` | [`Known`](#shape-known) | no | |
+| `reason` | string | no | |
 
 ### Shape `Queue`
 
@@ -6981,6 +7162,7 @@ Members of Run
 | `id` | string | yes | `1` to `400` bytes |
 | `name` | string | yes | at most `4096` bytes |
 | `number` | integer | no | `0` to `1099511627776` |
+| `offers` | [`RunOffers`](#shape-runoffers) | no | |
 | `repaired` | boolean | yes | |
 | `repository` | string | yes | at most `4096` bytes |
 | `result` | [`Result`](#shape-result) | yes | |
@@ -6991,6 +7173,24 @@ Members of Run
 | `url` | string | yes | at most `4096` bytes |
 | `waiting` | boolean | yes | |
 | `workflow` | string | yes | at most `4096` bytes |
+
+### Shape `RunOffers`
+
+Type\: array of one of [`RunOffers.runs.rerun_failed`](#shape-runoffersrunsrerun_failed) by `call`
+
+### Shape `RunOffers.runs.rerun_failed`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of RunOffers.runs.rerun\_failed
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"runs.rerun_failed"` | yes | |
+| `detail` | any JSON value | no | |
+| `may_write` | [`Known`](#shape-known) | no | |
+| `reason` | string | no | |
 
 ### Shape `Runs`
 
@@ -7531,11 +7731,30 @@ Members of Workflow
 | `last_run_url` | string | no | at most `4096` bytes |
 | `name` | string | yes | at most `4096` bytes |
 | `off_since` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `offers` | [`WorkflowOffers`](#shape-workflowoffers) | no | |
 | `path` | string | yes | at most `4096` bytes |
 | `repository` | string | yes | at most `4096` bytes |
 | `site` | string | yes | at most `4096` bytes |
 | `state` | [`Switch`](#shape-switch) | yes | |
 | `url` | string | yes | at most `4096` bytes |
+
+### Shape `WorkflowOffers`
+
+Type\: array of one of [`WorkflowOffers.workflows.enable`](#shape-workflowoffersworkflowsenable) by `call`
+
+### Shape `WorkflowOffers.workflows.enable`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of WorkflowOffers.workflows.enable
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `blocked` | one of `"access_ended"`, `"own_account_needed"`, `"target_unknown"`, `"site_refused"`, `"action_unresolved"`, `"not_found"`, or a value a later version adds | no | |
+| `call` | `"workflows.enable"` | yes | |
+| `detail` | any JSON value | no | |
+| `may_write` | [`Known`](#shape-known) | no | |
+| `reason` | string | no | |
 
 ### Shape `WorkflowTimes`
 

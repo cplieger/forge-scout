@@ -348,27 +348,13 @@ func (s *Service) close(ctx context.Context, what string, kind forge.Kind, id st
 // log alone.
 func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id string) (keep.Action, error) {
 	return s.do(ctx, what, func(ctx context.Context) (*job, error) {
-		site, repository, number, err := at(id)
+		was, by, err := s.closed(ctx, kind, id)
 		if err != nil {
 			return nil, err
 		}
-		person, _ := s.Caller(ctx)
-		was, err := s.Store.ClosedAt(ctx, person, site, repository, kind, number)
-		if err != nil {
-			return nil, err
-		}
-		by, err := s.Store.ConnectionAt(ctx, was.Connection)
-		if err != nil {
-			return nil, err
-		}
-		if by.Site != site || by.Web != was.Web {
-			// The name or the site has another address by now, where the same
-			// number is something else.
-			return nil, keep.ErrNoTarget
-		}
-		if by.Person != person {
+		if person, _ := s.Caller(ctx); by.Person != person {
 			// Who opens it does so by themselves, where they have an account for it.
-			switch own, failed := s.actor(ctx, site, &was.Repo, nil, false); {
+			switch own, failed := s.actor(ctx, by.Site, &was.Repo, nil, false); {
 			case failed == nil:
 				by = own
 			case !by.Shared:
@@ -378,10 +364,29 @@ func (s *Service) reopen(ctx context.Context, what string, kind forge.Kind, id s
 		return &job{
 			by: by, Target: was.Target, Person: was.Person,
 			send: func(ctx context.Context, r *sites.Reader) (sites.Merging, error) {
-				return sites.Merging{}, r.Reopen(ctx, &was.Repo, kind, int(number))
+				return sites.Merging{}, r.Reopen(ctx, &was.Repo, kind, int(was.ID))
 			},
 		}, nil
 	})
+}
+
+// closed is what closed the item with id last, and the connection that did.
+func (s *Service) closed(ctx context.Context, kind forge.Kind, id string) (was keep.Action, by keep.Connection, _ error) {
+	site, repository, number, err := at(id)
+	if err != nil {
+		return was, by, err
+	}
+	person, _ := s.Caller(ctx)
+	if was, err = s.Store.ClosedAt(ctx, person, site, repository, kind, number); err != nil {
+		return was, by, err
+	}
+	by, err = s.Store.ConnectionAt(ctx, was.Connection)
+	if err == nil && (by.Site != site || by.Web != was.Web) {
+		// The name or the site has another address by now, where the same number is
+		// something else.
+		err = keep.ErrNoTarget
+	}
+	return was, by, err
 }
 
 func (s *Service) label(ctx context.Context, what string, kind forge.Kind, id string, add, remove []string) (keep.Action, error) {

@@ -35,6 +35,13 @@ func (ItemState) Values() []string { return []string{"open", "closed", "merged",
 
 // OpenedIssue is an issue as its site has it now.
 type OpenedIssue struct {
+	Opened
+	// Offers is what the caller can do with it now, nothing where it is not open.
+	Offers httpwire.Offers[view.IssueOffers] `json:"offers"`
+}
+
+// Opened is what the site has of an issue and of a pull request.
+type Opened struct {
 	UpdatedAt time.Time   `json:"updated_at"`
 	ID        view.ID     `json:"id"`
 	State     ItemState   `json:"state"`
@@ -58,7 +65,9 @@ type OpenedPull struct {
 	// MergeMethods are the ways to merge that its repository allows, empty where that
 	// is not known.
 	MergeMethods view.Methods `json:"merge_methods"`
-	OpenedIssue
+	// Offers is what the caller can do with it now, nothing where it is not open.
+	Offers httpwire.Offers[view.PullOffers] `json:"offers"`
+	Opened
 	Draft bool `json:"draft"`
 }
 
@@ -101,23 +110,27 @@ func (s *Service) reading(a *httpwire.Adapter) {
 	add(reflect.TypeFor[OpenedPull](), httpwire.Endpoint{
 		Name: "pulls.get", Path: "/pulls/{id}", Summary: "Read one pull request with its text", Description: "Asks its site, so it is as it is now, with the commit and the branch that a merge has to name." + text,
 	}, httpwire.Bind("pulls.get", func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (p OpenedPull, _ error) {
-		one, repo, err := s.one(ctx, forge.KindPullRequest, string(c.Params.ID))
+		one, repo, byQueue, err := s.one(ctx, forge.KindPullRequest, string(c.Params.ID))
 		if err != nil {
 			return p, toldWhy(err)
 		}
-		return OpenedPull{
-			OpenedIssue: issue(c.Params.ID, one), Head: view.Text(one.Head), Target: view.Cut(one.Target), Checks: view.ResultOf(one.Checks), Mergeable: view.KnownOf(one.Mergeable), Draft: one.Draft,
+		p = OpenedPull{
+			Opened: opened(c.Params.ID, one), Head: view.Text(one.Head), Target: view.Cut(one.Target), Checks: view.ResultOf(one.Checks), Mergeable: view.KnownOf(one.Mergeable), Draft: one.Draft,
 			MergeMethods: view.MethodsOf(&repo),
-		}, nil
+		}
+		p.Offers, err = s.stillOpen(one).PullOffersOf(ctx, p.ID, p.Checks, view.KnownOf(byQueue))
+		return p, err
 	}))
 	add(reflect.TypeFor[OpenedIssue](), httpwire.Endpoint{
 		Name: "issues.get", Path: "/issues/{id}", Summary: "Read one issue with its text", Description: "Asks its site, so it is as it is now." + text,
 	}, httpwire.Bind("issues.get", func(ctx context.Context, c httpwire.Call[TargetParams, none, none, none]) (i OpenedIssue, _ error) {
-		one, _, err := s.one(ctx, forge.KindIssue, string(c.Params.ID))
+		one, _, _, err := s.one(ctx, forge.KindIssue, string(c.Params.ID))
 		if err != nil {
 			return i, toldWhy(err)
 		}
-		return issue(c.Params.ID, one), nil
+		i = OpenedIssue{Opened: opened(c.Params.ID, one)}
+		i.Offers, err = s.stillOpen(one).IssueOffersOf(ctx, i.ID)
+		return i, err
 	}))
 	add(reflect.TypeFor[LabelsAnswer](), httpwire.Endpoint{
 		Name: "repositories.labels", Path: "/repositories/{id}/labels", Summary: "Read the labels a repository has", Description: "Asks its site. These are the names that pulls.labels and issues.labels take.",
@@ -127,8 +140,18 @@ func (s *Service) reading(a *httpwire.Adapter) {
 	}))
 }
 
-func issue(id view.ID, one *sites.One) OpenedIssue {
-	i := OpenedIssue{
+// stillOpen is [Service.Acts], which offers nothing of an item that has ended.
+func (s *Service) stillOpen(one *sites.One) view.Acts {
+	if one.State == "open" {
+		return s.Acts
+	}
+	return func(context.Context, string, view.ID) view.Stand {
+		return view.Stand{No: httpwire.ErrNotOffered, NoCancel: httpwire.ErrNotOffered}
+	}
+}
+
+func opened(id view.ID, one *sites.One) Opened {
+	i := Opened{
 		UpdatedAt: one.Updated.UTC(), ID: id, State: ItemState(one.State), Title: view.Cut(one.Title), Author: view.Text(one.Author), URL: view.Cut(one.URL),
 		Labels: make(view.Texts, len(one.Labels)), Body: Body(one.Text), Comments: view.Number(max(one.Comments, 0)),
 	}
@@ -166,31 +189,33 @@ func (s *Service) ask(ctx context.Context, by *keep.Connection, do func(ctx cont
 // mostAsk is how long one question to a site may take.
 const mostAsk = 30 * time.Second
 
-func (s *Service) one(ctx context.Context, kind forge.Kind, id string) (one *sites.One, repo forge.Repo, err error) {
+// one is an item as its site has it now, with what is stored of its repository and whether a
+// queue merges it.
+func (s *Service) one(ctx context.Context, kind forge.Kind, id string) (one *sites.One, repo forge.Repo, byQueue forge.Known, err error) {
 	site, repository, number, err := at(id)
 	if err != nil {
-		return nil, repo, err
+		return nil, repo, 0, err
 	}
 	person, _ := s.Caller(ctx)
 	it, _, err := s.Store.ItemAt(ctx, person, site, repository, kind, number)
 	if err != nil {
-		return nil, repo, err
+		return nil, repo, 0, err
 	}
 	address := it.Address()
 	by, err := s.Store.Reader(ctx, person, site, it.RepoID, &address)
 	if err != nil {
-		return nil, repo, err
+		return nil, repo, 0, err
 	}
 	err = s.ask(ctx, &by, func(ctx context.Context, r *sites.Reader) (err error) {
 		one, err = r.One(ctx, new(repoOf(&it)), kind, it.Number)
 		return err
 	})
 	if err != nil {
-		return nil, repo, err
+		return nil, repo, 0, err
 	}
 	// Somebody else's repository is not among the stored ones.
 	repo, _ = s.Store.RepositoryAt(ctx, site, it.RepoID)
-	return one, repo, nil
+	return one, repo, it.ByQueue, nil
 }
 
 func (s *Service) labels(ctx context.Context, id string) (l LabelsAnswer, _ error) {

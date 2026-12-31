@@ -13,6 +13,7 @@ import (
 
 type action struct {
 	ID, What, Detail, Who, Result, Reason, Target, Title string
+	Offers                                               []offer
 }
 
 // TestWhatAPersonPressesIsDoneAtTheSite closes an issue, opens it again and
@@ -58,9 +59,10 @@ func TestWhatAPersonPressesIsDoneAtTheSite(t *testing.T) {
 	if all := issues(); len(all) != 1 || !slices.Contains(all[0].Labels, "bug") {
 		t.Errorf("after the label: %+v, want it read back at once", all)
 	}
-	if a := p.do(t, http.MethodPost, "/issues/"+id+"/close", nil, &did); a.status != http.StatusOK || did.Who != "kim@example.org" || did.Target != id || did.Title != "hers" {
+	if a := p.do(t, http.MethodPost, "/issues/"+id+"/close", nil, &did); a.status != http.StatusOK || did.Who != "kim@example.org" || did.Target != id || did.Title != "hers" || !slices.Equal(told(did.Offers), []string{"issues.reopen"}) {
 		t.Fatalf("the close = %d %s", a.status, a.body)
 	}
+	p.offered(t, "/actions", did.ID, "issues.reopen")
 	if all := issues(); len(all) != 0 {
 		t.Errorf("after the close: %+v, want it gone at once", all)
 	}
@@ -71,6 +73,7 @@ func TestWhatAPersonPressesIsDoneAtTheSite(t *testing.T) {
 		t.Fatalf("the reopening = %d %s", a.status, a.body)
 	}
 	wait("the issue is back", func(all []item) bool { return len(all) == 1 })
+	p.offered(t, "/actions", did.ID) // it is open again
 
 	f.Answer("PATCH /repos/me/app/issues/1", http.StatusForbidden, nil, `{"message":"no"}`)
 	if a := p.do(t, http.MethodPost, "/issues/"+id+"/close", nil, nil); a.status != http.StatusConflict || a.code(t) != "site_refused" {
@@ -147,6 +150,11 @@ func TestEachPressSendsItsOwnChange(t *testing.T) {
 		before = len(all)
 		return sent
 	}
+	p.plain(t, "/pulls")
+	p.offered(t, "/issues", "1.11.1", "issues.close", "issues.labels")
+	p.offered(t, "/pulls", "1.11.2", "pulls.arm", "pulls.cancel_auto_merge", "pulls.close", "pulls.labels", "pulls.merge", "pulls.rerun_failed")
+	p.offered(t, "/runs", "1.11.8", "runs.rerun_failed")
+	p.offered(t, "/workflows", "1.11.5", "workflows.enable")
 	const runs = "POST /repos/me/app/actions/runs/"
 	for _, tc := range []struct {
 		path string
@@ -174,6 +182,7 @@ func TestEachPressSendsItsOwnChange(t *testing.T) {
 	if pr := f.Pulls.Get("me/app", 2); pr.State != "OPEN" {
 		t.Errorf("the pull request is %s after it was opened again", pr.State)
 	}
+	p.offered(t, "/workflows", "1.11.5") // it is on
 	if w, _ := f.Actions.Workflow("me/app", 5); w.State != "active" {
 		t.Errorf("the workflow is %s after it was switched on", w.State)
 	}
@@ -314,9 +323,16 @@ func TestOneItemIsReadAtItsSite(t *testing.T) {
 	var pull struct {
 		ID, State, Title, Body, Head, Target string
 		MergeMethods                         []string `json:"merge_methods"`
+		Offers                               []offer
 	}
 	if a := p.do(t, http.MethodGet, "/pulls/1.11.2", nil, &pull); a.status != http.StatusOK || pull.State != "open" || pull.Title != "renamed" || pull.Body != "Please **merge**." || pull.Head != "b2c3d4e" || pull.Target != "main" || !slices.Equal(pull.MergeMethods, []string{"merge"}) {
 		t.Errorf("the pull request = %d %s, want it as it is now", a.status, a.body)
+	}
+	if got := told(pull.Offers); !slices.Equal(got, []string{"pulls.arm", "pulls.cancel_auto_merge", "pulls.close", "pulls.labels", "pulls.merge"}) {
+		t.Errorf("the pull request offers %q", got)
+	}
+	if i := slices.IndexFunc(pull.Offers, func(o offer) bool { return o.Call == "pulls.merge" }); i < 0 || pull.Offers[i].MayWrite != "yes" || !slices.Equal(pull.Offers[i].Methods, []string{"merge"}) {
+		t.Errorf("a merge = %+v, want how it can be done", pull.Offers)
 	}
 	var issue struct {
 		Body string

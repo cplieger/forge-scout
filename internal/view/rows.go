@@ -102,13 +102,22 @@ type Item struct {
 	LeftOutBy Number `json:"left_out_by,omitempty"`
 }
 
+// Issue is an open issue.
+type Issue struct {
+	// Offers is what the caller can do with it now, or why not.
+	Offers httpwire.Offers[IssueOffers] `json:"offers,omitzero"`
+	Item
+}
+
 // Pull is an open pull request.
 type Pull struct {
-	Head             Text   `json:"head"`
-	Target           Text   `json:"target"`
-	Checks           Result `json:"checks"`
-	Mergeable        Known  `json:"mergeable"`
-	ChangesRequested Known  `json:"changes_requested"`
+	// Offers is what the caller can do with it now, or why not.
+	Offers           httpwire.Offers[PullOffers] `json:"offers,omitzero"`
+	Head             Text                        `json:"head"`
+	Target           Text                        `json:"target"`
+	Checks           Result                      `json:"checks"`
+	Mergeable        Known                       `json:"mergeable"`
+	ChangesRequested Known                       `json:"changes_requested"`
 	// ByQueue says that a merge queue or a train merges it, and Queued that it stands in
 	// one: Queue says where.
 	ByQueue Known       `json:"by_queue"`
@@ -164,6 +173,7 @@ type ItemQuery struct {
 	Sort   Sort    `json:"sort,omitempty"`
 	// LeftOut chooses what a rule leaves out in place of what it does not.
 	LeftOut bool `json:"left_out,omitempty"`
+	httpwire.AskOffers
 	httpwire.Page
 }
 
@@ -199,6 +209,8 @@ type Run struct {
 	Number Number `json:"number,omitempty"`
 	// TookMS is how long its latest attempt ran, where the site says so.
 	TookMS Number `json:"took_ms,omitempty"`
+	// Offers is what the caller can do with it now, or why not.
+	Offers httpwire.Offers[RunOffers] `json:"offers,omitzero"`
 }
 
 // Trigger is what started a run.
@@ -219,6 +231,7 @@ type RunQuery struct {
 	Result   Results `json:"result,omitempty"`
 	Waiting  *bool   `json:"waiting,omitempty"`
 	Repaired *bool   `json:"repaired,omitempty"`
+	httpwire.AskOffers
 	httpwire.Page
 }
 
@@ -241,6 +254,8 @@ type Workflow struct {
 	Failing      bool       `json:"failing"`
 	// Failures is how many runs in a row have failed there.
 	Failures Number `json:"failures,omitempty"`
+	// Offers is what the caller can do with it now, or why not.
+	Offers httpwire.Offers[WorkflowOffers] `json:"offers,omitzero"`
 }
 
 // Switch is whether a workflow runs.
@@ -269,6 +284,7 @@ type WorkflowQuery struct {
 	Of
 	State   Switches `json:"state,omitempty"`
 	Failing *bool    `json:"failing,omitempty"`
+	httpwire.AskOffers
 	httpwire.Page
 }
 
