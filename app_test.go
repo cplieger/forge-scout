@@ -113,6 +113,36 @@ func TestTheHealthPort(t *testing.T) {
 	}
 }
 
+// TestAMissingFileIsNotMadeAnew takes one of the two files away. A new and empty one would have
+// anybody set forge-scout up, over what belongs to others.
+func TestAMissingFileIsNotMadeAnew(t *testing.T) {
+	t.Parallel()
+	for _, file := range []string{"accounts", "forge-scout"} {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			data := t.TempDir()
+			signedIn(t, local(data)).stop(t)
+			live := filepath.Join(data, "sqlite-live", file+".db")
+			for _, end := range []string{"", "-wal", "-shm"} {
+				if err := os.Remove(live + end); err != nil && !errors.Is(err, os.ErrNotExist) {
+					t.Fatal(err)
+				}
+			}
+			d := start(t, local(data))
+			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, file+".db does not open") {
+				t.Errorf("/healthz = %d %s", a.status, a.body)
+			}
+			if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page); a.status/100 == 2 {
+				t.Errorf("anybody sets it up: %d %s", a.status, a.body)
+			}
+			d.stop(t)
+			if _, err := os.Stat(live); !errors.Is(err, os.ErrNotExist) {
+				t.Errorf("the file is there again: %v", err)
+			}
+		})
+	}
+}
+
 // TestADamagedFileIsNamed damages each file in turn: forge-scout starts, says
 // which, and serves nothing from the other.
 func TestADamagedFileIsNamed(t *testing.T) {
