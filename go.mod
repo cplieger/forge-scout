@@ -19,7 +19,7 @@ require (
 )
 
 require (
-	github.com/cplieger/go/core v1.0.0-dev.14 // indirect
+	github.com/cplieger/go/core v1.0.0-dev.15 // indirect
 	github.com/cplieger/go/httpclient v1.2.1 // indirect
 	github.com/cplieger/go/jsonx v1.2.0-dev.10 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.5 // indirect
