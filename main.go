@@ -5,6 +5,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"io"
@@ -23,7 +24,8 @@ import (
 	"github.com/cplieger/go/sqlitestore/storecmd"
 )
 
-// version is set at build time with -ldflags "-X main.version=...".
+// version is what BUILD_VERSION of the image says, which is written into the finished
+// image, else what -ldflags "-X main.version=..." set at build time.
 var version = "dev"
 
 // program is the program's name in what its commands say.
@@ -49,6 +51,7 @@ type proc struct {
 var logging = slogx.Options{Cause: httpclient.CauseWord}
 
 func main() {
+	version = cmp.Or(os.Getenv("BUILD_VERSION"), version)
 	form, known := slogx.ParseFormat(os.Getenv(envFormat.String()), slogx.Text)
 	logging.Format = form
 	level := slogx.Setup(logging)
