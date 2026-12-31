@@ -31,6 +31,9 @@ type Waiting struct {
 	Person int64
 	// Run is the run that shows it, 0 for an item.
 	Run int64
+	// Oldest says that Since and Mark are of the oldest run that is left, since runs are not
+	// kept for ever, so one that is known from before counts.
+	Oldest bool
 }
 
 // Items answers every reason of every item.
@@ -80,7 +83,7 @@ func Runs(failing []Failing, held []forge.Run) []Waiting {
 			reason = ReleaseFailing
 		}
 		w := ofRun(&f.Last, reason)
-		w.Since, w.Mark = f.Since, strconv.FormatInt(f.First, 10)
+		w.Since, w.Mark, w.Oldest = f.Since, strconv.FormatInt(f.First, 10), f.Oldest
 		out = append(out, w)
 	}
 	for i := range held {
@@ -92,16 +95,13 @@ func Runs(failing []Failing, held []forge.Run) []Waiting {
 }
 
 // Workflows answers the workflows that the site switched off because nothing
-// happened for long.
+// happened for long. They have no mark: since when they are off is known only to who
+// has seen it.
 func Workflows(all []forge.Workflow) []Waiting {
 	var out []Waiting
 	for i := range all {
 		if w := &all[i]; w.State == forge.WorkflowOffInactivity {
-			off := Waiting{Reason: WorkflowDisabled, RepoID: w.RepoID, Workflow: w.Path, Since: w.OffSince}
-			if !off.Since.IsZero() {
-				off.Mark = strconv.FormatInt(off.Since.UnixMilli(), 10)
-			}
-			out = append(out, off)
+			out = append(out, Waiting{Reason: WorkflowDisabled, RepoID: w.RepoID, Workflow: w.Path, Since: w.OffSince})
 		}
 	}
 	return out

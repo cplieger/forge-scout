@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/needsapi"
 )
 
 // ChangedWaiting is the kind of a change of what waits.
@@ -134,42 +135,66 @@ func (s *Store) Judge(ctx context.Context, site int64, at time.Time, judge func(
 	return waits, changed, err
 }
 
+// saving is one save of what waits at a site.
+type saving struct {
+	tx *sqlitestore.Tx
+	at time.Time
+	// was are the reasons that no longer hold so far, and one those of one person each as
+	// everybody's.
+	was, one map[reasonKey]raised
+	// muted are the marks of what is muted, by reason and thing.
+	muted map[[2]string]string
+	over  over
+	site  int64
+}
+
 // replace makes now what waits at site.
 func replace(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time, now []needs.Waiting) (changed bool, _ error) {
 	was, err := reasons(ctx, tx, site)
 	if err != nil {
 		return false, err
 	}
-	one := map[reasonKey]raised{} // the reasons of one person each, as everybody's
+	muted, err := needsapi.MutedEntries(ctx, tx)
+	if err != nil {
+		return false, err
+	}
+	s := &saving{tx: tx, at: at, was: was, one: map[reasonKey]raised{}, muted: map[[2]string]string{}, over: over{}, site: site}
 	for k, v := range was {
 		if k.person != 0 {
-			k.person = 0
-			one[k] = v
+			s.one[k.of(0)] = v
 		}
 	}
-	holds, ended := map[reasonKey]bool{}, over{}
+	for i := range muted {
+		s.muted[[2]string{muted[i].Code, thingOf(&muted[i])}] = muted[i].Mark
+	}
+	holds := map[reasonKey]bool{}
 	for i := range now {
-		k, wrote, failed := saveWaiting(ctx, tx, site, at, was, one, ended, &now[i])
+		k, wrote, failed := s.save(ctx, &now[i])
 		if failed != nil {
 			return false, failed
 		}
 		changed = changed || wrote
 		holds[k], holds[k.of(Everyone)] = true, true
 	}
-	// What is left of was no longer holds.
-	for k, r := range was {
-		if _, err := tx.ExecContext(ctx, `delete from waiting where id = ?`, r.id); err != nil {
-			return false, err
+	return changed || len(was) > 0, s.end(ctx, holds)
+}
+
+// end takes away what is left of was, which no longer holds, and ends the mutes that end
+// with it.
+func (s *saving) end(ctx context.Context, holds map[reasonKey]bool) error {
+	for k, r := range s.was {
+		if err := exec(ctx, s.tx, `delete from waiting where id = ?`, r.id); err != nil {
+			return err
 		}
 		switch {
 		case !slices.Contains(oneTime, k.reason):
 		case !holds[k.of(Everyone)]:
-			ended.add(r.thing, k.reason)
+			s.over.add(r.thing, k.reason)
 		case k.person != 0 && !holds[k.of(0)]: // it did not move, and somebody else has it still
-			ended.add(r.thing+"@"+PersonOf(k.person), k.reason)
+			s.over.add(r.thing+"@"+PersonOf(k.person), k.reason)
 		}
 	}
-	return changed || len(was) > 0, ended.forget(ctx, tx)
+	return s.over.forget(ctx, s.tx)
 }
 
 // told ends the quiet of what was judged once, a repository's, which only what
@@ -205,31 +230,40 @@ func reasons(ctx context.Context, tx *sqlitestore.Tx, site int64) (map[reasonKey
 	return was, err
 }
 
-// saveWaiting writes w where it is new or changed, and takes it out of was. One that
+// save writes w where it is new or changed, and takes it out of was. One that
 // moves from a person to everybody, or back, since an owner is named by now or an account
-// is another's, is no newer than it was. One that is raised anew ends its mutes, or they would
-// hold again if its mark came back.
-func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Time, was, one map[reasonKey]raised, ended over, w *needs.Waiting) (k reasonKey, wrote bool, _ error) {
+// is another's, is no newer than it was.
+func (s *saving) save(ctx context.Context, w *needs.Waiting) (k reasonKey, wrote bool, _ error) {
 	k = reasonKey{reason: w.Reason, repository: w.RepoID, workflow: w.Workflow, branch: w.Branch, commit: w.Commit, finding: w.Finding, person: w.Person}
 	if w.Item != (forge.Address{}) {
 		k.repository = 0
-		if err := tx.QueryRowContext(ctx, `select id from items where site = ? and repo_ref = ? and kind = ? and number = ?`,
-			site, w.Item.Repo, w.Item.Kind, w.Item.Number).Scan(&k.item); err != nil {
+		if err := s.tx.QueryRowContext(ctx, `select id from items where site = ? and repo_ref = ? and kind = ? and number = ?`,
+			s.site, w.Item.Repo, w.Item.Kind, w.Item.Number).Scan(&k.item); err != nil {
 			return k, false, err
 		}
 	}
-	held, found := was[k]
-	delete(was, k)
-	since, up := millis(w.Since), millis(at)
-	moved := one[k]
+	held, found := s.was[k]
+	delete(s.was, k)
+	since, up, of := millis(w.Since), millis(s.at), &Waits{Site: s.site, Waiting: *w}
+	if w.Oldest { // the same failure as before, whose first runs are no longer stored
+		if mark := s.muted[[2]string{string(w.Reason), of.Thing()}]; found {
+			since, of.Mark = held.since, held.mark
+		} else if mark != "" {
+			of.Mark = mark
+		}
+	}
+	moved := s.one[k]
 	if w.Person != 0 {
-		moved = was[k.of(0)]
+		moved = s.was[k.of(0)]
 	}
 	if moved.id != 0 {
 		up = moved.up
 	}
+	if !found || held.mark != of.Mark {
+		s.over.raise(of)
+	}
 	if !found {
-		_, err := tx.ExecContext(ctx, `insert into waiting(site, reason, item, repository, workflow, branch, run, since_at, up_at, mark, head, finding, person)
+		_, err := s.tx.ExecContext(ctx, `insert into waiting(site, reason, item, repository, workflow, branch, run, since_at, up_at, mark, head, finding, person)
 			values(?1, ?2, nullif(?3, 0), ?4, ?5, ?6, ?7, ?8,
 				iif(?14, ?9, iif(exists(select 1 from kept where item = ?3 and (quiet = 1 or quiet = 2 and ?2 = 'pr_ready'))
 					or ?12 <> '' and exists(select 1 from findings where site = ?1 and repository = ?4 and kind || ' ' || id = ?12 and quiet = 1)
@@ -237,15 +271,12 @@ func saveWaiting(ctx context.Context, tx *sqlitestore.Tx, site int64, at time.Ti
 						?8 <= max(coalesce((select min(r.first_whole_at) from repository_owners o join reads r on r.connection = o.connection and r.list = 'repositories ' || o.owner
 							where o.site = ?1 and o.number = ?4), ?8), coalesce((select chosen_at from repositories where site = ?1 and number = ?4), 0))),
 					null, ?9)), ?10, ?11, ?12, nullif(?13, 0))`,
-			site, w.Reason, k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, up, w.Mark, w.Commit, w.Finding, w.Person, moved.id != 0)
+			s.site, w.Reason, k.item, w.RepoID, w.Workflow, w.Branch, w.Run, since, up, of.Mark, w.Commit, w.Finding, w.Person, moved.id != 0)
 		return k, true, err
 	}
-	if held.mark != w.Mark {
-		ended.add(held.thing, w.Reason)
-	}
-	if held == (raised{mark: w.Mark, since: since, up: held.up, id: held.id, run: w.Run, thing: held.thing}) {
+	if held == (raised{mark: of.Mark, since: since, up: held.up, id: held.id, run: w.Run, thing: held.thing}) {
 		return k, false, nil
 	}
-	_, err := tx.ExecContext(ctx, `update waiting set since_at = ?, mark = ?, run = ? where id = ?`, since, w.Mark, w.Run, held.id)
+	_, err := s.tx.ExecContext(ctx, `update waiting set since_at = ?, mark = ?, run = ? where id = ?`, since, of.Mark, w.Run, held.id)
 	return k, true, err
 }

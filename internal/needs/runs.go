@@ -20,6 +20,9 @@ type Failing struct {
 	Last    forge.Run
 	First   int64
 	Release bool
+	// Oldest says that no run before First passed, of those that are left: it can have failed
+	// for longer.
+	Oldest bool
 }
 
 // lineKey is one line of runs that judges for itself.
@@ -107,16 +110,16 @@ func linesOf(runs []forge.Run, branches map[int64][]string) map[lineKey][]*forge
 func judgeLine(line []*forge.Run, now time.Time) (Failing, bool) {
 	slices.SortFunc(line, byStart)
 	var f Failing
-	failing := false
+	failing, passed := false, false
 	for _, r := range line {
 		switch r.Verdict {
 		case forge.VerdictFailing:
 			if !failing {
-				f = Failing{Since: r.Started, First: r.ID}
+				f = Failing{Since: r.Started, First: r.ID, Oldest: !passed}
 			}
 			f.Last, failing = *r, true
 		case forge.VerdictPassing:
-			failing = false
+			failing, passed = false, true
 		}
 	}
 	// A site that dates no run lets no failure grow old.

@@ -54,6 +54,9 @@ func (w *Waits) Thing() string {
 	return in("workflow", w.Workflow+":"+w.Branch)
 }
 
+// maxMark is how long a mark may be there.
+const maxMark = 255
+
 // short is s, or its sum where the mutes do not take so much.
 func short(s string, most int) string {
 	if len(s) <= most {
@@ -76,7 +79,7 @@ func (w *Waits) Twin(person int64) needsapi.Entry {
 }
 
 func (w *Waits) entry(person string) needsapi.Entry {
-	e := needsapi.Entry{Since: w.Since, Up: w.Up, Code: string(w.Reason), ID: w.Thing(), Mark: short(w.Mark, 255), Person: person, Level: w.Reason.Level()}
+	e := needsapi.Entry{Since: w.Since, Up: w.Up, Code: string(w.Reason), ID: w.Thing(), Mark: short(w.Mark, maxMark), Person: person, Level: w.Reason.Level()}
 	if person != "" {
 		e.ID += "@" + person
 	}
@@ -150,14 +153,24 @@ func (w *Waits) thing() []any {
 // site names nothing that tells their second time from the first.
 var oneTime = []needs.Reason{needs.ChecksFailing, needs.ReviewRequested, needs.ChangesRequested, needs.Assigned}
 
-// over is what has ended for certain, or was raised anew, by its reason and its thing, or by
-// the whole name of what was one person's alone.
-type over map[[2]string]bool
+// over is what has ended for certain or was raised anew, by its reason and its thing, or by
+// the whole name of what was one person's alone. With each stands the mark whose mutes hold
+// still, or ended.
+type over map[[2]string]string
+
+// ended is a mark that no mute has.
+const ended = "\x00"
 
 func (o over) add(thing string, all ...needs.Reason) {
 	for _, reason := range all {
-		o[[2]string{string(reason), thing}] = true
+		o[[2]string{string(reason), thing}] = ended
 	}
+}
+
+// raise says that a reason has this mark by now. Without that a mute of an earlier one would
+// hold again if its mark came back, as when a branch is set back.
+func (o over) raise(w *Waits) {
+	o[[2]string{string(w.Reason), w.Thing()}] = short(w.Mark, maxMark)
 }
 
 // forget ends the mutes of these.
@@ -168,7 +181,11 @@ func (o over) forget(ctx context.Context, tx *sqlitestore.Tx) error {
 	muted, err := needsapi.MutedEntries(ctx, tx)
 	for i := range muted {
 		m := &muted[i]
-		if err == nil && (o[[2]string{m.Code, thingOf(m)}] || o[[2]string{m.Code, m.ID}]) {
+		mark, is := o[[2]string{m.Code, m.ID}]
+		if !is {
+			mark, is = o[[2]string{m.Code, thingOf(m)}]
+		}
+		if err == nil && is && mark != m.Mark {
 			err = needsapi.Forget(ctx, tx, m.Code, m.ID)
 		}
 	}

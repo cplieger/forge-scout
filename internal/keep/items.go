@@ -107,14 +107,10 @@ func (s *Store) SaveItems(ctx context.Context, site, connection int64, write []f
 				return err
 			}
 		}
-		ended := over{}
 		for i := range leave {
 			changed[leave[i].Kind] = true
-			if err := drop(ctx, tx, site, connection, &leave[i], ended); err != nil {
-				return err
-			}
 		}
-		if err := ended.forget(ctx, tx); err != nil {
+		if err := dropItems(ctx, tx, site, connection, leave); err != nil {
 			return err
 		}
 		return tell(ctx, tx, changed, len(leave) > 0)
@@ -221,9 +217,25 @@ func saveItem(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h
 	return nil
 }
 
+// dropItems ends what connection keeps no longer, with the mutes of what ended.
+func dropItems(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, leave []Ended) error {
+	gone, leftOut := over{}, false
+	for i := range leave {
+		if err := drop(ctx, tx, site, connection, &leave[i], gone); err != nil {
+			return err
+		}
+		leftOut = leftOut || leave[i].LeftOut
+	}
+	err := gone.forget(ctx, tx)
+	if err == nil && leftOut {
+		err = exec(ctx, tx, unasked, site)
+	}
+	return err
+}
+
 // drop ends what keeps the item for connection, and the item with it where no
 // other connection keeps it. What ends with its reason ends with the item too.
-func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *Ended, ended over) error {
+func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *Ended, gone over) error {
 	of := Waits{Site: site, Item: k.Address}
 	if k.Closed {
 		// Another connection has seen it open since that answer was asked for.
@@ -242,9 +254,9 @@ func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *En
 	case err != nil:
 		return err
 	case k.Closed: // opened again it is news, whatever it waits for
-		ended.add(of.Thing(), needs.Reasons...)
+		gone.add(of.Thing(), needs.Reasons...)
 	case !k.LeftOut:
-		ended.add(of.Thing(), oneTime...)
+		gone.add(of.Thing(), oneTime...)
 	}
 	return errors.Join(
 		exec(ctx, tx, `insert into ended(site, repo_ref, kind, number, asked_at) values(?, ?, ?, ?, ?)

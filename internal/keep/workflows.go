@@ -3,10 +3,12 @@ package keep
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -43,13 +45,25 @@ func (s *Store) SaveWorkflows(ctx context.Context, site, repository int64, asked
 		if err != nil || sameWorkflows(known, read) {
 			return err
 		}
-		// Nobody knows since when those are off that were so in the first list.
-		err = replaceWorkflows(ctx, tx, site, repository, sql.NullInt64{Int64: asked.UnixMilli(), Valid: before}, read)
-		if err == nil {
-			_, err = tx.Changed(ctx, ChangedWorkflows)
-		}
-		return err
+		return errors.Join(
+			// Nobody knows since when those are off that were so in the first list.
+			replaceWorkflows(ctx, tx, site, repository, sql.NullInt64{Int64: asked.UnixMilli(), Valid: before}, read),
+			onAgain(site, repository, known, read).forget(ctx, tx),
+			changed(ctx, tx, ChangedWorkflows),
+		)
 	})
+}
+
+// onAgain are the workflows that were off and run again by now: it is news when they go off
+// once more.
+func onAgain(site, repository int64, known, read []forge.Workflow) over {
+	on := over{}
+	for i := range known {
+		if k := &known[i]; k.State == forge.WorkflowOffInactivity && slices.ContainsFunc(read, func(w forge.Workflow) bool { return w.ID == k.ID && w.State != k.State }) {
+			on.add((&Waits{Site: site, RepoID: repository, Workflow: k.Path}).Thing(), needs.WorkflowDisabled)
+		}
+	}
+	return on
 }
 
 // sameWorkflows reports that read, which knows no times, tells what known does.

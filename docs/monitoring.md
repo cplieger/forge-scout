@@ -58,7 +58,7 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | `store_limit_near` | A file of the store holds more than four fifths of its limit | The same, before it is full |
 | `store_disk_low` | The disk has less room than the file is large | Free some room |
 | `store_log_long` | The log of a file does not get shorter | Check whether the disk is slow, then restart forge-scout |
-| `backup_failed` | The last try to make a backup failed. The next one is an hour later | Read the log for the cause |
+| `backup_failed` | The last try to make a backup failed. The next one is 15 minutes later | Read the log for the cause |
 | `backup_folder_gone` | The folder for the backups was not there, such as a share that is not mounted. No backup is made elsewhere | Mount it again, or choose another folder in the app |
 | `backup_late` | The nightly backup is two hours late | Read the log for the cause |
 | `backup_old_stay` | A backup that is too old could not be removed, so the folder grows | Look at who may write to the folder |
@@ -90,7 +90,7 @@ Two conditions have no alert. `connection_allowance_used` ends by itself within 
 | `/healthz` | `GET`, `HEAD` | 29241 (`OPS_LISTEN_ADDR`) | none. `ALLOWED_HOSTS` applies, and loopback is always let in | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
 | `/metrics` | `GET` | the same port | none. Keep the port on your network | Prometheus text format |
 
-**What healthy means.** The listeners serve, every file of the store opened, the key file is there, no reading hangs, and forge-scout is not starting or stopping. A site that does not answer never makes forge-scout unhealthy: it is the condition `connection_unread`. If nobody can know whether the disk kept a save, forge-scout ends itself with exit code 1. The next start finds the file whole, so give the container a restart policy such as `unless-stopped`. Where the disk keeps failing, forge-scout ends again and again and is up in between, which none of these rules notices. The [container rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#container-rules) of the shared guide have one for restart loops.
+**What healthy means.** The listeners serve, every file of the store opened, the data is not gone beside a backup of it, the key file is there, no reading hangs, and forge-scout is not starting or stopping. A site that does not answer never makes forge-scout unhealthy: it is the condition `connection_unread`. If nobody can know whether the disk kept a save, forge-scout ends itself with exit code 1. The next start finds the file whole, so give the container a restart policy such as `unless-stopped`. Where the disk keeps failing, forge-scout ends again and again and is up in between, which none of these rules notices. The [container rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#container-rules) of the shared guide have one for restart loops.
 
 **Docker health.** The image checks itself every 30 seconds with `forge-scout health`, which reads `/healthz` on loopback. Docker marks the container unhealthy after 3 failures. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container.
 
