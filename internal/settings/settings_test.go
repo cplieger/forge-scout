@@ -170,7 +170,10 @@ func TestOnlyWhatCountsIsReadAnew(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db := storetest.DB(t, s.Part())
+	db := storetest.DB(t, s.Parts()...)
+	if err := s.Begin(t.Context(), db, false); err != nil {
+		t.Fatal(err)
+	}
 	heard := make(chan bool, 8)
 	if err := s.Open(t.Context(), db, slog.New(slog.DiscardHandler), func(_ *Values, counts bool) { heard <- counts }); err != nil {
 		t.Fatal(err)
@@ -231,7 +234,7 @@ func TestAHistoryNobodyCanReadStays(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			db := storetest.DB(t, s.Part())
+			db := storetest.DB(t, s.Parts()...)
 			if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 				_, err := tx.ExecContext(ctx, "insert into settings_sections values('history', ?, 'made-up-tag-of-26-letters0', '', '', 'kim', 1, null)", body)
 				return err
@@ -256,7 +259,10 @@ func TestADayBeginsWhereItIsSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, heard := storetest.DB(t, s.Part()), make(chan bool, 8)
+	db, heard := storetest.DB(t, s.Parts()...), make(chan bool, 8)
+	if err := s.Begin(t.Context(), db, false); err != nil {
+		t.Fatal(err)
+	}
 	if err := s.Open(t.Context(), db, slog.New(slog.DiscardHandler), func(*Values, bool) { heard <- true }); err != nil {
 		t.Fatal(err)
 	}

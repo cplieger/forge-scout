@@ -24,6 +24,7 @@ import (
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/core/textsafe"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
@@ -213,9 +214,10 @@ type Values struct {
 	Reading Reading
 	// titles are those of LeftOut's rules, nil for a rule without one.
 	titles []*regexp.Regexp
-	// KeepsAll says that how long the history goes back is stored in a form this version
-	// does not take: until somebody has saved it again, nothing of it is deleted.
-	KeepsAll bool
+	// Unread says that how long the history goes back is stored in a form this version does
+	// not take, and KeepsAll that nothing of it is deleted: then, and while nobody has said
+	// that the settings are right for the data that is there.
+	Unread, KeepsAll bool
 }
 
 // Settings are the sections in the app's own file.
@@ -231,6 +233,7 @@ type Settings struct {
 	now     atomic.Pointer[Values]
 	logger  *slog.Logger
 	db      *sqlitestore.DB
+	set     settingsapi.Set
 	changed func(v *Values, counts bool)
 	// moved tells the open pages, nil while there is no API.
 	moved atomic.Pointer[func(list string, persons ...string)]
@@ -257,8 +260,16 @@ func New() (*Settings, error) {
 	return s, nil
 }
 
-// Part is the tables of the settings.
-func (s *Settings) Part() sqlitestore.Part { return s.all.Part() }
+// Parts are the tables of the settings, and of whether somebody has confirmed them.
+func (s *Settings) Parts() []sqlitestore.Part {
+	return []sqlitestore.Part{s.all.Part(), settingsapi.Part()}
+}
+
+// Begin comes after [Settings.Calls] and before [Settings.Open] and every job. hasData says
+// that db holds what the settings could delete.
+func (s *Settings) Begin(ctx context.Context, db *sqlitestore.DB, hasData bool) error {
+	return db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return s.set.Begin(ctx, tx, hasData) })
+}
 
 // Backups are when backups are made and how many stay.
 func (s *Settings) Backups() *settings.Section[backupapi.Settings] { return s.backups }
@@ -392,8 +403,10 @@ func (s *Settings) read(ctx context.Context) error {
 		}
 		v.Reading, v.LeftOut, v.Log, v.Space, v.History = reading.Value, leftOut.Value, log.Value, space.Value, history.Value
 		least, _ := HistoryDays(0).Range()
-		v.KeepsAll = len(history.Invalid) > 0 || int64(min(v.History.Runs, v.History.Actions)) < least
-		return errors.Join(err1, err2, err3, err4, err5, err6)
+		v.Unread = len(history.Invalid) > 0 || int64(min(v.History.Runs, v.History.Actions)) < least
+		confirmed, err7 := settingsapi.Confirmed(ctx, tx, settingsapi.Deletes)
+		v.KeepsAll = v.Unread || !confirmed
+		return errors.Join(err1, err2, err3, err4, err5, err6, err7)
 	})
 	if err != nil {
 		return fmt.Errorf("settings: %w", err)
@@ -404,6 +417,16 @@ func (s *Settings) read(ctx context.Context) error {
 	}
 	s.changed(v, was != nil && (!reflect.DeepEqual(was.Reading, v.Reading) || !reflect.DeepEqual(was.LeftOut, v.LeftOut) || was.Space != v.Space))
 	return nil
+}
+
+// Unconfirmed is the condition that somebody has to say that the settings in db are right, or
+// nothing.
+func Unconfirmed(ctx context.Context, db *sqlitestore.DB) (all []health.Condition, err error) {
+	err = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		all, err = settingsapi.Conditions(ctx, tx)
+		return err
+	})
+	return all, err
 }
 
 // Place is the time zone of now, the container's while the settings are not open.
@@ -422,8 +445,9 @@ func (s *Settings) Now() *Values { return s.now.Load() }
 // landed runs once a save or a file is stored.
 func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx context.Context, right string) bool, backups *backupapi.Calls, landed func(ctx context.Context) error, tables ...settingsapi.Table) (*httpwire.Adapter, error) {
 	right := wire.Right(access.RightSettings)
-	a, err := settingsapi.Adapter(settingsapi.Set{
-		Name: "settings", Settings: s.all, File: func() (*sqlitestore.DB, error) { return s.db, nil }, Read: right, Save: right, Who: who, May: may, Landed: landed,
+	s.set = settingsapi.Set{
+		Name: "settings", Settings: s.all, File: func() (*sqlitestore.DB, error) { return s.db, nil }, Read: right, Save: right, Who: who, May: may,
+		Landed: func(ctx context.Context) error { return errors.Join(s.read(ctx), landed(ctx)) }, // a yes to the settings changes none of them
 		Tables: tables, Needs: needed(tables),
 		Rows: []settingsapi.Row{
 			&settingsapi.Section[settingsapi.GeneralSettings, settingsapi.NoSecrets]{Section: s.general, Title: "General"},
@@ -432,11 +456,13 @@ func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx cont
 			&settingsapi.Section[Space, settingsapi.NoSecrets]{Section: s.space, Title: "Size of the store"},
 			&settingsapi.Section[History, settingsapi.NoSecrets]{
 				Section: s.history, Title: "History", Removes: shorter, RemoveRight: access.RightSettings, RemoveAction: "shorten_history", RemoveByKey: true,
+				Effects: []settingsapi.SectionEffect{{Effect: settingsapi.Deletes, Fields: []string{"runs_days", "actions_days"}}},
 			},
 			backups.Row(),
 			&settingsapi.Section[Log, settingsapi.NoSecrets]{Section: s.log, Title: "Log"},
 		},
-	})
+	}
+	a, err := settingsapi.Adapter(s.set)
 	if err != nil {
 		return nil, fmt.Errorf("settings: %w", err)
 	}

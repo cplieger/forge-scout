@@ -479,7 +479,7 @@ func withAuthenticator(t *testing.T, data string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Parts: []sqlitestore.Part{chosen.Part()}})
+	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Parts: chosen.Parts()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -543,5 +543,39 @@ func TestTheSettingsReachTheReading(t *testing.T) {
 	})
 	if c.Every != 7*time.Minute || c.IdleAfter != 9*24*time.Hour || c.NoFindings("", &forge.Repo{Fork: true}, forge.FindingCode) || !c.Robot("tidy") || c.Robot("her") || !c.Unread("", &forge.Repo{Fork: true}) || c.Unread("", &forge.Repo{}) || !slices.Equal(c.Branches("me/app"), []string{"next"}) {
 		t.Errorf("the reading gets %+v", c)
+	}
+}
+
+// TestNothingOldGoesBeforeAYes starts over data whose settings nobody has confirmed, as after a
+// restore: nothing of the history may go by them.
+func TestNothingOldGoesBeforeAYes(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	kept := func(before string) time.Duration {
+		t.Helper()
+		p, _, _ := newProc(local(data))
+		a, err := open(t.Context(), p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if before != "" {
+			err = a.own.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+				_, err := tx.ExecContext(ctx, before)
+				return err
+			})
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		stop()
+		if err := errors.Join(err, a.run(ctx)); err != nil {
+			t.Fatal(err)
+		}
+		return a.own.History()
+	}
+	const quarter = 90 * 24 * time.Hour
+	if d := kept("delete from settingsapi_confirmed"); d != quarter {
+		t.Errorf("a new forge-scout keeps %v, want 90 days", d)
+	}
+	if d := kept(""); d < 100*quarter {
+		t.Errorf("before a yes it keeps %v, want everything", d)
 	}
 }

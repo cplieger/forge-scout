@@ -211,7 +211,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	}
 	var keys *sealed.KeyFile
 	files, err := store.Open(ctx, &store.Config{
-		Data: e.dataDir, Version: version, Logger: p.logger, Parts: []sqlitestore.Part{chosen.Part()}, Changed: func() { a.backups.Changed() },
+		Data: e.dataDir, Version: version, Logger: p.logger, Parts: chosen.Parts(), Changed: func() { a.backups.Changed() },
 		KeyID: func() string {
 			if keys == nil {
 				return ""
@@ -233,7 +233,6 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
-	a.keepBackups(ctx)
 	c := &server.Config{
 		HTTPS: e.https, Plain: e.plain, Logger: p.logger, Errors: httpwire.ListenerResponder(wirespec.Catalog),
 		Credentials: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
@@ -258,6 +257,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
+	a.keepBackups(ctx)
 	a.admin(ctx, e.socket, p.logger)
 	a.runs(ctx, "the nightly backups", a.nights)
 	a.runs(ctx, "a check of the files", a.check)
@@ -434,26 +434,6 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		Acts:      func(ctx context.Context, kind string, id view.ID) view.Stand { return a.acts.Acts(ctx, kind, id) },
 		LeavesOut: func(site string, it *forge.Item) int { return chosen.Now().Item(site, it) }, Unread: func(site string, r *forge.Repo) bool { return chosen.Now().Repository(site, r) },
 	}
-	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
-		level.Set(v.Slog())
-		if v.KeepsAll {
-			c.Logger.Warn("settings.history.unreadable", "detail", "the length of the history is stored in a form that this version does not take, so no day of it is deleted: save it again in the settings")
-		}
-		own.KeepHistory(v.HistoryFor())
-		own.KeepActions(v.ActionsFor())
-		if failed := own.Limit(context.WithoutCancel(ctx), v.MaxBytes()); failed != nil {
-			c.Logger.Error("store.limit.unset", "error", failed)
-		}
-		if counts {
-			a.rounds.Rejudge(context.WithoutCancel(ctx))
-			a.rounds.Refresh(0)
-		}
-	})
-	if err != nil {
-		return nil, err
-	}
-	a.later(chosen.Close)
-	a.runs(ctx, "a reading", a.rounds.Run)
 	calls, err := conns.Calls(a.rounds.Standing, func(ctx context.Context, site int64) error {
 		return errors.Join(a.rounds.Judge(ctx, site), lists.Count(ctx, site))
 	})
@@ -471,6 +451,10 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	if err != nil {
 		return nil, err
 	}
+	if err := a.begin(ctx, own, chosen, level); err != nil {
+		return nil, err
+	}
+	a.runs(ctx, "a reading", a.rounds.Run)
 	acts := act.New(ctx, &act.Service{
 		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: c.Logger, Caller: caller,
 		May: may, Ready: conns.Ready,
@@ -479,6 +463,34 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	a.runs(ctx, "a batch", acts.RunBatches)
 	a.acts = acts
 	return append(calls, a.rounds.Calls(), lists.Calls(), choices, acts.Calls(), a.backups.Adapter()), nil
+}
+
+// begin puts the settings in force. Over data that was there before, those that delete wait until
+// somebody has said that they are right.
+func (a *app) begin(ctx context.Context, own *keep.Store, chosen *settings.Settings, level *slog.LevelVar) error {
+	if err := chosen.Begin(ctx, own.DB(), !a.files.New); err != nil {
+		return err
+	}
+	err := chosen.Open(ctx, own.DB(), a.logger, func(v *settings.Values, counts bool) {
+		level.Set(v.Slog())
+		if v.Unread {
+			a.logger.Warn("settings.history.unreadable", "detail", "the length of the history is stored in a form that this version does not take, so no day of it is deleted: save it again in the settings")
+		}
+		own.KeepHistory(v.HistoryFor())
+		own.KeepActions(v.ActionsFor())
+		if failed := own.Limit(context.WithoutCancel(ctx), v.MaxBytes()); failed != nil {
+			a.logger.Error("store.limit.unset", "error", failed)
+		}
+		if counts {
+			a.rounds.Rejudge(context.WithoutCancel(ctx))
+			a.rounds.Refresh(0)
+		}
+	})
+	if err != nil {
+		return err
+	}
+	a.later(chosen.Close)
+	return nil
 }
 
 // runs has run go on until forge-scout is told to stop. The app closes once it has
@@ -504,17 +516,7 @@ func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts
 	for _, b := range a.files.Broken() {
 		f.Closed = append(f.Closed, b.File)
 	}
-	unread := map[string]error{}
-	for name, db := range a.stores() {
-		look := db.State
-		if name == store.Own && a.own != nil {
-			look = a.own.State // which knows the limit a person chose
-		}
-		state, err := look(ctx)
-		if unread[name] = err; err == nil {
-			f.Files[name] = state
-		}
-	}
+	unread := a.read(ctx, f)
 	if a.sites != nil {
 		err := a.settle(ctx)
 		if err != nil {
@@ -532,6 +534,27 @@ func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts
 		}
 	}
 	return f, nil
+}
+
+// read has f know how each open file stands, and answers why one could not be asked.
+func (a *app) read(ctx context.Context, f *status.Facts) map[string]error {
+	unread := map[string]error{}
+	for name, db := range a.stores() {
+		look := db.State
+		if name == store.Own && a.own != nil {
+			look = a.own.State // which knows the limit a person chose
+		}
+		state, err := look(ctx)
+		if unread[name] = err; err == nil {
+			f.Files[name] = state
+		}
+	}
+	if a.own != nil {
+		var err error
+		f.Settings, err = settings.Unconfirmed(ctx, a.own.DB())
+		unread[store.Own] = errors.Join(unread[store.Own], err)
+	}
+	return unread
 }
 
 // settle takes the accounts at the sites from those who are not here any more. It asks

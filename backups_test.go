@@ -128,6 +128,35 @@ func TestABackupComesBack(t *testing.T) {
 	}
 	later := rename(p, "later")
 	p = p.restored(t, vars, made.Run).back(t)
+	// The settings of the backup can keep less than those of today, so somebody has to look.
+	asked := func() (tag string, waits []string) {
+		t.Helper()
+		var all struct {
+			Tag       string
+			Confirmed bool
+			Waits     []string
+		}
+		var is struct{ Conditions []struct{ Code string } }
+		p.answers(t, "/settings/sections", &all)
+		p.answers(t, "/status", &is)
+		if told := slices.ContainsFunc(is.Conditions, func(c struct{ Code string }) bool { return c.Code == "settings_unconfirmed" }); told == all.Confirmed {
+			t.Errorf("confirmed: %v, and the status says %+v", all.Confirmed, is.Conditions)
+		}
+		return all.Tag, all.Waits
+	}
+	tag, waits := asked()
+	if !slices.Contains(waits, "deletes") {
+		t.Errorf("after a restore %v waits, want what the settings delete", waits)
+	}
+	if a := p.do(t, http.MethodPost, "/settings/confirm", nil, nil, "If-Match", `"`+tag+`x"`); a.status != http.StatusPreconditionFailed {
+		t.Errorf("a yes to what nobody has seen = %d %s", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodPost, "/settings/confirm", nil, nil, "If-Match", `"`+tag+`"`); a.status/100 != 2 {
+		t.Errorf("the yes = %d %s", a.status, a.body)
+	}
+	if _, waits = asked(); len(waits) > 0 {
+		t.Errorf("after the yes %v waits", waits)
+	}
 	var state struct {
 		Change struct {
 			Ended                   *time.Time

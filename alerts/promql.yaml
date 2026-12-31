@@ -33,7 +33,7 @@ groups:
             means and what to do, and GET /api/status has the details.
 
       - alert: ForgeScoutWarning
-        expr: forge_scout_condition{code=~"backup_old_stay|connection_partial|connection_without_person|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring"} == 1
+        expr: forge_scout_condition{code=~"backup_old_stay|connection_partial|connection_without_person|settings_unconfirmed|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring"} == 1
         for: 1h
         labels:
           severity: info

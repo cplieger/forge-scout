@@ -34,6 +34,8 @@ type Facts struct {
 	Readings []poll.Reading
 	// Backups are what is wrong with them.
 	Backups []string
+	// Settings say that somebody has to confirm them, as they are.
+	Settings []health.Condition
 }
 
 // Unread tells of file that a read of it failed. What it says of itself is left to
@@ -132,7 +134,7 @@ func (cs *conditions) add(c ConditionCode, id string, since time.Time) *health.F
 const stalledFor = 10 * time.Minute
 
 func derive(f *Facts) conditions {
-	cs := conditions{}
+	cs := make(conditions, 0, len(f.Settings))
 	for i := range f.Connections {
 		d := &f.Connections[i]
 		if d.Reading.Reason == poll.StoreFailed && f.failing(store.Own) {
@@ -156,6 +158,7 @@ func derive(f *Facts) conditions {
 		cs.add(keyFileMissing, "", time.Time{}).SetText(factPath, health.Text(f.Keyless))
 	}
 	cs.files(f.Files)
+	cs = append(cs, f.Settings...)
 	if f.Certs != nil {
 		cs.certificates(f.Certs)
 	}

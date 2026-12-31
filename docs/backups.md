@@ -29,6 +29,8 @@ Then choose the folder in the app, or with `POST /api/backups/move`. The older b
 
 In the app, choose the backup from the list. forge-scout ends and starts again with it, so your compose file needs `restart: unless-stopped` or another policy that starts it. The accounts and the tokens stay as they are today. What was there before is set aside, and you can go back to it from the same page.
 
+The settings come back too, and they can keep less than those you had. So forge-scout asks you once whether they are right. Until you have said so, it deletes no history and no older backup.
+
 If the app does not start, use the commands on the server. Stop forge-scout first:
 
 ```sh

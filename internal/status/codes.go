@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // ConditionCode is the kind of a condition.
@@ -108,7 +109,7 @@ var Codes = slices.Concat(health.Codes{
 	code(backupFailed, "", health.LevelProblem, "The last try to make a backup has failed. The next one is an hour later."),
 	code(backupLate, "", health.LevelProblem, "The nightly backup is two hours late."),
 	code(backupStays, "", health.LevelWarning, "A backup that is too old could not be removed, so the folder grows."),
-}, certificates())
+}, settingsapi.ConditionCodes(), certificates())
 
 // certificates are those of httpserver's codes that are about the certificates.
 func certificates() health.Codes {

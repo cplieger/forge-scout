@@ -19,7 +19,6 @@ import (
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpclient/v2"
-	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 )
 
@@ -201,6 +200,6 @@ func storeCommand(ctx context.Context, p *proc, args []string) int {
 		fmt.Fprintf(p.stderr, "forge-scout: %v\n", err)
 		return 1
 	}
-	c := store.Config{Data: e.dataDir, Version: version, Logger: p.logger, Parts: []sqlitestore.Part{chosen.Part()}}
+	c := store.Config{Data: e.dataDir, Version: version, Logger: p.logger, Parts: chosen.Parts()}
 	return storecmd.Run(ctx, c.Backups(), args, p.stdout, p.stderr)
 }

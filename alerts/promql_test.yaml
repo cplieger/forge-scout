@@ -217,6 +217,8 @@ tests:
         values: 1x70
       - series: 'forge_scout_condition{code="connection_without_person", id="home", job="forge-scout"}'
         values: 1x70
+      - series: 'forge_scout_condition{code="settings_unconfirmed", job="forge-scout"}'
+        values: 1x70
       - series: 'forge_scout_condition{code="store_disk_low", id="accounts", job="forge-scout"}'
         values: 1x70
       - series: 'forge_scout_condition{code="store_limit_near", id="accounts", job="forge-scout"}'
@@ -264,6 +266,16 @@ tests:
               id: home
             exp_annotations:
               summary: "forge-scout: connection_without_person home"
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: settings_unconfirmed
+            exp_annotations:
+              summary: "forge-scout: settings_unconfirmed "
               description: >
                 Something is not as it should be, and forge-scout still does its
                 work. docs/monitoring.md says what the code means and what to do,
