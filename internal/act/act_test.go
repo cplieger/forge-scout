@@ -334,6 +334,35 @@ func TestAnActionGoesOnWhenItsCallerGoes(t *testing.T) {
 	}
 }
 
+// TestAPressIsAnsweredWhileItsSiteGoesOn has a site take longer than anybody waits: the answer
+// says that it is under way, a second press does nothing in the meantime, and the log says how
+// it ended.
+func TestAPressIsAnsweredWhileItsSiteGoesOn(t *testing.T) {
+	s, _, issue := atWork(t)
+	s.answered = 300 * time.Millisecond
+	slow, went := make(chan struct{}), 0
+	press := func() (keep.Action, error) {
+		return s.onItem(t.Context(), "issues.close", forge.KindIssue, issue, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+			went++
+			<-slow
+			return sites.Merging{}, nil
+		})
+	}
+	a, err := press()
+	if err != nil || a.Result != keep.Pending || a.Number == 0 || a.Title != "one" {
+		t.Errorf("the answer = %+v, %v, want it under way", a, err)
+	}
+	if _, err := press(); err == nil {
+		t.Error("a second press is taken while the first one is under way")
+	}
+	close(slow)
+	s.presses.Wait()
+	all, err := s.Store.Actions(t.Context(), kim)
+	if err != nil || len(all) != 1 || all[0].Result != keep.Done || went != 1 {
+		t.Errorf("the log = %+v, %v, after %d were sent, want one that is done", all, err, went)
+	}
+}
+
 // TestAKeyThatEndsWhileTheSiteAnswers has the right end while the site says who the
 // account is.
 func TestAKeyThatEndsWhileTheSiteAnswers(t *testing.T) {

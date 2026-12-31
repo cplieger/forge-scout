@@ -121,7 +121,11 @@ func New(ctx context.Context, c *Config) (_ *Service, err error) {
 			if of, is := tx.(noCodes); is {
 				tx = of.Tx
 			}
-			return c.SignIn.Rules(ctx, tx)
+			// Nobody can set an authenticator app up, so whoever lost theirs with the key would
+			// stay out for good. Who has one is asked for it all the same.
+			r, failed := c.SignIn.Rules(ctx, tx)
+			r.RequireSecondFactor = false
+			return r, failed
 		}
 	}
 	s.store = store

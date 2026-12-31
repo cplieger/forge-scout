@@ -56,7 +56,7 @@ A list takes filters by name, and `q` for words, such as `/api/pulls?checks=fail
 
 1. Ask for the thing with what can be done with it. `GET /api/pulls/{id}` always has `offers`, and a list has them with `offers=true`. An offer names a call and what it takes. One with `blocked` says with which code the call would refuse now.
 2. Send what you saw. A merge takes `head` and `target`. If somebody pushed in the meantime, nothing is merged and the reason is `stale_head`.
-3. Read how it ended. `result` is `done`, `refused`, `pending` or `unknown`. With `pending` the site has not finished, and `GET /api/actions` says how it ends. With `unknown` the answer of the site was lost: look at your site before you try again.
+3. Read how it ended. An answer comes within 45 seconds. `result` is `done`, `refused`, `pending` or `unknown`. With `pending` the site has not finished, and `GET /api/actions` says how it ends. With `unknown` the answer of the site was lost: look at your site before you try again.
 
 ```sh
 curl --cacert bundle.pem -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \

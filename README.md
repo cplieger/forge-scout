@@ -58,7 +58,7 @@ forge-scout 4 is still being built on this branch. Everything above works throug
 3. Run `docker compose up -d` and open `https://<address of the machine>:29240`. The certificate is forge-scout's own, so your browser asks once whether to trust it.
 4. Create the first account, which looks after forge-scout, with a password and an authenticator app. If the page asks for a setup token, `docker exec forge-scout /forge-scout admin setup-token` prints it. It asks when you open it from outside your network, or when backups or a proxy are there.
 5. Connect a site. [Connecting your accounts](docs/connecting.md) says what each of them needs.
-6. To open forge-scout by a name, such as `https://scout.example.com`, add the name in the settings under **Sign-in**. Then open it by that name and make it the address. Passkeys work from then on.
+6. To open forge-scout by a name, such as `https://scout.example.com:29240`, add it in the settings under **Sign-in**, with its port. Then open it by that name and make it the address. Passkeys work from then on, on each device that trusts `data/tls-public/bundle.pem`.
 
 What waits for you is there after the first seconds. The first reading of 100 repositories with all their workflow runs takes up to ten minutes.
 
@@ -99,9 +99,9 @@ You set everything else in the app itself. An empty variable counts as unset.
 ## Troubleshooting
 
 - The container stops at once. `docker logs forge-scout` names the variable or the folder that is wrong. The usual cause is a `data` folder that belongs to another user than the container runs as.
-- The page answers `403` with `host_not_allowed`. Open forge-scout by its IP address and add the name in the settings under **Sign-in**. If only the name reaches it, run `docker exec forge-scout /forge-scout admin set-address https://scout.example.com` with your own name.
+- The page answers `403` with `host_not_allowed`. Open forge-scout by its IP address, which says what is wrong if the accounts do not open, and add the name in the settings under **Sign-in**. If only the name reaches it, run `docker exec forge-scout /forge-scout admin set-address https://scout.example.com` with your own name.
 - The container is unhealthy. `docker exec forge-scout /forge-scout health` says why.
-- The key file is missing. Put it back, or mount the disk it is on, and start forge-scout again. It makes no new key while stored tokens need the old one.
+- The key file is missing. Put it back, or mount the disk it is on, and start forge-scout again. It makes no new key while stored tokens need the old one. If the key is lost for good, run `docker exec forge-scout /forge-scout admin temporary-password NAME --reset-second-factor` for everybody who has an authenticator app, sign in, remove the connections and start forge-scout again.
 - Nobody can sign in. `docker exec forge-scout /forge-scout admin help` lists the commands that help.
 - The data does not open. `docker compose run --rm forge-scout store help` lists the commands that check it and bring a backup back.
 

@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forgeapi/v3"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/httpclient/v2"
 	"github.com/cplieger/go/httpwire"
 )
@@ -30,6 +31,9 @@ import (
 const (
 	// longest is what one action may take, with the reading after it.
 	longest = 2 * time.Minute
+	// answered is how long whoever presses waits for their answer: a proxy before forge-scout
+	// gives up after a minute.
+	answered = 45 * time.Second
 	// busy is the reason of what was not tried, since an earlier action took so long.
 	busy = "busy"
 )
@@ -61,14 +65,18 @@ type Service struct {
 	// unwritten are the actions that ended while the store took nothing. Whoever holds
 	// the turn has them.
 	unwritten []keep.Action
-	between   time.Duration
-	mu        sync.Mutex
+	// between and answered are as the constants, but in a test.
+	between, answered time.Duration
+	// presses are those under way, also when nobody waits for them any more.
+	presses sync.WaitGroup
+	mu      sync.Mutex
 }
 
 // New is a service with the turn free, after it has ended what was under way when
 // the app stopped.
 func New(ctx context.Context, s *Service) *Service {
 	s.turn, s.sent, s.batches, s.between = make(chan struct{}, 1), make(chan struct{}, 1), make(chan func(context.Context), 1), between
+	s.answered = answered
 	if err := errors.Join(s.Store.Interrupted(ctx), s.Store.InterruptBatches(ctx, time.Now())); err != nil {
 		s.Logger.Warn("act.log.unwritten", "error", err)
 	}
@@ -78,7 +86,9 @@ func New(ctx context.Context, s *Service) *Service {
 // job is one action: on what, through which connection, and how.
 type job struct {
 	send func(ctx context.Context, r *sites.Reader) (sites.Merging, error)
-	by   keep.Connection
+	// begun hears of the action once it is written down and before it is sent.
+	begun func(keep.Action)
+	by    keep.Connection
 	keep.Action
 }
 
@@ -97,11 +107,46 @@ func rightTo(what string) string {
 	return accounts.RightTriage
 }
 
-// do finds what to do once nothing else is under way, so that a second press finds
-// what the first one left, and does it. Until it is sent it ends with ctx.
+// do has a press done, and answers how it ended. Where its site takes longer than somebody waits
+// for an answer, that is how it stands now, and the log says later how it ended. A step of a
+// batch has nobody who waits.
 func (s *Service) do(ctx context.Context, what string, find func(ctx context.Context) (*job, error)) (keep.Action, error) {
+	if stepOf(ctx) != nil {
+		return s.inTurn(ctx, longest, what, find, func(keep.Action) {})
+	}
+	type end struct {
+		err error
+		keep.Action
+	}
+	begun, ended := make(chan keep.Action, 1), make(chan end, 1)
+	s.presses.Go(func() {
+		defer func() { // as the API does it for what runs in its handler
+			if v := recover(); v != nil {
+				s.Logger.LogAttrs(ctx, slog.LevelError, "act.crashed", slogx.PanicAttrs(v)...)
+				ended <- end{err: errors.New("act: a press crashed")}
+			}
+		}()
+		a, err := s.inTurn(ctx, s.answered, what, find, func(a keep.Action) { begun <- a })
+		ended <- end{err, a}
+	})
+	select {
+	case e := <-ended:
+		return e.Action, e.err
+	case <-time.After(s.answered):
+	}
+	select {
+	case e := <-ended: // what was not sent by now ends unsent
+		return e.Action, e.err
+	case a := <-begun:
+		return a, nil
+	}
+}
+
+// inTurn finds what to do once nothing else is under way, so that a second press finds
+// what the first one left, and does it. Until it is sent it ends with ctx, and after unsent.
+func (s *Service) inTurn(ctx context.Context, unsent time.Duration, what string, find func(ctx context.Context) (*job, error), begun func(keep.Action)) (keep.Action, error) {
 	asked := ctx
-	ctx, cancel := context.WithTimeout(ctx, longest)
+	ctx, cancel := context.WithTimeout(ctx, unsent)
 	defer cancel()
 	select {
 	case s.turn <- struct{}{}:
@@ -122,7 +167,7 @@ func (s *Service) do(ctx context.Context, what string, find func(ctx context.Con
 	if err != nil {
 		return keep.Action{}, err
 	}
-	j.What = what
+	j.What, j.begun = what, begun
 	return s.send(ctx, j)
 }
 
@@ -174,6 +219,7 @@ func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	if err != nil {
 		return j.Action, err
 	}
+	j.begun(j.Action)
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), longest)
 	defer cancel()
 	answer, err := j.send(ctx, reader)

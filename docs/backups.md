@@ -8,7 +8,7 @@ This page covers what forge-scout backs up, where the files go and how you bring
 | --- | --- |
 | The names of the people and their permissions | Passwords, passkeys, authenticator apps and API keys, so nobody can sign in with what a backup holds |
 | Connections with their addresses and owners | The tokens of your sites and the key in `KEY_PATH` |
-| Settings, what you muted and the log of what was done | Pull requests, issues, runs and findings, which forge-scout reads again |
+| Settings but those under **Sign-in**, what you muted and the log of what was done | Pull requests, issues, runs and findings, which forge-scout reads again |
 | The counts of each day for the statistics | The serving certificate |
 
 ## When and where
@@ -53,9 +53,9 @@ When forge-scout starts and finds no data, but a backup or its key file is still
 
 1. Mount the folder with the backups and an empty data folder, and do not open the app yet. Once somebody has set it up, the people of the backup stay away.
 2. Run the commands above, with `--from=/backups` where the backups are in that folder. A program can do the same while forge-scout runs, with the calls below `/api/backups/setup/` and the setup token in the header `X-Auth-Setup-Token`.
-3. Start forge-scout, open it and create the first account with the name you had in the backup. You are that person again. The page asks for a setup token, which `docker exec forge-scout /forge-scout admin setup-token` prints.
+3. Start forge-scout, open it by its IP address and create the first account with the name you had in the backup. You are that person again. The page asks for a setup token, which `docker exec forge-scout /forge-scout admin setup-token` prints.
 4. Switch the other people on again and give each their permissions and a temporary password.
-5. Connect each site again, since no backup holds a token.
+5. Connect each site again, since no backup holds a token, and add the names you open forge-scout by under **Sign-in**.
 
 ## What you delete
 

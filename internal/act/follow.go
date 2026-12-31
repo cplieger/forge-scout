@@ -27,6 +27,7 @@ const (
 // was lost, until ctx ends.
 func (s *Service) Run(ctx context.Context) error {
 	s.looking(ctx, s.follow)
+	s.presses.Wait() // what was sent is written down before the store closes
 	return nil
 }
 
