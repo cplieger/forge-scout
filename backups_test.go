@@ -61,7 +61,7 @@ func (p *person) backUp(t *testing.T) kept {
 			p.begin(t, "/backups/make", m{}, &at)
 		}
 		if p.do(t, http.MethodGet, "/backups/attempts/"+at.Attempt, nil, &at); time.Now().After(deadline) || at.Failed != "" && at.Failed != "running" {
-			t.Fatalf("the backup = %+v", at)
+			t.Fatalf("the backup = %+v\n%s", at, p.logs)
 		}
 	}
 	runs := p.runs(t)
@@ -325,8 +325,8 @@ func TestHowManyBackupsStay(t *testing.T) {
 					t.Fatal(err)
 				}
 				_, err := a.files.Backups.Run(ctx, backup.ByHand, "")
-				for ; errors.Is(err, backup.ErrRunning); _, err = a.files.Backups.Run(ctx, backup.ByHand, "") {
-					time.Sleep(20 * time.Millisecond) // the nightly one of a new store
+				for ; errors.Is(err, backup.ErrRunning) || errors.Is(err, sqlitestore.ErrExists); _, err = a.files.Backups.Run(ctx, backup.ByHand, "") {
+					time.Sleep(20 * time.Millisecond) // the nightly one of a new store, or ten names taken in advance
 				}
 				if err != nil && a.files.Own != nil && a.files.Accounts != nil {
 					t.Fatal(err)
@@ -363,6 +363,7 @@ func TestHowManyBackupsStay(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	time.Sleep(2100 * time.Millisecond) // a backup has the name of its second or of the next ten: two are free then
 	p = start(t, vars).back(t)
 	keeps(2)
 	p.backUp(t)

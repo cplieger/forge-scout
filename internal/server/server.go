@@ -26,6 +26,8 @@ type Config struct {
 	Trusted *httpserver.TrustedProxies
 	// API answers every path below /api/ and /.well-known/.
 	API http.Handler
+	// Pages answers every other one.
+	Pages http.Handler
 	// Credentials are the names the API takes a credential under.
 	Credentials func() httpserver.CredentialNames
 	// Errors writes the refusals of what stands in front of the API.
@@ -94,7 +96,7 @@ func (c *Config) handler(gate httpserver.Middleware) http.Handler {
 	mux := http.NewServeMux()
 	mux.Handle("/api/", c.API)
 	mux.Handle("/.well-known/", c.API)
-	mux.Handle("/", httpserver.NotFound(c.Errors))
+	mux.Handle("/", c.Pages)
 	return httpserver.Chain(mux,
 		httpserver.Logging(httpserver.WithLogger(c.Logger), httpserver.WithRecordRouteMetric(c.Record)),
 		httpserver.Recoverer(httpserver.WithRecoverLogger(c.Logger), httpserver.WithRecoverResponder(c.Errors)),

@@ -331,7 +331,7 @@ func (a *app) transport(ctx context.Context, c *server.Config, e *env) (err erro
 	return nil
 }
 
-// serve gives c the API, or a refusal while something is missing that it needs.
+// serve gives c the API and the pages, or a refusal while something is missing that they need.
 func (a *app) serve(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (err error) {
 	switch {
 	case files.Accounts == nil:
@@ -341,6 +341,10 @@ func (a *app) serve(ctx context.Context, c *server.Config, files *store.Files, k
 	default:
 		c.API, err = a.api(ctx, c, files, keys, chosen, level)
 	}
+	if err != nil {
+		return err
+	}
+	c.Pages, err = a.pages(c, files.Broken())
 	return err
 }
 

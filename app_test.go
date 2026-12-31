@@ -137,6 +137,9 @@ func TestADamagedFileIsNamed(t *testing.T) {
 			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_condition{code="store_unavailable",id="`+file+`"} 1`) {
 				t.Error("/metrics does not name the file")
 			}
+			if a := d.call(t, http.MethodGet, "https://"+d.https+"/", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "DATA_DIR") {
+				t.Errorf("a browser gets %d %s, want a page that names the setting", a.status, a.body)
+			}
 			// People still sign in while the app's own file is damaged.
 			state, code := http.StatusServiceUnavailable, "accounts_unavailable"
 			if file == "forge-scout" {
@@ -367,6 +370,9 @@ func TestAMissingKeyIsWaitedFor(t *testing.T) {
 	}
 	if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", nil); a.status != http.StatusServiceUnavailable || a.code(t) != "accounts_unavailable" {
 		t.Errorf("the state of the sign-in = %d %s", a.status, a.body)
+	}
+	if a := d.call(t, http.MethodGet, "https://"+d.https+"/", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "KEY_PATH") || strings.Contains(a.body, key) {
+		t.Errorf("a browser gets %d %s, want a page that names the setting and no path", a.status, a.body)
 	}
 	d.stop(t)
 	if _, err := os.Stat(key); !errors.Is(err, os.ErrNotExist) {
