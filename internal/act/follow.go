@@ -28,7 +28,7 @@ const (
 func (s *Service) Run(ctx context.Context) error {
 	s.looking(ctx, s.follow)
 	s.presses.Wait() // what was sent is written down before the store closes
-	return nil
+	return s.write(context.WithoutCancel(ctx))
 }
 
 // looking calls follow whenever it is time for a look, until ctx ends.

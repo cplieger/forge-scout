@@ -139,6 +139,8 @@ func (s *Service) do(ctx context.Context, what string, find func(ctx context.Con
 	select {
 	case e := <-ended: // what was not sent by now ends unsent
 		return e.Action, e.err
+	case <-ctx.Done():
+		return keep.Action{}, ctx.Err()
 	case a := <-begun:
 		return a, nil
 	}

@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -28,13 +29,14 @@ func followed(t *testing.T, handler func(*bytes.Buffer) slog.Handler, steps ...f
 	t.Helper()
 	synctest.Test(t, func(t *testing.T) {
 		var log bytes.Buffer
-		step := steps[0]
-		w := &status.Watch{Read: func(context.Context) (*status.Facts, error) { f := &status.Facts{}; return f, step(f) }}
+		var at atomic.Int32
+		w := &status.Watch{Read: func(context.Context) (*status.Facts, error) { f := &status.Facts{}; return f, steps[at.Load()](f) }}
 		ctx, stop := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() { defer close(done); w.Follow(ctx, slog.New(handler(&log))) }()
 		time.Sleep(30 * time.Second) // so that each step begins between two looks
-		for _, step = range steps {
+		for i := range steps {
+			at.Store(int32(i))
 			time.Sleep(4 * time.Minute)
 			synctest.Wait()
 		}
@@ -152,25 +154,30 @@ func TestEachConditionHasASentence(t *testing.T) {
 // wrong.
 func TestAChangeOfWhatIsWrongIsTold(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		var closed []string
-		w := &status.Watch{Read: func(context.Context) (*status.Facts, error) { return &status.Facts{Closed: closed}, nil }}
-		told := 0
-		stop := w.OnChange(func() { told++ })
+		var closed atomic.Bool
+		w := &status.Watch{Read: func(context.Context) (*status.Facts, error) {
+			if closed.Load() {
+				return &status.Facts{Closed: []string{"accounts"}}, nil
+			}
+			return &status.Facts{}, nil
+		}}
+		var told atomic.Int32
+		stop := w.OnChange(func() { told.Add(1) })
 		ctx, end := context.WithCancel(t.Context())
 		done := make(chan struct{})
 		go func() { defer close(done); w.Follow(ctx, slog.New(slog.DiscardHandler)) }()
 		time.Sleep(30 * time.Second)
 		for i, step := range []struct {
-			closed []string
-			told   int
-		}{{nil, 0}, {[]string{"accounts"}, 1}, {[]string{"accounts"}, 1}, {nil, 2}, {[]string{"accounts"}, 2}} {
-			if closed = step.closed; i == 4 {
+			closed bool
+			told   int32
+		}{{false, 0}, {true, 1}, {true, 1}, {false, 2}, {true, 2}} {
+			if closed.Store(step.closed); i == 4 {
 				stop()
 			}
 			time.Sleep(4 * time.Minute)
 			synctest.Wait()
-			if told != step.told {
-				t.Errorf("step %d: told %d times, want %d", i, told, step.told)
+			if got := told.Load(); got != step.told {
+				t.Errorf("step %d: told %d times, want %d", i, got, step.told)
 			}
 		}
 		end()

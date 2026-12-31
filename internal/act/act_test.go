@@ -391,6 +391,28 @@ func TestAKeyThatEndsWhileTheSiteAnswers(t *testing.T) {
 	}
 }
 
+// TestAStopWritesWhatTheStoreDidNotTake has the disk full at the end of an action, and room again
+// when forge-scout is told to stop.
+func TestAStopWritesWhatTheStoreDidNotTake(t *testing.T) {
+	s, _, id := atWork(t)
+	var undo func()
+	if _, err := s.onItem(t.Context(), "issues.labels", forge.KindIssue, id, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
+		undo = storetest.RefuseSaves(t, s.Store.DB(), sqlitestore.ErrFull)
+		return sites.Merging{}, nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	undo()
+	told, stop := context.WithCancel(t.Context())
+	stop()
+	if err := s.Run(told); err != nil {
+		t.Errorf("the stop = %v", err)
+	}
+	if a := last(t, s); a.Result != keep.Done {
+		t.Errorf("the log says %q after the stop, want done", a.Result)
+	}
+}
+
 // TestTheFollowerWritesWhatTheStoreDidNotTake has the disk full at the end of the last
 // action there is.
 func TestTheFollowerWritesWhatTheStoreDidNotTake(t *testing.T) {

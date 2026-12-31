@@ -367,7 +367,7 @@ func openKeys(ctx context.Context, path string, files *store.Files, logger *slog
 	if err != nil {
 		return nil, false, fmt.Errorf("%s: %w", envKeyPath, err)
 	}
-	kept, err := files.Set().CheckKey(ctx, keys.Sealer()) // which fails where a file does not open: it may hold some
+	kept, err := files.Set().CheckKey(ctx, keys.Sealer()) // which names a file that does not open beside it: it may hold some
 	is := keys.Sealer().KeyIDs().Current != ""
 	switch {
 	case is && !kept.Foreign:
@@ -391,16 +391,19 @@ func openKeys(ctx context.Context, path string, files *store.Files, logger *slog
 }
 
 // newKey makes a key file in the place of one that is lost for good, and answers how many stored
-// secrets no longer open. forge-scout goes by it from its next start.
+// secrets no longer open. forge-scout goes by it from its next start. Where the store could not
+// note the new key, a second call does.
 func (a *app) newKey(ctx context.Context) (lost int, err error) {
 	kept, err := a.files.Set().CheckKey(ctx, a.keys.Sealer())
 	if err != nil {
 		return 0, err
 	}
-	if err := a.keys.Create(ctx); errors.Is(err, sealed.ErrKeyExists) {
-		return 0, accessadmin.ErrKeyThere
-	} else if err != nil {
-		return 0, err
+	if ours := a.keyless != "" && !a.foreign && a.keys.Sealer().KeyIDs().Current != ""; !ours {
+		if err := a.keys.Create(ctx); errors.Is(err, sealed.ErrKeyExists) {
+			return 0, accessadmin.ErrKeyThere
+		} else if err != nil {
+			return 0, err
+		}
 	}
 	return kept.Sealed, a.files.Set().NewKey(ctx, a.keys.Sealer())
 }

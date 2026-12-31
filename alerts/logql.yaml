@@ -10,12 +10,12 @@ groups:
     rules:
       - alert: ForgeScoutDown
         expr: |
-          absent_over_time({service_name="forge-scout"} |~ `msg(":"|=)status[.]look` [35m])
+          absent_over_time({service_name="forge-scout"} |~ `msg(":"|=)status[.]look` [25m])
         for: 0m
         labels:
           severity: critical
         annotations:
-          summary: "forge-scout has written no look for 35 minutes"
+          summary: "forge-scout has written no look for 25 minutes"
           description: >
             forge-scout writes this line every ten minutes. The container
             stopped, its logs do not reach Loki, the log level is above info, or
