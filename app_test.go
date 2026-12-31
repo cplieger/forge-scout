@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/access/totp"
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/settings"
@@ -473,7 +474,7 @@ func withAuthenticator(t *testing.T, data string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signIn, err := accounts.SignIn(nil, nil, nil, nil)
+	signIn, _, err := accounts.SignIn(&accounts.WayIn{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -493,9 +494,9 @@ func withAuthenticator(t *testing.T, data string) {
 	}
 }
 
-// TestAMissingKeyMakesNoSignInEasier has the key file away: a password alone lets nobody in,
-// neither somebody whose authenticator app it sealed nor, after the reset on the server,
-// somebody who has to set a new one up.
+// TestAMissingKeyMakesNoSignInEasier has the key file away: a password alone lets nobody in
+// whose authenticator app it sealed, and the command on the server says that the file has to
+// come back first.
 func TestAMissingKeyMakesNoSignInEasier(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
@@ -505,20 +506,61 @@ func TestAMissingKeyMakesNoSignInEasier(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := &person{daemon: start(t, vars), header: page.Clone()}
-	asks := func(path string, body m, next string) (ticket string) {
-		var is struct{ Pending struct{ Ticket, Next string } }
-		if a := p.do(t, http.MethodPost, path, body, &is); is.Pending.Next != next || a.header["Set-Cookie"] != nil {
-			t.Fatalf("%s = %d %s, want %s to be next", path, a.status, a.body, next)
-		}
-		return is.Pending.Ticket
+	var next struct{ Pending struct{ Next string } }
+	if a := p.do(t, http.MethodPost, "/auth/login/password", m{"username": "kim@example.org", "password": "a long enough passphrase"}, &next); next.Pending.Next != "second_factor" || a.header["Set-Cookie"] != nil {
+		t.Errorf("a sign-in with the password alone = %d %s", a.status, a.body)
 	}
-	asks("/auth/login/password", m{"username": "kim@example.org", "password": "a long enough passphrase"}, "second_factor")
+	if code, _, said := admin(t, vars, "temporary-password", "kim@example.org", "--reset-second-factor"); code != 1 || !strings.Contains(said, "key file") {
+		t.Errorf("a temporary password = %d %s, want the key file asked for", code, said)
+	}
+}
+
+// TestANewKeyIsMadeOnTheServer has the key file lost for good, with a sealed token and somebody's
+// authenticator app. The command makes a new one, and everything is there again but what the old
+// key had sealed.
+func TestANewKeyIsMadeOnTheServer(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	vars := local(data)
+	p := start(t, vars).setUp(t, "")
+	_, web := hub(t, "me", 1)
+	if a := p.connect(t, "home", web, token); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	if code, _, said := admin(t, vars, "new-key"); code != 1 {
+		t.Errorf("new-key beside a key file = %d %s, want it refused", code, said)
+	}
+	p.stop(t)
+	if err := os.Remove(filepath.Join(data, "keys", "forge-scout.key")); err != nil {
+		t.Fatal(err)
+	}
+	p = &person{daemon: start(t, vars), header: page.Clone()}
+	if code, out, said := admin(t, vars, "new-key"); code != 0 || !strings.Contains(out+said, "2") {
+		t.Fatalf("new-key = %d %s %s, want two values lost", code, out, said)
+	}
+	p.stop(t)
+	p = &person{daemon: start(t, vars), header: page.Clone()}
+	if a := p.call(t, http.MethodGet, "http://"+p.ops+"/healthz", "", nil); a.status != http.StatusOK {
+		t.Errorf("/healthz with the new key = %d %s", a.status, a.body)
+	}
 	code, once, said := admin(t, vars, "temporary-password", "kim@example.org", "--reset-second-factor")
 	if code != 0 {
 		t.Fatalf("temporary-password = %d %s", code, said)
 	}
-	ticket := asks("/auth/login/password", m{"username": "kim@example.org", "password": once}, "set_credential")
-	asks("/auth/login/set-password", m{"ticket": ticket, "password": "another passphrase, long enough"}, "enrol")
+	var next struct{ Pending struct{ Ticket, Next string } }
+	p.do(t, http.MethodPost, "/auth/login/password", m{"username": "kim@example.org", "password": once}, &next)
+	const another = "another passphrase, long enough"
+	if a := p.do(t, http.MethodPost, "/auth/login/set-password", m{"ticket": next.Pending.Ticket, "password": another}, &next); next.Pending.Next != "enrol" {
+		t.Fatalf("a new password = %d %s", a.status, a.body)
+	}
+	p.enrol(t, next.Pending.Ticket)
+	if a := p.do(t, http.MethodPost, "/auth/login/password", m{"username": "kim@example.org", "password": another}, &next); next.Pending.Next != "second_factor" {
+		t.Fatalf("the sign-in with it = %d %s", a.status, a.body)
+	}
+	p.comesIn(t, p.do(t, http.MethodPost, "/auth/login/code", m{"ticket": next.Pending.Ticket, "code": totp.Code(p.secret, totp.Step(time.Now())+1)}, nil))
+	if a := p.connect(t, "home", web, token); a.status != http.StatusOK {
+		t.Errorf("the connection gets a token again = %d %s", a.status, a.body)
+	}
 }
 
 func TestOneForgeScoutForOneFolder(t *testing.T) {

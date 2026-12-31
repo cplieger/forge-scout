@@ -58,7 +58,7 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signIn, err := accounts.SignIn(nil, nil, nil, nil)
+	signIn, _, err := accounts.SignIn(&accounts.WayIn{})
 	if err != nil {
 		t.Fatal(err)
 	}

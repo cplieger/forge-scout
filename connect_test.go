@@ -69,22 +69,34 @@ func (d *daemon) setUp(t *testing.T, code string) *person {
 	if a := p.do(t, http.MethodPost, "/auth/setup/password", first, &next); a.status/100 != 2 || next.Pending.Next != "enrol" {
 		t.Fatalf("the setup = %d %s", a.status, a.body)
 	}
+	p.comesIn(t, p.enrol(t, next.Pending.Ticket))
+	return p
+}
+
+// comesIn has p go on with the session that a answered.
+func (p *person) comesIn(t *testing.T, a *answer) {
+	t.Helper()
+	p.header = cookie(t, a, page)
+	// A page says with each write for whom it was made.
+	p.header.Set("Account-Expect", a.header.Get("Account-Hint"))
+}
+
+// enrol sets an authenticator app up.
+func (p *person) enrol(t *testing.T, ticket string) *answer {
+	t.Helper()
 	var app struct{ Text string }
-	if a := p.do(t, http.MethodPost, "/auth/pending/totp/begin", m{"ticket": next.Pending.Ticket}, &app); a.status != http.StatusOK {
+	if a := p.do(t, http.MethodPost, "/auth/pending/totp/begin", m{"ticket": ticket}, &app); a.status != http.StatusOK {
 		t.Fatalf("the authenticator app = %d %s", a.status, a.body)
 	}
 	var err error
 	if p.secret, err = base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(app.Text); err != nil {
 		t.Fatal(err)
 	}
-	a := p.do(t, http.MethodPost, "/auth/pending/totp/finish", m{"ticket": next.Pending.Ticket, "code": totp.Code(p.secret, totp.Step(time.Now()))}, nil)
+	a := p.do(t, http.MethodPost, "/auth/pending/totp/finish", m{"ticket": ticket, "code": totp.Code(p.secret, totp.Step(time.Now()))}, nil)
 	if a.status/100 != 2 {
 		t.Fatalf("the first code = %d %s", a.status, a.body)
 	}
-	p.header = cookie(t, a, page)
-	// A page says with each write for whom it was made.
-	p.header.Set("Account-Expect", a.header.Get("Account-Hint"))
-	return p
+	return a
 }
 
 // onePassword has an owner ask nobody for a second factor any more, themselves included.

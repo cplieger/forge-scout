@@ -27,6 +27,7 @@ func (a *app) admin(path string, logger *slog.Logger) {
 		SetAddress: func(ctx context.Context, to string) (account.RulesImpact, error) {
 			return a.signIn.SetAddress(ctx, a.people, to)
 		},
+		NewKey: a.newKey,
 	}))
 	srv := httpserver.New(httpserver.Chain(mux, httpserver.Recoverer()))
 	srv.ConnContext = ownersock.ConnContext

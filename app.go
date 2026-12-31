@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"log/slog"
 	"maps"
+	"net"
 	"net/http"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/access/accesswire/signin"
 	"github.com/cplieger/access/account"
@@ -42,9 +44,11 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/reachapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 )
 
@@ -68,6 +72,7 @@ func serve(ctx context.Context, p *proc) int {
 	a.status.Set(true)
 	at := a.ports.Addrs()
 	p.logger.Info("app.server.started", "version", version, "https", at.HTTPS, "plain", at.Plain, "ops", at.Ops)
+	accessadmin.LogSetup(ctx, p.logger, a.people, "docker exec "+program+" /"+program, a.address(ctx))
 	err = a.run(ctx)
 	if errors.Is(err, errAgain) {
 		p.logger.Info("app.restart.wanted", "ended", err)
@@ -102,12 +107,13 @@ type app struct {
 	// ports are open before anything runs that asks them, and site is what they answer with.
 	ports *httpserver.Ports
 	site  *httpserver.Site
-	// signIn are the settings of the sign-in, and called the names in them. renamed says that
-	// those are others than the ports go by. scrapers are the names for the ops port alone.
-	signIn   *signin.Set
-	called   atomic.Pointer[signin.Address]
-	renamed  chan struct{}
-	scrapers []string
+	// signIn are the settings of the sign-in, and reach those of the ports beside them. renamed
+	// says that people call forge-scout by other names.
+	signIn  *signin.Set
+	reach   *reachapi.Section
+	renamed chan struct{}
+	// chosen are forge-scout's own settings.
+	chosen *settings.Settings
 	// rounds is nil where a file of the store does not open.
 	rounds *poll.Rounds
 	// gate counts what the readings take of what each site allows.
@@ -119,8 +125,11 @@ type app struct {
 	people *account.Service
 	// setUp says that somebody has an account.
 	setUp atomic.Bool
-	// keyless is the path of the key file where it is missing.
+	// keyless is the path of the key file where it is missing or, foreign, that of another
+	// installation: nothing opens, and nothing new is sealed.
 	keyless string
+	foreign bool
+	keys    *sealed.KeyFile
 	// known are those who have an account, and write has an entry in their security log.
 	known func(ctx context.Context) (map[int64]string, error)
 	write func(ctx context.Context, asks, about string) error
@@ -204,7 +213,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &app{status: health.NewStatus(health.WithLogger(p.logger)), logger: p.logger, again: make(chan struct{}, 1), renamed: make(chan struct{}, 1), scrapers: e.hosts}
+	a := &app{status: health.NewStatus(health.WithLogger(p.logger)), logger: p.logger, again: make(chan struct{}, 1), renamed: make(chan struct{}, 1)}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, a.close(ctx))
@@ -215,17 +224,15 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	// Where the data is gone, whoever comes first is perhaps not the owner.
-	if a.signIn, err = accounts.SignIn(a.remains, a.rename, a.applyNames, p.logger); err != nil {
+	if a.signIn, a.reach, err = accounts.SignIn(&accounts.WayIn{Copied: a.remains, Renamed: a.rename, File: a.accounts, Logger: p.logger}); err != nil {
 		return nil, err
 	}
-	var keys *sealed.KeyFile
+	sealer := &sealed.Sealer{} // which has no key
+	a.chosen = chosen
 	files, err := store.Open(ctx, &store.Config{
 		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath}, Parts: []sqlitestore.Part{chosen.Part()}, People: []sqlitestore.Part{a.signIn.Part()}, Changed: func() { a.backups.Changed() },
 		KeyID: func() string {
-			if keys == nil {
-				return ""
-			}
-			return keys.Sealer().KeyIDs().Current
+			return sealer.KeyIDs().Current
 		},
 	})
 	if err != nil {
@@ -233,17 +240,24 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	}
 	a.files = files
 	a.later(files.Close)
-	keys, err = openKeys(ctx, e.keyPath, func(ctx context.Context) (int, error) { return sealedValues(ctx, files) }, p.logger)
+	keys, foreign, err := openKeys(ctx, e.keyPath, files, p.logger)
 	if err != nil {
 		return nil, err
 	}
+	a.keys = keys
 	a.later(func(context.Context) error { return keys.Close() })
+	if !foreign {
+		sealer = keys.Sealer()
+	}
+	if sealer.KeyIDs().Current == "" {
+		a.keyless, a.foreign = e.keyPath, foreign
+	}
 	a.backups, err = backups.Calls(&backups.Config{Files: files, Section: chosen.Backups(), Who: name, Restart: a.restart, Note: a.cuts, Write: a.note, Zone: chosen.Place, Logger: p.logger})
 	if err != nil {
 		return nil, err
 	}
 	a.watch = &status.Watch{Read: a.facts}
-	metrics := obs.New(version, &obs.Source{Conditions: a.watch.All, Readings: a.readings, Taken: a.gate.Taken})
+	metrics := obs.New(version, &obs.Source{Conditions: a.watch.All, Readings: a.readings, Taken: a.gate.Taken, More: []*measure.Collector{sqlitestore.Metrics(files.Set), files.Backups.Metrics()}})
 	policy, err := httpserver.SPAPolicy(nil)
 	if err != nil {
 		return nil, err
@@ -254,18 +268,15 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		Log:             []httpserver.LogOption{httpserver.WithRecordRouteMetric(metrics.RecordHTTP)},
 		Inner:           []httpserver.Middleware{httpserver.NoStore(), httpserver.Gzip()},
 	}
-	if keys.Sealer().KeyIDs().Current == "" {
-		a.keyless = e.keyPath
-	}
-	if failed := a.serve(ctx, keys.Sealer(), chosen, p.level); failed != nil {
+	if failed := a.serve(ctx, sealer, chosen, p.level); failed != nil {
 		return nil, failed
 	}
 	checks := append([]health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}, a.missing(ctx)...)
 	if a.rounds != nil {
 		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
 	}
-	a.ports, err = httpserver.OpenPorts(ctx, &httpserver.PortsConfig{
-		Name: program, DataDir: e.dataDir, Logger: p.logger, Settings: a.names(), Addrs: httpserver.PortAddrs{HTTPS: e.https.Addr, Plain: e.plain.Addr, Ops: e.ops.Addr},
+	a.ports, err = a.reach.OpenPorts(ctx, &httpserver.PortsConfig{
+		Name: program, DataDir: e.dataDir, Logger: p.logger, Addrs: httpserver.PortAddrs{HTTPS: e.https.Addr, Plain: e.plain.Addr, Ops: e.ops.Addr},
 		Metrics: metrics.Handler(), Healthz: health.CheckHandler(checks...), Readyz: health.CheckHandler(checks...),
 	})
 	if err != nil {
@@ -281,33 +292,34 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 }
 
 // rename has the ports go by other names soon. It can run inside a save, so it waits for nothing.
-func (a *app) rename(to signin.Address) {
-	a.called.Store(&to)
+func (a *app) rename() {
 	select {
 	case a.renamed <- struct{}{}:
 	default: // they will read these too
 	}
 }
 
-// names are what the ports answer to, beside each address in numbers.
-func (a *app) names() httpserver.PortSettings {
-	s := httpserver.PortSettings{OpsHosts: a.scrapers}
-	if to := a.called.Load(); to != nil {
-		if to.Address != "" {
-			s.PublicURLs = []string{string(to.Address)}
-		}
-		for _, alias := range to.Aliases {
-			s.Aliases = append(s.Aliases, string(alias))
+// address is where people open forge-scout, in words while nobody has given it a name.
+func (a *app) address(ctx context.Context) string {
+	if db, err := a.accounts(); err == nil {
+		if at, _, err := accounts.Names(ctx, db, a.signIn); err == nil && len(at) > 0 {
+			return at[0]
 		}
 	}
-	return s
+	_, port, _ := net.SplitHostPort(a.ports.Addrs().HTTPS)
+	return "https://<address of this machine>:" + port
 }
 
-// applyNames has every port go by the names of now.
-func (a *app) applyNames(ctx context.Context) error { return a.ports.Apply(ctx, new(a.names())) }
+// accounts is the open file of the accounts.
+func (a *app) accounts() (*sqlitestore.DB, error) {
+	if a.files == nil || a.files.Accounts == nil {
+		return nil, errors.New("the accounts do not open")
+	}
+	return a.files.Accounts, nil
+}
 
-// follow does so for names that no page waits for, those of the first setup and of the command
-// on the server, until ctx ends.
+// follow has the ports go by names that no page waits for, those of the first setup and of the
+// command on the server, until ctx ends.
 func (a *app) follow(ctx context.Context) error {
 	var again <-chan time.Time
 	for {
@@ -318,7 +330,7 @@ func (a *app) follow(ctx context.Context) error {
 		case <-again:
 		}
 		again = nil
-		if err := a.applyNames(ctx); err != nil && ctx.Err() == nil {
+		if err := a.reach.Apply(ctx); err != nil && ctx.Err() == nil {
 			a.logger.Error("app.names.unchanged", "error", err, "detail", "no certificate could be made for the new names, so forge-scout answers to those from before, and tries again in a minute")
 			again = time.After(time.Minute)
 		}
@@ -335,47 +347,62 @@ func (a *app) missing(ctx context.Context) (checks []health.Check) {
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
 	}
 	checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.lost(ctx) }), Reason: "the data is gone, and a backup or the key file is still there: mount the right disk, or bring the backup back"})
-	if a.keyless != "" {
+	switch {
+	case a.foreign:
+		checks = append(checks, health.Check{Reason: "the key file is that of another installation"})
+	case a.keyless != "":
 		checks = append(checks, health.Check{Reason: "the key file is missing"})
 	}
 	return checks
 }
 
-// openKeys opens the key file. Where none is, it makes one only while kept counts nothing
-// that is sealed: a new key would cost every token and every authenticator app, and the
-// disk with the old one may only be late. The key file it answers then holds no key.
-func openKeys(ctx context.Context, path string, kept func(context.Context) (int, error), logger *slog.Logger) (*sealed.KeyFile, error) {
+// openKeys opens the key file, and says whether it is that of another installation. Where none
+// is, it makes one only while nothing is sealed: a new key would cost every token and every
+// authenticator app, and the disk with the old one may only be late. The key file it answers
+// then holds no key.
+func openKeys(ctx context.Context, path string, files *store.Files, logger *slog.Logger) (keys *sealed.KeyFile, foreign bool, err error) {
 	wait, cancel := context.WithTimeout(ctx, keysWait)
 	defer cancel()
-	keys, err := sealed.OpenKeyFile(wait, path, sealed.WithLogger(logger))
+	keys, err = sealed.OpenKeyFile(wait, path, sealed.WithLogger(logger))
 	if err != nil {
-		return nil, fmt.Errorf("%s: %w", envKeyPath, err)
+		return nil, false, fmt.Errorf("%s: %w", envKeyPath, err)
 	}
-	if keys.Sealer().KeyIDs().Current != "" {
-		return keys, nil
-	}
-	if n, err := kept(ctx); err != nil || n > 0 {
-		logger.Error("store.key.missing", "setting", envKeyPath.String(), "path", path, "sealed", n, "error", err,
+	kept, err := files.Set().CheckKey(ctx, keys.Sealer()) // which fails where a file does not open: it may hold some
+	is := keys.Sealer().KeyIDs().Current != ""
+	switch {
+	case is && !kept.Foreign:
+		return keys, false, nil
+	case is:
+		logger.Error("store.key.foreign", "setting", envKeyPath.String(), "path", path, "sealed", kept.Sealed,
+			"detail", "the key file is that of another installation, and no stored secret opens with it: put the right one in its place and start forge-scout again. Until then no site is read, and nobody can sign in with an authenticator app")
+		return keys, true, nil
+	case err != nil || kept.Sealed > 0:
+		logger.Error("store.key.missing", "setting", envKeyPath.String(), "path", path, "sealed", kept.Sealed, "error", err,
 			"detail", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made. Until then no site is read, and nobody can sign in with an authenticator app")
-		return keys, nil
+		return keys, false, nil
 	}
-	if err := keys.Create(wait); err != nil {
-		return nil, errors.Join(fmt.Errorf("%s: %w", envKeyPath, err), keys.Close())
+	if err = keys.Create(wait); err == nil {
+		err = files.Set().NewKey(ctx, keys.Sealer()) // the store notes its name
 	}
-	return keys, nil
+	if err != nil {
+		return nil, false, errors.Join(fmt.Errorf("%s: %w", envKeyPath, err), keys.Close())
+	}
+	return keys, false, nil
 }
 
-// sealedValues counts what only the key file opens. A file that does not open may hold some.
-func sealedValues(ctx context.Context, files *store.Files) (int, error) {
-	if files.Own == nil || files.Accounts == nil {
-		return 0, errors.New("a file of the store does not open")
-	}
-	tokens, err := keep.Sealed(ctx, files.Own)
+// newKey makes a key file in the place of one that is lost for good, and answers how many stored
+// secrets no longer open. forge-scout goes by it from its next start.
+func (a *app) newKey(ctx context.Context) (lost int, err error) {
+	kept, err := a.files.Set().CheckKey(ctx, a.keys.Sealer())
 	if err != nil {
 		return 0, err
 	}
-	codes, err := accounts.Codes(ctx, files.Accounts)
-	return tokens + codes, err
+	if err := a.keys.Create(ctx); errors.Is(err, sealed.ErrKeyExists) {
+		return 0, accessadmin.ErrKeyThere
+	} else if err != nil {
+		return 0, err
+	}
+	return kept.Sealed, a.files.Set().NewKey(ctx, a.keys.Sealer())
 }
 
 // serve gives the site the API and the pages, or a refusal while something is missing that
@@ -413,7 +440,7 @@ func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Set
 	}
 	a.later(accts.Close)
 	a.people, a.known, a.write = accts.Account(), accts.People, accts.Note
-	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: a.logger})
+	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Logger: a.logger})
 	if err != nil {
 		return nil, err
 	}
@@ -569,7 +596,7 @@ func (a *app) runs(name string, run func(ctx context.Context) error) {
 
 // facts are what a condition can come from. A file that cannot be read is one of them.
 func (a *app) facts(ctx context.Context) (*status.Facts, error) {
-	f := &status.Facts{Keyless: a.keyless, Files: map[string]sqlitestore.State{}, Ports: a.ports.Conditions(), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
+	f := &status.Facts{Keyless: a.keyless, Foreign: a.foreign, Files: map[string]sqlitestore.State{}, Ports: a.ports.Conditions(), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
 	for _, b := range a.files.Broken() {
 		f.Closed = append(f.Closed, b.File)
 	}
@@ -608,9 +635,16 @@ func (a *app) read(ctx context.Context, f *status.Facts) map[string]error {
 	}
 	if a.own != nil {
 		var err error
-		f.Settings, err = settings.Unconfirmed(ctx, a.own.DB())
+		f.Settings, err = a.chosen.Conditions(ctx, a.own.DB())
 		if err != nil {
-			f.Unasked = append(f.Unasked, settingsapi.CondUnconfirmed)
+			f.Unasked = append(f.Unasked, settings.Codes().Names()...)
+		}
+	}
+	if a.people != nil {
+		invalid, err := a.signIn.Conditions(ctx)
+		f.Settings = append(f.Settings, invalid...)
+		if err != nil {
+			f.Unasked = append(f.Unasked, settings.Invalid)
 		}
 		unread[store.Own] = errors.Join(unread[store.Own], err)
 	}

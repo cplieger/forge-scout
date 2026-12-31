@@ -10,16 +10,35 @@ This page covers what forge-scout exposes, how it keeps your tokens, the hardene
 | `29241` | Health and metrics, over plain HTTP | Everybody who reaches the port, so keep it on your network |
 | `29242` | A redirect to HTTPS | Everybody |
 
-The quick start publishes `29240` alone. Every port answers only to an IP address, to `localhost` and to the names you gave it, which stops a web page elsewhere from reaching forge-scout through your browser. The names for `29240` and `29242` are in the settings under **Sign-in**, and those for `29241` in `ALLOWED_HOSTS`.
+The quick start publishes `29240` alone. Every port answers only to an IP address, to `localhost` and to the names you gave it, which stops a web page elsewhere from reaching forge-scout through your browser. The names for `29240` and `29242` are in the settings under **Sign-in**, and those for `29241` under **Proxies, certificate and monitoring**. Only an owner who has just signed in can change them.
 
 Everybody needs a second factor to sign in, an authenticator app or a passkey, until an owner switches that off in the settings. forge-scout has passkeys once it has a name of its own with `https`, since a passkey belongs to a name.
 
 forge-scout sends requests to the sites you connect and to nothing else. It reads your sites by itself. It changes something there only when you, or an API key with that right, asked for it. A connection refuses an address of your home network until you allow that for the connection, and takes an `http://` address only there.
 
+## Behind a reverse proxy
+
+1. Let the proxy call `https://<address of the machine>:29240` and trust `data/tls-public/bundle.pem`. If it is in the same Docker network, it can call port `29242` over plain HTTP. It has to send `X-Forwarded-For` and `X-Forwarded-Proto`, as Caddy, Traefik and Nginx Proxy Manager do.
+2. Open forge-scout by its IP address. In the settings, add the name people use under **Sign-in**, and the address of the proxy under **Proxies, certificate and monitoring**.
+
+Without the second step forge-scout takes every visitor for the proxy, so one person who types a wrong password too often slows everybody down. A proxy in Docker often has no fixed address. You can enter the network it shares with forge-scout then, such as `172.20.0.0/16`. Every container in that network can claim to be any visitor, so keep others out of it.
+
+## A certificate that browsers trust
+
+forge-scout makes its own certificate. If certbot, acme.sh or another program renews one for your name, mount its folder and enter the two paths under **Proxies, certificate and monitoring**:
+
+```yaml
+    volumes:
+      - "./data:/data"
+      - "/etc/letsencrypt:/etc/letsencrypt:ro"
+```
+
+For certbot these are `/etc/letsencrypt/live/<name>/fullchain.pem` and `privkey.pem`. Mount the whole folder, since the files in `live` are links into another one. The user forge-scout runs as has to be able to read both. A renewed certificate is used within a minute, without a restart. The bare IP address keeps forge-scout's own certificate, so that way in works whatever happens to a renewal.
+
 ## How it keeps your tokens
 
 - Every token is encrypted in the data folder with the key in `KEY_PATH`. Keep a copy of that file in another place. Without it, every site has to be connected again.
-- If the key file is missing and stored secrets need it, forge-scout makes no new one. It is unhealthy, says which file it needs and leaves your sites alone until you put the file back and start it again, so a disk that was mounted late costs nothing.
+- If the key file is missing and stored secrets need it, or if it is that of another installation, forge-scout makes no new one. It is unhealthy, says which file it needs and leaves your sites alone until you put the file back and start it again, so a disk that was mounted late costs nothing.
 - No page, API answer, log line or backup shows a token. For a leaked secret that a site reports, forge-scout keeps the place and the kind, never the secret itself.
 - No [backup](backups.md) holds a password or an API key. What you delete in forge-scout, such as a person or a connection, stays in the backups made before, until the last of them is removed.
 - If you put `KEY_PATH` on another disk than the data folder, somebody who copies the data folder cannot open the tokens.

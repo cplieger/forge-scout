@@ -20,7 +20,6 @@ var (
 	envDataDir = envx.K("DATA_DIR")
 	envKeyPath = envx.K("KEY_PATH")
 	envSocket  = envx.K("ADMIN_SOCKET")
-	envHosts   = envx.K("ALLOWED_HOSTS")
 	envFormat  = envx.K("LOG_FORMAT")
 )
 
@@ -39,7 +38,6 @@ type env struct {
 	keyPath           string
 	// socket is where forge-scout takes the commands of whoever runs the server.
 	socket string
-	hosts  []string
 }
 
 // readEnv reads the environment through lookup. It fails, naming each variable, on a
@@ -52,7 +50,6 @@ func readEnv(lookup func(string) (string, bool)) (*env, error) {
 	e := &env{
 		https: listen(envHTTPS, defaultHTTPS), plain: listen(envPlain, defaultPlain), ops: listen(envOps, defaultOps),
 		dataDir: cmp.Or(src.String(envDataDir), defaultDataDir), socket: socket(lookup),
-		hosts: httpserver.SplitHostSetting(src.String(envHosts)),
 	}
 	e.keyPath = cmp.Or(src.String(envKeyPath), filepath.Join(e.dataDir, "keys", "forge-scout.key"))
 	var wrong []error

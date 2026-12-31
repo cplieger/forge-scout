@@ -8,7 +8,7 @@ This page covers what forge-scout backs up, where the files go and how you bring
 | --- | --- |
 | The names of the people and their permissions | Passwords, passkeys, authenticator apps and API keys, so nobody can sign in with what a backup holds |
 | Connections with their addresses and owners | The tokens of your sites and the key in `KEY_PATH` |
-| Settings but those under **Sign-in**, what you muted and the log of what was done | Pull requests, issues, runs and findings, which forge-scout reads again |
+| Settings but those under **Sign-in** and **Proxies, certificate and monitoring**, what you muted and the log of what was done | Pull requests, issues, runs and findings, which forge-scout reads again |
 | The counts of each day for the statistics | The serving certificate |
 
 ## When and where
@@ -29,7 +29,7 @@ Then choose the folder in the app, or with `POST /api/backups/move`. The older b
 
 In the app, choose the backup from the list. That works too while the file with your settings and connections does not open, as long as the accounts do. forge-scout ends and starts again with it, so your compose file needs `restart: unless-stopped` or another policy that starts it. The accounts stay as they are today, and so does the token of each connection that is as it was then. Where somebody has changed its address or whose it is since the backup, or taken an owner off, sign in at that site again. If the file with the connections does not open any more, no token can be taken from it, so sign in at every site again. What was there before is set aside, and you can go back to it from the same page.
 
-The settings come back too, and they can keep less than those you had. So forge-scout asks you once whether they are right. Until you have said so, it deletes no history and no older backup.
+The settings come back too, and they can keep less than those you had. So forge-scout asks you once whether they are right, also when you go back to how it was before. Until you have said so, it deletes no history and no older backup.
 
 If the app does not start, use the commands on the server. Stop forge-scout first:
 

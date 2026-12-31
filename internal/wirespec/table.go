@@ -9,6 +9,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/reachapi"
 )
 
 // Prefix is where the calls lie.
@@ -22,7 +23,7 @@ var Catalog = mustCatalog()
 
 // mustCatalog panics on a refusal: its input is constant, so every test finds it.
 func mustCatalog() *httpwire.Catalog {
-	c, err := httpwire.NewCatalog(wire.Specs(), accesswire.Specs(), accesswire.RouteSpecs(), httpwire.PlainSpecs(httpserver.HostRefusalSpecs(names)))
+	c, err := httpwire.NewCatalog(wire.Specs(), reachapi.Specs(), accesswire.Specs(), accesswire.RouteSpecs(), httpwire.PlainSpecs(httpserver.HostRefusalSpecs(names)))
 	if err != nil {
 		panic(err)
 	}

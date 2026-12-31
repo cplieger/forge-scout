@@ -13,7 +13,7 @@ forge-scout serves a metrics page and ships alert rules for Prometheus. The rule
 
 ## Metrics
 
-The page is at `http://<host>:29241/metrics`. `OPS_LISTEN_ADDR` sets the address. The page has no login, so keep the port on your network. The scraper must use the IP address of the host or a name in `ALLOWED_HOSTS`.
+The page is at `http://<host>:29241/metrics`. `OPS_LISTEN_ADDR` sets the address. The page has no login, so keep the port on your network. The scraper must use the IP address of the host, or a name that an owner has entered in the settings under **Proxies, certificate and monitoring**. For a Prometheus in the same Docker network that is the name of the container, `forge-scout`.
 
 No label names a repository, a person or a token. The label `connection` and, for some codes, `id` hold the name you gave a connection when you connected the site.
 
@@ -48,7 +48,8 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | `connection_partial` | Some lists of a site did not come whole at the last try, so something can be missing. What the site does not offer at all is not counted | Read the log for the list and the reason. forge-scout tries again by itself |
 | `connection_without_encryption` | An address of a site begins with `http://`, so the token is sent in the clear | Give the site a certificate and connect it by `https://` |
 | `connection_without_person` | An account at a site belonged to a person who is not in forge-scout any more. It goes on reading for everybody and acts for nobody | Take it as yours, give it to everybody or remove it, in the connections |
-| `key_file_missing` | The key file is missing although stored secrets need it. The app shows what it has stored, but it reads and changes nothing at your sites, and nobody can sign in with an authenticator app | Put the file back, or mount the disk it is on, and start forge-scout again. forge-scout makes no new key, because that would cost every token |
+| `key_file_foreign` | The key file is that of another installation, so no stored secret opens. Nothing is read or changed at your sites, and nobody can sign in with an authenticator app | Put the right file in its place, and start forge-scout again |
+| `key_file_missing` | The key file is missing although stored secrets need it. The app shows what it has stored, but it reads and changes nothing at your sites, and nobody can sign in with an authenticator app | Put the file back, or mount the disk it is on, and start forge-scout again. forge-scout makes no new key by itself, because that would cost every token. If the file is lost for good, run `docker exec forge-scout /forge-scout admin new-key` |
 | `settings_unconfirmed` | Somebody has to say that the settings are right, because a backup, a settings file or a new version has changed them. Until then forge-scout deletes nothing by its age, neither history nor older backups | Look at the numbers under **History** and **Backups** in the settings, then confirm them. A program calls `settings.confirm` |
 | `store_unavailable` | A file of the store does not open or cannot be read. `/api/status` cannot answer then, so only the metric says it | Read the log for the cause. If the file is damaged, restore the newest backup |
 | `store_gone` | The data folder is not in its place any more, because a disk went away or somebody deleted it. forge-scout refuses every save, so nothing counts as saved that is not | Bring the disk or the folder back. If you cannot, restart forge-scout and bring a backup back |
@@ -57,6 +58,7 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | `store_limit_reached` | A file of the store has reached its limit. New runs are no longer kept, everything else goes on | Give the store more room in the settings, or leave out repositories you do not need |
 | `store_limit_near` | A file of the store holds more than four fifths of its limit | The same, before it is full |
 | `store_disk_low` | The disk has less room than the file is large | Free some room |
+| `settings_invalid` | A stored setting is one that this version does not take, such as after an update. `id` names the section. What rests on it stands still, so no history is deleted by a length that nobody has chosen | Open the section in the settings, and save it |
 | `store_log_long` | The log of a file does not get shorter | Check whether the disk is slow, then restart forge-scout |
 | `backup_failed` | The last try to make a backup failed. The next one is 15 minutes later | Read the log for the cause |
 | `backup_folder_gone` | The folder for the backups was not there, such as a share that is not mounted. No backup is made elsewhere | Mount it again, or choose another folder in the app |
@@ -70,7 +72,7 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | `tls_files_expiring` | A certificate from another program runs out soon, and nobody has renewed it | Renew it there |
 | `host_list_refused` | A name in the settings under **Sign-in** is no `https` address, so it counts for nothing | Correct it |
 | `host_list_empty` | No name in the settings is a valid one, so forge-scout answers only to its IP address | Correct them |
-| `host_setting_refused` | A name in `ALLOWED_HOSTS` is no host name | Correct it, and restart forge-scout |
+| `host_setting_refused` | A name for monitoring is no host name, so it counts for nothing | Correct it in the settings under **Proxies, certificate and monitoring** |
 | `trusted_proxies_refused` | A trusted proxy is no address or network, so it counts for nothing | Correct it |
 | `trusted_proxies_unverifiable` | The networks of the host cannot be read, so no trusted network counts | Name the proxy by its single address |
 
@@ -94,7 +96,7 @@ Two conditions have no alert. `connection_allowance_used` ends by itself within 
 
 | Route | Method | Port | Login | Answers |
 | --- | --- | --- | --- | --- |
-| `/healthz` | `GET`, `HEAD` | 29241 (`OPS_LISTEN_ADDR`) | none. `ALLOWED_HOSTS` applies, and loopback is always let in | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
+| `/healthz` | `GET`, `HEAD` | 29241 (`OPS_LISTEN_ADDR`) | none. The name has to be an IP address or one entered for monitoring, and loopback is always let in | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
 | `/metrics` | `GET` | the same port | none. Keep the port on your network | Prometheus text format |
 
 **What healthy means.** The listeners serve, every file of the store opened, the data is not gone beside a backup of it, the key file is there, no reading hangs, and forge-scout is not starting or stopping. A site that does not answer never makes forge-scout unhealthy: it is the condition `connection_unread`. If nobody can know whether the disk kept a save, forge-scout ends itself with exit code 1. The next start finds the file whole, so give the container a restart policy such as `unless-stopped`. Where the disk keeps failing, forge-scout ends again and again and is up in between, which none of these rules notices. The [container rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#container-rules) of the shared guide have one for restart loops.
@@ -109,4 +111,4 @@ Two conditions have no alert. `connection_allowance_used` ends by itself within 
 | Loki with these rules | `ForgeScoutDown`, after 35 minutes. An uptime prober on `/healthz` is faster | `ForgeScoutReadingStalled` |
 | Docker or Unraid only | An uptime prober on `/healthz`, or something that watches Docker health | The same |
 
-**Probing from outside.** Check `GET http://<host>:29241/healthz` and pass on status 200 only. Do not match the body. Use a 5-second timeout, check every 60 seconds and alert after 3 failures. Address forge-scout by its IP address or by a name in `ALLOWED_HOSTS`, or it refuses the request with a 403. A Kubernetes liveness probe that must ignore readiness uses a `tcpSocket` probe on the port.
+**Probing from outside.** Check `GET http://<host>:29241/healthz` and pass on status 200 only. Do not match the body. Use a 5-second timeout, check every 60 seconds and alert after 3 failures. Address forge-scout by its IP address or by a name entered for monitoring, or it refuses the request with a 403. A Kubernetes liveness probe that must ignore readiness uses a `tcpSocket` probe on the port.

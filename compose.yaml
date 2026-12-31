@@ -7,11 +7,6 @@ services:
     # Must own the ./data host folder. If .env sets PUID and PGID, those numbers are used.
     user: "${PUID:-1000}:${PGID:-1000}"
 
-    environment:
-      # The names a Prometheus scraper calls port 29241 by, separated by commas.
-      # An IP address needs no entry.
-      ALLOWED_HOSTS: "forge-scout"
-
     ports:
       # Open https://<this machine's address>:29240. The certificate is forge-scout's own,
       # so your browser asks once whether to trust it.

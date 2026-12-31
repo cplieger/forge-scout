@@ -26,6 +26,7 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
@@ -225,8 +226,8 @@ type Values struct {
 	Reading Reading
 	// titles are those of LeftOut's rules, nil for a rule without one.
 	titles []*regexp.Regexp
-	// Unread says that how long the history goes back is stored in a form this version does
-	// not take, and KeepsAll that nothing of it is deleted: then, and while nobody has said
+	// Unread says that this version does not take how long the history goes back as it is
+	// stored, and KeepsAll that nothing of it is deleted: then, and while nobody has said
 	// that the settings are right for the data that is there.
 	Unread, KeepsAll bool
 }
@@ -265,7 +266,7 @@ func New() (*Settings, error) {
 		backups: backupapi.Section(),
 	}
 	var err error
-	if s.all, err = settings.New("forge-scout", &sealed.Sealer{}, s.general, s.reading, s.leftOut, s.space, s.history, s.backups, s.log); err != nil {
+	if s.all, err = settings.New("forge-scout", &sealed.Sealer{}, httpwire.FieldsRefused, s.general, s.reading, s.leftOut, s.space, s.history, s.backups, s.log); err != nil {
 		return nil, fmt.Errorf("settings: %w", err)
 	}
 	return s, nil
@@ -400,19 +401,20 @@ func (s *Settings) Close(context.Context) error {
 func (s *Settings) read(ctx context.Context) error {
 	v := &Values{}
 	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		reading, err1 := s.reading.Get(ctx, tx)
-		leftOut, err2 := s.leftOut.Get(ctx, tx)
-		log, err3 := s.log.Get(ctx, tx)
-		space, err4 := s.space.Get(ctx, tx)
-		history, err5 := s.history.Get(ctx, tx)
-		general, err6 := s.general.Get(ctx, tx)
+		reading, err1 := s.reading.Stored(ctx, tx)
+		leftOut, err2 := s.leftOut.Stored(ctx, tx)
+		log, err3 := s.log.Stored(ctx, tx)
+		space, err4 := s.space.Stored(ctx, tx)
+		history, err5 := s.history.Get(ctx, tx, runsDays, actionsDays)
+		if v.Unread = errors.Is(err5, settings.ErrInvalid); v.Unread {
+			err5 = nil
+		}
+		general, err6 := s.general.Stored(ctx, tx)
 		var unknown error
 		if v.Zone, unknown = general.Value.TimeZone.Location(); unknown != nil {
 			v.Zone = time.Local // this version's list of zones does not have it
 		}
-		v.Reading, v.LeftOut, v.Log, v.Space, v.History = reading.Value, leftOut.Value, log.Value, space.Value, history.Value
-		least, _ := HistoryDays(0).Range()
-		v.Unread = len(history.Invalid) > 0 || int64(min(v.History.Runs, v.History.Actions)) < least
+		v.Reading, v.LeftOut, v.Log, v.Space, v.History = reading.Value, leftOut.Value, log.Value, space.Value, history
 		confirmed, err7 := settingsapi.Confirmed(ctx, tx, settingsapi.Deletes)
 		v.KeepsAll = v.Unread || !confirmed
 		return errors.Join(err1, err2, err3, err4, err5, err6, err7)
@@ -428,15 +430,23 @@ func (s *Settings) read(ctx context.Context) error {
 	return nil
 }
 
-// Unconfirmed is the condition that somebody has to say that the settings in db are right, or
-// nothing.
-func Unconfirmed(ctx context.Context, db *sqlitestore.DB) (all []health.Condition, err error) {
-	err = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
-		all, err = settingsapi.Conditions(ctx, tx)
-		return err
+// Conditions are what is wrong with the settings in db: one that this version does not take,
+// and that somebody has to say that they are right.
+func (s *Settings) Conditions(ctx context.Context, db *sqlitestore.DB) (all []health.Condition, err error) {
+	err = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		unconfirmed, err1 := settingsapi.Conditions(ctx, tx)
+		invalid, err2 := s.all.Conditions(ctx, tx)
+		all = slices.Concat(unconfirmed, invalid)
+		return errors.Join(err1, err2)
 	})
 	return all, err
 }
+
+// Invalid is the code of a stored setting that this version does not take.
+const Invalid = settings.CondInvalid
+
+// Codes are those of [Settings.Conditions].
+func Codes() health.Codes { return append(settingsapi.ConditionCodes(), settings.ConditionCodes()...) }
 
 // Place is the time zone of now, the container's while the settings are not open.
 func (s *Settings) Place() *time.Location {

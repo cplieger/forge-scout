@@ -12,7 +12,7 @@ import (
 // TestARefusalIsForOneToken has a round with the token of before end after somebody has
 // connected the account again, and an earlier state come back that holds a refusal.
 func TestARefusalIsForOneToken(t *testing.T) {
-	s := New(storetest.DB(t, Part))
+	s := New(storetest.DB(t, Parts()...))
 	c := Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Binding: 7, Shared: true}
 	if err := s.SaveConnection(t.Context(), &c, 0); err != nil {
 		t.Fatal(err)

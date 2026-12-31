@@ -17,6 +17,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/settings"
 	"github.com/cplieger/forge-scout/internal/store"
+	"github.com/cplieger/go/core/memlimit"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpclient/v2"
@@ -51,6 +52,7 @@ func main() {
 	form, known := slogx.ParseFormat(os.Getenv(envFormat.String()), slogx.JSON)
 	logging.Format = form
 	level := slogx.Setup(logging)
+	memlimit.Set(memlimit.Config{Beside: 2 * sqlitestore.MemoryPerFile}) // for the two files of the store
 	if !known {
 		slog.Warn("app.log_format.unknown", "setting", envFormat.String(), "detail", "it is json or text, so the log is json")
 	}
@@ -202,7 +204,7 @@ func storeCommand(ctx context.Context, p *proc, args []string) int {
 		fmt.Fprintf(p.stderr, "forge-scout: %v\n", err)
 		return 1
 	}
-	signIn, err := accounts.SignIn(nil, nil, nil, p.logger)
+	signIn, _, err := accounts.SignIn(&accounts.WayIn{Logger: p.logger})
 	if err != nil {
 		fmt.Fprintf(p.stderr, "forge-scout: %v\n", err)
 		return 1

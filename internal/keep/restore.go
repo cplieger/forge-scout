@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // restored takes the token of each connection over from today, since no backup holds
@@ -53,8 +54,8 @@ func signInsOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 // wentBack does the same after a way back to an earlier state, whose own tokens are
 // from then: one that was renewed or taken away since does not come back.
 func wentBack(ctx context.Context, today, tx *sqlitestore.Tx) error {
-	// What a site refused then was another token.
-	if err := exec(ctx, tx, `delete from refusals`); err != nil || today == nil {
+	// What a site refused then was another token, and a yes to the settings was for other data.
+	if err := errors.Join(settingsapi.AskAgain(ctx, tx), exec(ctx, tx, `delete from refusals`)); err != nil || today == nil {
 		return err
 	}
 	if err := exec(ctx, tx, `update connections set token = null`); err != nil {

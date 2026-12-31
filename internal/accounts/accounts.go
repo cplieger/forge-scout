@@ -6,8 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
-	"math"
-	"net/http"
 	"time"
 
 	"github.com/cplieger/access"
@@ -18,7 +16,11 @@ import (
 	"github.com/cplieger/access/ratelimit"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/settings"
+	"github.com/cplieger/go/storewire/reachapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // appName is the app in the words of an authenticator app.
@@ -56,26 +58,71 @@ type Config struct {
 	Logger *slog.Logger
 }
 
-// SignIn builds the settings of the sign-in: the address people open forge-scout by, what they
-// need to sign in, and how long they stay. copied reports a backup, whose people a new
-// forge-scout must not be set up over without its owner. named is told the names, and landed has
-// the ports go by them before a save is answered.
-func SignIn(copied func(context.Context) bool, named func(signin.Address), landed func(context.Context) error, logger *slog.Logger) (*signin.Set, error) {
-	set, err := signin.New(signin.Config{
-		App: appName, Title: appName, ReadRight: access.RightSettings, Named: named, Landed: landed, Logger: logger,
-		Rules: account.Rules{
-			SetupTokenRequired: account.Locality{Forwarder: httpserver.NewForwarderCheck().IsForwarder, Copy: copied}.TokenRequired,
-			ForbiddenWords:     []string{appName},
-			KeyPrefix:          "forge_scout_",
-			MaxSessionsPerUser: 50,
+// WayIn is what the settings of the sign-in and of the ports ask the app for.
+type WayIn struct {
+	// Copied reports a backup, whose people a new forge-scout must not be set up over without
+	// its owner.
+	Copied func(context.Context) bool
+	// Renamed hears that people call forge-scout by other names, also of a change that no page
+	// has made.
+	Renamed func()
+	// File is the open file of the accounts, nil for a command that only opens the store.
+	File   func() (*sqlitestore.DB, error)
+	Logger *slog.Logger
+}
 
-			RevokeKeysOnCredentialChange: true,
+// SignIn builds the settings of the sign-in: the address people open forge-scout by, what they
+// need to sign in, and how long they stay. With them comes the section of the ports: the proxies
+// they trust, a certificate that another program renews, and the names for monitoring. It lies
+// beside the accounts, so its proxies count on the day the app's own file does not open.
+func SignIn(w *WayIn) (*signin.Set, *reachapi.Section, error) {
+	if w.File == nil {
+		w = &WayIn{Copied: w.Copied, Renamed: func() {}, Logger: w.Logger, File: func() (*sqlitestore.DB, error) { return nil, errNoFile }}
+	}
+	var set *signin.Set
+	names := func(ctx context.Context) (address, further []string, err error) {
+		db, err := w.File()
+		if err != nil {
+			return nil, nil, err
+		}
+		return Names(ctx, db, set)
+	}
+	reach, err := reachapi.New(&reachapi.Config{File: w.File, Names: names, Logger: w.Logger, Save: httpwire.Access{
+		Class: httpwire.Session, Schemes: []string{accesswire.SchemeSession}, Scope: access.RightOwner, PersonOnly: true, RecentAuth: httpwire.RecentFullSignIn,
+	}})
+	if err != nil {
+		return nil, nil, wrong(err)
+	}
+	set, err = signin.New(signin.Config{
+		App: appName, Title: appName, ReadRight: access.RightSettings, Logger: w.Logger,
+		Sections: []settings.Definition{reach.Definition()}, Rows: []settingsapi.Row{reach.Row()}, Landed: reach.Apply,
+		Named: func(signin.Address) { w.Renamed() },
+		Rules: account.Rules{
+			SetupTokenRequired: account.Locality{Forwarder: httpserver.NewForwarderCheck().IsForwarder, Copy: w.Copied}.TokenRequired,
+			KeyPrefix:          "forge_scout_",
 		},
 	})
 	if err != nil {
-		return nil, wrong(err)
+		return nil, nil, wrong(err)
 	}
-	return set, nil
+	return set, reach, nil
+}
+
+var errNoFile = errors.New("accounts: their file is not open")
+
+// Names are the address people open forge-scout by, and its further names.
+func Names(ctx context.Context, db *sqlitestore.DB, set *signin.Set) (address, further []string, err error) {
+	err = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		at, err := set.Address(ctx, tx)
+		if at.Address != "" {
+			address = []string{string(at.Address)}
+		}
+		for _, a := range at.Aliases {
+			further = append(further, string(a))
+		}
+		return err
+	})
+	return address, further, err
 }
 
 // Service is the account service and what it stands on.
@@ -113,17 +160,7 @@ func New(ctx context.Context, c *Config) (_ *Service, err error) {
 	if err != nil {
 		return nil, wrong(err)
 	}
-	var store account.Store = accessdb.New(c.DB)
-	rules := c.SignIn.Rules
-	if c.Keyless {
-		store = withoutCodes{store}
-		rules = func(ctx context.Context, tx account.Tx) (account.Rules, error) { // which asks for the store's own
-			if of, is := tx.(noCodes); is {
-				tx = of.Tx
-			}
-			return c.SignIn.Rules(ctx, tx)
-		}
-	}
+	store := accessdb.New(c.DB)
 	s.store = store
 	authn, err := access.New(account.AuthStore(store), access.Config{
 		Cookie: cookies, TimeoutSource: c.SignIn.Timeouts, ActivityThrottle: time.Minute, Logger: c.Logger,
@@ -136,11 +173,15 @@ func New(ctx context.Context, c *Config) (_ *Service, err error) {
 	if s.limiter, err = ratelimit.New(ctx, limits); err != nil {
 		return nil, wrong(err)
 	}
+	codes := account.TOTPConfig{Sealer: keys.codes, Issuer: appName}
+	if c.Keyless {
+		codes.Sealer, codes.Away = nil, true
+	}
 	s.account, err = account.New(ctx, account.Config{
 		Store: store, Policy: account.RightsPolicy{}, Rights: Rights(),
 		Authenticator: authn, Hasher: hasher, Limiter: s.limiter,
-		TOTP:       account.TOTPConfig{Sealer: keys.codes, Issuer: appName},
-		Rules:      rules,
+		TOTP:       codes,
+		Rules:      c.SignIn.Rules,
 		FirstOwner: c.SignIn.FirstOwner(),
 		Logger:     c.Logger,
 		FailureKey: keys.failures,
@@ -149,20 +190,6 @@ func New(ctx context.Context, c *Config) (_ *Service, err error) {
 		return nil, errors.Join(wrong(err), s.limiter.Shutdown(ctx))
 	}
 	return s, nil
-}
-
-// withoutCodes stores no secret of an authenticator app: sealed with a key that ends with this
-// run, it would lock its owner out after the next start.
-type withoutCodes struct{ account.Store }
-
-func (s withoutCodes) Update(ctx context.Context, fn func(tx account.Tx) error) error {
-	return s.Store.Update(ctx, func(tx account.Tx) error { return fn(noCodes{tx}) })
-}
-
-type noCodes struct{ account.Tx }
-
-func (noCodes) SetTOTP(context.Context, access.TOTP) error {
-	return errors.New("accounts: the key file is missing, so no authenticator app is set up")
 }
 
 type derived struct {
@@ -203,17 +230,6 @@ func (s *Service) People(ctx context.Context) (map[int64]string, error) {
 	})
 }
 
-// Codes counts the authenticator secrets in db, which only the key file opens.
-func Codes(ctx context.Context, db *sqlitestore.DB) (int, error) {
-	n := 0
-	err := accessdb.New(db).View(ctx, func(tx account.Tx) error {
-		all, err := tx.ListTOTP(ctx, 0, math.MaxInt32)
-		n = len(all)
-		return err
-	})
-	return n, err
-}
-
 // Note writes into the security log what the person behind ctx, or whoever sets forge-scout up,
 // asks for about something. Where it cannot, nobody may go on.
 func (s *Service) Note(ctx context.Context, asks, about string) error {
@@ -225,12 +241,6 @@ func (s *Service) Note(ctx context.Context, asks, about string) error {
 		_, err := s.account.AppendLog(ctx, tx, account.AppEntry{Kind: "forge_scout." + asks, Detail: about, Actor: by})
 		return err
 	})
-}
-
-// Audit writes one event of the sign-in into the log.
-func (s *Service) Audit(_ *http.Request, e access.AuditEvent) {
-	s.logger.Info("auth.event", "kind", e.Kind, "success", e.Success, "username", e.Username, "unknown_name", e.UnknownName, "user", e.UserID,
-		"ip", e.IP, "method", string(e.Method), "reason", e.Reason, "session", e.SessionID, "key", e.KeyID)
 }
 
 // Close ends what the service runs in the background.

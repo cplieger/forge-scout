@@ -26,6 +26,8 @@ type Source struct {
 	Readings   func() []poll.Reading
 	// Taken is what the requests to the sites took of what they allow.
 	Taken func() map[half.Taken]int
+	// More are the figures of the libraries, of the store and of the backups.
+	More []*measure.Collector
 }
 
 // Metrics holds every series.
@@ -44,6 +46,9 @@ func New(version string, src *Source) *Metrics {
 	}
 	build := measure.NewInfo("build_info", "The running version.", []string{"version"})
 	m.registry.MustRegister(m.requests, m.duration, build, conditions(src), readings(src), requests(src))
+	for _, more := range src.More {
+		m.registry.MustRegister(more)
+	}
 	build.Set(version)
 	return m
 }

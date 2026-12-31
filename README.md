@@ -38,11 +38,6 @@ forge-scout 4 is still being built on this branch. Everything above works throug
        # Must own the ./data host folder. If .env sets PUID and PGID, those numbers are used.
        user: "${PUID:-1000}:${PGID:-1000}"
 
-       environment:
-         # The names a Prometheus scraper calls port 29241 by, separated by commas.
-         # An IP address needs no entry.
-         ALLOWED_HOSTS: "forge-scout"
-
        ports:
          # Open https://<this machine's address>:29240. The certificate is forge-scout's own,
          # so your browser asks once whether to trust it.
@@ -79,7 +74,6 @@ You set everything else in the app itself. An empty variable counts as unset.
 | `LISTEN_ADDR` | Address of the HTTPS port, `host:port` or `:port` | `:29240` |
 | `OPS_LISTEN_ADDR` | Address of the port for health and metrics | `:29241` |
 | `PLAIN_LISTEN_ADDR` | Address of the plain HTTP port | `:29242` |
-| `ALLOWED_HOSTS` | Names a monitoring program calls `OPS_LISTEN_ADDR` by, separated by commas. An IP address or `localhost` always works | _(unset)_ |
 | `DATA_DIR` | Folder for everything forge-scout keeps. It must exist, on a disk of the machine and not on NFS or SMB | `/data` |
 | `KEY_PATH` | File with the key that encrypts the tokens | `keys/forge-scout.key` in `DATA_DIR` |
 | `ADMIN_SOCKET` | Socket for the `admin` commands, in a folder of its own | `admin/admin.sock` in `DATA_DIR` |
@@ -94,14 +88,14 @@ You set everything else in the app itself. An empty variable counts as unset.
 - A person's own account shows what it can read to that person alone, except for the owners they name for everybody. It never acts for anybody else.
 - The image has no shell, runs without root and works with a read-only root filesystem.
 
-[Security](docs/hardening.md) lists what each port answers and has the hardened compose settings.
+[Security](docs/hardening.md) lists what each port answers, says how to put forge-scout behind a reverse proxy or give it a certificate that browsers trust, and has the hardened compose settings.
 
 ## Troubleshooting
 
 - The container stops at once. `docker logs forge-scout` names the variable or the folder that is wrong. The usual cause is a `data` folder that belongs to another user than the container runs as.
 - The page answers `403` with `host_not_allowed`. Open forge-scout by its IP address, which says what is wrong if the accounts do not open, and add the name in the settings under **Sign-in**. If only the name reaches it, run `docker exec forge-scout /forge-scout admin set-address https://scout.example.com:29240` with your own name, and with the port you open it by.
 - The container is unhealthy. `docker exec forge-scout /forge-scout health` says why.
-- The key file is missing. Put it back, or mount the disk it is on, and start forge-scout again. It makes no new key while stored tokens need the old one. If the key is lost for good, no token and no authenticator app opens any more. Begin with an empty data folder and bring your newest backup back, as [on a new server](docs/backups.md#bring-one-back-on-a-new-server). The people, connections and settings are there again, and you sign in at each site once more.
+- The key file is missing, or it is that of another installation. Put the right one back, or mount the disk it is on, and start forge-scout again. It makes no new key while stored tokens need the old one. If the key is lost for good, run `docker exec forge-scout /forge-scout admin new-key` and restart the container. People, connections and settings stay. Give each site its token again. Whoever has an authenticator app gets in with a passkey, or with the password that `admin temporary-password NAME --reset-second-factor` prints, and sets up a new app.
 - Nobody can sign in. `docker exec forge-scout /forge-scout admin help` lists the commands that help.
 - The data does not open. `docker compose run --rm forge-scout store help` lists the commands that check it and bring a backup back.
 

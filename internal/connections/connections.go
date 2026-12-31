@@ -178,7 +178,7 @@ func (s *Service) draft(ctx context.Context, key string, r *Request) (*forgewire
 		return nil, err
 	}
 	if s.keys.KeyIDs().Current == "" {
-		return nil, &httpwire.Error{Code: codeKeyless, Message: "the key file is missing, so no token can be kept"}
+		return nil, &httpwire.Error{Code: codeKeyless, Message: "the right key file is missing, so no token can be kept"}
 	}
 	return draftOf(r)
 }

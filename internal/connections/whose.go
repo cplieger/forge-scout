@@ -17,12 +17,12 @@ import (
 // codeNotYours answers whoever wants an account that belongs to somebody else.
 const codeNotYours errcode.Code = "connection_belongs_to_somebody"
 
-// codeKeyless answers whoever wants to connect an account while the key file is missing.
+// codeKeyless answers whoever wants to connect an account without the right key file.
 const codeKeyless errcode.Code = "key_file_missing"
 
 var whoseSpecs = map[errcode.Code]httpwire.Spec{
 	codeNotYours: {Status: http.StatusForbidden, Remediation: "Send whose as connections.list has it. Whoever has a token of that account connects it as their own. An account for everybody is one until somebody removes it.", NoEffect: true},
-	codeKeyless:  {Status: http.StatusServiceUnavailable, Remediation: "Put the key file back, or mount the disk it is on, and start forge-scout again: without it no token can be kept.", NoEffect: true},
+	codeKeyless:  {Status: http.StatusServiceUnavailable, Remediation: "Put the right key file back, or mount the disk it is on, and start forge-scout again: without it no token can be kept.", NoEffect: true},
 }
 
 // person is who asks, or whose key does, and whether they may change the connections of

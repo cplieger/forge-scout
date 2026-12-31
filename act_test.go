@@ -391,7 +391,7 @@ func TestAStopLetsAnActionEnd(t *testing.T) {
 	for name, tc := range map[string]struct {
 		takes time.Duration
 		code  int
-	}{"in time": {2 * time.Second, 0}, "too late": {12 * time.Second, 1}} {
+	}{"in time": {300 * time.Millisecond, 0}, "too late": {12 * time.Second, 1}} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			vars := local(t.TempDir())

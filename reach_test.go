@@ -1,0 +1,112 @@
+package main
+
+import (
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
+	"encoding/pem"
+	"maps"
+	"math/big"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// TestTheWayInIsASetting has an owner enter a name for monitoring and the certificate of
+// another program: both hold at once, and a file that is not there is named.
+func TestTheWayInIsASetting(t *testing.T) {
+	t.Parallel()
+	const name = "scout.example.org"
+	vars := local(t.TempDir())
+	p := start(t, vars).setUp(t, "")
+	save := func(change m) *answer {
+		t.Helper()
+		var at struct {
+			Value m
+			Tag   string
+		}
+		p.do(t, http.MethodGet, "/signin/reach", nil, &at)
+		maps.Copy(at.Value, change)
+		if a := p.do(t, http.MethodPost, "/signin/reach/check", m{"value": at.Value}, nil); a.status != http.StatusOK {
+			t.Errorf("the check of %v = %d %s", change, a.status, a.body)
+		}
+		return p.do(t, http.MethodPut, "/signin/reach", m{"value": at.Value}, nil, "If-Match", `"`+at.Tag+`"`)
+	}
+	scraped := func() int {
+		req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://"+p.ops+"/metrics", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Host = "forge-scout"
+		a, err := p.client.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.Body.Close()
+		return a.StatusCode
+	}
+	if got := scraped(); got != http.StatusForbidden {
+		t.Errorf("the metrics by a name nobody has entered = %d", got)
+	}
+	if a := save(m{"monitoring_names": []string{"forge-scout"}}); a.status != http.StatusOK {
+		t.Fatalf("the name = %d %s", a.status, a.body)
+	}
+	if got := scraped(); got != http.StatusOK {
+		t.Errorf("the metrics by the name = %d", got)
+	}
+
+	certificate, key := outside(t, name)
+	if a := save(m{"certificate_path": certificate, "key_path": key + ".gone"}); a.status/100 != 4 || !strings.Contains(a.body, "certificate_") {
+		t.Errorf("a key that is not there = %d %s", a.status, a.body)
+	}
+	if a := save(m{"certificate_path": certificate, "key_path": key}); a.status != http.StatusOK {
+		t.Fatalf("the certificate = %d %s", a.status, a.body)
+	}
+	served := func(server string) string {
+		c, err := (&tls.Dialer{Config: &tls.Config{ServerName: server, InsecureSkipVerify: true}}).DialContext(t.Context(), "tcp", p.https) //nolint:gosec // which one is served is the question
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		s, _ := c.(*tls.Conn)
+		return s.ConnectionState().PeerCertificates[0].Subject.CommonName
+	}
+	if got := served(name); got != "from outside" {
+		t.Errorf("%s has the certificate %q", name, got)
+	}
+	if got := served(""); got == "from outside" {
+		t.Error("the bare address has the certificate from outside")
+	}
+}
+
+// outside writes a certificate for name and its key, as certbot does.
+func outside(t *testing.T, name string) (certificate, key string) {
+	t.Helper()
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "from outside"}, DNSNames: []string{name}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(90 * 24 * time.Hour), KeyUsage: x509.KeyUsageDigitalSignature}
+	made, err := x509.CreateCertificate(rand.Reader, c, c, k.Public(), k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sealed, err := x509.MarshalPKCS8PrivateKey(k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	certificate, key = filepath.Join(dir, "fullchain.pem"), filepath.Join(dir, "privkey.pem")
+	for path, b := range map[string]*pem.Block{certificate: {Type: "CERTIFICATE", Bytes: made}, key: {Type: "PRIVATE KEY", Bytes: sealed}} {
+		if err := os.WriteFile(path, pem.EncodeToMemory(b), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return certificate, key
+}

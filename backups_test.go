@@ -194,6 +194,9 @@ func TestABackupComesBack(t *testing.T) {
 	if c := p.connection(t, "home"); c.Name != "later" || c.Token != "set" {
 		t.Errorf("after the way back the connection = %+v", c)
 	}
+	if _, waits = asked(); len(waits) == 0 {
+		t.Error("after the way back nobody is asked whether the settings are right")
+	}
 }
 
 // TestANewServerTakesABackup loses the data and keeps the backups. The first visitor

@@ -69,7 +69,7 @@ func generate(ctx context.Context, root string) error {
 	if err != nil {
 		return err
 	}
-	signIn, err := accounts.SignIn(nil, nil, nil, nil)
+	signIn, _, err := accounts.SignIn(&accounts.WayIn{})
 	if err != nil {
 		return err
 	}
