@@ -18,6 +18,12 @@ type ConditionCode string
 // Values are the names of [Codes].
 func (ConditionCode) Values() []string { return Codes.Names() }
 
+// Open says that a later version can have more of them.
+func (ConditionCode) Open() bool { return true }
+
+// Bytes bounds a ConditionCode.
+func (ConditionCode) Bytes() (lo, hi int) { return 1, 64 }
+
 // The conditions.
 const (
 	connectionRefused   ConditionCode = "connection_refused"

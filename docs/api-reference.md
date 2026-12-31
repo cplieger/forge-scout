@@ -6096,7 +6096,7 @@ Members of Condition
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `code` | string | yes | |
+| `code` | [`ConditionCode`](#shape-conditioncode) | yes | |
 | `facts` | [`Facts`](#shape-facts) | no | |
 | `id` | string | yes | |
 | `level` | [`Level`](#shape-level) | yes | |
@@ -6105,7 +6105,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"connection_refused"`, `"connection_token_lost"`, `"connection_unread"`, `"connection_stalled"`, `"connection_allowance_used"`, `"connection_partial"`, `"connection_without_encryption"`, `"connection_without_person"`, `"store_unavailable"`, `"key_file_missing"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`
+Type\: one of `"connection_refused"`, `"connection_token_lost"`, `"connection_unread"`, `"connection_stalled"`, `"connection_allowance_used"`, `"connection_partial"`, `"connection_without_encryption"`, `"connection_without_person"`, `"store_unavailable"`, `"key_file_missing"`, `"store_gone"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"settings_unconfirmed"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`, `"tls_files_failing"`, `"tls_files_expiring"`, `"trusted_proxies_refused"`, `"trusted_proxies_unverifiable"`, `"host_list_refused"`, `"host_list_empty"`, `"host_setting_refused"`, or a value a later version adds
 
 ### Shape `Counts`
 
@@ -8314,8 +8314,9 @@ Members of Status
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `conditions` | array of [`Condition`](#shape-condition) or null | yes | `0` to `1000` items |
+| `conditions` | array of [`Condition`](#shape-condition) or null | yes | |
 | `connections` | integer | yes | `0` to `1099511627776` |
+| `time_zone` | string | no | at most `4096` bytes |
 | `troubled` | integer | yes | `0` to `1099511627776` |
 | `version` | string | yes | at most `4096` bytes |
 | `waiting` | [`Waiting`](#shape-waiting) | yes | |

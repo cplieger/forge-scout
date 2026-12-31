@@ -94,7 +94,7 @@ func generate(ctx context.Context, root string) error {
 			Description: "What waits for you across your forges: pull requests, issues, failing workflows and security findings, and what you can do about each.",
 		},
 		TSNames: map[wiregen.Type]string{
-			wiregen.TypeRef[settings.Level](): "LogLevel", wiregen.TypeRef[needsapi.Level](): "NeedLevel",
+			wiregen.TypeRef[settings.Level](): "LogLevel", wiregen.TypeRef[needsapi.Level](): "NeedLevel", wiregen.TypeRef[httpwire.Condition[status.ConditionCode]](): "Condition",
 			// These have names that others of forge-scout's own calls have too.
 			wiregen.TypeRef[backupapi.Change](): "BackupChange", wiregen.TypeRef[backupapi.Run](): "BackupRun", wiregen.TypeRef[backupapi.Condition](): "BackupCondition",
 			wiregen.TypeRef[backupapi.Outcome](): "BackupOutcome", wiregen.TypeRef[backupapi.State](): "BackupState", wiregen.TypeRef[backupapi.Settings](): "BackupSettings",

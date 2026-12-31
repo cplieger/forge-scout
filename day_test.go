@@ -100,6 +100,13 @@ func TestEverySectionIsReadCheckedAndSaved(t *testing.T) {
 	for _, s := range all.Sections {
 		save(s.Name, nil)
 	}
+	save("general", m{"time_zone": "Asia/Tokyo"})
+	var stands struct {
+		TimeZone string `json:"time_zone"`
+	}
+	if p.answers(t, "/status", &stands); stands.TimeZone != "Asia/Tokyo" {
+		t.Errorf("the status has the time zone %q", stands.TimeZone)
+	}
 	save("history", m{"runs_days": 365, "actions_days": 30})
 	var log struct {
 		Items []struct {

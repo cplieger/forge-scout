@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/storewire/needsapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // Waiting is how many rows needs.list has when no filter is given.
@@ -35,15 +36,12 @@ type Status struct {
 	// answer nothing now or refuse their token.
 	Connections Number `json:"connections"`
 	Troubled    Number `json:"troubled"`
-	// Conditions are what is wrong now. status.codes.all says what each code means.
-	Conditions Conditions `json:"conditions"`
+	// TimeZone is where forge-scout's days begin and its nightly work runs, left out where
+	// the server has no name for it.
+	TimeZone Text `json:"time_zone,omitempty"`
+	// What is wrong now. status.codes.all says what each code means.
+	httpwire.Conditions[status.ConditionCode]
 }
-
-// Conditions are several.
-type Conditions []health.Condition
-
-// Count bounds the list.
-func (Conditions) Count() (lo, hi int) { return 0, 1000 }
 
 // OwnerRow is an account, an organisation or a group whose repositories are read.
 type OwnerRow struct {
@@ -61,7 +59,7 @@ func (v *View) status(ctx context.Context, _ httpwire.Call[none, none, none, non
 	if err != nil {
 		return s, err
 	}
-	s.Conditions = append(Conditions{}, wrong...)
+	s.Conditions, s.TimeZone = httpwire.ConditionsOf[status.ConditionCode](ctx, wrong), Text(settingsapi.ZoneName(v.Zone()))
 	rows, err := v.rows(ctx, wrong)
 	if err != nil {
 		return s, err

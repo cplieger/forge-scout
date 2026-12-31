@@ -1144,7 +1144,7 @@
         "additionalProperties": true,
         "properties": {
           "code": {
-            "type": "string"
+            "$ref": "#/components/schemas/ConditionCode"
           },
           "facts": {
             "$ref": "#/components/schemas/Facts"
@@ -1169,15 +1169,17 @@
           }
         },
         "required": [
+          "since",
           "code",
           "id",
-          "level",
-          "since"
+          "level"
         ],
         "type": "object"
       },
       "ConditionCode": {
-        "enum": [
+        "maxLength": 64,
+        "type": "string",
+        "x-extensible-enum": [
           "connection_refused",
           "connection_token_lost",
           "connection_unread",
@@ -1212,7 +1214,8 @@
           "host_list_empty",
           "host_setting_refused"
         ],
-        "type": "string"
+        "x-max-bytes": 64,
+        "x-min-bytes": 1
       },
       "Counts": {
         "additionalProperties": true,
@@ -7185,8 +7188,6 @@
             "items": {
               "$ref": "#/components/schemas/Condition"
             },
-            "maxItems": 1000,
-            "minItems": 0,
             "type": [
               "array",
               "null"
@@ -7196,6 +7197,11 @@
             "maximum": 1099511627776,
             "minimum": 0,
             "type": "integer"
+          },
+          "time_zone": {
+            "maxLength": 4096,
+            "type": "string",
+            "x-max-bytes": 4096
           },
           "troubled": {
             "maximum": 1099511627776,

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="cacd269bceda69a9">
+<meta name="document-digest" content="94911351625364be">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -7095,7 +7095,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>code</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>code</code></td><td><a href="#shapeConditionCode"><code>ConditionCode</code></a></td><td>yes</td><td></td></tr>
 <tr><td><code>facts</code></td><td><a href="#shapeFacts"><code>Facts</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>id</code></td><td>string</td><td>yes</td><td></td></tr>
 <tr><td><code>level</code></td><td><a href="#shapeLevel"><code>Level</code></a></td><td>yes</td><td></td></tr>
@@ -7104,7 +7104,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </tbody>
 </table>
 <h3 id="shapeConditionCode">Shape <code>ConditionCode</code></h3>
-<p>Type: one of <code>&#34;connection_refused&#34;</code>, <code>&#34;connection_token_lost&#34;</code>, <code>&#34;connection_unread&#34;</code>, <code>&#34;connection_stalled&#34;</code>, <code>&#34;connection_allowance_used&#34;</code>, <code>&#34;connection_partial&#34;</code>, <code>&#34;connection_without_encryption&#34;</code>, <code>&#34;connection_without_person&#34;</code>, <code>&#34;store_unavailable&#34;</code>, <code>&#34;key_file_missing&#34;</code>, <code>&#34;store_gone&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code></p>
+<p>Type: one of <code>&#34;connection_refused&#34;</code>, <code>&#34;connection_token_lost&#34;</code>, <code>&#34;connection_unread&#34;</code>, <code>&#34;connection_stalled&#34;</code>, <code>&#34;connection_allowance_used&#34;</code>, <code>&#34;connection_partial&#34;</code>, <code>&#34;connection_without_encryption&#34;</code>, <code>&#34;connection_without_person&#34;</code>, <code>&#34;store_unavailable&#34;</code>, <code>&#34;key_file_missing&#34;</code>, <code>&#34;store_gone&#34;</code>, <code>&#34;store_damaged&#34;</code>, <code>&#34;store_saves_failing&#34;</code>, <code>&#34;store_limit_reached&#34;</code>, <code>&#34;store_limit_near&#34;</code>, <code>&#34;store_disk_low&#34;</code>, <code>&#34;store_log_long&#34;</code>, <code>&#34;backup_folder_gone&#34;</code>, <code>&#34;backup_failed&#34;</code>, <code>&#34;backup_late&#34;</code>, <code>&#34;backup_old_stay&#34;</code>, <code>&#34;settings_unconfirmed&#34;</code>, <code>&#34;tls_root_expiring&#34;</code>, <code>&#34;tls_reissue_failed&#34;</code>, <code>&#34;tls_leaf_file_unwritten&#34;</code>, <code>&#34;tls_candidate_root_invalid&#34;</code>, <code>&#34;tls_files_failing&#34;</code>, <code>&#34;tls_files_expiring&#34;</code>, <code>&#34;trusted_proxies_refused&#34;</code>, <code>&#34;trusted_proxies_unverifiable&#34;</code>, <code>&#34;host_list_refused&#34;</code>, <code>&#34;host_list_empty&#34;</code>, <code>&#34;host_setting_refused&#34;</code>, or a value a later version adds</p>
 <h3 id="shapeCounts">Shape <code>Counts</code></h3>
 <p>An answer may carry members not listed here; a client ignores them.</p>
 <table>
@@ -9356,8 +9356,9 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
 </thead>
 <tbody>
-<tr><td><code>conditions</code></td><td>array of <a href="#shapeCondition"><code>Condition</code></a> or null</td><td>yes</td><td><code>0</code> to <code>1000</code> items</td></tr>
+<tr><td><code>conditions</code></td><td>array of <a href="#shapeCondition"><code>Condition</code></a> or null</td><td>yes</td><td></td></tr>
 <tr><td><code>connections</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
+<tr><td><code>time_zone</code></td><td>string</td><td>no</td><td>at most <code>4096</code> bytes</td></tr>
 <tr><td><code>troubled</code></td><td>integer</td><td>yes</td><td><code>0</code> to <code>1099511627776</code></td></tr>
 <tr><td><code>version</code></td><td>string</td><td>yes</td><td>at most <code>4096</code> bytes</td></tr>
 <tr><td><code>waiting</code></td><td><a href="#shapeWaiting"><code>Waiting</code></a></td><td>yes</td><td></td></tr>
