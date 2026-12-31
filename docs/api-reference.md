@@ -300,6 +300,8 @@ Version\: `1.0`
   - [Shape `RerunRequest`](#shape-rerunrequest)
   - [Shape `Restore`](#shape-restore)
   - [Shape `Result`](#shape-result)
+  - [Shape `Round`](#shape-round)
+  - [Shape `RoundStep`](#shape-roundstep)
   - [Shape `Rule`](#shape-rule)
   - [Shape `RuleDraft`](#shape-ruledraft)
   - [Shape `RuleInput`](#shape-ruleinput)
@@ -6619,6 +6621,7 @@ Members of Progress
 | --- | --- | --- | --- |
 | `allowances` | array of [`Allowance`](#shape-allowance) | no | `0` to `20` items |
 | `next_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `now` | [`Round`](#shape-round) | no | |
 | `owners_empty` | array of string | no | `0` to `100` items |
 | `read_at` | string or null | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
 | `reason` | string | no | at most `100` bytes |
@@ -6904,6 +6907,23 @@ Members of Restore
 ### Shape `Result`
 
 Type\: one of `"passing"`, `"failing"`, `"pending"`, `"none"`, `"unreadable"`, `"neutral"`, `"cancelled"`, `"skipped"`, `"unknown"`
+
+### Shape `Round`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of Round
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `began_at` | string | yes | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+| `done` | integer | yes | `-9007199254740991` to `9007199254740991` |
+| `step` | [`RoundStep`](#shape-roundstep) | yes | |
+| `total` | integer | yes | `-9007199254740991` to `9007199254740991` |
+
+### Shape `RoundStep`
+
+Type\: one of `"account"`, `"repositories"`, `"items"`, `"queues"`, `"findings"`, `"runs"`, `"workflows"`
 
 ### Shape `Rule`
 

@@ -193,27 +193,27 @@ type Progress struct {
 	// half of it at most.
 	Allowances Allowances `json:"allowances,omitempty"`
 	// Now is the round under way, absent between two.
-	Now *Now `json:"now,omitempty"`
+	Now *Round `json:"now,omitempty"`
 }
 
-// Now is how far a round is. The first one of an account with many repositories takes minutes.
-type Now struct {
+// Round is how far one is. The first one of an account with many repositories takes minutes.
+type Round struct {
 	BeganAt time.Time `json:"began_at"`
 	// Step is what is read, in this order: account, repositories, items, which are pull
 	// requests and issues, queues, findings, runs, workflows. A round that asks only what
 	// has changed leaves some of them out.
-	Step Step `json:"step"`
+	Step RoundStep `json:"step"`
 	// Done and Total count what this step has to ask for, mostly repositories. Both are 0
 	// while that is not known.
 	Done  int64 `json:"done"`
 	Total int64 `json:"total"`
 }
 
-// Step is what a round reads at a time.
-type Step string
+// RoundStep is what a round reads at a time.
+type RoundStep string
 
 // Values lists the steps.
-func (Step) Values() []string {
+func (RoundStep) Values() []string {
 	return []string{
 		string(poll.StepAccount), string(poll.StepRepositories), string(poll.StepItems), string(poll.StepQueues), string(poll.StepFindings),
 		string(poll.StepRuns), string(poll.StepWorkflows),

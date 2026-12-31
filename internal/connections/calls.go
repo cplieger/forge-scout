@@ -184,7 +184,7 @@ func reading(at *poll.Standing) Progress {
 		}
 	}
 	if n := at.Now; n != nil {
-		r.Now = &Now{BeganAt: n.Began.UTC(), Step: Step(n.Step), Done: n.Done, Total: n.Total}
+		r.Now = &Round{BeganAt: n.Began.UTC(), Step: RoundStep(n.Step), Done: n.Done, Total: n.Total}
 	}
 	switch {
 	case at.Trouble != "":
