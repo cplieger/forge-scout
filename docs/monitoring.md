@@ -79,7 +79,7 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 Load one of the two files, never both, or each alert comes twice:
 
 - [`alerts/promql.yaml`](../alerts/promql.yaml) for a metric store, as [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) describes.
-- [`alerts/logql.yaml`](../alerts/logql.yaml) for Loki's ruler, as [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) describes. It reads two lines that forge-scout writes every ten minutes, so it needs the log level `info` in the settings. It reads both forms of the log.
+- [`alerts/logql.yaml`](../alerts/logql.yaml) for Loki's ruler, as [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) describes. It reads two lines that forge-scout writes every ten minutes, so it needs the log level `info` in the settings. It reads both forms of the log. For a person, the log also has `condition.state.began`, `condition.state.changed` and `condition.state.ended`, with the code, what it means and how long it stood.
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |

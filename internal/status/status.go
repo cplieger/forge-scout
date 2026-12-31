@@ -65,9 +65,10 @@ func (f *Facts) failing(file string) bool {
 // Watch answers what is wrong now, and remembers since when.
 type Watch struct {
 	// Read reads the facts.
-	Read    func(ctx context.Context) (*Facts, error)
-	began   map[of]time.Time
-	last    []health.Condition
+	Read  func(ctx context.Context) (*Facts, error)
+	began map[of]time.Time
+	// known has what nobody can tell now, which is not over for that.
+	known   health.LastKnown
 	changed atomic.Pointer[func()]
 	mu      sync.Mutex
 }
@@ -87,11 +88,7 @@ func (w *Watch) Now(ctx context.Context) (wrong []health.Condition, unasked []st
 	if err != nil {
 		return nil, nil, err
 	}
-	unasked = slices.Clone(f.Unasked)
-	for name := range f.Files {
-		unasked = append(unasked, f.Files[name].Unasked...)
-	}
-	return wrong, unasked, nil
+	return wrong, f.unasked(), nil
 }
 
 // All answers what is wrong with the ids of everything a code can be about, so that each has
@@ -111,12 +108,7 @@ func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	all, now, began := derive(f), time.Now(), map[of]time.Time{}
-	for i := range w.last { // of what nobody can tell now it is not over either
-		if c := &w.last[i]; slices.Contains(f.Files[c.ID].Unasked, c.Code) || slices.Contains(f.Unasked, c.Code) {
-			all = append(all, *c)
-		}
-	}
+	all, now, began := w.known.Fill(derive(f), f.unasked()...), time.Now(), map[of]time.Time{}
 	slices.SortFunc(all, func(a, b health.Condition) int {
 		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.ID, b.ID))
 	})
@@ -129,8 +121,17 @@ func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 		}
 		c.Since = c.Since.UTC().Truncate(time.Second)
 	}
-	w.began, w.last = began, slices.Clone(all)
+	w.began = began
 	return all, f, nil
+}
+
+// unasked are the codes of which nobody can tell now.
+func (f *Facts) unasked() []string {
+	all := slices.Clone(f.Unasked)
+	for name := range f.Files {
+		all = append(all, f.Files[name].Unasked...)
+	}
+	return all
 }
 
 // things are the ids by what a code is about.

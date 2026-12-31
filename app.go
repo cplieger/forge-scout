@@ -275,7 +275,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	a.admin(e.socket, p.logger)
 	a.runs("backups", a.nights)
 	a.runs("files", a.check)
-	a.runs("status", func(ctx context.Context) error { a.watch.Follow(ctx, p.logger); return nil })
+	a.runs("status", func(ctx context.Context) error { return a.watch.Follow(ctx, p.logger) })
 	a.runs("names", a.follow)
 	return a, nil
 }

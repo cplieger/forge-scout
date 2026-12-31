@@ -18,6 +18,8 @@ import (
 	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/go/apptest/alertrules"
 	"github.com/cplieger/go/core/slogx"
+	"github.com/cplieger/go/health/v2"
+	"github.com/cplieger/go/health/v2/healthtest"
 )
 
 // followed is what a watch writes while each of steps holds for some minutes, one text
@@ -58,21 +60,22 @@ func TestWhatIsWrongIsWritten(t *testing.T) {
 	got := make([]string, len(lines))
 	for i, l := range lines {
 		var v struct {
-			Level, Msg, Code, ID, Stood string
-			Active, Problems, Warnings  int
+			Level, Msg, Code, ID         string
+			Standing, Problems, Warnings int
+			Stood                        int `json:"stood_seconds"`
 		}
 		if err := json.Unmarshal([]byte(l), &v); err != nil {
 			t.Fatal(err)
 		}
-		if got[i] = fmt.Sprint(v.Level, " ", v.Msg, " ", v.Problems, v.Warnings); v.Msg == "status.condition" {
-			got[i] = strings.TrimSpace(fmt.Sprint(v.Level, " ", v.Code, " ", v.ID, " ", v.Active, " ", v.Stood))
+		if got[i] = fmt.Sprint(v.Level, " ", v.Msg, " ", v.Problems, v.Warnings); v.Msg != "status.look" {
+			got[i] = fmt.Sprintf("%s %s %s %s %d %ds", v.Level, strings.TrimPrefix(v.Msg, "condition.state."), v.Code, v.ID, v.Standing, v.Stood)
 		}
 	}
 	want := []string{
-		"ERROR store_unavailable accounts 1 0s", "INFO status.look 1 0",
-		"ERROR store_unavailable accounts 1 10m0s", "INFO status.look 1 0",
-		"WARN connection_partial home 1 0s", "INFO store_unavailable accounts 0 13m0s",
-		"INFO connection_partial home 0 4m0s", "INFO status.look 0 0",
+		"ERROR began store_unavailable accounts 1 0s", "INFO status.look 1 0",
+		"INFO stands store_unavailable accounts 1 600s", "INFO status.look 1 0",
+		"WARN began connection_partial home 1 0s", "INFO ended store_unavailable accounts 0 780s",
+		"INFO ended connection_partial home 0 240s", "INFO status.look 0 0",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the log says\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
@@ -107,26 +110,42 @@ func TestTheLogRulesReadWhatIsWritten(t *testing.T) {
 	})
 }
 
-// TestBothFilesOfRulesReadTheSameCodes compares the lists of codes in the rules for a
-// metric store and in those for Loki.
+// TestBothFilesOfRulesReadTheSameCodes holds the rules for Loki to the lists of codes in those
+// for a metric store: each finds the lines of the same conditions, in both forms of the log.
 func TestBothFilesOfRulesReadTheSameCodes(t *testing.T) {
-	codes := func(file, open, end string) map[string]string {
-		all := map[string]string{}
-		for _, r := range alertrules.Load(t, "../../alerts/"+file) {
-			for _, list := range strings.Split(r.Expr, open)[1:] { // one for each form of the log
-				list, _, _ = strings.Cut(list, end)
-				if was := all[r.Alert]; was != "" && was != list {
-					t.Errorf("%s of %s has two lists of codes, %s and %s", r.Alert, file, was, list)
+	const loki = "../../alerts/logql.yaml"
+	listed := map[string][]string{}
+	for _, r := range alertrules.Load(t, "../../alerts/promql.yaml") {
+		if _, list, found := strings.Cut(r.Expr, `code=~"`); found {
+			list, _, _ = strings.Cut(list, `"`)
+			listed[r.Alert] = strings.Split(list, "|")
+		}
+	}
+	if len(listed) != 2 {
+		t.Fatalf("the rules for metrics list %v, want the problems and the warnings", listed)
+	}
+	for _, form := range []slogx.Format{slogx.JSON, slogx.Text} {
+		for i := range status.Codes {
+			c := &status.Codes[i]
+			var log bytes.Buffer
+			h, _ := slogx.NewHandler(slogx.Options{Output: &log, Format: form})
+			said, err := health.NewConditionLog(status.Codes, health.ConditionLogOptions{Logger: slog.New(h), Detail: status.Meaning})
+			if err != nil {
+				t.Fatal(err)
+			}
+			said.Record([]health.Condition{{Code: c.Name, ID: "home", Level: c.Level}})
+			for alert, codes := range listed {
+				if finds := alertrules.Matches(t, loki, alert, strings.TrimSpace(log.String())); finds != slices.Contains(codes, c.Name) {
+					t.Errorf("%s in form %d: the rule for the log finds it: %t, for metrics: %t", c.Name, form, finds, !finds)
 				}
-				all[r.Alert] = list
 			}
 		}
-		return all
 	}
-	metric, log := codes("promql.yaml", `code=~"`, `"`), codes("logql.yaml", "code=~`", "`")
-	if len(metric) != 2 || fmt.Sprint(metric) != fmt.Sprint(log) {
-		t.Errorf("the rules for metrics read %v, and those for the log %v", metric, log)
-	}
+}
+
+// TestEachConditionHasASentence holds the log to say what each code means.
+func TestEachConditionHasASentence(t *testing.T) {
+	healthtest.CheckDetail(t, status.Codes, status.Meaning)
 }
 
 // TestAChangeOfWhatIsWrongIsTold has a file closed for eight minutes, and then nothing

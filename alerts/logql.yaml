@@ -1,8 +1,8 @@
 # LogQL alert rules for forge-scout, for Loki's ruler. They are the alternative
 # to alerts/promql.yaml: the same conditions under the same names, so load one of
 # the two. Ship the container's logs to Loki and keep the setting "Log level" at
-# info. The rules read two lines that forge-scout writes every ten minutes, as JSON
-# or as text: status.condition for each thing that is wrong, and status.look.
+# info. The rules read two lines that forge-scout writes every ten minutes, as JSON or
+# as text: condition.state.stands for each thing that is wrong, and status.look.
 # Thresholds and severity labels are starting points. Change service_name to the
 # label your log collector sets. docs/monitoring.md explains each code and rule.
 groups:
@@ -23,12 +23,12 @@ groups:
 
       - alert: ForgeScoutProblem
         expr: |
-          last_over_time({service_name="forge-scout"} |= `"msg":"status.condition"` | json
-            | code=~`backup_failed|backup_folder_gone|backup_late|connection_refused|connection_token_lost|connection_unread|host_list_empty|key_file_missing|store_damaged|store_gone|store_limit_reached|store_saves_failing|store_unavailable|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable`
-            | unwrap active [25m]) by (code, id) > 0
-          or last_over_time({service_name="forge-scout"} |= `msg=status.condition` | logfmt
-            | code=~`backup_failed|backup_folder_gone|backup_late|connection_refused|connection_token_lost|connection_unread|host_list_empty|key_file_missing|store_damaged|store_gone|store_limit_reached|store_saves_failing|store_unavailable|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable`
-            | unwrap active [25m]) by (code, id) > 0
+          (
+            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` != `"code":"connection_stalled"`
+              | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
+            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` != `code=connection_stalled`
+              | logfmt code, id, standing | unwrap standing [25m]) by (code, id)
+          ) > 0
         for: 30m
         labels:
           severity: warning
@@ -41,12 +41,12 @@ groups:
 
       - alert: ForgeScoutWarning
         expr: |
-          last_over_time({service_name="forge-scout"} |= `"msg":"status.condition"` | json
-            | code=~`backup_old_stay|connection_partial|connection_without_person|host_list_refused|host_setting_refused|settings_unconfirmed|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring`
-            | unwrap active [25m]) by (code, id) > 0
-          or last_over_time({service_name="forge-scout"} |= `msg=status.condition` | logfmt
-            | code=~`backup_old_stay|connection_partial|connection_without_person|host_list_refused|host_setting_refused|settings_unconfirmed|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring`
-            | unwrap active [25m]) by (code, id) > 0
+          (
+            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"warning"` !~ `"code":"(connection_allowance_used|connection_without_encryption)"`
+              | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
+            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=warning` !~ `code=(connection_allowance_used|connection_without_encryption) `
+              | logfmt code, id, standing | unwrap standing [25m]) by (code, id)
+          ) > 0
         for: 1h
         labels:
           severity: info
@@ -59,10 +59,12 @@ groups:
 
       - alert: ForgeScoutReadingStalled
         expr: |
-          last_over_time({service_name="forge-scout"} |= `"msg":"status.condition"` | json
-            | code=`connection_stalled` | unwrap active [25m]) by (id) > 0
-          or last_over_time({service_name="forge-scout"} |= `msg=status.condition` | logfmt
-            | code=`connection_stalled` | unwrap active [25m]) by (id) > 0
+          (
+            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"code":"connection_stalled"`
+              | json id="id", standing="standing" | unwrap standing [25m]) by (id)
+            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `code=connection_stalled`
+              | logfmt id, standing | unwrap standing [25m]) by (id)
+          ) > 0
         for: 0m
         labels:
           severity: warning

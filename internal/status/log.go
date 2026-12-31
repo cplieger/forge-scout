@@ -3,6 +3,7 @@ package status
 import (
 	"context"
 	"log/slog"
+	"slices"
 	"time"
 
 	"github.com/cplieger/go/health/v2"
@@ -10,61 +11,54 @@ import (
 
 const (
 	lookEvery = time.Minute
-	// saidEvery is how many looks lie between two lines about what still stands.
+	// saidEvery is how many looks lie between two lines about what still stands. The rules of
+	// alerts/logql.yaml have a range of 25 minutes for it.
 	saidEvery = 10
 )
 
 // Follow writes into the log what begins to be wrong, what has ended, and every ten
 // minutes what still stands with how much that is, until ctx ends. The rules of
 // alerts/logql.yaml read these lines, as TestTheLogRulesReadWhatIsWritten holds.
-func (w *Watch) Follow(ctx context.Context, logger *slog.Logger) {
-	said := map[of]time.Time{}
+func (w *Watch) Follow(ctx context.Context, logger *slog.Logger) error {
+	said, err := health.NewConditionLog(Codes, health.ConditionLogOptions{Logger: logger, Detail: Meaning, Repeat: saidEvery * lookEvery})
+	if err != nil {
+		return err
+	}
+	var before []health.Condition
 	for n := 0; ; n++ {
 		if all, _, err := w.Now(ctx); err == nil {
-			if changed := w.changed.Load(); say(ctx, logger, said, all, n%saidEvery == 0) && changed != nil {
+			said.Record(all)
+			if n%saidEvery == 0 {
+				logger.InfoContext(ctx, "status.look", "problems", count(all, health.LevelProblem), "warnings", count(all, health.LevelWarning))
+			}
+			same := slices.EqualFunc(all, before, func(a, b health.Condition) bool { return a.Code == b.Code && a.ID == b.ID })
+			if changed := w.changed.Load(); !same && changed != nil {
 				(*changed)()
 			}
+			before = all
 		}
 		select {
 		case <-ctx.Done():
-			return
+			return nil
 		case <-time.After(lookEvery):
 		}
 	}
 }
 
-// say tells what of all is not in said yet, or everything with whole, and what of said
-// no longer holds. It reports whether anything began or ended.
-func say(ctx context.Context, logger *slog.Logger, said map[of]time.Time, all []health.Condition, whole bool) (changed bool) {
-	line := func(level slog.Level, at of, active int, since time.Time) {
-		logger.Log(ctx, level, "status.condition", "code", at.code, "id", at.id, "active", active, "since", since, "stood", time.Since(since).Round(time.Second).String())
+// Meaning is what the code means for a person.
+func Meaning(code string) string {
+	i := slices.IndexFunc(Codes, func(c health.Code) bool { return c.Name == code })
+	if i < 0 {
+		return ""
 	}
-	now, count := map[of]bool{}, map[health.Level]int{}
+	return Codes[i].Meaning
+}
+
+func count(all []health.Condition, level health.Level) (n int) {
 	for i := range all {
-		c := &all[i]
-		at := of{c.Code, c.ID}
-		now[at] = true
-		count[c.Level]++
-		_, known := said[at]
-		if changed = changed || !known; known && !whole {
-			continue
-		}
-		said[at] = c.Since
-		level := slog.LevelWarn
-		if c.Level == health.LevelProblem {
-			level = slog.LevelError
-		}
-		line(level, at, 1, c.Since)
-	}
-	for at, since := range said {
-		if !now[at] {
-			delete(said, at)
-			changed = true
-			line(slog.LevelInfo, at, 0, since)
+		if all[i].Level == level {
+			n++
 		}
 	}
-	if whole {
-		logger.InfoContext(ctx, "status.look", "problems", count[health.LevelProblem], "warnings", count[health.LevelWarning])
-	}
-	return changed
+	return n
 }
