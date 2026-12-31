@@ -5058,7 +5058,7 @@ Members of AppRequest
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `issuer` | string | yes | `1` to `128` bytes |
-| `private_key` | string | yes | `1` to `16384` bytes |
+| `private_key` | string | yes | `1` to `16384` bytes; a secret, sent and never answered; format `"password"` |
 
 ### Shape `ArmRequest`
 
@@ -5493,7 +5493,7 @@ Members of DraftRequest\_Request
 | `device` | string | no | `1` to `64` bytes |
 | `key` | string | yes | `1` to `256` bytes |
 | `probe` | [`ProbeRequest`](#shape-proberequest) | no | |
-| `token` | string | no | `1` to `8192` bytes |
+| `token` | string | no | `1` to `8192` bytes; a secret, sent and never answered; format `"password"` |
 
 ### Shape `Edit`
 
@@ -7264,7 +7264,7 @@ Members of SaveRequest\_Request
 | `key` | string | yes | `1` to `256` bytes |
 | `probe` | [`ProbeRequest`](#shape-proberequest) | no | |
 | `test_ticket` | string | yes | `1` to `2048` bytes |
-| `token` | string | no | `1` to `8192` bytes |
+| `token` | string | no | `1` to `8192` bytes; a secret, sent and never answered; format `"password"` |
 
 ### Shape `SaveResult`
 

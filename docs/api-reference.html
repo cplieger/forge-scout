@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="d9c300e67dd820c0">
+<meta name="document-digest" content="bac93a803afe1d22">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -5927,7 +5927,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>issuer</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>128</code> bytes</td></tr>
-<tr><td><code>private_key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>16384</code> bytes</td></tr>
+<tr><td><code>private_key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>16384</code> bytes; a secret, sent and never answered; format <code>&#34;password&#34;</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeArmRequest">Shape <code>ArmRequest</code></h3>
@@ -6379,7 +6379,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>device</code></td><td>string</td><td>no</td><td><code>1</code> to <code>64</code> bytes</td></tr>
 <tr><td><code>key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>256</code> bytes</td></tr>
 <tr><td><code>probe</code></td><td><a href="#shapeProbeRequest"><code>ProbeRequest</code></a></td><td>no</td><td></td></tr>
-<tr><td><code>token</code></td><td>string</td><td>no</td><td><code>1</code> to <code>8192</code> bytes</td></tr>
+<tr><td><code>token</code></td><td>string</td><td>no</td><td><code>1</code> to <code>8192</code> bytes; a secret, sent and never answered; format <code>&#34;password&#34;</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeEdit">Shape <code>Edit</code></h3>
@@ -8182,7 +8182,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>key</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>256</code> bytes</td></tr>
 <tr><td><code>probe</code></td><td><a href="#shapeProbeRequest"><code>ProbeRequest</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>test_ticket</code></td><td>string</td><td>yes</td><td><code>1</code> to <code>2048</code> bytes</td></tr>
-<tr><td><code>token</code></td><td>string</td><td>no</td><td><code>1</code> to <code>8192</code> bytes</td></tr>
+<tr><td><code>token</code></td><td>string</td><td>no</td><td><code>1</code> to <code>8192</code> bytes; a secret, sent and never answered; format <code>&#34;password&#34;</code></td></tr>
 </tbody>
 </table>
 <h3 id="shapeSaveResult">Shape <code>SaveResult</code></h3>
