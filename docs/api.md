@@ -45,7 +45,7 @@ The answer is a page of a list. `total` says how many there are, `next_cursor` i
 | Close or reopen | `POST /api/pulls/{id}/close`, `/api/issues/{id}/close`, and `reopen` in place of `close` |
 | Do the same to up to 50 things | `POST /api/batches/act`, `/api/batches/merge`, then `GET /api/jobs/{id}` |
 | Hide something that waits, until something new happens to it | `POST /api/needs/mute` |
-| Look at charts and times | `GET /api/stats/runs`, `/api/stats/open`, `/api/stats/workflows` and the others below `/api/stats` |
+| Look at charts and times | `GET /api/stats/runs`, `/api/stats/open`, `/api/stats/workflows` and the others below `/api/stats/` |
 | See what was done, by whom, and how it ended | `GET /api/actions` |
 | Read your sites again now | `POST /api/connections/refresh` |
 | See whether something is wrong with forge-scout | `GET /api/status` |
