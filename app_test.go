@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/access/account"
+	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/settings"
 	"github.com/cplieger/forge-scout/internal/store"
@@ -62,17 +63,14 @@ func TestAPersonSetsForgeScoutUp(t *testing.T) {
 	if a := d.call(t, http.MethodPost, auth()+"/setup/password", signIn, http.Header{"Sec-Fetch-Site": {"cross-site"}, "Cookie": {"__Host-forge_scout_session=x"}}); a.status != http.StatusForbidden || a.code(t) != "cross_origin_refused" {
 		t.Errorf("a setup from another site's page = %d %s", a.status, a.body)
 	}
-	made := d.call(t, http.MethodPost, auth()+"/setup/password", signIn, page)
-	if made.status/100 != 2 {
-		t.Fatalf("the setup = %d %s", made.status, made.body)
-	}
-	if a := d.call(t, http.MethodGet, auth()+"/me", "", cookie(t, made, nil)); a.status != http.StatusOK || !strings.Contains(a.body, "kim@example.org") {
+	made := d.setUp(t, "").header
+	if a := d.call(t, http.MethodGet, auth()+"/me", "", made); a.status != http.StatusOK || !strings.Contains(a.body, "kim@example.org") {
 		t.Errorf("me after the setup = %d %s", a.status, a.body)
 	}
 	if a := d.call(t, http.MethodGet, auth()+"/me", "", nil); a.status != http.StatusUnauthorized {
 		t.Errorf("me without a session = %d %s, want 401", a.status, a.body)
 	}
-	if a := d.call(t, http.MethodGet, "http://"+d.plain+"/api/auth/me", "", cookie(t, made, nil)); a.status != http.StatusForbidden || a.code(t) != "auth_https_required" {
+	if a := d.call(t, http.MethodGet, "http://"+d.plain+"/api/auth/me", "", made); a.status != http.StatusForbidden || a.code(t) != "auth_https_required" {
 		t.Errorf("a session over plain HTTP = %d %s", a.status, a.body)
 	}
 	if a := d.call(t, http.MethodGet, "http://"+d.plain+"/", "", nil); a.status != http.StatusPermanentRedirect || a.header.Get("Location") != "https://"+d.https+"/" {
@@ -83,11 +81,11 @@ func TestAPersonSetsForgeScoutUp(t *testing.T) {
 	}
 
 	d = start(t, local(data))
-	if a := d.call(t, http.MethodGet, auth()+"/me", "", cookie(t, made, nil)); a.status != http.StatusOK {
+	if a := d.call(t, http.MethodGet, auth()+"/me", "", made); a.status != http.StatusOK {
 		t.Errorf("me after a restart = %d %s", a.status, a.body)
 	}
-	if a := d.call(t, http.MethodPost, auth()+"/login/password", signIn, page); a.status/100 != 2 {
-		t.Errorf("the sign-in after a restart = %d %s", a.status, a.body)
+	if a := d.call(t, http.MethodPost, auth()+"/login/password", signIn, page); a.status/100 != 2 || !strings.Contains(a.body, `"ticket"`) {
+		t.Errorf("the sign-in after a restart = %d %s, want the authenticator app asked for", a.status, a.body)
 	}
 	if strings.Contains(d.logs.String(), "passphrase") {
 		t.Error("the log has the password")
@@ -228,11 +226,7 @@ func TestAnEmptyAppAsksForNoCodeAtHome(t *testing.T) {
 	t.Parallel()
 	d := start(t, local(t.TempDir()))
 	time.Sleep(3 * time.Second)
-	a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page)
-	if a.status/100 != 2 {
-		t.Fatalf("the setup = %d %s", a.status, a.body)
-	}
-	p := &person{daemon: d, header: cookie(t, a, page)}
+	p := d.setUp(t, "")
 	for deadline := time.Now().Add(20 * time.Second); len(p.runs(t)) == 0; time.Sleep(50 * time.Millisecond) {
 		if time.Now().After(deadline) {
 			t.Fatal("the first night makes no backup once somebody has set it up")
@@ -479,7 +473,11 @@ func withAuthenticator(t *testing.T, data string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Parts: []sqlitestore.Part{chosen.Part()}})
+	signIn, err := accounts.SignIn(nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Parts: []sqlitestore.Part{chosen.Part()}, People: []sqlitestore.Part{signIn.Part()}})
 	if err != nil {
 		t.Fatal(err)
 	}

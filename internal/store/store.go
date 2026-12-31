@@ -42,15 +42,15 @@ type Config struct {
 	Data, Version string
 	// Signs are files that say that there was a store before, such as the one with the key.
 	Signs []string
-	// Parts are more of the app's own file.
-	Parts []sqlitestore.Part
+	// Parts are more of the app's own file, and People more of that of the accounts.
+	Parts, People []sqlitestore.Part
 }
 
 func (c *Config) files() sqlitestore.Config {
 	return sqlitestore.Config{
 		Dir: filepath.Join(c.Data, folder), Version: c.Version, Logger: c.Logger, Signs: c.Signs,
 		Files: []sqlitestore.File{
-			{Name: Accounts, Parts: []sqlitestore.Part{accessdb.Part()}},
+			{Name: Accounts, Parts: append([]sqlitestore.Part{accessdb.Part()}, c.People...)},
 			{Name: Own, Parts: slices.Concat(c.Parts, keep.Parts())},
 		},
 	}

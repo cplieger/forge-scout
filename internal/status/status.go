@@ -3,7 +3,6 @@ package status
 import (
 	"cmp"
 	"context"
-	"encoding/hex"
 	"slices"
 	"strings"
 	"sync"
@@ -15,7 +14,6 @@ import (
 	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -24,7 +22,6 @@ type Facts struct {
 	// Files are the open files of the store by their names, and Closed those that do
 	// not open.
 	Files  map[string]sqlitestore.State
-	Certs  *httpserver.CertFacts
 	Closed []string
 	// Keyless is the path of the key file where it is missing.
 	Keyless string
@@ -32,8 +29,8 @@ type Facts struct {
 	Connections []connections.Doc
 	// Readings are when each has to have been read again.
 	Readings []poll.Reading
-	// Backups are what is wrong with them.
-	Backups []health.Condition
+	// Backups are what is wrong with them, and Ports with the certificates and the names.
+	Backups, Ports []health.Condition
 	// Settings say that somebody has to confirm them, as they are.
 	Settings []health.Condition
 	// Unasked are the codes of which nobody can tell now, beside those that a file names itself.
@@ -189,11 +186,8 @@ func derive(f *Facts) conditions {
 	for name := range f.Files {
 		cs = append(cs, f.Files[name].Conditions...)
 	}
-	cs = append(append(cs, f.Backups...), f.Settings...)
+	cs = slices.Concat(cs, f.Backups, f.Ports, f.Settings)
 	cs = slices.DeleteFunc(cs, func(c health.Condition) bool { return c.Code == sqlitestore.CondUnknown })
-	if f.Certs != nil {
-		cs.certificates(f.Certs)
-	}
 	return cs
 }
 
@@ -238,21 +232,5 @@ func (cs *conditions) connection(d *connections.Doc, keyless bool) {
 		f.SetText(factReason, why)
 		instant(f, factRead, r.ReadAt)
 		instant(f, factNext, r.NextAt)
-	}
-}
-
-func (cs *conditions) certificates(c *httpserver.CertFacts) {
-	if !c.RootFinalWindowSince.IsZero() {
-		f := cs.add(rootExpiring, "", c.RootFinalWindowSince)
-		f.SetInstant(factNotAfter, c.RootNotAfter)
-		f.SetText(factFingerprint, health.Text(hex.EncodeToString(c.RootFingerprint[:])))
-	}
-	for _, x := range []struct {
-		since time.Time
-		code  ConditionCode
-	}{{c.ReissueFailedSince, reissueFailed}, {c.LeafFileUnwrittenSince, leafUnwritten}, {c.CandidateInvalidSince, candidateInvalid}} {
-		if !x.since.IsZero() {
-			cs.add(x.code, "", x.since)
-		}
 	}
 }

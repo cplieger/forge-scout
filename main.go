@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/settings"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/go/core/slogx"
@@ -201,6 +202,14 @@ func storeCommand(ctx context.Context, p *proc, args []string) int {
 		fmt.Fprintf(p.stderr, "forge-scout: %v\n", err)
 		return 1
 	}
-	c := store.Config{Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath}, Parts: []sqlitestore.Part{chosen.Part()}}
+	signIn, err := accounts.SignIn(nil, nil, p.logger)
+	if err != nil {
+		fmt.Fprintf(p.stderr, "forge-scout: %v\n", err)
+		return 1
+	}
+	c := store.Config{
+		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath},
+		Parts: []sqlitestore.Part{chosen.Part()}, People: []sqlitestore.Part{signIn.Part()},
+	}
 	return storecmd.Run(ctx, c.Backups(), args, p.stdout, p.stderr)
 }

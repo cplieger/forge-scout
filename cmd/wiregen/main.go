@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/cplieger/access/account"
+	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/act"
 	"github.com/cplieger/forge-scout/internal/backups"
 	"github.com/cplieger/forge-scout/internal/connections"
@@ -67,7 +69,11 @@ func generate(ctx context.Context, root string) error {
 	if err != nil {
 		return err
 	}
-	choices, err := chosen.Calls(nobody, func(context.Context, string) bool { return false }, kept, kept.Apply, conns.Table())
+	signIn, err := accounts.SignIn(nil, nil, nil)
+	if err != nil {
+		return err
+	}
+	choices, err := signIn.Adapter(&account.Service{}, chosen.Set(nobody, func(context.Context, string) bool { return false }, kept, kept.Apply, conns.Table()))
 	if err != nil {
 		return err
 	}

@@ -25,9 +25,9 @@ It is for people who look after more repositories than they can open every day, 
 
 ## Quick start
 
-forge-scout 4 is still being built on this branch. Everything above works through its [API](docs/api-reference.md), and the web pages are not here yet: until they are, steps 4 and 5 are calls: `POST /api/auth/setup/password` with a user name and a password, then `forge.test` and `forge.connect`. forge-scout starts empty and reads no configuration file, token variable or run state of forge-scout 3.
+forge-scout 4 is still being built on this branch. Everything above works through its [API](docs/api-reference.md), and the web pages are not here yet: until they are, steps 4 and 5 are calls: `POST /api/auth/setup/password` with a user name and a password, `/api/auth/pending/totp/begin` and `finish` for the authenticator app, then `forge.test` and `forge.connect`. forge-scout starts empty and reads no configuration file, token variable or run state of forge-scout 3.
 
-1. Save this as `compose.yaml` in a folder of its own, with the names you open forge-scout by in `ALLOWED_HOSTS`:
+1. Save this as `compose.yaml` in a folder of its own:
 
    ```yaml
    services:
@@ -39,9 +39,9 @@ forge-scout 4 is still being built on this branch. Everything above works throug
        user: "${PUID:-1000}:${PGID:-1000}"
 
        environment:
-         # The names your browser and a Prometheus scraper use, separated by commas.
+         # The names a Prometheus scraper calls port 29241 by, separated by commas.
          # An IP address needs no entry.
-         ALLOWED_HOSTS: "forge-scout,scout.example.com"
+         ALLOWED_HOSTS: "forge-scout"
 
        ports:
          # Open https://<this machine's address>:29240. The certificate is forge-scout's own,
@@ -56,8 +56,9 @@ forge-scout 4 is still being built on this branch. Everything above works throug
 
 2. In that folder, run `mkdir -p data && sudo chown 1000:1000 data`.
 3. Run `docker compose up -d` and open `https://<address of the machine>:29240`. The certificate is forge-scout's own, so your browser asks once whether to trust it.
-4. Create the first account, which looks after forge-scout. If the page asks for a setup token, `docker exec forge-scout /forge-scout admin setup-token` prints it. It asks when you open it from outside your network, or when backups or a proxy are there.
+4. Create the first account, which looks after forge-scout, with a password and an authenticator app. If the page asks for a setup token, `docker exec forge-scout /forge-scout admin setup-token` prints it. It asks when you open it from outside your network, or when backups or a proxy are there.
 5. Connect a site. [Connecting your accounts](docs/connecting.md) says what each of them needs.
+6. To open forge-scout by a name, such as `https://scout.example.com`, add the name in the settings under **Sign-in**. Then open it by that name and make it the address. Passkeys work from then on.
 
 What waits for you is there after the first seconds. The first reading of 100 repositories with all their workflow runs takes up to ten minutes.
 
@@ -78,7 +79,7 @@ You set everything else in the app itself. An empty variable counts as unset.
 | `LISTEN_ADDR` | Address of the HTTPS port, `host:port` or `:port` | `:29240` |
 | `OPS_LISTEN_ADDR` | Address of the port for health and metrics | `:29241` |
 | `PLAIN_LISTEN_ADDR` | Address of the plain HTTP port | `:29242` |
-| `ALLOWED_HOSTS` | Names forge-scout answers to, separated by commas. Any other name gets `403`, and an IP address or `localhost` always works | _(unset)_ |
+| `ALLOWED_HOSTS` | Names a monitoring program calls `OPS_LISTEN_ADDR` by, separated by commas. An IP address or `localhost` always works | _(unset)_ |
 | `DATA_DIR` | Folder for everything forge-scout keeps. It must exist, on a disk of the machine and not on NFS or SMB | `/data` |
 | `KEY_PATH` | File with the key that encrypts the tokens | `keys/forge-scout.key` in `DATA_DIR` |
 | `ADMIN_SOCKET` | Socket for the `admin` commands, in a folder of its own | `admin/admin.sock` in `DATA_DIR` |
@@ -88,7 +89,7 @@ You set everything else in the app itself. An empty variable counts as unset.
 ## Security
 
 - **Publish only port `29240`** outside your network. The port for health and metrics has no sign-in.
-- Everybody signs in with a password, a passkey or your login service. Each account and each API key has only the permissions you give it.
+- Everybody signs in with a password and an authenticator app, a passkey or your login service. Each account and each API key has only the permissions you give it.
 - Tokens of your sites are encrypted in the data folder with the key in `KEY_PATH`. No page, answer or log line shows one, and no backup holds one: after you bring a backup back on a new server, connect each site again.
 - A person's own account shows what it can read to that person alone, except for the owners they name for everybody. It never acts for anybody else.
 - The image has no shell, runs without root and works with a read-only root filesystem.
@@ -98,7 +99,7 @@ You set everything else in the app itself. An empty variable counts as unset.
 ## Troubleshooting
 
 - The container stops at once. `docker logs forge-scout` names the variable or the folder that is wrong. The usual cause is a `data` folder that belongs to another user than the container runs as.
-- The page answers `403` with `host_not_allowed`. Add the name in the address bar to `ALLOWED_HOSTS`.
+- The page answers `403` with `host_not_allowed`. Open forge-scout by its IP address and add the name in the settings under **Sign-in**. If only the name reaches it, run `docker exec forge-scout /forge-scout admin set-address https://scout.example.com` with your own name.
 - The container is unhealthy. `docker exec forge-scout /forge-scout health` says why.
 - The key file is missing. Put it back, or mount the disk it is on, and start forge-scout again. It makes no new key while stored tokens need the old one.
 - Nobody can sign in. `docker exec forge-scout /forge-scout admin help` lists the commands that help.

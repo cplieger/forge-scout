@@ -1,5 +1,5 @@
 // Package status derives what is wrong with forge-scout now, from its connections,
-// its files and its certificates. It keeps nothing but when each condition began.
+// its files and its ports. It keeps nothing but when each condition began.
 package status
 
 import (
@@ -30,10 +30,6 @@ const (
 	connectionUnowned   ConditionCode = "connection_without_person"
 	storeUnavailable    ConditionCode = "store_unavailable"
 	keyFileMissing      ConditionCode = "key_file_missing"
-	rootExpiring        ConditionCode = "tls_root_expiring"
-	reissueFailed       ConditionCode = "tls_reissue_failed"
-	leafUnwritten       ConditionCode = "tls_leaf_file_unwritten"
-	candidateInvalid    ConditionCode = "tls_candidate_root_invalid"
 )
 
 // What an id names.
@@ -44,12 +40,10 @@ const (
 
 // The facts.
 const (
-	factReason      = "reason"
-	factPath        = "path"
-	factRead        = "read_at"
-	factNext        = "next_at"
-	factNotAfter    = "not_after_at"
-	factFingerprint = "root_fingerprint"
+	factReason = "reason"
+	factPath   = "path"
+	factRead   = "read_at"
+	factNext   = "next_at"
 )
 
 func code(name ConditionCode, subject string, level health.Level, meaning string, facts ...health.FactSpec) health.Code {
@@ -84,17 +78,10 @@ var Codes = slices.Concat(health.Codes{
 	code(connectionUnowned, subjectConnection, health.LevelWarning, "An account at a site belonged to a person who is not here any more. It goes on reading for everybody and acts for nobody, until somebody takes it, gives it to everybody or removes it."),
 	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open or cannot be read, so what is in it is not served. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(health.KeyFileMissing()),
-}, files(), backup.ConditionCodes(), settingsapi.ConditionCodes(), certificates())
+}, files(), backup.ConditionCodes(), settingsapi.ConditionCodes(), httpserver.ConditionCodes())
 
 // files are what can be wrong with a file of the store. With one that lost track of a save
 // forge-scout ends, and starts again.
 func files() health.Codes {
 	return slices.DeleteFunc(sqlitestore.ConditionCodes(), func(c health.Code) bool { return c.Name == sqlitestore.CondUnknown })
-}
-
-// certificates are those of httpserver's codes that are about the certificates.
-func certificates() health.Codes {
-	return slices.DeleteFunc(httpserver.ConditionCodes(), func(c health.Code) bool {
-		return !slices.Contains([]ConditionCode{rootExpiring, reissueFailed, leafUnwritten, candidateInvalid}, ConditionCode(c.Name))
-	})
 }

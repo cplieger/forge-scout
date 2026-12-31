@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/cplieger/access/accesswire/accesswiretest"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/forge-scout/docs"
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/act"
@@ -55,7 +56,11 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	choices, err := chosen.Calls(nobody, func(context.Context, string) bool { return false }, kept, kept.Apply, conns.Table())
+	signIn, err := accounts.SignIn(nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choices, err := signIn.Adapter(&account.Service{}, chosen.Set(nobody, func(context.Context, string) bool { return false }, kept, kept.Apply, conns.Table()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,6 +130,16 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 		}
 		right := cmp.Or(want[e.Name], "view")
 		if strings.HasPrefix(e.Name, "settings.") && want[e.Name] == "" {
+			right = "settings"
+		}
+		// How people sign in, an owner alone changes.
+		switch saves := strings.HasSuffix(e.Name, ".save") || e.Name == "signin.import"; {
+		case !strings.HasPrefix(e.Name, "signin."):
+		case strings.HasSuffix(e.Name, ".check"):
+			right = "owner, a person"
+		case saves:
+			right = "owner, a person, signed in anew"
+		default:
 			right = "settings"
 		}
 		if text := strings.Join(got, ", "); text != right {

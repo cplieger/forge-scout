@@ -232,13 +232,9 @@ func TestANewServerTakesABackup(t *testing.T) {
 	if code != 0 || secret == "" {
 		t.Fatalf("the code of the setup = %d, %s", code, said)
 	}
-	withCode := strings.TrimSuffix(signIn, "}") + `,"token":"` + secret + `"}`
-	a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", withCode, page)
-	if a.status/100 != 2 {
-		t.Fatalf("the setup with the code = %d %s", a.status, a.body)
-	}
+	p = d.setUp(t, secret)
+	p.onePassword(t)
 	healthy(http.StatusOK)
-	p = d.back(t)
 	runs := p.runs(t)
 	i := slices.IndexFunc(runs, func(k kept) bool { return k.Run == made.Run })
 	if i < 0 || !slices.Contains(runs[i].Asks, "other_store") {
@@ -250,6 +246,33 @@ func TestANewServerTakesABackup(t *testing.T) {
 	p = p.restored(t, vars, made.Run, runs[i].Asks...).back(t)
 	if c := p.connection(t, "home"); c.WebURL != web || c.Token != "missing" {
 		t.Errorf("the connection = %+v, want it without a token", c)
+	}
+}
+
+// TestADamagedFileComesBackFromItsBackup damages the app's own file. People still sign in, and
+// whoever may bring a backup back finds it and does.
+func TestADamagedFileComesBackFromItsBackup(t *testing.T) {
+	t.Parallel()
+	vars := local(t.TempDir())
+	p := signedIn(t, vars)
+	made := p.backUp(t)
+	p.stop(t)
+	if err := os.WriteFile(filepath.Join(vars["DATA_DIR"], "sqlite-live", "forge-scout.db"), []byte("not a database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p = start(t, vars).back(t)
+	if a := p.do(t, http.MethodGet, "/needs", nil, nil); a.status != http.StatusServiceUnavailable || a.code(t) != "store_unavailable" {
+		t.Errorf("what waits = %d %s", a.status, a.body)
+	}
+	runs := p.runs(t)
+	i := slices.IndexFunc(runs, func(k kept) bool { return k.Run == made.Run })
+	if i < 0 {
+		t.Fatalf("the backups = %+v, want %s among them", runs, made.Run)
+	}
+	// What only the damaged file has is lost, which a person has to agree to.
+	p = p.restored(t, vars, made.Run, append(runs[i].Asks, "today_unreadable:forge-scout")...).back(t)
+	if a := p.do(t, http.MethodGet, "/needs", nil, nil); a.status != http.StatusOK {
+		t.Errorf("what waits with the backup = %d %s", a.status, a.body)
 	}
 }
 
@@ -524,13 +547,7 @@ func setUpFromABackup(t *testing.T, before bool) {
 	if code != 0 || secret == "" {
 		t.Fatalf("the code of the setup = %d, %s", code, said)
 	}
-	a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", strings.TrimSuffix(signIn, "}")+`,"token":"`+secret+`"}`, page)
-	if a.status/100 != 2 {
-		t.Fatalf("the setup with the code = %d %s", a.status, a.body)
-	}
-	h := cookie(t, a, page)
-	h.Set("Account-Expect", a.header.Get("Account-Hint"))
-	p = &person{daemon: d, header: h}
+	p = d.setUp(t, secret)
 	if c := p.connection(t, "home"); c.WebURL != web || c.Token != "missing" || c.Whose != "mine" {
 		t.Errorf("the connection = %+v, want it theirs and without a token", c)
 	}

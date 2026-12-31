@@ -10,7 +10,9 @@ This page covers what forge-scout exposes, how it keeps your tokens, the hardene
 | `29241` | Health and metrics, over plain HTTP | Everybody who reaches the port, so keep it on your network |
 | `29242` | A redirect to HTTPS | Everybody |
 
-The quick start publishes `29240` alone. Every port answers only to an IP address, to `localhost` and to the names in `ALLOWED_HOSTS`, which stops a web page elsewhere from reaching forge-scout through your browser.
+The quick start publishes `29240` alone. Every port answers only to an IP address, to `localhost` and to the names you gave it, which stops a web page elsewhere from reaching forge-scout through your browser. The names for `29240` and `29242` are in the settings under **Sign-in**, and those for `29241` in `ALLOWED_HOSTS`.
+
+Everybody needs a second factor to sign in, an authenticator app or a passkey, until an owner switches that off in the settings. forge-scout has passkeys once it has a name of its own with `https`, since a passkey belongs to a name.
 
 forge-scout sends requests to the sites you connect and to nothing else. It reads your sites by itself. It changes something there only when you, or an API key with that right, asked for it. A connection refuses an address of your home network until you allow that for the connection, and takes an `http://` address only there.
 

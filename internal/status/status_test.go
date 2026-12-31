@@ -13,7 +13,6 @@ import (
 	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire/settingsapi"
 )
@@ -83,8 +82,7 @@ func TestWhatIsWrong(t *testing.T) {
 		"a full one whose read failed":       {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondFull)), want: "store_limit_reached forge-scout 08:06"},
 		"backups that fail":                  {facts: &status.Facts{Backups: []health.Condition{{Code: "backup_failed", Level: health.LevelProblem, Since: *at(6)}}}, want: "backup_failed  08:06"},
 		"a reading that hangs":               {facts: &status.Facts{Readings: []poll.Reading{{Connection: "home", Deadline: *at(1)}, {Connection: "work", Deadline: time.Now()}, {Connection: "off"}}}, want: "connection_stalled home 08:11"},
-		"a root near its end":                {facts: &status.Facts{Certs: &httpserver.CertFacts{RootFinalWindowSince: *at(3), RootNotAfter: *at(9)}}, want: "tls_root_expiring  08:03"},
-		"a certificate that was not renewed": {facts: &status.Facts{Certs: &httpserver.CertFacts{ReissueFailedSince: *at(4)}}, want: "tls_reissue_failed  08:04"},
+		"a certificate that was not renewed": {facts: &status.Facts{Ports: []health.Condition{{Code: "tls_reissue_failed", Level: health.LevelProblem, Since: *at(4)}}}, want: "tls_reissue_failed  08:04"},
 	} {
 		w := &status.Watch{Read: func(context.Context) (*status.Facts, error) { return tc.facts, nil }}
 		began := time.Now().UTC().Truncate(time.Second)

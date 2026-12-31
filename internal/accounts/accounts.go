@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/access/accesswire/signin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/ratelimit"
 	"github.com/cplieger/go/core/sealed"
@@ -21,13 +22,6 @@ import (
 
 // appName is the app in the words of an authenticator app.
 const appName = "forge-scout"
-
-// How long a session lasts unused, on a device its user called trusted and on
-// another.
-const (
-	idle        = 30 * time.Minute
-	trustedIdle = 7 * 24 * time.Hour
-)
 
 // hashMemory is what all password checks may use at once.
 const hashMemory = 76 << 20
@@ -56,10 +50,30 @@ type Config struct {
 	// Keyless says that Keys end with this run, since the key file is missing: who has an
 	// authenticator app cannot sign in with it then, and nobody sets one up.
 	Keyless bool
-	// Copy reports a backup, whose people a new forge-scout must not be set up
-	// over without its owner.
-	Copy   func(context.Context) bool
+	// SignIn is what [SignIn] built, whose part DB has too.
+	SignIn *signin.Set
 	Logger *slog.Logger
+}
+
+// SignIn builds the settings of the sign-in: the address people open forge-scout by, what they
+// need to sign in, and how long they stay. copied reports a backup, whose people a new
+// forge-scout must not be set up over without its owner, and named is told the names.
+func SignIn(copied func(context.Context) bool, named func(signin.Address), logger *slog.Logger) (*signin.Set, error) {
+	set, err := signin.New(signin.Config{
+		App: appName, Title: appName, ReadRight: access.RightSettings, Named: named, Logger: logger,
+		Rules: account.Rules{
+			SetupTokenRequired: account.Locality{Forwarder: httpserver.NewForwarderCheck().IsForwarder, Copy: copied}.TokenRequired,
+			ForbiddenWords:     []string{appName},
+			KeyPrefix:          "forge_scout_",
+			MaxSessionsPerUser: 50,
+
+			RevokeKeysOnCredentialChange: true,
+		},
+	})
+	if err != nil {
+		return nil, wrong(err)
+	}
+	return set, nil
 }
 
 // Service is the account service and what it stands on.
@@ -67,14 +81,24 @@ type Service struct {
 	account *account.Service
 	store   account.Store
 	limiter *ratelimit.Limiter
-	logger  *slog.Logger
+	// unfollow ends that the service follows the settings of the sign-in.
+	unfollow func()
+	logger   *slog.Logger
 }
 
 // New builds the service. What it runs in the background goes on after ctx
 // ends, until Close.
-func New(ctx context.Context, c *Config) (*Service, error) {
+func New(ctx context.Context, c *Config) (_ *Service, err error) {
 	ctx = context.WithoutCancel(ctx)
 	s := &Service{logger: c.Logger}
+	if s.unfollow, err = c.SignIn.Open(ctx, c.DB); err != nil {
+		return nil, wrong(err)
+	}
+	defer func() {
+		if err != nil {
+			s.unfollow()
+		}
+	}()
 	budget, err := access.NewHashBudget(hashMemory)
 	if err != nil {
 		return nil, wrong(err)
@@ -88,12 +112,19 @@ func New(ctx context.Context, c *Config) (*Service, error) {
 		return nil, wrong(err)
 	}
 	var store account.Store = accessdb.New(c.DB)
+	rules := c.SignIn.Rules
 	if c.Keyless {
 		store = withoutCodes{store}
+		rules = func(ctx context.Context, tx account.Tx) (account.Rules, error) { // which asks for the store's own
+			if of, is := tx.(noCodes); is {
+				tx = of.Tx
+			}
+			return c.SignIn.Rules(ctx, tx)
+		}
 	}
 	s.store = store
 	authn, err := access.New(account.AuthStore(store), access.Config{
-		Cookie: cookies, IdleTimeout: idle, TrustedIdleTimeout: trustedIdle, ActivityThrottle: time.Minute, Logger: c.Logger,
+		Cookie: cookies, TimeoutSource: c.SignIn.Timeouts, ActivityThrottle: time.Minute, Logger: c.Logger,
 	})
 	if err != nil {
 		return nil, wrong(err)
@@ -103,19 +134,12 @@ func New(ctx context.Context, c *Config) (*Service, error) {
 	if s.limiter, err = ratelimit.New(ctx, limits); err != nil {
 		return nil, wrong(err)
 	}
-	rules := account.Rules{
-		SetupTokenRequired: account.Locality{Forwarder: httpserver.NewForwarderCheck().IsForwarder, Copy: c.Copy}.TokenRequired,
-		ForbiddenWords:     []string{appName},
-		KeyPrefix:          "forge_scout_",
-		MaxSessionsPerUser: 50,
-
-		RevokeKeysOnCredentialChange: true,
-	}
 	s.account, err = account.New(ctx, account.Config{
 		Store: store, Policy: account.RightsPolicy{}, Rights: Rights(),
 		Authenticator: authn, Hasher: hasher, Limiter: s.limiter,
 		TOTP:       account.TOTPConfig{Sealer: keys.codes, Issuer: appName},
-		Rules:      func(context.Context, account.Tx) (account.Rules, error) { return rules, nil },
+		Rules:      rules,
+		FirstOwner: c.SignIn.FirstOwner(),
 		Logger:     c.Logger,
 		FailureKey: keys.failures,
 	})
@@ -196,5 +220,6 @@ func (s *Service) Audit(_ *http.Request, e access.AuditEvent) {
 
 // Close ends what the service runs in the background.
 func (s *Service) Close(ctx context.Context) error {
+	s.unfollow()
 	return errors.Join(s.account.Shutdown(ctx), s.limiter.Shutdown(ctx))
 }

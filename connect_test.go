@@ -3,6 +3,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"encoding/base32"
 	"encoding/json"
 	"fmt"
 	"io/fs"
@@ -20,6 +21,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/access/totp"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 )
@@ -41,16 +43,65 @@ func hub(t *testing.T, login string, id int64) (*githubtest.Fake, string) {
 type person struct {
 	*daemon
 	header http.Header
+	secret []byte // of their authenticator app
 }
 
 func signedIn(t *testing.T, vars map[string]string) *person {
 	t.Helper()
-	d := start(t, vars)
-	made := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page)
-	h := cookie(t, made, page)
+	p := start(t, vars).setUp(t, "")
+	p.onePassword(t)
+	return p
+}
+
+// setUp makes the first account as a page does: with a password, and an authenticator app,
+// which a new forge-scout asks everybody for. code is that of the setup, where one is needed.
+func (d *daemon) setUp(t *testing.T, code string) *person {
+	t.Helper()
+	p := &person{daemon: d, header: page.Clone()}
+	first := m{}
+	if err := json.Unmarshal([]byte(signIn), &first); err != nil {
+		t.Fatal(err)
+	}
+	if code != "" {
+		first["token"] = code
+	}
+	var next struct{ Pending struct{ Ticket, Next string } }
+	if a := p.do(t, http.MethodPost, "/auth/setup/password", first, &next); a.status/100 != 2 || next.Pending.Next != "enrol" {
+		t.Fatalf("the setup = %d %s", a.status, a.body)
+	}
+	var app struct{ Text string }
+	if a := p.do(t, http.MethodPost, "/auth/pending/totp/begin", m{"ticket": next.Pending.Ticket}, &app); a.status != http.StatusOK {
+		t.Fatalf("the authenticator app = %d %s", a.status, a.body)
+	}
+	var err error
+	if p.secret, err = base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(app.Text); err != nil {
+		t.Fatal(err)
+	}
+	a := p.do(t, http.MethodPost, "/auth/pending/totp/finish", m{"ticket": next.Pending.Ticket, "code": totp.Code(p.secret, totp.Step(time.Now()))}, nil)
+	if a.status/100 != 2 {
+		t.Fatalf("the first code = %d %s", a.status, a.body)
+	}
+	p.header = cookie(t, a, page)
 	// A page says with each write for whom it was made.
-	h.Set("Account-Expect", made.header.Get("Account-Hint"))
-	return &person{daemon: d, header: h}
+	p.header.Set("Account-Expect", a.header.Get("Account-Hint"))
+	return p
+}
+
+// onePassword has an owner ask nobody for a second factor any more, themselves included.
+func (p *person) onePassword(t *testing.T) {
+	t.Helper()
+	var at struct{ Tag string }
+	p.do(t, http.MethodGet, "/signin/factors", nil, &at)
+	off := m{"value": m{"second_factor": false, "owner_passwords_only": false}}
+	if a := p.do(t, http.MethodPost, "/signin/factors/check", off, nil); a.status != http.StatusOK {
+		t.Fatalf("the check of no second factor = %d %s", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodPut, "/signin/factors", off, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusOK {
+		t.Fatalf("no second factor = %d %s", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodPost, "/auth/totp/remove", m{"code": totp.Code(p.secret, totp.Step(time.Now())+1)}, nil); a.status/100 != 2 {
+		t.Fatalf("no authenticator app = %d %s", a.status, a.body)
+	}
 }
 
 // do sends a call with a body and reads its answer into out.

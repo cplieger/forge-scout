@@ -24,6 +24,9 @@ func (a *app) admin(ctx context.Context, path string, logger *slog.Logger) {
 	mux := http.NewServeMux()
 	mux.Handle(accessadmin.Path, accessadmin.Handler(accessadmin.Config{
 		Program: program, Logger: logger, Accounts: func() *account.Service { return a.people },
+		SetAddress: func(ctx context.Context, to string) (account.RulesImpact, error) {
+			return a.signIn.SetAddress(ctx, a.people, to)
+		},
 	}))
 	srv := httpserver.New(httpserver.Chain(mux, httpserver.Recoverer()))
 	srv.ConnContext = ownersock.ConnContext

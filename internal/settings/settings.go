@@ -26,7 +26,6 @@ import (
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/health/v2"
-	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/storewire/backupapi"
@@ -275,7 +274,7 @@ func New() (*Settings, error) {
 // Part is the tables of the settings.
 func (s *Settings) Part() sqlitestore.Part { return s.all.Part() }
 
-// Begin comes after [Settings.Calls] and before [Settings.Open] and every job. hasData says
+// Begin comes after [Settings.Set] and before [Settings.Open] and every job. hasData says
 // that db holds what the settings could delete.
 func (s *Settings) Begin(ctx context.Context, db *sqlitestore.DB, hasData bool) error {
 	return db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return s.set.Begin(ctx, tx, hasData) })
@@ -450,10 +449,10 @@ func (s *Settings) Place() *time.Location {
 // Now are the settings in force.
 func (s *Settings) Now() *Values { return s.now.Load() }
 
-// Calls are the calls that read and change the settings, those of the backups among
+// Set is what the calls that read and change the settings stand on, those of the backups among
 // them. who names the person behind a request, may says whether they have a right, and
 // landed runs once a save or a file is stored.
-func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx context.Context, right string) bool, backups *backupapi.Calls, landed func(ctx context.Context) error, tables ...settingsapi.Table) (*httpwire.Adapter, error) {
+func (s *Settings) Set(who func(ctx context.Context) string, may func(ctx context.Context, right string) bool, backups *backupapi.Calls, landed func(ctx context.Context) error, tables ...settingsapi.Table) settingsapi.Set {
 	right := wire.Right(access.RightSettings)
 	s.set = settingsapi.Set{
 		Name: "settings", Settings: s.all, File: func() (*sqlitestore.DB, error) { return s.db, nil }, Read: right, Save: right, Who: who, May: may,
@@ -472,15 +471,14 @@ func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx cont
 			&settingsapi.Section[Log, settingsapi.NoSecrets]{Section: s.log, Title: "Log"},
 		},
 	}
-	a, err := settingsapi.Adapter(s.set)
-	if err != nil {
-		return nil, fmt.Errorf("settings: %w", err)
-	}
-	a.Watch = func(moved func(list string, persons ...string)) (stop func()) {
-		s.moved.Store(&moved)
-		return func() { s.moved.Store(nil) }
-	}
-	return a, nil
+	return s.set
+}
+
+// Watch tells moved of the list of the settings whenever changed ones hold, until stop. It is
+// for the adapter that answers their calls.
+func (s *Settings) Watch(moved func(list string, persons ...string)) (stop func()) {
+	s.moved.Store(&moved)
+	return func() { s.moved.Store(nil) }
 }
 
 // needed are the tables without which forge-scout can do nothing, each by itself.

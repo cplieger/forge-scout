@@ -73,6 +73,16 @@ tests:
         values: 1x40
       - series: 'forge_scout_condition{code="tls_reissue_failed", job="forge-scout"}'
         values: 1x40
+      - series: 'forge_scout_condition{code="host_list_empty", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="tls_files_expiring", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="tls_files_failing", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="trusted_proxies_refused", id="1", job="forge-scout"}'
+        values: 1x40
+      - series: 'forge_scout_condition{code="trusted_proxies_unverifiable", job="forge-scout"}'
+        values: 1x40
       - series: 'forge_scout_condition{code="connection_unread", id="work", job="forge-scout"}'
         values: 1x20 0x20
     alert_rule_test:
@@ -220,6 +230,57 @@ tests:
                 forge-scout does not do a part of its work until somebody acts,
                 or until a site answers again. docs/monitoring.md says what the
                 code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: host_list_empty
+            exp_annotations:
+              summary: "forge-scout: host_list_empty "
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: tls_files_expiring
+            exp_annotations:
+              summary: "forge-scout: tls_files_expiring "
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: tls_files_failing
+            exp_annotations:
+              summary: "forge-scout: tls_files_failing "
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: trusted_proxies_refused
+              id: "1"
+            exp_annotations:
+              summary: "forge-scout: trusted_proxies_refused 1"
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
+          - exp_labels:
+              severity: warning
+              job: forge-scout
+              code: trusted_proxies_unverifiable
+            exp_annotations:
+              summary: "forge-scout: trusted_proxies_unverifiable "
+              description: >
+                forge-scout does not do a part of its work until somebody acts,
+                or until a site answers again. docs/monitoring.md says what the
+                code means and what to do, and GET /api/status has the details.
 
   - name: ForgeScoutWarning for each warning
     interval: 1m
@@ -243,6 +304,10 @@ tests:
       - series: 'forge_scout_condition{code="tls_leaf_file_unwritten", job="forge-scout"}'
         values: 1x70
       - series: 'forge_scout_condition{code="tls_root_expiring", job="forge-scout"}'
+        values: 1x70
+      - series: 'forge_scout_condition{code="host_list_refused", id="alias.1", job="forge-scout"}'
+        values: 1x70
+      - series: 'forge_scout_condition{code="host_setting_refused", id="setting.1", job="forge-scout"}'
         values: 1x70
     alert_rule_test:
       - eval_time: 59m
@@ -352,6 +417,28 @@ tests:
               code: tls_root_expiring
             exp_annotations:
               summary: "forge-scout: tls_root_expiring "
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: host_list_refused
+              id: "alias.1"
+            exp_annotations:
+              summary: "forge-scout: host_list_refused alias.1"
+              description: >
+                Something is not as it should be, and forge-scout still does its
+                work. docs/monitoring.md says what the code means and what to do,
+                and GET /api/status has the details.
+          - exp_labels:
+              severity: info
+              job: forge-scout
+              code: host_setting_refused
+              id: "setting.1"
+            exp_annotations:
+              summary: "forge-scout: host_setting_refused setting.1"
               description: >
                 Something is not as it should be, and forge-scout still does its
                 work. docs/monitoring.md says what the code means and what to do,

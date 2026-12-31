@@ -25,7 +25,7 @@ A key never has more than the person it belongs to, and it ends with them. Some 
 
 ## Make the first call
 
-forge-scout serves its own certificate. Copy `data/tls-public/bundle.pem` to the machine that calls, and trust it there. Use the IP address of the server, or a name in `ALLOWED_HOSTS`.
+forge-scout serves its own certificate. Copy `data/tls-public/bundle.pem` to the machine that calls, and trust it there. Use the IP address of the server, or a name that the settings have under **Sign-in**.
 
 ```sh
 export KEY=forge_scout_...

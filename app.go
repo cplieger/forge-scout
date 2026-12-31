@@ -8,13 +8,13 @@ import (
 	"log/slog"
 	"maps"
 	"net/http"
-	"path/filepath"
 	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access/accesswire"
+	"github.com/cplieger/access/accesswire/signin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/forge-scout/docs"
 	"github.com/cplieger/forge-scout/internal/accounts"
@@ -29,7 +29,6 @@ import (
 	"github.com/cplieger/forge-scout/internal/modules/workflows"
 	"github.com/cplieger/forge-scout/internal/obs"
 	"github.com/cplieger/forge-scout/internal/poll"
-	"github.com/cplieger/forge-scout/internal/server"
 	"github.com/cplieger/forge-scout/internal/settings"
 	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/forge-scout/internal/store"
@@ -55,10 +54,6 @@ const (
 	closeWait = 5 * time.Second
 )
 
-// tlsName is the name in every serving certificate that a proxy on another
-// machine asks for.
-const tlsName = "forge-scout.internal"
-
 // serve runs forge-scout until ctx is done: 0 after a clean stop, 1 when the
 // start or a listener fails. A file that does not open is no failed start: the
 // ports answer, and say which.
@@ -70,8 +65,8 @@ func serve(ctx context.Context, p *proc) int {
 		return 1
 	}
 	a.status.Set(true)
-	https, plain, ops := a.ports.Addrs()
-	p.logger.Info("app.server.started", "version", version, "https", https, "plain", plain, "ops", ops)
+	at := a.ports.Addrs()
+	p.logger.Info("app.server.started", "version", version, "https", at.HTTPS, "plain", at.Plain, "ops", at.Ops)
 	err = a.run(ctx)
 	if errors.Is(err, errAgain) {
 		p.logger.Info("app.restart.wanted", "ended", err)
@@ -103,7 +98,15 @@ type app struct {
 	// lines is the API, or nil where the accounts do not open.
 	lines  *httpwire.API
 	status *health.Status
-	ports  *server.Ports
+	// ports are open before anything runs that asks them, and site is what they answer with.
+	ports *httpserver.Ports
+	site  *httpserver.Site
+	// signIn are the settings of the sign-in, and called the names in them. renamed says that
+	// those are others than the ports go by. scrapers are the names for the ops port alone.
+	signIn   *signin.Set
+	called   atomic.Pointer[signin.Address]
+	renamed  chan struct{}
+	scrapers []string
 	// rounds is nil where a file of the store does not open.
 	rounds *poll.Rounds
 	// gate counts what the readings take of what each site allows.
@@ -117,8 +120,8 @@ type app struct {
 	setUp atomic.Bool
 	// keyless is the path of the key file where it is missing.
 	keyless string
-	// names are those who have an account.
-	names   func(ctx context.Context) (map[int64]string, error)
+	// known are those who have an account.
+	known   func(ctx context.Context) (map[int64]string, error)
 	closers []func(context.Context) error
 }
 
@@ -163,7 +166,7 @@ func (a *app) run(ctx context.Context) error {
 			}
 		}()
 	}
-	err := errors.Join(a.ports.Run(ctx, a.drain), a.close(ctx))
+	err := errors.Join(a.ports.Run(ctx, a.site), a.close(ctx))
 	if cause := context.Cause(ctx); errors.Is(cause, errLost) || errors.Is(cause, errAgain) {
 		return errors.Join(cause, err)
 	}
@@ -203,7 +206,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
-	a := &app{status: health.NewStatus(health.WithLogger(p.logger)), logger: p.logger, again: make(chan struct{}, 1)}
+	a := &app{status: health.NewStatus(health.WithLogger(p.logger)), logger: p.logger, again: make(chan struct{}, 1), renamed: make(chan struct{}, 1), scrapers: e.hosts}
 	defer func() {
 		if err != nil {
 			err = errors.Join(err, a.close(ctx))
@@ -213,9 +216,13 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
+	// Where the data is gone, whoever comes first is perhaps not the owner.
+	if a.signIn, err = accounts.SignIn(a.remains, a.rename, p.logger); err != nil {
+		return nil, err
+	}
 	var keys *sealed.KeyFile
 	files, err := store.Open(ctx, &store.Config{
-		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath}, Parts: []sqlitestore.Part{chosen.Part()}, Changed: func() { a.backups.Changed() },
+		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath}, Parts: []sqlitestore.Part{chosen.Part()}, People: []sqlitestore.Part{a.signIn.Part()}, Changed: func() { a.backups.Changed() },
 		KeyID: func() string {
 			if keys == nil {
 				return ""
@@ -237,22 +244,32 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &server.Config{
-		HTTPS: e.https, Plain: e.plain, Logger: p.logger, Errors: httpwire.ListenerResponder(wirespec.Catalog),
-		Credentials: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
-	}
-	err = a.transport(ctx, c, e)
+	a.watch = &status.Watch{Read: a.facts}
+	metrics := obs.New(version, &obs.Source{Conditions: a.watch.All, Readings: a.readings, Taken: a.gate.Taken})
+	policy, err := httpserver.SPAPolicy(nil)
 	if err != nil {
 		return nil, err
 	}
-	a.watch = &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) { return a.facts(ctx, c.Certs) }}
-	metrics := obs.New(version, &obs.Source{Conditions: a.watch.All, Readings: a.readings, Taken: a.gate.Taken})
-	c.Record = metrics.RecordHTTP
+	a.site = &httpserver.Site{
+		Errors: httpwire.ListenerResponder(wirespec.Catalog), Drain: a.drain, PagePolicy: policy,
+		CredentialNames: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
+		Log:             []httpserver.LogOption{httpserver.WithRecordRouteMetric(metrics.RecordHTTP)},
+		Inner:           []httpserver.Middleware{httpserver.NoStore(), httpserver.Gzip()},
+	}
 	if keys.Sealer().KeyIDs().Current == "" {
 		a.keyless = e.keyPath
 	}
 	checks := append([]health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}, a.missing(ctx)...)
-	err = a.serve(ctx, c, files, keys.Sealer(), chosen, p.level)
+	if failed := a.serve(ctx, keys.Sealer(), chosen, p.level); failed != nil {
+		return nil, failed
+	}
+	if a.rounds != nil {
+		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
+	}
+	a.ports, err = httpserver.OpenPorts(ctx, &httpserver.PortsConfig{
+		Name: program, DataDir: e.dataDir, Logger: p.logger, Settings: a.names(), Addrs: httpserver.PortAddrs{HTTPS: e.https.Addr, Plain: e.plain.Addr, Ops: e.ops.Addr},
+		Metrics: metrics.Handler(), Healthz: health.CheckHandler(checks...), Readyz: health.CheckHandler(checks...),
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -261,17 +278,45 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	a.runs(ctx, "the nightly backups", a.nights)
 	a.runs(ctx, "a check of the files", a.check)
 	a.runs(ctx, "a look at what is wrong", func(ctx context.Context) error { a.watch.Follow(ctx, p.logger); return nil })
-	if a.rounds != nil {
-		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
-	}
-	c.Ops = httpserver.OpsConfig{
-		Metrics: metrics.Handler(), Healthz: health.CheckHandler(checks...), Readyz: health.CheckHandler(checks...),
-		Errors: c.Errors, Logger: p.logger, Setting: e.ops.Name, Addr: e.ops.Addr, HostsSetting: envHosts.String(), Hosts: e.hosts,
-	}
-	if a.ports, err = server.Listen(ctx, c); err != nil {
-		return nil, err
-	}
+	a.runs(ctx, "a change of the names", a.follow)
 	return a, nil
+}
+
+// rename has the ports go by other names soon. It can run inside a save, so it waits for nothing.
+func (a *app) rename(to signin.Address) {
+	a.called.Store(&to)
+	select {
+	case a.renamed <- struct{}{}:
+	default: // they will read these too
+	}
+}
+
+// names are what the ports answer to, beside each address in numbers.
+func (a *app) names() httpserver.PortSettings {
+	s := httpserver.PortSettings{OpsHosts: a.scrapers}
+	if to := a.called.Load(); to != nil {
+		if to.Address != "" {
+			s.PublicURLs = []string{string(to.Address)}
+		}
+		for _, alias := range to.Aliases {
+			s.Aliases = append(s.Aliases, string(alias))
+		}
+	}
+	return s
+}
+
+// follow puts other names in force until ctx ends.
+func (a *app) follow(ctx context.Context) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-a.renamed:
+		}
+		if err := a.ports.Apply(ctx, new(a.names())); err != nil && ctx.Err() == nil {
+			a.logger.Error("app.names.unchanged", "error", err, "detail", "no certificate could be made for the new names, so forge-scout answers to those from before: restart it, or save the names once more")
+		}
+	}
 }
 
 // missing are the reasons of the store for which forge-scout is not healthy.
@@ -324,59 +369,41 @@ func sealedValues(ctx context.Context, files *store.Files) (int, error) {
 	return tokens + codes, err
 }
 
-// transport opens the certificates and the list of trusted proxies.
-func (a *app) transport(ctx context.Context, c *server.Config, e *env) (err error) {
-	names := make([]string, len(e.hosts))
-	for i, h := range e.hosts {
-		if h != "" {
-			names[i] = "https://" + h
+// serve gives the site the API and the pages, or a refusal while something is missing that
+// they need.
+func (a *app) serve(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (err error) {
+	api := refuse(a.site.Errors, httpwire.CodeAccountsUnavailable, unopened)
+	if a.files.Accounts != nil {
+		if api, err = a.api(ctx, keys, chosen, level); err != nil {
+			return err
 		}
 	}
-	authorities, _ := httpserver.NewAuthorities(nil, names) // the health port names an entry nothing can match
-	c.Certs, err = httpserver.OpenCerts(ctx, httpserver.CertConfig{
-		Dir: filepath.Join(e.dataDir, "tls"), TrustBundleFile: filepath.Join(e.dataDir, "tls-public", "bundle.pem"), FixedName: tlsName, Logger: c.Logger,
-	}, authorities)
+	seen, err := pages(a.site.Errors, a.logger, a.files.Broken())
 	if err != nil {
 		return err
 	}
-	a.later(func(context.Context) error { return c.Certs.Close() })
-	c.Trusted, _ = httpserver.NewTrustedProxies(ctx, nil, c.Logger)
-	a.later(func(context.Context) error { return c.Trusted.Close() })
+	mux := http.NewServeMux()
+	mux.Handle(wirespec.Prefix+"/", api)
+	mux.Handle("/.well-known/", api)
+	mux.Handle("/", seen)
+	a.site.Handler = mux
 	return nil
-}
-
-// serve gives c the API and the pages, or a refusal while something is missing that they need.
-func (a *app) serve(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (err error) {
-	if files.Accounts == nil {
-		c.API = refuse(c.Errors, httpwire.CodeAccountsUnavailable, unopened)
-	} else {
-		c.API, err = a.api(ctx, c, files, keys, chosen, level)
-	}
-	if err != nil {
-		return err
-	}
-	c.Pages, err = pages(c, files.Broken())
-	return err
 }
 
 // api builds the accounts and the API over the open files, and tells the ports
 // what it takes for a credential.
-func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (http.Handler, error) {
+func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (http.Handler, error) {
 	passing := keys // what is sealed for the page alone
 	if a.keyless != "" {
 		passing = sealed.NewEphemeral()
 	}
-	accts, err := accounts.New(ctx, &accounts.Config{
-		DB: files.Accounts, Keys: passing, Keyless: a.keyless != "", Logger: c.Logger,
-		// Where the data is gone, whoever comes first is perhaps not the owner.
-		Copy: a.remains,
-	})
+	accts, err := accounts.New(ctx, &accounts.Config{DB: a.files.Accounts, Keys: passing, Keyless: a.keyless != "", SignIn: a.signIn, Logger: a.logger})
 	if err != nil {
 		return nil, err
 	}
 	a.later(accts.Close)
-	a.people, a.names = accts.Account(), accts.People
-	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: c.Logger})
+	a.people, a.known = accts.Account(), accts.People
+	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: a.logger})
 	if err != nil {
 		return nil, err
 	}
@@ -389,15 +416,23 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 		return nil, err
 	}
 	var calls []*httpwire.Adapter
-	if files.Own != nil {
-		a.own = keep.New(files.Own)
-		if calls, err = a.reading(ctx, c, a.own, keys, chosen, level, guard); err != nil {
+	var own []settingsapi.Set
+	if a.files.Own != nil {
+		a.own = keep.New(a.files.Own)
+		var set settingsapi.Set
+		if calls, set, err = a.reading(ctx, keys, chosen, level, guard); err != nil {
 			return nil, err
 		}
+		own = append(own, set)
 	}
-	api, err := httpwire.New(wirespec.Table(auth, calls...), nil,
+	places, err := a.signIn.Adapter(a.people, own...)
+	if err != nil {
+		return nil, err
+	}
+	places.Watch = chosen.Watch
+	api, err := httpwire.New(wirespec.Table(auth, append(calls, places, a.backups.Adapter())...), nil,
 		httpwire.WithGuard(guard), httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference),
-		httpwire.WithSealer(passing), httpwire.WithKeyRate(rate), httpwire.WithAppVersion(version), httpwire.WithLogger(c.Logger),
+		httpwire.WithSealer(passing), httpwire.WithKeyRate(rate), httpwire.WithAppVersion(version), httpwire.WithLogger(a.logger),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))
 	if err != nil {
 		return nil, err
@@ -405,44 +440,47 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	a.lines = api
 	names := api.Table().CredentialNames()
 	names.Cookies = append(names.Cookies, accounts.CookieNames()...)
-	c.Credentials = func() httpserver.CredentialNames { return names }
-	if files.Own != nil {
+	a.site.CredentialNames = func() httpserver.CredentialNames { return names }
+	if a.files.Own != nil {
 		return api, nil
 	}
-	// People sign in while the app's own file does not open.
+	// While the app's own file does not open, people sign in and bring a backup back.
 	mux := http.NewServeMux()
-	mux.Handle(wirespec.Prefix+"/auth/", api)
-	mux.Handle("/", refuse(c.Errors, httpwire.CodeStoreUnavailable, unopened))
+	for _, area := range []string{"/auth/", "/signin/", "/backups", "/backups/"} {
+		mux.Handle(wirespec.Prefix+area, api)
+	}
+	mux.Handle("/", refuse(a.site.Errors, httpwire.CodeStoreUnavailable, unopened))
 	return mux, nil
 }
 
-// reading connects the sites and begins to read them. It answers its calls.
-func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar, guard *accesswire.Guard) ([]*httpwire.Adapter, error) {
-	if err := a.settle(ctx); err != nil {
-		return nil, err
+// reading connects the sites and begins to read them. It answers its calls, and its settings.
+func (a *app) reading(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar, guard *accesswire.Guard) (calls []*httpwire.Adapter, set settingsapi.Set, err error) {
+	own := a.own
+	if failed := a.settle(ctx); failed != nil {
+		return nil, set, failed
 	}
 	conns, err := connections.New(&connections.Config{
-		Store: own, Keys: keys, Logger: c.Logger, People: a.names,
+		Store: own, Keys: keys, Logger: a.logger, People: a.known,
 		Options: func(connection string) []forgeapi.Option {
 			return []forgeapi.Option{forgeapi.WithMutations(false), forgeapi.WithAttemptHook(a.gate.Hook(connection))}
 		},
 	})
 	if err != nil {
-		return nil, err
+		return nil, set, err
 	}
 	a.later(conns.Close)
 	a.sites = conns
 	waits, err := view.NewNeeds(a.files.Set, a.watch.Now, caller)
 	if err != nil {
-		return nil, err
+		return nil, set, err
 	}
 	a.watch.OnChange(func() { waits.Changed() })
 	var lists *view.View
 	a.rounds = poll.NewRounds(&poll.Config{
-		Store: own, Open: conns.Open, Modules: modules, Gate: &a.gate, Logger: c.Logger, Choices: func() poll.Choices { return choicesOf(chosen.Now()) },
+		Store: own, Open: conns.Open, Modules: modules, Gate: &a.gate, Logger: a.logger, Choices: func() poll.Choices { return choicesOf(chosen.Now()) },
 		Read: func(ctx context.Context, site int64) {
 			if failed := lists.Count(ctx, site); failed != nil && ctx.Err() == nil {
-				c.Logger.Warn("view.count.failed", "site", site, "error", failed)
+				a.logger.Warn("view.count.failed", "site", site, "error", failed)
 			}
 		},
 	})
@@ -452,35 +490,32 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		Acts:      func(ctx context.Context, kind string, id view.ID) view.Stand { return a.acts.Acts(ctx, kind, id) },
 		LeavesOut: func(site string, it *forge.Item) int { return chosen.Now().Item(site, it) }, Unread: func(site string, r *forge.Repo) bool { return chosen.Now().Repository(site, r) },
 	}
-	calls, err := conns.Calls(a.rounds.Standing, func(ctx context.Context, site int64) error {
+	calls, err = conns.Calls(a.rounds.Standing, func(ctx context.Context, site int64) error {
 		return errors.Join(a.rounds.Judge(ctx, site), lists.Count(ctx, site))
 	})
 	if err != nil {
-		return nil, err
+		return nil, set, err
 	}
 	may := func(ctx context.Context, right string) (bool, error) {
 		has, failed := guard.MayRead(ctx, httpwire.PrincipalOf(ctx), []httpwire.Access{wire.Right(right)})
 		return failed == nil && has[0], failed
 	}
-	choices, err := chosen.Calls(name, func(ctx context.Context, right string) bool { has, _ := may(ctx, right); return has }, a.backups, func(ctx context.Context) error {
+	set = chosen.Set(name, func(ctx context.Context, right string) bool { has, _ := may(ctx, right); return has }, a.backups, func(ctx context.Context) error {
 		a.rounds.Rejudge(ctx) // a file can have taken an owner off
 		return a.backups.Apply(ctx)
 	}, conns.Table())
-	if err != nil {
-		return nil, err
-	}
 	if err := a.begin(ctx, own, chosen, level, func() { waits.Changed() }); err != nil {
-		return nil, err
+		return nil, set, err
 	}
 	a.runs(ctx, "a reading", a.rounds.Run)
 	acts := act.New(ctx, &act.Service{
-		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: c.Logger, Caller: caller,
+		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: a.logger, Caller: caller,
 		May: may, Ready: conns.Ready,
 	})
 	a.runs(ctx, "a merge", acts.Run)
 	a.runs(ctx, "a batch", acts.RunBatches)
 	a.acts = acts
-	return append(calls, a.rounds.Calls(), lists.Calls(), waits.Adapter(), choices, acts.Calls(), a.backups.Adapter()), nil
+	return append(calls, a.rounds.Calls(), lists.Calls(), waits.Adapter(), acts.Calls()), set, nil
 }
 
 // begin puts the settings in force. Over data that was there before, those that delete wait until
@@ -530,8 +565,8 @@ func (a *app) runs(ctx context.Context, what string, run func(ctx context.Contex
 }
 
 // facts are what a condition can come from. A file that cannot be read is one of them.
-func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts, error) {
-	f := &status.Facts{Keyless: a.keyless, Files: map[string]sqlitestore.State{}, Certs: new(certs.Facts()), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
+func (a *app) facts(ctx context.Context) (*status.Facts, error) {
+	f := &status.Facts{Keyless: a.keyless, Files: map[string]sqlitestore.State{}, Ports: a.ports.Conditions(), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
 	for _, b := range a.files.Broken() {
 		f.Closed = append(f.Closed, b.File)
 	}
@@ -587,7 +622,7 @@ func (a *app) settle(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	names, err := a.names(ctx)
+	names, err := a.known(ctx)
 	if err != nil {
 		return err
 	}
@@ -646,10 +681,10 @@ func (a *app) remains(ctx context.Context) bool { return a.files.Lost || a.backu
 // lost reports that the data of an earlier store is gone, and nobody has set forge-scout up
 // since. That is so after another start too, which finds the empty store of this one.
 func (a *app) lost(ctx context.Context) bool {
-	if a.setUp.Load() || a.names == nil { // or the accounts do not open, which has a reason of its own
+	if a.setUp.Load() || a.known == nil { // or the accounts do not open, which has a reason of its own
 		return false
 	}
-	people, err := a.names(ctx)
+	people, err := a.known(ctx)
 	if err == nil && len(people) > 0 {
 		a.setUp.Store(true)
 		return false

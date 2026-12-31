@@ -66,6 +66,13 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | `tls_reissue_failed` | A new serving certificate could not be made. The old one is still served | Read the log for the cause |
 | `tls_leaf_file_unwritten` | The serving certificate could not be written to its file | Check the folder `tls` in the data folder |
 | `tls_candidate_root_invalid` | The new root you put into the folder does not load | Replace the file |
+| `tls_files_failing` | A certificate from another program cannot be used as it is now. The last good one stays in use until it runs out | Look at the file that the fact `file` names. Until then, open forge-scout by its IP address |
+| `tls_files_expiring` | A certificate from another program runs out soon, and nobody has renewed it | Renew it there |
+| `host_list_refused` | A name in the settings under **Sign-in** is no `https` address, so it counts for nothing | Correct it |
+| `host_list_empty` | No name in the settings is a valid one, so forge-scout answers only to its IP address | Correct them |
+| `host_setting_refused` | A name in `ALLOWED_HOSTS` is no host name | Correct it, and restart forge-scout |
+| `trusted_proxies_refused` | A trusted proxy is no address or network, so it counts for nothing | Correct it |
+| `trusted_proxies_unverifiable` | The networks of the host cannot be read, so no trusted network counts | Name the proxy by its single address |
 
 ## Alerting
 

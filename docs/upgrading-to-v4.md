@@ -9,7 +9,7 @@ It takes nothing over from version 3. The old file holds only your settings, and
 ## Move over
 
 1. Keep the folder of version 3 as it is, with `config.yaml`, its `data` folder and `.env`. Run `docker compose down` in it.
-2. Make a new folder for version 4 with the `compose.yaml` of the [quick start](../README.md#quick-start). It has a port, a data folder and `ALLOWED_HOSTS`, and no token and no configuration file.
+2. Make a new folder for version 4 with the `compose.yaml` of the [quick start](../README.md#quick-start). It has a port and a data folder, and no token and no configuration file.
 3. Create the `data` folder in there, empty, on a disk of this machine. forge-scout refuses to start with its data on a network share such as NFS or SMB, because a database is damaged there.
 4. Start it, create the first account and connect each site, with the steps in [Connecting your accounts](connecting.md). A token that can only read shows everything and changes nothing. To act from forge-scout, sign in with an App of your own or give the token more permissions.
 5. Enter your rules and settings with the table below.

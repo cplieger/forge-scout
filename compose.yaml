@@ -8,9 +8,9 @@ services:
     user: "${PUID:-1000}:${PGID:-1000}"
 
     environment:
-      # The names your browser and a Prometheus scraper use, separated by commas.
+      # The names a Prometheus scraper calls port 29241 by, separated by commas.
       # An IP address needs no entry.
-      ALLOWED_HOSTS: "forge-scout,scout.example.com"
+      ALLOWED_HOSTS: "forge-scout"
 
     ports:
       # Open https://<this machine's address>:29240. The certificate is forge-scout's own,
