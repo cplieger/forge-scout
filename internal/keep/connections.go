@@ -146,7 +146,7 @@ func (s *Store) SaveConnection(ctx context.Context, c *Connection, expected int6
 		if was.ID != 0 && was.Person == 0 && !was.Shared {
 			err = hush(ctx, tx, was.ID)
 		}
-		return errors.Join(err, saveOwners(ctx, tx, c.Site, c.ID, c.Owners))
+		return errors.Join(err, exec(ctx, tx, forgiven, c.ID), saveOwners(ctx, tx, c.Site, c.ID, c.Owners))
 	})
 }
 
@@ -179,6 +179,7 @@ func TakeConnection(ctx context.Context, tx *sqlitestore.Tx, c *Connection, who 
 		c.Site = was.Site
 		return "", errors.Join(
 			exec(ctx, tx, `update connections set name = ?, revision = `+anew+` where id = ?`, c.Name, was.ID),
+			exec(ctx, tx, forgiven, was.ID),
 			nameApp(ctx, tx, c), saveOwners(ctx, tx, was.Site, was.ID, c.Owners),
 		)
 	}

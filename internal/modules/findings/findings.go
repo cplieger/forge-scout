@@ -47,7 +47,7 @@ var (
 
 // List reads the open findings of each ask. Of is the repository's address.
 func (Source) List(ctx context.Context, r *sites.Reader, asks []sites.FindingsAsk) []sites.List[forge.Finding] {
-	return sites.Each(asks, func(a sites.FindingsAsk) sites.List[forge.Finding] {
+	return sites.Each(ctx, asks, func(a sites.FindingsAsk) sites.List[forge.Finding] {
 		ref, err := r.Ref(&a.Repo)
 		if err != nil {
 			return sites.Refused[forge.Finding](a.Repo.Ref, err)

@@ -375,6 +375,15 @@ func TestAFirstRoundHasADeadline(t *testing.T) {
 	if all := d.r.Readings(); all[0].Deadline.Before(began.Add(Longest)) || all[0].Deadline.After(time.Now().Add(Longest)) {
 		t.Errorf("under way = %+v, want its end within %v", all, Longest)
 	}
+	if st, _ := d.r.Standing(1); st.Now == nil || st.Now.Step != StepAccount || st.Now.Began.Before(began) {
+		t.Errorf("under way it stands at %+v, want the round and its step", st.Now)
+	}
+	heard := func(string, ...string) {
+		if st, _ := d.r.Standing(1); st.Now != nil {
+			t.Errorf("told of the end, somebody reads %+v", st.Now)
+		}
+	}
+	d.r.moved.Store(&heard)
 	close(open)
 	<-over
 	reading("after it", d.standing.Read, d.standing.Next.Add(Longest))

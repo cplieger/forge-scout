@@ -28,7 +28,7 @@ type Source struct{}
 // List reads the workflows of each repository. Of is the repository's
 // address.
 func (Source) List(ctx context.Context, r *sites.Reader, repos []forge.Repo) []sites.List[forge.Workflow] {
-	return sites.Each(repos, func(repo forge.Repo) sites.List[forge.Workflow] {
+	return sites.Each(ctx, repos, func(repo forge.Repo) sites.List[forge.Workflow] {
 		ref, err := r.Ref(&repo)
 		if err != nil {
 			return sites.Refused[forge.Workflow](repo.Ref, err)
@@ -47,7 +47,7 @@ var ended = []forgeapi.ListOption{forgeapi.WithRunState(forgeapi.RunCompleted), 
 // where that holds none that says how a branch is that counts while there are
 // more, one page of that branch's.
 func (Source) Newest(ctx context.Context, r *sites.Reader, asks []sites.WorkflowAsk) []sites.List[forge.Run] {
-	return sites.Each(asks, func(a sites.WorkflowAsk) sites.List[forge.Run] {
+	return sites.Each(ctx, asks, func(a sites.WorkflowAsk) sites.List[forge.Run] {
 		l := sites.List[forge.Run]{Of: a.Repo.Ref, Asked: time.Now()}
 		ref, err := r.Ref(&a.Repo)
 		if err != nil {

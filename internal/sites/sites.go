@@ -211,7 +211,9 @@ func Reason(err error) string {
 
 // Each runs read for every row of what, a few at a time, and answers the
 // results in the order of what.
-func Each[T, R any](what []T, read func(T) R) []R {
+func Each[T, R any](ctx context.Context, what []T, read func(T) R) []R {
+	count, done := begin(ctx, len(what))
+	defer done()
 	out := make([]R, len(what))
 	slots := make(chan struct{}, readers)
 	var wg sync.WaitGroup
@@ -220,6 +222,7 @@ func Each[T, R any](what []T, read func(T) R) []R {
 		wg.Go(func() {
 			defer func() { <-slots }()
 			out[i] = read(what[i])
+			count()
 		})
 	}
 	wg.Wait()
@@ -228,7 +231,7 @@ func Each[T, R any](what []T, read func(T) R) []R {
 
 // Repositories reads what each owner has.
 func (r *Reader) Repositories(ctx context.Context, owners []string) []List[forge.Repo] {
-	return Each(owners, func(owner string) List[forge.Repo] {
+	return Each(ctx, owners, func(owner string) List[forge.Repo] {
 		return Walk(ctx, owner, func(v *forgeapi.Repository) forge.Repo { return r.repoOf(v, owner) },
 			func(ctx context.Context, opts ...forgeapi.ListOption) (forgeapi.Page[forgeapi.Repository], error) {
 				return r.c.ListRepos(ctx, append(opts, forgeapi.WithOwner(owner))...)
@@ -267,7 +270,7 @@ func (r *Reader) Items(ctx context.Context, owners []string, since Since) []Item
 	for _, o := range owners {
 		add(o, forge.Why{Owner: true})
 	}
-	return Each(asks, func(l ItemList) ItemList {
+	return Each(ctx, asks, func(l ItemList) ItemList {
 		at := since.of(&l)
 		l.Since = at
 		if l.Kind == forge.KindIssue {
@@ -312,7 +315,7 @@ func (r *Reader) confirm(ctx context.Context, l *ItemList) {
 		it   forge.Item
 		open bool
 	}
-	answers := Each(l.Rows, func(row forge.Item) (a answer) {
+	answers := Each(ctx, l.Rows, func(row forge.Item) (a answer) {
 		ref, err := r.Ref(&forge.Repo{Ref: row.RepoRef})
 		if err != nil {
 			return answer{err: err}
@@ -358,7 +361,7 @@ func (r *Reader) NeedsPullRequests() bool { return !r.heads }
 // whose items are all the person's, or what changed of them as [Reader.Items]
 // does.
 func (r *Reader) InRepositories(ctx context.Context, kind forge.Kind, repos []forge.Repo, since Since) []ItemList {
-	return Each(repos, func(repo forge.Repo) ItemList {
+	return Each(ctx, repos, func(repo forge.Repo) ItemList {
 		out := ItemList{Kind: kind, Repo: repo.Ref, For: forge.Why{Owner: true}, Of: repo.Owner}
 		ref, err := r.Ref(&repo)
 		if err != nil {
@@ -391,7 +394,7 @@ type RunsAsk struct {
 // Runs reads the runs created since each ask's time. A repository without
 // runs, or whose runs are switched off, has none.
 func (r *Reader) Runs(ctx context.Context, asks []RunsAsk) []List[forge.Run] {
-	return Each(asks, func(a RunsAsk) List[forge.Run] {
+	return Each(ctx, asks, func(a RunsAsk) List[forge.Run] {
 		ref, err := r.Ref(&a.Repo)
 		if err != nil {
 			return Refused[forge.Run](a.Repo.Ref, err)

@@ -56,7 +56,7 @@ forge-scout 4 is still being built on this branch. Everything above works throug
 
 2. In that folder, run `mkdir -p data && sudo chown 1000:1000 data`.
 3. Run `docker compose up -d` and open `https://<address of the machine>:29240`. The certificate is forge-scout's own, so your browser asks once whether to trust it.
-4. Create the first account, which looks after forge-scout.
+4. Create the first account, which looks after forge-scout. If the page asks for a setup token, `docker exec forge-scout /forge-scout admin setup-token` prints it. It asks when you open it from outside your network, or when backups or a proxy are there.
 5. Connect a site. [Connecting your accounts](docs/connecting.md) says what each of them needs.
 
 What waits for you is there after the first seconds. The first reading of 100 repositories with all their workflow runs takes up to ten minutes.
@@ -82,7 +82,7 @@ You set everything else in the app itself. An empty variable counts as unset.
 | `DATA_DIR` | Folder for everything forge-scout keeps. It must exist, on a disk of the machine and not on NFS or SMB | `/data` |
 | `KEY_PATH` | File with the key that encrypts the tokens | `keys/forge-scout.key` in `DATA_DIR` |
 | `ADMIN_SOCKET` | Socket for the `admin` commands, in a folder of its own | `admin/admin.sock` in `DATA_DIR` |
-| `LOG_FORMAT` | Form of the log on standard error, `text` or `json` | `text` |
+| `LOG_FORMAT` | Form of the log on standard error, `text` or `json`. The alert rules for Loki read `text` | `text` |
 
 ## Security
 

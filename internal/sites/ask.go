@@ -91,7 +91,7 @@ func (r *Reader) Ask(ctx context.Context, asks []ItemAsk) []Answer {
 		byRepo[ref] = append(byRepo[ref], i)
 	}
 	out := make([]Answer, len(asks))
-	Each(repos, func(ref string) struct{} {
+	Each(ctx, repos, func(ref string) struct{} {
 		q := &repoQuestion{r: r}
 		for _, i := range byRepo[ref] {
 			out[i] = q.ask(ctx, &asks[i])
@@ -232,7 +232,7 @@ type RunAnswer struct {
 
 // AskRuns reads each run by its number.
 func (r *Reader) AskRuns(ctx context.Context, asks []RunAsk) []RunAnswer {
-	return Each(asks, func(a RunAsk) RunAnswer {
+	return Each(ctx, asks, func(a RunAsk) RunAnswer {
 		out := RunAnswer{Ask: a, Asked: time.Now()}
 		ref, err := r.Ref(&a.Repo)
 		if err != nil {

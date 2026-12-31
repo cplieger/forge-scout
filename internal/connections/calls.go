@@ -183,6 +183,9 @@ func reading(at *poll.Standing) Progress {
 			r.Allowances = append(r.Allowances, Allowance{Pool: Name(p.Name), Limit: int64(p.Limit), Remaining: int64(p.Remaining), RenewsAt: told(p.Reset)})
 		}
 	}
+	if n := at.Now; n != nil {
+		r.Now = &Now{BeganAt: n.Began.UTC(), Step: Step(n.Step), Done: n.Done, Total: n.Total}
+	}
 	switch {
 	case at.Trouble != "":
 		r.State, r.Since = StateFailing, told(at.Since)

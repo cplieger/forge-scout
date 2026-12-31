@@ -27,6 +27,14 @@ create table connections(
 ) strict;
 create index connections_by_site on connections(site);
 
+create table refusals(
+  connection integer primary key references connections on delete cascade,
+  times      integer not null,
+  since_at   integer not null,
+  last_at    integer not null,
+  reason     text    not null
+) strict;
+
 create table connection_owners(
   connection integer not null references connections on delete cascade,
   owner      text    not null,

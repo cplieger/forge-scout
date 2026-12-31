@@ -144,6 +144,59 @@ func TestASavedCheckStartsAStoppedReadingAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	until(t, "the reading goes on", func() bool { st, _ := r.Standing(c.ID); return !st.Whole.IsZero() })
+	until(t, "the refusals are forgotten", func() bool { now, err := s.Refusal(t.Context(), c.ID); return err == nil && now.Times == 0 })
+}
+
+// TestARestartAsksNoSiteThatRefuses starts the rounds anew after one refusal, after the
+// third, after the time to wait is over, and after somebody has saved the connection.
+func TestARestartAsksNoSiteThatRefuses(t *testing.T) {
+	for name, tc := range map[string]struct {
+		times int
+		ago   time.Duration
+		saved bool
+		asked bool
+	}{
+		"a minute after the first": {times: 1, ago: time.Minute},
+		"after the wait":           {times: 1, ago: 6 * time.Minute, asked: true},
+		"a day after the third":    {times: 3, ago: 24 * time.Hour},
+		"with another save":        {times: 3, ago: time.Minute, saved: true, asked: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s := keep.New(storetest.DB(t, keep.Part))
+			c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}, Binding: 7, Shared: true}
+			if err := s.SaveConnection(t.Context(), &c, 0); err != nil {
+				t.Fatal(err)
+			}
+			last := time.Now().Add(-tc.ago).Truncate(time.Millisecond)
+			if err := s.SaveRefusal(t.Context(), c.ID, &keep.Refusal{Times: tc.times, Reason: forgeapi.CodeReconnectRequired, Since: last, Last: last}); err != nil {
+				t.Fatal(err)
+			}
+			if tc.saved {
+				if err := s.SaveConnection(t.Context(), &c, 7); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var opened atomic.Int32
+			r := rounds(t, s, func(context.Context) (*forgeapi.Client, error) {
+				opened.Add(1)
+				return nil, &forgeapi.Error{Kind: forgeapi.KindUnauthorized}
+			})
+			var st poll.Standing
+			until(t, "a word of the connection", func() bool { st, _ = r.Standing(c.ID); return st.Trouble != "" })
+			if asked := opened.Load() > 0; asked != tc.asked {
+				t.Errorf("the site was asked: %v, want %v", asked, tc.asked)
+			}
+			if !tc.asked && (!st.Since.Equal(last) || st.Next.IsZero() != (tc.times == 3)) {
+				t.Errorf("the reading stands at %+v, want since %v", st, last)
+			}
+			r.Refresh(c.ID)
+			until(t, "the site is asked when a person wants it", func() bool { return opened.Load() > 0 })
+			until(t, "the count goes on", func() bool {
+				now, err := s.Refusal(t.Context(), c.ID)
+				return err == nil && now.Times > 0 && (tc.saved || now.Times > tc.times)
+			})
+		})
+	}
 }
 
 // TestTwoReadingsOfAConnectionNeverMeet changes a connection while its first

@@ -40,7 +40,7 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 
 | Code | What it means | What to do |
 | --- | --- | --- |
-| `connection_refused` | A site does not take the token of a connection any more. Nothing is read or done there | Connect the site again with a new token |
+| `connection_refused` | A site does not take the token of a connection any more. Nothing is read or done there. forge-scout tries again after 5 and after 30 minutes, and then no more, also after a restart | Connect the site again with a new token, or have it read again (`connections.refresh`) if the site was wrong |
 | `connection_token_lost` | The stored token does not open, because the key file is another one | Put the old key file back, or connect the site again |
 | `connection_unread` | Nothing can be read at a site, so what you see of it is old | Check that the site answers. If the reason is `store_unavailable`, the site is not why: read the log. forge-scout tries again by itself |
 | `connection_allowance_used` | forge-scout used half of what the site allows your account in an hour | Nothing. Reading goes on when the hour is over, and what you press still goes through |
@@ -70,7 +70,7 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 Load one of the two files, never both, or each alert comes twice:
 
 - [`alerts/promql.yaml`](../alerts/promql.yaml) for a metric store, as [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) describes.
-- [`alerts/logql.yaml`](../alerts/logql.yaml) for Loki's ruler, as [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) describes. It reads two lines that forge-scout writes every ten minutes, so it needs the log level `info` in the settings.
+- [`alerts/logql.yaml`](../alerts/logql.yaml) for Loki's ruler, as [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) describes. It reads two lines that forge-scout writes every ten minutes, so it needs the log level `info` in the settings and `LOG_FORMAT` at `text`. With `json`, take the metric rules.
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |

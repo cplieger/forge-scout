@@ -311,6 +311,7 @@ func TestAStartThatIsRefused(t *testing.T) {
 		"no folder":              {map[string]string{"DATA_DIR": "/nonexistent-forge-scout"}, "DATA_DIR"},
 		"a file for a folder":    {map[string]string{"DATA_DIR": file}, "DATA_DIR"},
 		"a relative key":         {map[string]string{"KEY_PATH": "key"}, "KEY_PATH"},
+		"three mistakes at once": {map[string]string{"DATA_DIR": "/nonexistent-forge-scout", "KEY_PATH": "key", "PLAIN_LISTEN_ADDR": "127.0.0.1:17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "DATA_DIR KEY_PATH PLAIN_LISTEN_ADDR"},
 		"two ports that are one": {map[string]string{"PLAIN_LISTEN_ADDR": "127.0.0.1:17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "OPS_LISTEN_ADDR"},
 		"HTTPS port taken":       {map[string]string{"LISTEN_ADDR": taken.Addr().String()}, "LISTEN_ADDR"},
 		"plain port taken":       {map[string]string{"PLAIN_LISTEN_ADDR": taken.Addr().String()}, "PLAIN_LISTEN_ADDR"},
@@ -326,8 +327,11 @@ func TestAStartThatIsRefused(t *testing.T) {
 				t.Errorf("run = %d, want 1", code)
 			}
 			line, ok := logs.find("app.server.start_failed")
-			if text, _ := line["error"].(string); !ok || !strings.Contains(text, tc.want) {
-				t.Errorf("the log says %v, want %s named", line, tc.want)
+			text, _ := line["error"].(string)
+			for want := range strings.FieldsSeq(tc.want) {
+				if !ok || !strings.Contains(text, want) {
+					t.Errorf("the log says %v, want %s named", line, want)
+				}
 			}
 			// Nothing is left running: a start with good variables works.
 			start(t, local(data)).stop(t)

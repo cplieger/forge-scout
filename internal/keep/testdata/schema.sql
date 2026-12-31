@@ -240,6 +240,13 @@ CREATE TABLE reads(
   since_at       integer,
   primary key(connection, list)
 ) strict, without rowid;
+CREATE TABLE refusals(
+  connection integer primary key references connections on delete cascade,
+  times      integer not null,
+  since_at   integer not null,
+  last_at    integer not null,
+  reason     text    not null
+) strict;
 CREATE TABLE repositories(
   site           integer not null references sites on delete cascade,
   number         integer not null,

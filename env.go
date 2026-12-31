@@ -43,7 +43,7 @@ type env struct {
 	hosts  []string
 }
 
-// readEnv reads the environment through lookup. It fails, naming the variable, on a
+// readEnv reads the environment through lookup. It fails, naming each variable, on a
 // folder or path nothing can be kept in and on two ports that are one.
 func readEnv(lookup func(string) (string, bool)) (*env, error) {
 	src := envx.Source{Lookup: lookup}
@@ -56,25 +56,48 @@ func readEnv(lookup func(string) (string, bool)) (*env, error) {
 		hosts: httpserver.SplitHostSetting(src.String(envHosts)),
 	}
 	e.keyPath = cmp.Or(src.String(envKeyPath), filepath.Join(e.dataDir, "keys", "forge-scout.key"))
+	var wrong []error
 	for _, p := range []struct {
 		key  envx.Key
 		path string
 	}{{envDataDir, e.dataDir}, {envKeyPath, e.keyPath}, {envSocket, e.socket}} {
 		if !filepath.IsAbs(p.path) {
-			return nil, fmt.Errorf("%s %q is not an absolute path", p.key, shown(p.path))
+			wrong = append(wrong, fmt.Errorf("%s %q is not an absolute path: begin it with /", p.key, shown(p.path)))
 		}
 	}
-	info, err := os.Stat(e.dataDir)
+	if filepath.IsAbs(e.dataDir) {
+		wrong = append(wrong, folder(e.dataDir))
+	}
+	return e, together(append(wrong, httpserver.CheckListenAddrs(e.https, e.plain, e.ops)))
+}
+
+// folder reports a data folder that is not there.
+func folder(dir string) error {
+	info, err := os.Stat(dir)
 	if err == nil && !info.IsDir() {
-		err = errors.New("not a directory")
+		err = errors.New("it is a file")
 	}
-	if err != nil {
-		if cause := errors.Unwrap(err); cause != nil { // it repeats the whole path
-			err = cause
+	if err == nil {
+		return nil
+	}
+	if cause := errors.Unwrap(err); cause != nil { // it repeats the whole path
+		err = cause
+	}
+	return fmt.Errorf("%s %q: %w: mount a folder there that belongs to the user forge-scout runs as", envDataDir, shown(dir), err)
+}
+
+// together are all of errs in one line, nil where none is an error.
+func together(errs []error) (all error) {
+	for _, err := range errs {
+		switch {
+		case err == nil:
+		case all == nil:
+			all = err
+		default:
+			all = fmt.Errorf("%w; %w", all, err)
 		}
-		return nil, fmt.Errorf("%s %q: %w", envDataDir, shown(e.dataDir), err)
 	}
-	return e, httpserver.CheckListenAddrs(e.https, e.plain, e.ops)
+	return all
 }
 
 func shown(path string) string { return textsafe.SanitizeSingleLineBounded(path, 256) }

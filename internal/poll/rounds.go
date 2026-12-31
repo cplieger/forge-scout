@@ -169,9 +169,33 @@ type Standing struct {
 	Empty []string
 	// Budget is what the site said last of what it allows the account.
 	Budget forgeapi.BudgetState
+	// Now is the round under way, nil between two.
+	Now *Now
 	// cutWhole is that number of the last round that asked for all.
 	cutWhole int
 }
+
+// Now is how far a round is.
+type Now struct {
+	Began time.Time
+	Step  Step
+	// Done and Total count what the step asks for, both 0 while nobody knows.
+	Done, Total int64
+}
+
+// Step is what a round reads at a time.
+type Step string
+
+// The steps. A look at what has changed has some of them only.
+const (
+	StepAccount      Step = "account"
+	StepRepositories Step = "repositories"
+	StepItems        Step = "items"
+	StepQueues       Step = "queues"
+	StepFindings     Step = "findings"
+	StepRuns         Step = "runs"
+	StepWorkflows    Step = "workflows"
+)
 
 // Reading is when a connection was read last, and by when the round under way or the
 // next one has ended, zero where none comes by itself.
@@ -219,6 +243,10 @@ func (r *Rounds) Standing(connection int64) (Standing, bool) {
 	s := d.standing
 	if d.client != nil {
 		s.Budget = d.client.BudgetState()
+	}
+	if !d.began.IsZero() {
+		s.Now = &Now{Began: d.began, Step: d.step}
+		s.Now.Done, s.Now.Total = d.progress.Of()
 	}
 	return s, true
 }
@@ -304,6 +332,9 @@ type reader struct {
 	c     *Connection
 	at    keep.Connection
 	began time.Time
+	// step is what the round under way reads, and progress how far it is with that.
+	step     Step
+	progress sites.Progress
 	// took is how long the last reading of everything took, and client is c's, for whoever
 	// asks what is left of the allowance.
 	took   time.Duration
@@ -313,17 +344,22 @@ type reader struct {
 	// refused and failed count the rounds in a row the site refused the token
 	// in, and those that read nothing for another reason.
 	refused, failed int
-	offers          map[forge.Feature]forge.Offer
-	standing        Standing
-	mu              sync.Mutex
+	// kept says that the store has refused.
+	kept     bool
+	offers   map[forge.Feature]forge.Offer
+	standing Standing
+	mu       sync.Mutex
 }
 
 func (d *reader) run(ctx context.Context) {
 	defer close(d.done)
 	defer d.drop()
 	all := true
-	for {
-		wait := d.turn(ctx, all)
+	wait, rests := d.resume(ctx)
+	for ; ; rests = false {
+		if !rests {
+			wait = d.turn(ctx, all)
+		}
 		var next <-chan time.Time
 		if wait > 0 {
 			next = time.After(wait)
@@ -337,6 +373,50 @@ func (d *reader) run(ctx context.Context) {
 			all = true
 		}
 	}
+}
+
+// pauses are how long a site that did not take the token is left alone, the first and the
+// second time. After the third only a person can help.
+var pauses = []time.Duration{5 * time.Minute, 30 * time.Minute}
+
+// resume goes on where forge-scout ended: a site that did not take the token is not asked
+// again by a restart. It answers how long it is left alone, 0 for until a person helps, and
+// whether it is at all.
+func (d *reader) resume(ctx context.Context) (wait time.Duration, rests bool) {
+	last, err := d.r.c.Store.Refusal(ctx, d.at.ID)
+	if err != nil || last.Times == 0 {
+		return 0, false // a store that fails tells the round of it
+	}
+	d.refused, d.kept = last.Times, true
+	s := Standing{Trouble: last.Reason, Since: last.Since}
+	if last.Times <= len(pauses) {
+		s.Next = last.Last.Add(pauses[last.Times-1])
+		if wait = time.Until(s.Next); wait <= 0 {
+			return 0, false
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	d.standing = s
+	return wait, true
+}
+
+// remember keeps how often the site has not taken the token, or that it takes it again.
+func (d *reader) remember(ctx context.Context, why string) {
+	var last keep.Refusal
+	switch {
+	case Refused(why):
+		d.mu.Lock()
+		last = keep.Refusal{Times: d.refused, Reason: why, Since: d.standing.Since, Last: time.Now()}
+		d.mu.Unlock()
+	case why != "" || !d.kept:
+		return
+	}
+	if err := d.r.c.Store.SaveRefusal(ctx, d.at.ID, &last); err != nil {
+		d.r.c.Logger.Warn("poll.refusal.unsaved", "connection", d.at.Key, "error", err)
+		return
+	}
+	d.kept = last.Times > 0
 }
 
 // drop closes the client, so that the next round opens one with the token of
@@ -357,8 +437,9 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 	now := time.Now()
 	d.mark(now)
 	defer d.mark(time.Time{})
-	round, cancel := context.WithTimeout(ctx, Longest)
+	round, cancel := context.WithTimeout(sites.Counted(ctx, &d.progress), Longest)
 	defer cancel()
+	go d.tell(round)
 	all = all || now.Sub(d.whole) >= wholeEvery
 	var told Told
 	err := d.open(round)
@@ -377,13 +458,37 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 	}
 	wait := d.wait(why, err)
 	d.settle(&told, all, why, wait, err)
+	d.remember(ctx, why)
 	return wait
 }
 
 func (d *reader) mark(began time.Time) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.began = began
+	d.began, d.step = began, StepAccount
+}
+
+// tellEvery is how often a page hears how far a round is.
+const tellEvery = 5 * time.Second
+
+// tell says that the round goes on, until ctx ends.
+func (d *reader) tell(ctx context.Context) {
+	for tick := time.NewTicker(tellEvery); ; {
+		select {
+		case <-ctx.Done():
+			tick.Stop()
+			return
+		case <-tick.C:
+			d.r.changed()
+		}
+	}
+}
+
+// changed says that how the connections stand has changed.
+func (r *Rounds) changed() {
+	if moved := r.moved.Load(); moved != nil {
+		(*moved)(keep.ChangedConnections)
+	}
 }
 
 func (d *reader) open(ctx context.Context) error {
@@ -442,25 +547,29 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 	}
 	for _, step := range []struct {
 		do func() error
+		is Step
 		on bool
 	}{
-		{func() error { return c.Store.DropOldRuns(ctx, c.Site, now) }, daily}, // first, so that a full store gets room
-		{func() error { return c.Repositories(ctx, told) }, all},
-		{func() error { return c.Items(ctx, told) }, all},
-		{func() error { return c.Changes(ctx, told) }, !all},
-		{func() error { return c.ReadQueues(ctx, told, 0) }, true},
-		{func() error { return c.ReadFindings(ctx, told) }, all},
+		{func() error { return c.Store.DropOldRuns(ctx, c.Site, now) }, StepRepositories, daily}, // first, so that a full store gets room
+		{func() error { return c.Repositories(ctx, told) }, StepRepositories, all},
+		{func() error { return c.Items(ctx, told) }, StepItems, all},
+		{func() error { return c.Changes(ctx, told) }, StepItems, !all},
+		{func() error { return c.ReadQueues(ctx, told, 0) }, StepQueues, true},
+		{func() error { return c.ReadFindings(ctx, told) }, StepFindings, all},
 		// Days of runs take minutes, and what else waits is known now.
-		{func() error { return d.judge(ctx) }, daily},
-		{func() error { return c.Runs(ctx, now, daily && again, told) }, true},
-		{func() error { return c.ReadWorkflows(ctx, now, daily, told) }, all},
-		{func() error { return c.daysAreRead(ctx, now, told.missed(keep.RunsOf("")) == 0) }, daily},
-		{func() error { return d.judge(ctx) }, true},
-		{func() error { return c.Store.SaveUsage(ctx, d.r.c.Gate.Usage()) }, true},
+		{func() error { return d.judge(ctx) }, StepRuns, daily},
+		{func() error { return c.Runs(ctx, now, daily && again, told) }, StepRuns, true},
+		{func() error { return c.ReadWorkflows(ctx, now, daily, told) }, StepWorkflows, all},
+		{func() error { return c.daysAreRead(ctx, now, told.missed(keep.RunsOf("")) == 0) }, StepWorkflows, daily},
+		{func() error { return d.judge(ctx) }, StepWorkflows, true},
+		{func() error { return c.Store.SaveUsage(ctx, d.r.c.Gate.Usage()) }, StepWorkflows, true},
 	} {
 		if !step.on {
 			continue
 		}
+		d.mu.Lock()
+		d.step = step.is
+		d.mu.Unlock()
 		if err := step.do(); err != nil {
 			return err
 		}
@@ -536,13 +645,10 @@ func (d *reader) wait(why string, err error) time.Duration {
 	if Refused(why) {
 		d.drop()
 		d.refused++
-		switch d.refused {
-		case 1:
-			return 5 * time.Minute
-		case 2:
-			return 30 * time.Minute
+		if d.refused > len(pauses) {
+			return 0
 		}
-		return 0
+		return pauses[d.refused-1]
 	}
 	d.failed++
 	wait := min(time.Minute<<min(d.failed-1, 4), 15*time.Minute)
@@ -556,7 +662,8 @@ func (d *reader) wait(why string, err error) time.Duration {
 func (d *reader) settle(told *Told, all bool, why string, wait time.Duration, err error) {
 	now := time.Now()
 	d.mu.Lock()
-	before := d.standing
+	before, took := d.standing, now.Sub(d.began)
+	d.began = time.Time{} // whoever hears of the end reads that the round is over
 	s := &d.standing
 	s.Cut, s.Next = told.missed(""), time.Time{}
 	if all && why == "" {
@@ -572,7 +679,7 @@ func (d *reader) settle(told *Told, all bool, why string, wait time.Duration, er
 	if why == "" {
 		s.Read = now
 		if all {
-			d.took = now.Sub(d.began)
+			d.took = took
 		}
 		if all && s.Cut == 0 {
 			s.Whole = now
@@ -580,11 +687,9 @@ func (d *reader) settle(told *Told, all bool, why string, wait time.Duration, er
 	}
 	after := *s
 	d.mu.Unlock()
-	if moved := d.r.moved.Load(); moved != nil {
-		(*moved)(keep.ChangedConnections)
-	}
+	d.r.changed()
 	d.say(&before, &after, told, err)
-	d.r.c.Logger.Debug("poll.round", "connection", d.at.Key, "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", told.missed(""), "took", now.Sub(d.began).Round(time.Millisecond))
+	d.r.c.Logger.Debug("poll.round", "connection", d.at.Key, "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", told.missed(""), "took", took.Round(time.Millisecond))
 }
 
 // say writes into the log what is new about how the reading stands.

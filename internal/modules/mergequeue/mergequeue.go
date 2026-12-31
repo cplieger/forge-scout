@@ -35,7 +35,7 @@ type Source struct{}
 // Places reads where the pull requests of each ask stand. Of is the repository's
 // address. A repository that is gone has none of them any more.
 func (Source) Places(ctx context.Context, r *sites.Reader, asks []forge.InQueue) []sites.List[forge.Place] {
-	return sites.Each(asks, func(a forge.InQueue) sites.List[forge.Place] {
+	return sites.Each(ctx, asks, func(a forge.InQueue) sites.List[forge.Place] {
 		l := sites.List[forge.Place]{Of: a.Repo.Ref, Asked: time.Now()}
 		ref, err := r.Ref(&a.Repo)
 		switch {
