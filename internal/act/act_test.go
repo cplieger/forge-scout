@@ -321,12 +321,18 @@ func TestNothingIsSentWithoutItsEntry(t *testing.T) {
 func TestAnActionGoesOnWhenItsCallerGoes(t *testing.T) {
 	s, _, id := atWork(t)
 	ctx, leave := context.WithCancel(t.Context())
-	a, err := s.onItem(ctx, "issues.close", forge.KindIssue, id, keep.Action{}, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
+	var sent error
+	_, err := s.onItem(ctx, "issues.close", forge.KindIssue, id, keep.Action{}, func(ctx context.Context, r *sites.Reader, it *forge.Item) (sites.Merging, error) {
 		leave()
-		return sites.Merging{}, r.Close(ctx, new(repoOf(it)), forge.KindIssue, it.Number)
+		sent = r.Close(ctx, new(repoOf(it)), forge.KindIssue, it.Number)
+		return sites.Merging{}, sent
 	})
-	if err != nil || a.Result != keep.Done {
-		t.Errorf("the close = %q, %v, want it done", a.Result, err)
+	if err != nil && !errors.Is(err, context.Canceled) {
+		t.Errorf("the close = %v, want nothing but the end of the call", err)
+	}
+	s.presses.Wait()
+	if sent != nil {
+		t.Errorf("the close at the site = %v, want it done", sent)
 	}
 	needs, err := s.Store.Needs(t.Context(), keep.Everyone)
 	if err != nil || slices.ContainsFunc(needs, func(n keep.Need) bool { return n.Kind == "issue" }) {

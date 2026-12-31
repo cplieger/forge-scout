@@ -48,7 +48,8 @@ import (
 	"github.com/cplieger/go/storewire/settingsapi"
 )
 
-// The bounds of what waits for something outside.
+// The bounds of what waits for something outside. closeWait is for a start that failed: a stop
+// has the time of lifecycle.
 const (
 	keysWait  = 5 * time.Second
 	closeWait = 5 * time.Second
@@ -73,7 +74,7 @@ func serve(ctx context.Context, p *proc) int {
 		return 1 // so that a policy such as on-failure starts it again too
 	}
 	if err != nil {
-		p.logger.Error("app.server.stopped", "error", err)
+		p.logger.Error("app.server.stopped", "stage", lifecycle.Stage(err), "error", err)
 		return 1
 	}
 	return 0
@@ -121,8 +122,11 @@ type app struct {
 	// keyless is the path of the key file where it is missing.
 	keyless string
 	// known are those who have an account, and write has an entry in their security log.
-	known   func(ctx context.Context) (map[int64]string, error)
-	write   func(ctx context.Context, asks, about string) error
+	known func(ctx context.Context) (map[int64]string, error)
+	write func(ctx context.Context, asks, about string) error
+	// parts run as long as forge-scout does, and closers are called once they have ended, the
+	// last one first.
+	parts   []lifecycle.Part
 	closers []func(context.Context) error
 }
 
@@ -149,46 +153,39 @@ func (a *app) cuts(context.Context) (string, error) {
 // run serves until ctx ends, a file of the store has stopped or a person wants a
 // restart, and closes everything.
 func (a *app) run(ctx context.Context) error {
-	ctx, end := context.WithCancelCause(ctx)
-	defer end(nil)
-	go func() {
+	a.runs("restart", func(ctx context.Context) error {
 		select {
 		case <-a.again:
-			end(errAgain)
+			return errAgain
 		case <-ctx.Done():
+			return nil
 		}
-	}()
+	})
 	for _, db := range a.stores() {
-		go func() {
+		a.runs("store", func(ctx context.Context) error {
 			select {
 			case <-db.Stopped():
-				end(errLost)
+				return errLost
 			case <-ctx.Done():
+				return nil
 			}
-		}()
+		})
 	}
-	err := errors.Join(a.ports.Run(ctx, a.site), a.close(ctx))
-	if cause := context.Cause(ctx); errors.Is(cause, errLost) || errors.Is(cause, errAgain) {
-		return errors.Join(cause, err)
-	}
-	return err
+	a.runs("ports", func(ctx context.Context) error { return a.ports.Run(ctx, a.site) })
+	return lifecycle.Run(ctx, lifecycle.Config{Logger: a.logger, Drain: a.status.BeginDrain, Parts: a.parts, Close: a.closers})
 }
 
-// drain says that forge-scout stops, and ends what the ports would wait for: the pages
-// that listen.
+// drain ends what the ports would wait for: the pages that listen.
 func (a *app) drain(ctx context.Context) {
-	a.status.BeginDrain()
 	if a.lines == nil {
 		return
 	}
-	ctx, cancel := context.WithTimeout(ctx, closeWait)
-	defer cancel()
 	if err := a.lines.Shutdown(ctx); err != nil {
 		a.logger.Warn("app.lines.open", "error", err)
 	}
 }
 
-// close ends everything in the opposite order of its start.
+// close ends what a start that failed has opened, in the opposite order.
 func (a *app) close(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), closeWait)
 	defer cancel()
@@ -275,11 +272,11 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	a.keepBackups(ctx)
-	a.admin(ctx, e.socket, p.logger)
-	a.runs(ctx, "the nightly backups", a.nights)
-	a.runs(ctx, "a check of the files", a.check)
-	a.runs(ctx, "a look at what is wrong", func(ctx context.Context) error { a.watch.Follow(ctx, p.logger); return nil })
-	a.runs(ctx, "a change of the names", a.follow)
+	a.admin(e.socket, p.logger)
+	a.runs("backups", a.nights)
+	a.runs("files", a.check)
+	a.runs("status", func(ctx context.Context) error { a.watch.Follow(ctx, p.logger); return nil })
+	a.runs("names", a.follow)
 	return a, nil
 }
 
@@ -523,13 +520,14 @@ func (a *app) reading(ctx context.Context, keys *sealed.Sealer, chosen *settings
 	if err := a.begin(ctx, own, chosen, level, func() { waits.Changed() }); err != nil {
 		return nil, set, err
 	}
-	a.runs(ctx, "a reading", a.rounds.Run)
+	a.runs("reading", a.rounds.Run)
 	acts := act.New(ctx, &act.Service{
 		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: a.logger, Caller: caller,
 		May: may, Ready: conns.Ready,
 	})
-	a.runs(ctx, "a merge", acts.Run)
-	a.runs(ctx, "a batch", acts.RunBatches)
+	// What the ports and a batch have sent is written down before the store closes.
+	a.parts = append(a.parts, lifecycle.Part{Name: "actions", Run: acts.Run, Last: true})
+	a.runs("batches", acts.RunBatches)
 	a.acts = acts
 	return append(calls, a.rounds.Calls(), lists.Calls(), waits.Adapter(), acts.Calls()), set, nil
 }
@@ -563,21 +561,10 @@ func (a *app) begin(ctx context.Context, own *keep.Store, chosen *settings.Setti
 	return nil
 }
 
-// runs has run go on until forge-scout is told to stop. The app closes once it has
-// ended.
-func (a *app) runs(ctx context.Context, what string, run func(ctx context.Context) error) {
-	ctx, stop := context.WithCancel(ctx)
-	done := make(chan error, 1)
-	go func() { done <- run(ctx) }()
-	a.later(func(ctx context.Context) error {
-		stop()
-		select {
-		case ended := <-done:
-			return ended
-		case <-ctx.Done():
-			return errors.New(what + " did not end in time")
-		}
-	})
+// runs has run go on until forge-scout is told to stop. name stands in the last line of the log
+// where it is what ended forge-scout.
+func (a *app) runs(name string, run func(ctx context.Context) error) {
+	a.parts = append(a.parts, lifecycle.Part{Name: name, Run: run})
 }
 
 // facts are what a condition can come from. A file that cannot be read is one of them.

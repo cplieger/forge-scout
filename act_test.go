@@ -1,8 +1,12 @@
 package main
 
 import (
+	"fmt"
 	"maps"
 	"net/http"
+	"net/http/httptest"
+	"net/http/httputil"
+	"net/url"
 	"slices"
 	"strings"
 	"testing"
@@ -377,4 +381,85 @@ func TestOneItemIsReadAtItsSite(t *testing.T) {
 	if p.do(t, http.MethodGet, "/repositories", nil, &row); len(row.Items) != 1 || !slices.Equal(row.Items[0].MergeMethods, []string{"merge"}) {
 		t.Errorf("the repositories = %+v", row)
 	}
+}
+
+// TestAStopLetsAnActionEnd stops forge-scout while a site takes its time for a change: the
+// change is written down as done before the store closes. One that takes longer than a stop
+// may is left for the next start to judge, and the log names what still ran.
+func TestAStopLetsAnActionEnd(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		takes time.Duration
+		code  int
+	}{"in time": {2 * time.Second, 0}, "too late": {12 * time.Second, 1}} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			vars := local(t.TempDir())
+			p := signedIn(t, vars)
+			f, web := hub(t, "me", 1)
+			now := time.Now().UTC()
+			f.Issues.Add("me/app", &githubtest.Issue{Number: 1, ID: 1, Title: "hers", Author: "her", AuthorType: "User", State: "open", CreatedAt: now, UpdatedAt: now})
+			sent := make(chan struct{}, 1)
+			if a := p.connect(t, "home", slowly(t, web, tc.takes, sent), token, "me"); a.status != http.StatusOK {
+				t.Fatalf("connect = %d %s", a.status, a.body)
+			}
+			for deadline := time.Now().Add(20 * time.Second); len(p.issues(t)) == 0; time.Sleep(20 * time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("the issue is not read")
+				}
+			}
+			req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "https://"+p.https+"/api/issues/1.11.1/close", nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			req.Header = p.header
+			go func() {
+				if a, err := p.client.Do(req); err == nil {
+					a.Body.Close()
+				}
+			}()
+			<-sent
+			from := time.Now()
+			if code := p.stop(t); code != tc.code || time.Since(from) > 9*time.Second {
+				t.Errorf("the stop took %s and ended with %d, want %d within the time that Docker gives", time.Since(from), code, tc.code)
+			}
+			if line, _ := p.logs.find("app.server.stopped"); (line != nil) != (tc.code != 0) || line != nil && !strings.Contains(fmt.Sprint(line["error"]), "actions") {
+				t.Errorf("the last line = %v", line)
+			}
+			if tc.code != 0 {
+				return // the store is still open in this process
+			}
+			p.daemon = start(t, vars)
+			var l struct{ Items []action }
+			if p.do(t, http.MethodGet, "/actions", nil, &l); len(l.Items) != 1 || l.Items[0].Result != "done" {
+				t.Errorf("the log of actions = %+v", l.Items)
+			}
+		})
+	}
+}
+
+// slowly is the site at web, which does each change at once and answers it after wait. It
+// says so on sent when one has come.
+func slowly(t *testing.T, web string, wait time.Duration, sent chan<- struct{}) string {
+	t.Helper()
+	to, err := url.Parse(web)
+	if err != nil {
+		t.Fatal(err)
+	}
+	through := httputil.NewSingleHostReverseProxy(to)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPatch {
+			through.ServeHTTP(w, r)
+			return
+		}
+		rec := httptest.NewRecorder()
+		through.ServeHTTP(rec, r)
+		sent <- struct{}{}
+		time.Sleep(wait)
+		maps.Copy(w.Header(), rec.Header())
+		w.WriteHeader(rec.Code)
+		_, _ = w.Write(rec.Body.Bytes())
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL
 }

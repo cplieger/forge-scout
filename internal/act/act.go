@@ -132,6 +132,8 @@ func (s *Service) do(ctx context.Context, what string, find func(ctx context.Con
 	select {
 	case e := <-ended:
 		return e.Action, e.err
+	case <-ctx.Done(): // nobody waits any more
+		return keep.Action{}, ctx.Err()
 	case <-time.After(s.answered):
 	}
 	select {

@@ -15,7 +15,7 @@ import (
 // admin serves the commands for the day nobody can sign in, to processes of
 // forge-scout's own user alone. Where the socket cannot be, the app runs without
 // them.
-func (a *app) admin(ctx context.Context, path string, logger *slog.Logger) {
+func (a *app) admin(path string, logger *slog.Logger) {
 	ln, err := ownersock.Listen(ownersock.Config{Path: path, Logger: logger})
 	if err != nil {
 		logger.Error("app.admin.unavailable", "error", err, "detail", "forge-scout admin does not work: "+envSocket.String()+" has to be in a folder that forge-scout can write, and nobody else")
@@ -30,7 +30,7 @@ func (a *app) admin(ctx context.Context, path string, logger *slog.Logger) {
 	}))
 	srv := httpserver.New(httpserver.Chain(mux, httpserver.Recoverer()))
 	srv.ConnContext = ownersock.ConnContext
-	a.runs(ctx, "the admin socket", func(ctx context.Context) error { return httpserver.Run(ctx, srv, ln) })
+	a.runs("admin", func(ctx context.Context) error { return httpserver.Run(ctx, srv, ln) })
 }
 
 // command asks the running server for what p.args names.
