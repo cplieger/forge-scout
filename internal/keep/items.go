@@ -193,11 +193,12 @@ func saveItem(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `insert into kept(connection, item, owner, listed, opened, assigned, review, lost_at, hidden, quiet) values(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9,
-			?10 or not exists(select 1 from kept where connection = ?1 and item = ?2) and exists(select 1 from repositories where site = ?11 and number = ?12 and chosen_at >= ?13))
+			?10 or not exists(select 1 from kept where connection = ?1 and item = ?2) and exists(select 1 from repositories where site = ?11 and number = ?12 and chosen_at >= ?13
+				and not exists(select 1 from reads where connection = ?1 and list glob ?14 || ' *' and whole_at > chosen_at)))
 		on conflict(connection, item) do update set owner = excluded.owner, listed = excluded.listed, opened = excluded.opened,
 			assigned = excluded.assigned, review = excluded.review, lost_at = excluded.lost_at, hidden = excluded.hidden,
 			quiet = iif(excluded.quiet = 1, 1, quiet)`,
-		connection, id, it.Owner, it.Why.Owner, it.Why.Opened, it.Why.Assigned, it.Why.Review, millis(h.Lost), h.Hidden, h.Quiet, site, it.RepoID, millis(it.Created)); err != nil {
+		connection, id, it.Owner, it.Why.Owner, it.Why.Opened, it.Why.Assigned, it.Why.Review, millis(h.Lost), h.Hidden, h.Quiet, site, it.RepoID, millis(it.Created), it.Kind); err != nil {
 		return err
 	}
 	if asked > h.Asked.UnixMilli() {

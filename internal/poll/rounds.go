@@ -279,10 +279,8 @@ func (r *Rounds) Rejudge(ctx context.Context) {
 	all, err := r.c.Store.Connections(ctx)
 	err = errors.Join(chosen, err)
 	for i := range all {
-		if skip := findingsAt(all[i].Web, choices.NoFindings); skip != nil {
-			repos, failed := r.c.Store.Repositories(ctx, all[i].ID)
-			err = errors.Join(err, failed, forgetFindings(ctx, r.c.Store, all[i].Site, all[i].ID, repos, skip))
-		}
+		repos, failed := r.c.Store.Repositories(ctx, all[i].ID)
+		err = errors.Join(err, failed, forgetFindings(ctx, r.c.Store, all[i].Site, all[i].ID, repos, findingsAt(all[i].Web, choices.NoFindings)))
 	}
 	done := map[int64]bool{}
 	for i := range all {

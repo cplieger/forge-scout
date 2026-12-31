@@ -348,6 +348,16 @@ func TestTheDaysSinceABackupAreRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	from("after a backup", last.Started)
+	// Both are signed in again, and a third that nobody signs in to is no reason to wait.
+	if err := s.SaveConnection(t.Context(), &keep.Connection{Key: "third", Kind: "github", Web: "https://github.com", Shared: true}, 0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, `update connections set token = 'sealed' where key <> 'third'`)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 	s.KeepHistory(12 * 24 * time.Hour)
 	from("with a short history", now.Add(-12*24*time.Hour-25*time.Hour))
 	s.KeepHistory(90 * 24 * time.Hour)

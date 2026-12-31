@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
-	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/modules/findings"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
@@ -162,26 +161,60 @@ func TestDaysWithoutAReadingAreMadeUpFor(t *testing.T) {
 	}
 	workflowRun(f, 2, ago(15), "completed", "failure")
 	workflowRun(f, 3, ago(2), "completed", "success")
-	repos, err := c.Store.Repositories(t.Context(), c.ID)
-	if err != nil {
+	if err := c.Runs(t.Context(), now, true, &told); err != nil {
 		t.Fatal(err)
 	}
-	list := keep.RunsOf(repos[0].Ref)
-	for _, step := range []struct {
-		cut  string
-		want int
-	}{{sites.TooManyRows, 2}, {"timeout", 3}} {
-		if err := c.Store.SaveRunWalk(t.Context(), c.Site, c.ID, 11, ago(20)); err != nil {
+	if runs, err := c.Store.Runs(t.Context()); err != nil || len(runs) != 3 {
+		t.Errorf("the runs = %+v, %v, want all three", runs, err)
+	}
+}
+
+// TestMoreRunsThanAListHolds has nothing read for 60 days in which 5,600 runs came.
+func TestMoreRunsThanAListHolds(t *testing.T) {
+	f, c := home(t)
+	now := time.Now().UTC()
+	var told poll.Told
+	if err := c.Repositories(t.Context(), &told); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Store.SaveRunWalk(t.Context(), c.Site, c.ID, 11, now.AddDate(0, 0, -60)); err != nil {
+		t.Fatal(err)
+	}
+	const all = 5600
+	f.Actions.SetRunWindow(1000)
+	for i := range all { // the site answers the newest first
+		workflowRun(f, int64(all-i), now.Add(-time.Duration(i)*(60*24*time.Hour/all)), "completed", "success")
+	}
+	for i, day := range []int{0, 1, 7} {
+		before := len(f.Requests())
+		var told poll.Told
+		if err := c.Runs(t.Context(), now.AddDate(0, 0, day), true, &told); err != nil {
 			t.Fatal(err)
 		}
-		if err := c.Store.SaveRead(t.Context(), c.ID, list, time.Now(), false, step.cut); err != nil {
-			t.Fatal(err)
+		if asked := len(f.Requests()) - before; (len(told.Cut) > 0) != (i == 0) || i > 0 && asked > 12 {
+			t.Errorf("on day %d the runs take %d requests and are cut by %v, want them whole after the first time", day, asked, told.Cut)
 		}
-		if err := c.Runs(t.Context(), now, true, &told); err != nil {
-			t.Fatal(err)
-		}
-		if runs, err := c.Store.Runs(t.Context()); err != nil || len(runs) != step.want {
-			t.Errorf("after a reading that was cut by %s the runs = %+v, %v, want %d", step.cut, runs, err, step.want)
-		}
+	}
+}
+
+// TestWhatIsOpenedAgainIsNews has an issue from long before a person named a branch be opened
+// again after everything was read once more.
+func TestWhatIsOpenedAgainIsNews(t *testing.T) {
+	f, c := home(t)
+	round(t, c)
+	if err := c.Store.Choose(t.Context(), nil, func(string) []string { return []string{"next"} }, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	c.Branches = func(string) []string { return []string{"next"} }
+	round(t, c)
+	old := time.Now().AddDate(0, -1, 0)
+	f.Issues.Add("me/app", &githubtest.Issue{Number: 9, ID: 9, Title: "again", Author: "her", AuthorType: "User", State: "open", CreatedAt: old, UpdatedAt: time.Now()})
+	round(t, c)
+	site := poll.Site{Store: c.Store, ID: c.Site, Accounts: []poll.Account{{Login: "Me", Shared: true}}}
+	if _, _, err := site.Judge(t.Context(), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if all := waiting(t, c.Store); len(all) != 1 || all[0].Up.IsZero() {
+		t.Errorf("%+v waits, want the issue as news", all)
 	}
 }

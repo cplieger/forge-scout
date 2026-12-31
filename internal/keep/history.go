@@ -282,10 +282,10 @@ func (s *Store) FirstRuns(ctx context.Context, site int64, now time.Time) (time.
 }
 
 // RunsAreRead says that the first reading has caught up with a backup, once every
-// connection to the site has made it.
+// connection to the site that somebody is signed in to has made it.
 func (s *Store) RunsAreRead(ctx context.Context, site int64) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, `update sites set runs_until = null where id = ?1 and runs_until is not null and not exists(select 1 from connections c where c.site = ?1
+		return exec(ctx, tx, `update sites set runs_until = null where id = ?1 and runs_until is not null and not exists(select 1 from connections c where c.site = ?1 and c.token is not null
 			and not exists(select 1 from reads r where r.connection = c.id and r.list = ?2 and r.first_whole_at is not null))`, site, DaysOfRuns)
 	})
 }

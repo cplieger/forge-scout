@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"slices"
 	"time"
 
 	"github.com/cplieger/access"
@@ -74,12 +76,12 @@ func (s *Service) take(ctx context.Context, tx *sqlitestore.Tx, rows []map[strin
 			continue
 		}
 		c.Binding = time.Now().UnixNano()
-		same, err := keep.TakeConnection(ctx, tx, c, who)
+		differs, err := keep.TakeConnection(ctx, tx, c, who)
 		if err != nil {
 			return err
 		}
-		if !same {
-			bad = append(bad, errcode.Field{Path: path + ".id", Code: errcode.FieldDuplicate})
+		if differs != "" {
+			bad = append(bad, errcode.Field{Path: path + "." + differs, Code: errcode.FieldEnum})
 		}
 	}
 	if len(bad) > 0 {
@@ -90,13 +92,12 @@ func (s *Service) take(ctx context.Context, tx *sqlitestore.Tx, rows []map[strin
 
 // fromFile is a row of a file, held to what a person can send, or the field that is wrong.
 func fromFile(row map[string]any) (c *keep.Connection, wrong string) {
-	b, err := json.Marshal(row)
-	if err != nil {
-		return nil, "id"
-	}
 	var f inFile
-	if err = json.Unmarshal(b, &f); err != nil {
-		return nil, "id"
+	for _, name := range slices.Sorted(maps.Keys(row)) { // one by one, so that the wrong one has a name
+		b, err := json.Marshal(map[string]any{name: row[name]})
+		if err != nil || json.Unmarshal(b, &f) != nil {
+			return nil, name
+		}
 	}
 	if _, most := f.Owners.Count(); len(f.Owners) > most {
 		return nil, "owners"
@@ -105,7 +106,10 @@ func fromFile(row map[string]any) (c *keep.Connection, wrong string) {
 	if f.ClientID != "" && r.ClientID.UnmarshalText([]byte(f.ClientID)) != nil {
 		return nil, "client_id"
 	}
-	if families[string(f.Kind)] == 0 || f.ID == "" {
+	if f.ID == "" {
+		return nil, "id"
+	}
+	if families[string(f.Kind)] == 0 {
 		return nil, "kind"
 	}
 	d, err := draftOf(r)

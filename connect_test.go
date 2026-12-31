@@ -599,8 +599,14 @@ func TestConnectionsInAFileOfSettings(t *testing.T) {
 	if c := home(p); c.Token != "set" || !slices.Equal(c.Owners, []string{"me", "team"}) {
 		t.Errorf("with one owner more it is %+v, want its token kept", c)
 	}
-	if a := bring(p, strings.ReplaceAll(file.body, web, "https://elsewhere.example")); a.status != http.StatusBadRequest || !strings.Contains(a.body, "connections[0].id") {
+	if a := bring(p, strings.ReplaceAll(file.body, web, "https://elsewhere.example")); a.status != http.StatusBadRequest || !strings.Contains(a.body, "connections[0].web_url") {
 		t.Errorf("the file with another site = %d %s", a.status, a.body)
+	}
+	for wrong, field := range map[string]string{`"kind":"gitea"`: "kind", `"owners":["a b"]`: "owners"} {
+		was := map[string]string{"kind": `"kind":"github"`, "owners": `"owners":["me"]`}[field]
+		if a := bring(p, strings.Replace(one.String(), was, wrong, 1)); a.status != http.StatusBadRequest || !strings.Contains(a.body, "connections[0]."+field) {
+			t.Errorf("the file with %s = %d %s", wrong, a.status, a.body)
+		}
 	}
 	if c := home(p); c.WebURL != web || c.Token != "set" {
 		t.Errorf("after that it is %+v, want it as before", c)

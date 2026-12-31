@@ -157,33 +157,43 @@ func ConnectionsIn(ctx context.Context, tx *sqlitestore.Tx) ([]Connection, error
 
 // TakeConnection puts c, which comes out of a file of settings and has no token, beside those
 // there are. Of one with its key it changes the name and the owners, but for one that belongs
-// to somebody else than who, and answers false where that one is another account or at another
-// site.
-func TakeConnection(ctx context.Context, tx *sqlitestore.Tx, c *Connection, who int64) (same bool, _ error) {
+// to somebody else than who, and answers what differs where that one is another account or at
+// another site.
+func TakeConnection(ctx context.Context, tx *sqlitestore.Tx, c *Connection, who int64) (differs string, _ error) {
 	was, err := connectionAt(ctx, tx, c.Key)
 	switch {
 	case errors.Is(err, ErrNoConnection):
 	case err != nil:
-		return false, err
-	case was.Web != c.Web || was.API != c.API || was.Kind != c.Kind || was.AccountID != c.AccountID:
-		return false, nil
+		return "", err
+	case was.Web != c.Web:
+		return "web_url", nil
+	case was.API != c.API:
+		return "api_url", nil
+	case was.Kind != c.Kind:
+		return "kind", nil
+	case was.AccountID != c.AccountID:
+		return "account_id", nil
 	case was.Person != 0 && was.Person != who:
-		return true, nil
+		return "", nil
 	default:
 		c.Site = was.Site
-		return true, errors.Join(
+		return "", errors.Join(
 			exec(ctx, tx, `update connections set name = ?, revision = `+anew+` where id = ?`, c.Name, was.ID),
 			nameApp(ctx, tx, c), saveOwners(ctx, tx, was.Site, was.ID, c.Owners),
 		)
 	}
-	if c.Site, err = siteOf(ctx, tx, &was, c); err != nil {
-		return false, err
+	c.Site, err = siteOf(ctx, tx, &was, c)
+	if errors.Is(err, ErrOtherSite) {
+		return "kind", nil
+	}
+	if err != nil {
+		return "", err
 	}
 	if err := tx.QueryRowContext(ctx, `insert into connections(key, site, name, api, home, account, account_id, binding, shared, revision, created_at) values(?, ?, ?, ?, ?, ?, ?, ?, ?, `+anew+`, ?) returning id`,
 		c.Key, c.Site, c.Name, c.API, c.Home, c.Account, c.AccountID, c.Binding, c.Shared, time.Now().UnixMilli()).Scan(&c.ID); err != nil {
-		return false, err
+		return "", err
 	}
-	return true, errors.Join(nameApp(ctx, tx, c), saveOwners(ctx, tx, c.Site, c.ID, c.Owners))
+	return "", errors.Join(nameApp(ctx, tx, c), saveOwners(ctx, tx, c.Site, c.ID, c.Owners))
 }
 
 // nameApp keeps the App that c names for its site.

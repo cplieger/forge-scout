@@ -52,7 +52,7 @@ func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.
 		// The time stands still while nothing is new, so that the site can
 		// answer "unchanged".
 		was, begun := since[asks[i].Repo.ForgeID]
-		if from := next(asks[i].Since, l.Rows); l.Whole() && (!begun || from.After(was)) {
+		if from := next(asks[i].Since, l.Rows); (l.Whole() || tooMuch(l.Cut)) && (!begun || from.After(was)) {
 			if err := c.Store.SaveRunWalk(ctx, c.Site, c.ID, asks[i].Repo.ForgeID, from); err != nil {
 				return nil, err
 			}
@@ -61,8 +61,7 @@ func (c *Connection) runs(ctx context.Context, told *Told, since map[int64]time.
 	return asks, nil
 }
 
-// runsWanted asks each repository for its runs since the last whole reading. What is older
-// than the last days is given up where it came in more than one list may hold.
+// runsWanted asks each repository for its runs since the last reading.
 func (c *Connection) runsWanted(ctx context.Context, since map[int64]time.Time, now time.Time, days bool) ([]sites.RunsAsk, error) {
 	repos, err := c.Store.Repositories(ctx, c.ID)
 	if err != nil {
@@ -72,20 +71,11 @@ func (c *Connection) runsWanted(ctx context.Context, since map[int64]time.Time, 
 	if err != nil {
 		return nil, err
 	}
-	reads, err := c.Store.Reads(ctx, c.ID)
-	if err != nil {
-		return nil, err
-	}
-	for i := range repos {
-		if n := repos[i].ForgeID; since[n].Before(first) && tooMuch(reads[keep.RunsOf(repos[i].Ref)].Cut) {
-			delete(since, n)
-		}
-	}
 	return runsAsks(inAnyOrder(repos), since, first, days), nil
 }
 
-// tooMuch reports a list that was cut since it holds more than one may, and so would never
-// come whole from where it began.
+// tooMuch reports a list that was cut since it holds more than one may. It comes the newest
+// first, so what was read is all there is since its oldest row, and the rest would never come.
 func tooMuch(cut string) bool { return cut == sites.TooManyRows || cut == sites.ResultWindow }
 
 // storeFull is why a list is not whole for which the store has no room.

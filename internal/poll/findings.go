@@ -167,15 +167,15 @@ func (c *Connection) findingsAsks(repos []forge.Repo, reads map[string]keep.Read
 	return inAnyOrder(asks)
 }
 
-// forgetFindings forgets what connection has read of the findings that skip names, of a kind
-// in one of repos, which nobody wants to know of, and has those read again that it names no
+// forgetFindings forgets what connection has read of the findings in those of repos that are
+// left out, and of those that skip names, of a kind in one of them, which nobody wants to know of, and has those read again that it names no
 // more.
 func forgetFindings(ctx context.Context, s *keep.Store, site, connection int64, repos []forge.Repo, skip func(*forge.Repo, forge.FindingKind) bool) error {
 	reads, err := s.Reads(ctx, connection)
 	for i := range repos {
 		for _, kind := range forge.FindingKinds {
 			r, read := reads[keep.FindingsOf(kind, repos[i].Ref)]
-			switch skips := skip != nil && skip(&repos[i], kind); {
+			switch skips := repos[i].LeftOut || skip != nil && skip(&repos[i], kind); {
 			case !read || skips == (r.Cut == keep.LeftOut):
 			case skips:
 				err = errors.Join(err, s.ForgetFindings(ctx, site, &repos[i], kind))

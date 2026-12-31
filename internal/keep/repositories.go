@@ -141,9 +141,6 @@ func saveList(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, o
 }
 
 func saveRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, owner string, asked time.Time, r *forge.Repo) error {
-	if err := hushFindings(ctx, tx, site, r.ForgeID, r.LeftOut); err != nil {
-		return err
-	}
 	for _, q := range []struct {
 		sql  string
 		args []any
@@ -202,21 +199,11 @@ func (s *Store) Choose(ctx context.Context, unread func(site string, r *forge.Re
 			if out == v.LeftOut && names == v.Branches {
 				continue
 			}
-			err = errors.Join(err, hushFindings(ctx, tx, v.site, v.ForgeID, out),
-				exec(ctx, tx, `update repositories set branches = ?1, left_out = ?2, chosen_at = iif(branches <> ?1 or left_out = 1 and ?2 = 0, ?3, chosen_at) where site = ?4 and number = ?5`,
-					names, out, at.UnixMilli(), v.site, v.ForgeID))
+			err = errors.Join(err, exec(ctx, tx, `update repositories set branches = ?1, left_out = ?2, chosen_at = iif(branches <> ?1 or left_out = 1 and ?2 = 0, ?3, chosen_at) where site = ?4 and number = ?5`,
+				names, out, at.UnixMilli(), v.site, v.ForgeID))
 		}
 		return err
 	})
-}
-
-// hushFindings has the findings of a repository that nobody wanted to read be no news, now
-// that somebody does.
-func hushFindings(ctx context.Context, tx *sqlitestore.Tx, site, repository int64, leftOut bool) error {
-	if leftOut {
-		return nil
-	}
-	return exec(ctx, tx, `update findings set quiet = 1 where site = ?1 and repository = ?2 and exists(select 1 from repositories where site = ?1 and number = ?2 and left_out = 1)`, site, repository)
 }
 
 func dropRepository(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, r *forge.Repo) error {
