@@ -311,7 +311,7 @@ func TestAFileThatCannotBeReadIsNamed(t *testing.T) {
 	}
 	undo := storetest.FailReads(t, a.files.Own, errors.New("the disk is gone"))
 	all, things, err := a.watch.All(t.Context())
-	if err != nil || len(all) != 1 || all[0].Code != "store_unavailable" || all[0].ID != "forge-scout" || len(things["file"]) != 2 {
+	if err != nil || len(all) != 1 || all[0].Code != "store_unavailable" || all[0].ID != "forge-scout" || len(things["store_file"]) != 2 {
 		t.Errorf("what is wrong = %+v, %v, %v", all, things, err)
 	}
 	undo()
@@ -479,7 +479,7 @@ func withAuthenticator(t *testing.T, data string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Parts: chosen.Parts()})
+	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Parts: []sqlitestore.Part{chosen.Part()}})
 	if err != nil {
 		t.Fatal(err)
 	}

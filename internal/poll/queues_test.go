@@ -175,7 +175,7 @@ func TestATrainOfStrangers(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := keep.New(storetest.DB(t, keep.Part))
+	s := keep.New(storetest.DB(t, keep.Parts()...))
 	conn := &keep.Connection{Key: "home", Kind: "gitlab", Web: f.WebURL(), Owners: []string{"me"}, Shared: true}
 	if err := s.SaveConnection(t.Context(), conn, 0); err != nil {
 		t.Fatal(err)

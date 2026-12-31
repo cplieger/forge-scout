@@ -19,7 +19,7 @@ func at(minute int) time.Time { return began.Add(time.Duration(minute) * time.Mi
 
 func open(t *testing.T) *keep.Store {
 	t.Helper()
-	return keep.New(storetest.DB(t, keep.Part))
+	return keep.New(storetest.DB(t, keep.Parts()...))
 }
 
 // store is a new store with a site and two connections to it.
@@ -219,7 +219,7 @@ func rows(t *testing.T, s *keep.Store, table string) (n int) {
 
 func TestTheTablesAndQueries(t *testing.T) {
 	storetest.Rules(t, keep.Part)
-	db := storetest.DB(t, keep.Part)
+	db := storetest.DB(t, keep.Parts()...)
 	storetest.Queries(t, db, ".")
 	storetest.Schema(t, db, "testdata/schema.sql")
 	storetest.NoScan(t, db, "items", "select id from items where site = ? and repo_ref = ? and kind = ? and number = ?")

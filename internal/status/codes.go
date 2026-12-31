@@ -30,16 +30,6 @@ const (
 	connectionUnowned   ConditionCode = "connection_without_person"
 	storeUnavailable    ConditionCode = "store_unavailable"
 	keyFileMissing      ConditionCode = "key_file_missing"
-	storeDamaged        ConditionCode = sqlitestore.CondDamaged
-	storeFailing        ConditionCode = sqlitestore.CondFailing
-	storeFull           ConditionCode = sqlitestore.CondFull
-	storeNearFull       ConditionCode = sqlitestore.CondNearFull
-	storeDiskLow        ConditionCode = sqlitestore.CondDiskLow
-	storeLogLong        ConditionCode = sqlitestore.CondLogLong
-	backupGone          ConditionCode = backup.CondFolderGone
-	backupFailed        ConditionCode = backup.CondFailed
-	backupLate          ConditionCode = backup.CondLate
-	backupStays         ConditionCode = backup.CondOldStay
 	rootExpiring        ConditionCode = "tls_root_expiring"
 	reissueFailed       ConditionCode = "tls_reissue_failed"
 	leafUnwritten       ConditionCode = "tls_leaf_file_unwritten"
@@ -49,7 +39,7 @@ const (
 // What an id names.
 const (
 	subjectConnection = "connection"
-	subjectFile       = "file"
+	subjectFile       = "store_file" // as sqlitestore has it
 )
 
 // The facts.
@@ -60,10 +50,6 @@ const (
 	factNext        = "next_at"
 	factNotAfter    = "not_after_at"
 	factFingerprint = "root_fingerprint"
-	factInUse       = "in_use_bytes"
-	factMax         = "max_bytes"
-	factFree        = "free_bytes"
-	factLog         = "log_bytes"
 )
 
 func code(name ConditionCode, subject string, level health.Level, meaning string, facts ...health.FactSpec) health.Code {
@@ -84,7 +70,6 @@ var (
 	reason = health.FactSpec{Name: factReason, Kind: health.FactText, Meaning: "Why, a code as connections.list has it."}
 	readAt = health.FactSpec{Name: factRead, Kind: health.FactInstant, Optional: true, Meaning: "When something was read there last. Absent where nothing ever was."}
 	nextAt = health.FactSpec{Name: factNext, Kind: health.FactInstant, Optional: true, Reading: true, Meaning: "When it is tried again."}
-	limit  = health.FactSpec{Name: factMax, Kind: health.FactNumber, Meaning: "The limit."}
 )
 
 // Codes is the closed list of what can be wrong.
@@ -99,17 +84,13 @@ var Codes = slices.Concat(health.Codes{
 	code(connectionUnowned, subjectConnection, health.LevelWarning, "An account at a site belonged to a person who is not here any more. It goes on reading for everybody and acts for nobody, until somebody takes it, gives it to everybody or removes it."),
 	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open or cannot be read, so what is in it is not served. The log says why. Only the metric has this, since the API cannot answer then.")),
 	urgent(health.KeyFileMissing()),
-	urgent(code(storeDamaged, subjectFile, health.LevelProblem, "The data in a file of the store is damaged: the nightly look has found it. Bring back a backup from before that night.")),
-	urgent(code(storeFailing, subjectFile, health.LevelProblem, "The disk has refused every save of a file of the store for two minutes or longer, so nothing new is kept.")),
-	urgent(code(storeFull, subjectFile, health.LevelProblem, "A file of the store has reached its limit, so new runs are no longer kept. The settings can give it more room.", reading(factInUse, "What the file holds."), limit)),
-	code(storeNearFull, subjectFile, health.LevelWarning, "A file of the store holds more than four fifths of its limit.", reading(factInUse, "What the file holds."), limit),
-	code(storeDiskLow, subjectFile, health.LevelWarning, "The disk has less room than a file of the store is large, so an update or a backup may not fit.", reading(factFree, "The room left on the disk.")),
-	code(storeLogLong, subjectFile, health.LevelWarning, "The log of a file of the store does not get shorter: a read stays open, or the disk is slow.", reading(factLog, "How long the log is.")),
-	code(backupGone, "", health.LevelProblem, "The folder for the backups was not there at the last try, such as a share that is not mounted, so no backup is made."),
-	code(backupFailed, "", health.LevelProblem, "The last try to make a backup has failed. The next one is an hour later."),
-	code(backupLate, "", health.LevelProblem, "The nightly backup is two hours late."),
-	code(backupStays, "", health.LevelWarning, "A backup that is too old could not be removed, so the folder grows."),
-}, settingsapi.ConditionCodes(), certificates())
+}, files(), backup.ConditionCodes(), settingsapi.ConditionCodes(), certificates())
+
+// files are what can be wrong with a file of the store. With one that lost track of a save
+// forge-scout ends, and starts again.
+func files() health.Codes {
+	return slices.DeleteFunc(sqlitestore.ConditionCodes(), func(c health.Code) bool { return c.Name == sqlitestore.CondUnknown })
+}
 
 // certificates are those of httpserver's codes that are about the certificates.
 func certificates() health.Codes {

@@ -160,7 +160,7 @@ func TestPlainHTTPStaysAtHome(t *testing.T) {
 // TestWhichAppASignInAsksFor connects a site with the number of its App: whoever comes
 // after signs in with that one, and at another site with none.
 func TestWhichAppASignInAsksFor(t *testing.T) {
-	s := &Service{store: keep.New(storetest.DB(t, keep.Part))}
+	s := &Service{store: keep.New(storetest.DB(t, keep.Parts()...))}
 	for _, c := range []keep.Connection{
 		{Key: "hub", Kind: "github", Web: "https://github.com", Client: "Iv23li-ours"}, {Key: "second", Kind: "github", Web: "https://github.com"}, {Key: "lab", Kind: "gitlab", Web: "https://git.example"},
 	} {

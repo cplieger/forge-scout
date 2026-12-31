@@ -13,7 +13,7 @@ import (
 // BenchmarkJudge judges a site of 500 repositories with 400 runs each, half of
 // them on the default branch and a tenth not ended.
 func BenchmarkJudge(b *testing.B) {
-	s := keep.New(storetest.DB(b, keep.Part))
+	s := keep.New(storetest.DB(b, keep.Parts()...))
 	home := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	if err := s.SaveConnection(b.Context(), home, 0); err != nil {
 		b.Fatal(err)

@@ -21,13 +21,13 @@ const maxActions = 10_000
 // dropped for its age.
 func (s *Store) KeepActions(d time.Duration) { s.actions.Store(int64(d)) }
 
-// actionsFrom is from when on they are kept at now.
-func (s *Store) actionsFrom(now time.Time) int64 {
+// actionsFrom is from when on they are kept at now, 0 for all of them.
+func (s *Store) actionsFrom(ctx context.Context, tx *sqlitestore.Tx, now time.Time) (int64, error) {
 	d := time.Duration(s.actions.Load())
 	if d == 0 {
-		return 0
+		return 0, nil
 	}
-	return now.Add(-d).UnixMilli()
+	return spared(ctx, tx, now.Add(-d))
 }
 
 // Result is how an action ended.
@@ -207,8 +207,9 @@ func (s *Store) Begin(ctx context.Context, a *Action) error {
 				return err
 			}
 		}
-		return errors.Join(
-			exec(ctx, tx, `delete from actions where (began_at < ? or id <= ?) and result <> 'pending' and id not in (select action from steps)`, s.actionsFrom(a.Began), number-maxActions),
+		from, err := s.actionsFrom(ctx, tx, a.Began)
+		return errors.Join(err,
+			exec(ctx, tx, `delete from actions where (began_at < ? or id <= ?) and result <> 'pending' and id not in (select action from steps)`, from, number-maxActions),
 			changed(ctx, tx, ChangedActions),
 		)
 	})

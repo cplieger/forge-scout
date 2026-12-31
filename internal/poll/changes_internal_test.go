@@ -55,7 +55,7 @@ func TestEndings(t *testing.T) {
 }
 
 func TestOnlyAWholeListMovesItsTimeOn(t *testing.T) {
-	s := keep.New(storetest.DB(t, keep.Part))
+	s := keep.New(storetest.DB(t, keep.Parts()...))
 	c := &Connection{Store: s}
 	at := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	if err := s.SaveConnection(t.Context(), at, 0); err != nil {

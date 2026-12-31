@@ -1,6 +1,7 @@
 package keep_test
 
 import (
+	"context"
 	"errors"
 	"slices"
 	"testing"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 // TestWhoMayPushActsFirst has two connections see one repository and one item.
@@ -73,6 +75,53 @@ func TestTheLogForgetsWhatIsOld(t *testing.T) {
 	}
 	if all, err := s.Actions(t.Context(), keep.Everyone); err != nil || len(all) != 2 || !all[1].Began.Equal(at(89*24*60)) {
 		t.Errorf("Actions = %+v, %v, want the last two", all, err)
+	}
+}
+
+// TestFewerDaysWaitForOne has somebody choose 7 days in place of 90 over a line of ten days ago:
+// it stays for a day, and is counted as one that goes.
+func TestFewerDaysWaitForOne(t *testing.T) {
+	s, site, _, _ := store(t)
+	begin := func(daysAgo int) {
+		t.Helper()
+		if err := s.Begin(t.Context(), &keep.Action{Began: time.Now().Add(-time.Duration(daysAgo) * 24 * time.Hour), What: "issues.close", Site: site, ID: int64(daysAgo) + 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	change := func(query string) {
+		t.Helper()
+		if err := s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, query)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	begin(10)
+	change("update actions set result = 'done'")
+	change("insert into settingsapi_shorter(section, saved_at) values('history', unixepoch() * 1000)")
+	err := s.DB().Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		for days, want := range map[int]int{7: 1, 90: 0} {
+			if lost, err := keep.Lost(ctx, tx, true, days); err != nil || lost.Count != want || lost.OldestAt.IsZero() != (want == 0) {
+				t.Errorf("by %d days %+v goes, %v, want %d", days, lost, err, want)
+			}
+		}
+		lost, err := keep.Lost(ctx, tx, false, 7)
+		if lost.Count != 0 {
+			t.Errorf("%+v runs go, want none", lost)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.KeepActions(7 * 24 * time.Hour)
+	for day, what := range []string{"within the day", "a day later, without the one of ten days ago"} {
+		begin(day)
+		if all, err := s.Actions(t.Context(), keep.Everyone); err != nil || len(all) != 2 {
+			t.Errorf("%s %d lines are left, %v, want 2", what, len(all), err)
+		}
+		change("update settingsapi_shorter set saved_at = saved_at - 90000000")
 	}
 }
 

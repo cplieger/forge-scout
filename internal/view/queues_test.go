@@ -62,7 +62,7 @@ func TestHowFullTheQueuesAre(t *testing.T) {
 // TestTheDaysOfTheQueues has one leave its queue five days ago, a second connection to
 // the site since today, and days on which nobody looked.
 func TestTheDaysOfTheQueues(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc, Unread: func(string, *forge.Repo) bool { return false }, Caller: func(context.Context) (int64, string) { return 7, "kim" }}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Parts()...)), Zone: utc, Unread: func(string, *forge.Repo) bool { return false }, Caller: func(context.Context) (int64, string) { return 7, "kim" }}
 	c := &keep.Connection{Key: "a", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	ago := func(days int) time.Time { return time.Now().UTC().AddDate(0, 0, -days) }
 	ask := forge.InQueue{Repo: forge.Repo{ForgeID: 11, Ref: "r", Path: "me/app"}, Numbers: []int{1}}

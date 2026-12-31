@@ -114,7 +114,7 @@ func atWorkAt(t *testing.T, product forgeapi.Product) (s *Service, f *githubtest
 // request 2 of repository 11.
 func over(t *testing.T, kind, web string, owners []string, client func() *forgeapi.Client) *Service {
 	t.Helper()
-	store := keep.New(storetest.DB(t, keep.Part))
+	store := keep.New(storetest.DB(t, keep.Parts()...))
 	c := keep.Connection{Key: "home", Kind: kind, Web: web, Account: "me", AccountID: 1, Owners: owners, Person: kim}
 	if err := store.SaveConnection(t.Context(), &c, 0); err != nil {
 		t.Fatal(err)

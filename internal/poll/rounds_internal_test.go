@@ -87,7 +87,7 @@ func TestHowLongARoundWaits(t *testing.T) {
 // readerOf reads a site through open, whenever a test says so.
 func readerOf(t *testing.T, kind string, owners []string, open func() *forgeapi.Client) *reader {
 	t.Helper()
-	s := keep.New(storetest.DB(t, keep.Part))
+	s := keep.New(storetest.DB(t, keep.Parts()...))
 	at := &keep.Connection{Key: "home", Kind: kind, Web: "https://git.example", Account: "me", AccountID: 1, Owners: owners, Shared: true}
 	if err := s.SaveConnection(t.Context(), at, 0); err != nil {
 		t.Fatal(err)

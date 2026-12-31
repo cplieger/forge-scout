@@ -33,7 +33,7 @@ type Facts struct {
 	// Readings are when each has to have been read again.
 	Readings []poll.Reading
 	// Backups are what is wrong with them.
-	Backups []string
+	Backups []health.Condition
 	// Settings say that somebody has to confirm them, as they are.
 	Settings []health.Condition
 }
@@ -48,9 +48,8 @@ func (f *Facts) Unread(file string) {
 
 // failing reports a file with a problem.
 func (f *Facts) failing(file string) bool {
-	return slices.Contains(f.Closed, file) || slices.ContainsFunc(f.Files[file].Conditions(), func(c string) bool {
-		i := slices.IndexFunc(Codes, func(k health.Code) bool { return k.Name == c })
-		return i >= 0 && Codes[i].Level == health.LevelProblem
+	return slices.Contains(f.Closed, file) || slices.ContainsFunc(f.Files[file].Conditions, func(c health.Condition) bool {
+		return c.Level == health.LevelProblem && c.Code != sqlitestore.CondUnknown
 	})
 }
 
@@ -59,6 +58,7 @@ type Watch struct {
 	// Read reads the facts.
 	Read    func(ctx context.Context) (*Facts, error)
 	began   map[of]time.Time
+	last    []health.Condition
 	changed atomic.Pointer[func()]
 	mu      sync.Mutex
 }
@@ -88,6 +88,11 @@ func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[s
 		return nil, nil, err
 	}
 	all, now, began := derive(f), time.Now(), map[of]time.Time{}
+	for i := range w.last { // of what nobody can tell now it is not over either
+		if c := &w.last[i]; slices.Contains(f.Files[c.ID].Unasked, c.Code) {
+			all = append(all, *c)
+		}
+	}
 	slices.SortFunc(all, func(a, b health.Condition) int {
 		return cmp.Or(strings.Compare(a.Code, b.Code), strings.Compare(a.ID, b.ID))
 	})
@@ -100,7 +105,7 @@ func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[s
 		}
 		c.Since = c.Since.UTC().Truncate(time.Second)
 	}
-	w.began = began
+	w.began, w.last = began, slices.Clone(all)
 	return all, f.things(), nil
 }
 
@@ -148,17 +153,17 @@ func derive(f *Facts) conditions {
 			cs.add(connectionStalled, r.Connection, over)
 		}
 	}
-	for _, c := range f.Backups {
-		cs.add(ConditionCode(c), "", time.Time{})
-	}
 	for _, name := range f.Closed {
 		cs.add(storeUnavailable, name, time.Time{})
 	}
 	if f.Keyless != "" {
 		cs.add(keyFileMissing, "", time.Time{}).SetText(factPath, health.Text(f.Keyless))
 	}
-	cs.files(f.Files)
-	cs = append(cs, f.Settings...)
+	for name := range f.Files {
+		cs = append(cs, f.Files[name].Conditions...)
+	}
+	cs = append(append(cs, f.Backups...), f.Settings...)
+	cs = slices.DeleteFunc(cs, func(c health.Condition) bool { return c.Code == sqlitestore.CondUnknown })
 	if f.Certs != nil {
 		cs.certificates(f.Certs)
 	}
@@ -206,31 +211,6 @@ func (cs *conditions) connection(d *connections.Doc, keyless bool) {
 		f.SetText(factReason, why)
 		instant(f, factRead, r.ReadAt)
 		instant(f, factNext, r.NextAt)
-	}
-}
-
-func (cs *conditions) files(files map[string]sqlitestore.State) {
-	for name := range files {
-		s := files[name]
-		for _, c := range s.Conditions() {
-			if c == sqlitestore.CondUnknown {
-				continue // forge-scout ends then, and starts again
-			}
-			since := time.Time{}
-			if ConditionCode(c) == storeFailing {
-				since = s.FailingSince
-			}
-			f := cs.add(ConditionCode(c), name, since)
-			switch ConditionCode(c) {
-			case storeFull, storeNearFull:
-				f.SetNumber(factInUse, float64(s.Bytes-s.FreeBytes))
-				f.SetNumber(factMax, float64(s.MaxBytes))
-			case storeDiskLow:
-				f.SetNumber(factFree, float64(s.DiskBytes))
-			case storeLogLong:
-				f.SetNumber(factLog, float64(s.LogBytes))
-			}
-		}
 	}
 }
 

@@ -13,7 +13,7 @@ This page covers what forge-scout backs up, where the files go and how you bring
 
 ## When and where
 
-forge-scout makes a backup every night at 2, in the time zone of the settings, and one whenever you ask for it. At first it keeps seven of the nights, seven you asked for and three that an API key asked for. You change all of that under **Backups** in the settings.
+forge-scout makes a backup every night at 2, in the time zone of the settings, and one whenever you ask for it. At first it keeps seven of the nights, seven you asked for and three that an API key asked for. You change all of that under **Backups** in the settings. If you choose a smaller number, no backup goes for a day, so you can set a wrong number right.
 
 The files go to `backups` in the data folder, on the same disk as the data. To survive the loss of that disk, mount a folder of another disk or a share at `/backups`:
 
@@ -41,6 +41,13 @@ docker compose start forge-scout
 ```
 
 `store backups` lists the names, the newest first. A backup has two files, one with the accounts and one with everything else. Name both. `store back` returns to how it was before.
+
+## If the data is gone
+
+When forge-scout starts and finds no data, but a backup or its key file is still there, it does not take that for a first start. It is unhealthy, `/healthz` says why, and it makes no nightly backup.
+
+1. Look first whether the right disk is mounted. If it was not, mount it and restart the container. Everything is there again.
+2. If the data is lost, stop forge-scout and follow the next part from its second step. Do that before anybody creates an account.
 
 ## Bring one back on a new server
 

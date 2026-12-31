@@ -15,7 +15,7 @@ import (
 // TestTheChartOfWhatIsOpenIsEachPersonsOwn has two people asked about one pull request that
 // nobody else sees, beside an issue for everybody. One of them ends their account later.
 func TestTheChartOfWhatIsOpenIsEachPersonsOwn(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc, LeavesOut: func(string, *forge.Item) int { return 0 }, Unread: func(string, *forge.Repo) bool { return false }}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Parts()...)), Zone: utc, LeavesOut: func(string, *forge.Item) int { return 0 }, Unread: func(string, *forge.Repo) bool { return false }}
 	now := time.Now().UTC().Truncate(time.Millisecond)
 	it := forge.Item{RepoRef: "r", Repo: "them/app", RepoID: 11, Kind: forge.KindPullRequest, Number: 1, Author: "her", Why: forge.Why{Review: true}, Robot: forge.No}
 	const web = "https://github.com"

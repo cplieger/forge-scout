@@ -2,7 +2,6 @@ package status_test
 
 import (
 	"context"
-	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -12,6 +11,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/forge-scout/internal/wire"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
 )
@@ -20,10 +20,8 @@ func TestTheListOfCodesIsWhole(t *testing.T) {
 	if err := status.Codes.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range sqlitestore.Conditions() {
-		if c != sqlitestore.CondUnknown && !slices.Contains(status.Codes.Names(), c) { // forge-scout ends with that one
-			t.Errorf("a file can say %s, and the list lacks it", c)
-		}
+	if slices.Contains(status.Codes.Names(), sqlitestore.CondUnknown) {
+		t.Error("the list has the code with which forge-scout ends")
 	}
 }
 
@@ -42,13 +40,15 @@ func TestWhatIsWrong(t *testing.T) {
 			d.Reading.State, d.Reading.Reason, d.Reading.Since = state, connections.Name(reason), at(2)
 		})
 	}
-	file := func(s sqlitestore.State) *status.Facts {
-		s.DiskBytes = 1 << 40
-		return &status.Facts{Files: map[string]sqlitestore.State{"accounts": s}}
-	}
-	own := func(f *status.Facts, s sqlitestore.State) *status.Facts {
-		s.DiskBytes = 1 << 40
-		f.Files = map[string]sqlitestore.State{"forge-scout": s}
+	// stands is a file that says code of itself since 08:06.
+	stands := func(f *status.Facts, file, code string) *status.Facts {
+		i := slices.IndexFunc(sqlitestore.ConditionCodes(), func(c health.Code) bool { return c.Name == code })
+		k := sqlitestore.ConditionCodes()[i]
+		c := health.Condition{Code: code, ID: file, Level: k.Level, Since: *at(6)}
+		for _, fact := range k.Facts {
+			c.Facts.SetNumber(fact.Name, 1)
+		}
+		f.Files = map[string]sqlitestore.State{file: {Conditions: []health.Condition{c}}}
 		return f
 	}
 	unread := func(f *status.Facts) *status.Facts {
@@ -71,18 +71,16 @@ func TestWhatIsWrong(t *testing.T) {
 		"a site without encryption":          {facts: conn(func(d *connections.Doc) { d.WebURL = "http://git.lan" }), want: "connection_without_encryption home 08:00"},
 		"no key file":                        {facts: &status.Facts{Keyless: "/data/keys/forge-scout.key"}, want: "key_file_missing  ?"},
 		"a file that does not open":          {facts: &status.Facts{Closed: []string{"accounts"}}, want: "store_unavailable accounts ?"},
-		"a full file":                        {facts: file(sqlitestore.State{Bytes: 100, MaxBytes: 100}), want: "store_limit_reached accounts ?"},
-		"a file nearly full":                 {facts: file(sqlitestore.State{Bytes: 85, MaxBytes: 100}), want: "store_limit_near accounts ?"},
-		"a save nobody knows the end of":     {facts: file(sqlitestore.State{Unknown: true})},
+		"a full file":                        {facts: stands(&status.Facts{}, "accounts", sqlitestore.CondFull), want: "store_limit_reached accounts 08:06"},
+		"a save nobody knows the end of":     {facts: stands(&status.Facts{}, "accounts", sqlitestore.CondUnknown)},
 		"an address for programs without it": {facts: conn(func(d *connections.Doc) { d.APIURL = "http://git.lan:3000" }), want: "connection_without_encryption home 08:00"},
 		"a store that is why, nobody else":   {facts: reads(connections.StateFailing, "store_unavailable"), want: "connection_unread home 08:02"},
-		"a store that says it is why":        {facts: own(reads(connections.StateFailing, "store_unavailable"), sqlitestore.State{FailingSince: *at(6)}), want: "store_saves_failing forge-scout 08:06"},
-		"a store that only warns":            {facts: own(reads(connections.StateFailing, "store_unavailable"), sqlitestore.State{Bytes: 85, MaxBytes: 100}), want: "connection_unread home 08:02, store_limit_near forge-scout ?"},
-		"a file whose read failed":           {facts: unread(own(&status.Facts{}, sqlitestore.State{Bytes: 85, MaxBytes: 100})), want: "store_limit_near forge-scout ?, store_unavailable forge-scout ?"},
-		"a full one whose read failed":       {facts: unread(own(&status.Facts{}, sqlitestore.State{Bytes: 100, MaxBytes: 100})), want: "store_limit_reached forge-scout ?"},
-		"a disk that refuses saves":          {facts: file(sqlitestore.State{FailingSince: *at(6)}), want: "store_saves_failing accounts 08:06"},
+		"a store that says it is why":        {facts: stands(reads(connections.StateFailing, "store_unavailable"), "forge-scout", sqlitestore.CondFailing), want: "store_saves_failing forge-scout 08:06"},
+		"a store that only warns":            {facts: stands(reads(connections.StateFailing, "store_unavailable"), "forge-scout", sqlitestore.CondNearFull), want: "connection_unread home 08:02, store_limit_near forge-scout 08:06"},
+		"a file whose read failed":           {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondNearFull)), want: "store_limit_near forge-scout 08:06, store_unavailable forge-scout ?"},
+		"a full one whose read failed":       {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondFull)), want: "store_limit_reached forge-scout 08:06"},
+		"backups that fail":                  {facts: &status.Facts{Backups: []health.Condition{{Code: "backup_failed", Level: health.LevelProblem, Since: *at(6)}}}, want: "backup_failed  08:06"},
 		"a reading that hangs":               {facts: &status.Facts{Readings: []poll.Reading{{Connection: "home", Deadline: *at(1)}, {Connection: "work", Deadline: time.Now()}, {Connection: "off"}}}, want: "connection_stalled home 08:11"},
-		"a long log":                         {facts: file(sqlitestore.State{LogBytes: 1 << 30}), want: "store_log_long accounts ?"},
 		"a root near its end":                {facts: &status.Facts{Certs: &httpserver.CertFacts{RootFinalWindowSince: *at(3), RootNotAfter: *at(9)}}, want: "tls_root_expiring  08:03"},
 		"a certificate that was not renewed": {facts: &status.Facts{Certs: &httpserver.CertFacts{ReissueFailedSince: *at(4)}}, want: "tls_reissue_failed  08:04"},
 	} {
@@ -109,17 +107,19 @@ func TestWhatIsWrong(t *testing.T) {
 	}
 }
 
-// TestAConditionKeepsItsBeginning looks three times at a file that is full, that is
-// not, and that is again.
+// TestAConditionKeepsItsBeginning looks at a connection that is cut, that is whole and that is
+// cut again: only where nobody else says since when, the watch remembers it.
 func TestAConditionKeepsItsBeginning(t *testing.T) {
-	s := sqlitestore.State{Bytes: 100, MaxBytes: 100, DiskBytes: 1 << 40}
+	state := connections.StatePartial
 	w := &status.Watch{Read: func(context.Context) (*status.Facts, error) {
-		return &status.Facts{Files: map[string]sqlitestore.State{"accounts": s}, Connections: []connections.Doc{{ID: wire.ConnectionID("home"), Token: connections.CredentialSet}}}, nil
+		d := connections.Doc{ID: wire.ConnectionID("home"), Token: connections.CredentialSet}
+		d.Reading.State = state
+		return &status.Facts{Files: map[string]sqlitestore.State{"accounts": {}}, Connections: []connections.Doc{d}}, nil
 	}}
 	since := func() time.Time {
 		t.Helper()
 		all, things, err := w.All(t.Context())
-		if err != nil || !slices.Equal(things["file"], []string{"accounts"}) || !slices.Equal(things["connection"], []string{"home"}) {
+		if err != nil || !slices.Equal(things["store_file"], []string{"accounts"}) || !slices.Equal(things["connection"], []string{"home"}) {
 			t.Fatalf("All = %v, %v, %v", all, things, err)
 		}
 		if len(all) == 0 {
@@ -132,16 +132,37 @@ func TestAConditionKeepsItsBeginning(t *testing.T) {
 	if again := since(); first.IsZero() || !again.Equal(first) {
 		t.Errorf("it holds since %v and then since %v", first, again)
 	}
-	s.Bytes = 1
+	state = connections.StateCurrent
 	if at := since(); !at.IsZero() {
-		t.Errorf("with room it still holds since %v", at)
+		t.Errorf("whole, it still holds since %v", at)
 	}
-	s.Bytes = 100
+	state = connections.StatePartial
 	if again := since(); !again.After(first) {
-		t.Errorf("full again it holds since %v, want a new beginning after %v", again, first)
+		t.Errorf("it holds anew since %v, as before", again)
 	}
-	w.Read = func(context.Context) (*status.Facts, error) { return nil, errors.New("no") }
-	if _, err := w.Now(t.Context()); err == nil {
-		t.Error("facts that cannot be read are no news")
+}
+
+// TestWhatNobodyCanTellIsNotOver has a file nearly full, then a disk that does not answer, then
+// one that has room.
+func TestWhatNobodyCanTellIsNotOver(t *testing.T) {
+	near := health.Condition{Code: sqlitestore.CondNearFull, ID: "accounts", Level: health.LevelWarning, Since: time.Now()}
+	var state sqlitestore.State
+	w := &status.Watch{Read: func(context.Context) (*status.Facts, error) {
+		return &status.Facts{Files: map[string]sqlitestore.State{"accounts": state}}, nil
+	}}
+	for i, step := range []struct {
+		state sqlitestore.State
+		want  int
+	}{
+		{sqlitestore.State{Conditions: []health.Condition{near}}, 1},
+		{sqlitestore.State{Unasked: []string{sqlitestore.CondNearFull}}, 1},
+		{sqlitestore.State{Unasked: []string{sqlitestore.CondNearFull}}, 1},
+		{sqlitestore.State{}, 0},
+		{sqlitestore.State{Unasked: []string{sqlitestore.CondNearFull}}, 0},
+	} {
+		state = step.state
+		if all, err := w.Now(t.Context()); err != nil || len(all) != step.want {
+			t.Errorf("look %d: %v, %v, want %d", i, all, err, step.want)
+		}
 	}
 }

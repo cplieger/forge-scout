@@ -211,9 +211,16 @@ func TestANewServerTakesABackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := start(t, vars)
-	if line, ok := d.logs.find("store.data.missing"); !ok || line["level"] != "WARN" {
+	if line, ok := d.logs.find("store.data.missing"); !ok || line["level"] != "ERROR" {
 		t.Errorf("the log says %v", line)
 	}
+	healthy := func(want int) {
+		t.Helper()
+		if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != want {
+			t.Errorf("/healthz = %d %s, want %d", a.status, a.body, want)
+		}
+	}
+	healthy(http.StatusServiceUnavailable)
 	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page); a.status/100 == 2 {
 		t.Fatalf("anybody sets it up: %d %s", a.status, a.body)
 	}
@@ -226,6 +233,7 @@ func TestANewServerTakesABackup(t *testing.T) {
 	if a.status/100 != 2 {
 		t.Fatalf("the setup with the code = %d %s", a.status, a.body)
 	}
+	healthy(http.StatusOK)
 	p = d.back(t)
 	runs := p.runs(t)
 	i := slices.IndexFunc(runs, func(k kept) bool { return k.Run == made.Run })
@@ -238,6 +246,27 @@ func TestANewServerTakesABackup(t *testing.T) {
 	p = p.restored(t, vars, made.Run, runs[i].Asks...).back(t)
 	if c := p.connection(t, "home"); c.WebURL != web || c.Token != "missing" {
 		t.Errorf("the connection = %+v, want it without a token", c)
+	}
+}
+
+// TestAKeyBesideNoDataIsALoss has the data and the backups gone, as with a disk that nobody
+// has mounted, while the key file lies on another one.
+func TestAKeyBesideNoDataIsALoss(t *testing.T) {
+	t.Parallel()
+	vars := local(t.TempDir())
+	vars["KEY_PATH"] = filepath.Join(t.TempDir(), "key")
+	signedIn(t, vars).stop(t)
+	for _, dir := range []string{"sqlite-live", "backups"} {
+		if err := os.RemoveAll(filepath.Join(vars["DATA_DIR"], dir)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d := start(t, vars)
+	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "the data is gone") {
+		t.Errorf("/healthz = %d %s", a.status, a.body)
+	}
+	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page); a.status/100 == 2 {
+		t.Errorf("anybody sets it up: %d %s", a.status, a.body)
 	}
 }
 
@@ -305,6 +334,25 @@ func TestTheStoreCommand(t *testing.T) {
 	}
 	if code, said := run("no-such-thing"); code != 2 {
 		t.Errorf("a wrong command = %d, %s", code, said)
+	}
+}
+
+// dayLater has the last save that shortens something be longer ago than a day.
+func dayLater(t *testing.T, vars map[string]string) {
+	t.Helper()
+	p, _, _ := newProc(vars)
+	a, err := open(t.Context(), p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = a.own.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+		_, err := tx.ExecContext(ctx, "update settingsapi_shorter set saved_at = saved_at - 90000000")
+		return err
+	})
+	ctx, stop := context.WithCancel(t.Context())
+	stop()
+	if err := errors.Join(err, a.run(ctx)); err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -397,6 +445,13 @@ func TestHowManyBackupsStay(t *testing.T) {
 	p = start(t, vars).back(t)
 	keeps(2)
 	p.backUp(t)
+	if left := count(store.Own); left < 10 {
+		t.Errorf("%d backups stay within a day of the smaller number, want all of them", left)
+	}
+	p.stop(t)
+	dayLater(t, vars)
+	p = start(t, vars).back(t)
+	p.backUp(t)
 	left := count(store.Own)
 	if left > 4 { // with the nightly ones
 		t.Errorf("%d backups stay, want 2 by hand", left)
@@ -411,6 +466,16 @@ func TestHowManyBackupsStay(t *testing.T) {
 // server that nobody has set up, with the commands, and the person of then sets it up.
 func TestANewServerIsSetUpFromABackup(t *testing.T) {
 	t.Parallel()
+	for name, before := range map[string]bool{"never started": false, "started once": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			setUpFromABackup(t, before)
+		})
+	}
+}
+
+func setUpFromABackup(t *testing.T, before bool) {
+	t.Helper()
 	old := local(t.TempDir())
 	p := signedIn(t, old)
 	_, web := hub(t, "me", 1)
@@ -423,6 +488,9 @@ func TestANewServerIsSetUpFromABackup(t *testing.T) {
 
 	from := "--from=" + filepath.Join(old["DATA_DIR"], "backups")
 	vars := local(t.TempDir())
+	if before {
+		start(t, vars).stop(t)
+	}
 	command := func(args ...string) string {
 		t.Helper()
 		c, _, said := newProc(vars, append([]string{"store"}, args...)...)

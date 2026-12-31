@@ -20,7 +20,7 @@ func TestThePage(t *testing.T) {
 	at := time.UnixMilli(1_798_000_000_500)
 	m := obs.New("4.0.0-test", &obs.Source{
 		Conditions: func(context.Context) ([]health.Condition, map[string][]string, error) {
-			return []health.Condition{{Code: "store_unavailable", ID: "forge-scout"}}, map[string][]string{"file": {"accounts", "forge-scout"}, "connection": {"home"}}, nil
+			return []health.Condition{{Code: "store_unavailable", ID: "forge-scout"}}, map[string][]string{"store_file": {"accounts", "forge-scout"}, "connection": {"home"}}, nil
 		},
 		Readings: func() []poll.Reading {
 			budget := forgeapi.BudgetState{Pools: []forgeapi.PoolState{{Name: "core", Remaining: 4000, Limit: 5000}}, ReadCache: forgeapi.ReadCacheState{Hits: 5, Misses: 6, Saved: 4}}

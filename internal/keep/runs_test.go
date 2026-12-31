@@ -13,6 +13,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -205,7 +206,7 @@ func TestAFullStoreTakesNoMoreRuns(t *testing.T) {
 		if err := s.Limit(t.Context(), bytes); err != nil {
 			t.Fatal(err)
 		}
-		if state, err := s.State(t.Context()); err != nil || state.MaxBytes != bytes || slices.Contains(state.Conditions(), sqlitestore.CondFull) != (bytes == 64<<10) {
+		if state, err := s.State(t.Context()); err != nil || state.MaxBytes != bytes || slices.ContainsFunc(state.Conditions, func(c health.Condition) bool { return c.Code == sqlitestore.CondFull }) != (bytes == 64<<10) {
 			t.Errorf("with %d bytes the file is %+v, %v", bytes, state, err)
 		}
 	}

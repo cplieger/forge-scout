@@ -113,7 +113,7 @@ func TestWhatOfALeftOutRepositoryIsNotShown(t *testing.T) {
 func TestWhatAnOpenPageHears(t *testing.T) {
 	var wrong func()
 	ended := false
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), OnWrong: func(changed func()) func() { wrong = changed; return func() { ended = true } }}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Parts()...)), OnWrong: func(changed func()) func() { wrong = changed; return func() { ended = true } }}
 	heard := map[string]bool{}
 	stop := v.watch(func(list string, _ ...string) { heard[list] = true })
 	wrong()

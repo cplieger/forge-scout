@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
-	"os"
 	"path/filepath"
 	"slices"
 
@@ -20,7 +19,7 @@ import (
 
 // The names of the files.
 const (
-	Own      = "forge-scout"
+	Own      = keep.File
 	Accounts = "accounts"
 )
 
@@ -41,16 +40,18 @@ type Config struct {
 	// Changed hears that the backups stand differently.
 	Changed       func()
 	Data, Version string
+	// Signs are files that say that there was a store before, such as the one with the key.
+	Signs []string
 	// Parts are more of the app's own file.
 	Parts []sqlitestore.Part
 }
 
 func (c *Config) files() sqlitestore.Config {
 	return sqlitestore.Config{
-		Dir: filepath.Join(c.Data, folder), Version: c.Version, Logger: c.Logger,
+		Dir: filepath.Join(c.Data, folder), Version: c.Version, Logger: c.Logger, Signs: c.Signs,
 		Files: []sqlitestore.File{
 			{Name: Accounts, Parts: []sqlitestore.Part{accessdb.Part()}},
-			{Name: Own, Parts: append(c.Parts, keep.Part)},
+			{Name: Own, Parts: slices.Concat(c.Parts, keep.Parts())},
 		},
 	}
 }
@@ -77,8 +78,9 @@ type Files struct {
 	Dir    string
 	set    *sqlitestore.Set
 	broken []Broken
-	// New says that the files were made just now.
-	New bool
+	// New says that the files were made just now, and Lost that there had been others: a backup
+	// or the key file is still there.
+	New, Lost bool
 }
 
 // Broken is a file that does not open, and why.
@@ -111,13 +113,16 @@ func Open(ctx context.Context, c *Config) (*Files, error) {
 		c.Logger.Error("store.restore.failed", "error", err)
 	}
 	set, err := sqlitestore.Open(ctx, f.Config)
-	if errors.Is(err, sqlitestore.ErrMissing) && empty(f.Config.Dir, "lock", "restore.lock") {
+	if errors.Is(err, sqlitestore.ErrMissing) {
 		f.New = true
-		if found, failed := f.Backups.List(ctx); failed != nil || len(found.Backups) > 0 {
-			c.Logger.Warn("store.data.missing", "backups", len(found.Backups), "error", failed,
-				"detail", "the data is gone and backups are there: forge-scout begins anew, and a backup can be brought back once somebody has set it up")
-		}
 		set, err = sqlitestore.Create(ctx, f.Config)
+	}
+	if errors.Is(err, sqlitestore.ErrLost) {
+		f.Lost = true
+		found, failed := f.Backups.List(ctx)
+		c.Logger.Error("store.data.missing", "backups", len(found.Backups), "error", failed,
+			"detail", "the data is gone, and a backup or the key file is still there. Look first whether the right disk is mounted. If it is, stop forge-scout and bring a backup back with store restore, before anybody creates an account")
+		set, err = sqlitestore.CreateAnew(ctx, f.Config)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("store: %w", err)
@@ -144,18 +149,3 @@ func (f *Files) Broken() []Broken { return f.broken }
 
 // Close waits for what is under way and closes the files.
 func (f *Files) Close(ctx context.Context) error { return f.set.Close(ctx) }
-
-// empty reports a folder that is missing or holds nothing but except. A single file
-// that is missing is no first start: a disk that is not mounted looks the same.
-func empty(dir string, except ...string) bool {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return errors.Is(err, os.ErrNotExist)
-	}
-	for _, e := range entries {
-		if !slices.Contains(except, e.Name()) {
-			return false
-		}
-	}
-	return true
-}

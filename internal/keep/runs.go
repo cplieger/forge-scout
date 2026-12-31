@@ -169,13 +169,14 @@ const (
 // the statistics have counted for long enough.
 func (s *Store) DropOldRuns(ctx context.Context, site int64, now time.Time) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return errors.Join(
+		from, err := s.historyFrom(ctx, tx, now)
+		return errors.Join(err,
 			exec(ctx, tx, `delete from runs as r where r.site = ?1 and (`+beganAt+` < ?2 or `+beganAt+` < ?3 and r.verdict <> 'pending'
 				and not (`+ownStart+` and exists(select 1 from repositories p where p.site = r.site and p.number = r.repository and `+counting+`)))`,
 				site, now.Add(-judgingLife).UnixMilli(), now.Add(-runLife).UnixMilli()),
-			exec(ctx, tx, `delete from counted_runs where started_at < ?`, s.historyFrom(now)),
-			exec(ctx, tx, `delete from queue_departures where left_at < ?`, s.historyFrom(now)),
-			exec(ctx, tx, `update sites set counted_from = max(counted_from, ?)`, s.historyFrom(now)),
+			exec(ctx, tx, `delete from counted_runs where started_at < ?`, from),
+			exec(ctx, tx, `delete from queue_departures where left_at < ?`, from),
+			exec(ctx, tx, `update sites set counted_from = max(counted_from, ?)`, from),
 			exec(ctx, tx, `delete from counted_workflows as w where not exists(select 1 from counted_runs h where h.workflow = w.id)`),
 			exec(ctx, tx, `delete from counted_repositories as p where not exists(select 1 from counted_runs h where h.site = p.site and h.repository = p.number)
 				and not exists(select 1 from repositories r where r.site = p.site and r.number = p.number)`),

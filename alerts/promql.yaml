@@ -21,7 +21,7 @@ groups:
             another name than "forge-scout".
 
       - alert: ForgeScoutProblem
-        expr: forge_scout_condition{code=~"backup_failed|backup_folder_gone|backup_late|connection_refused|connection_token_lost|connection_unread|key_file_missing|store_damaged|store_limit_reached|store_saves_failing|store_unavailable|tls_reissue_failed"} == 1
+        expr: forge_scout_condition{code=~"backup_failed|backup_folder_gone|backup_late|connection_refused|connection_token_lost|connection_unread|key_file_missing|store_damaged|store_gone|store_limit_reached|store_saves_failing|store_unavailable|tls_reissue_failed"} == 1
         for: 30m
         labels:
           severity: warning

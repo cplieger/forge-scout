@@ -54,7 +54,7 @@ func fill(ctx context.Context, tx *sqlitestore.Tx, now time.Time) error {
 
 func busy(b *testing.B) (*keep.Store, time.Time) {
 	b.Helper()
-	s, now := keep.New(storetest.DB(b, keep.Part)), time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
+	s, now := keep.New(storetest.DB(b, keep.Parts()...)), time.Date(2026, 12, 30, 0, 0, 0, 0, time.UTC)
 	if err := s.SaveConnection(b.Context(), &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}, 0); err != nil {
 		b.Fatal(err)
 	}

@@ -9,6 +9,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // ChangedHistory is the kind of a change of what was counted.
@@ -34,12 +35,37 @@ func (s *Store) KeepHistory(d time.Duration) { s.history.Store(int64(d)) }
 // History is how long that is, 0 while nobody has said.
 func (s *Store) History() time.Duration { return time.Duration(s.history.Load()) }
 
-// historyFrom is from when on it is kept at now.
-func (s *Store) historyFrom(now time.Time) int64 {
+// historyFrom is from when on it is kept at now, 0 for all of it.
+func (s *Store) historyFrom(ctx context.Context, tx *sqlitestore.Tx, now time.Time) (int64, error) {
 	if s.History() == 0 {
-		return 0
+		return 0, nil
 	}
-	return now.Add(-s.History() - zones).UnixMilli()
+	return spared(ctx, tx, now.Add(-s.History()-zones))
+}
+
+// spared is from, or 0 for a day after somebody has chosen fewer days: whoever has typed the
+// wrong number can set it right.
+func spared(ctx context.Context, tx *sqlitestore.Tx, from time.Time) (int64, error) {
+	shortened, err := settingsapi.SparedBefore(ctx, tx, "history")
+	if err != nil || !shortened.IsZero() {
+		return 0, err
+	}
+	return from.UnixMilli(), nil
+}
+
+// Lost counts what goes by a history or a log of so many days once that day is over.
+func Lost(ctx context.Context, q sqlitestore.Queryer, log bool, days int) (settingsapi.Loss, error) {
+	from, table, at := time.Now().Add(settingsapi.SpareTime-time.Duration(days)*24*time.Hour), "actions", "began_at"
+	if !log {
+		from, table, at = from.Add(-zones), "counted_runs", "started_at"
+	}
+	l, _, err := sqlitestore.One(ctx, q, func(r *sql.Rows) (l settingsapi.Loss, err error) {
+		var oldest sql.NullInt64
+		err = r.Scan(&l.Count, &oldest)
+		l.OldestAt = timeOf(oldest)
+		return l, err
+	}, `select count(*), min(`+at+`) from `+table+` where `+at+` < ?`, from.UnixMilli())
+	return l, err
 }
 
 // countRun keeps of the stored run v, where it has ended, what the statistics count,
@@ -219,11 +245,13 @@ func (s *Store) saveOpen(ctx context.Context, tx *sqlitestore.Tx, c *OpenCount) 
 	if err != nil {
 		return err
 	}
-	if n, err := res.RowsAffected(); err != nil || n == 0 {
+	n, err := res.RowsAffected()
+	if err != nil || n == 0 {
 		return err
 	}
-	return errors.Join(
-		exec(ctx, tx, `delete from open_counts where counted_at < ?`, s.historyFrom(c.At)),
+	from, err := s.historyFrom(ctx, tx, c.At)
+	return errors.Join(err,
+		exec(ctx, tx, `delete from open_counts where counted_at < ?`, from),
 		changed(ctx, tx, ChangedHistory),
 	)
 }
@@ -272,8 +300,9 @@ func (s *Store) FirstRuns(ctx context.Context, site int64, now time.Time) (time.
 	from := RunsFrom(now)
 	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		var until sql.NullInt64
-		err := tx.QueryRowContext(ctx, `select runs_until from sites where id = ?`, site).Scan(&until)
-		if at := time.UnixMilli(max(until.Int64, s.historyFrom(now))).UTC(); until.Valid && at.Before(from) {
+		kept, err := s.historyFrom(ctx, tx, now)
+		err = errors.Join(err, tx.QueryRowContext(ctx, `select runs_until from sites where id = ?`, site).Scan(&until))
+		if at := time.UnixMilli(max(until.Int64, kept)).UTC(); until.Valid && at.Before(from) {
 			from = at
 		}
 		return err

@@ -449,9 +449,9 @@
       },
       "BackupCondition": {
         "enum": [
-          "backup_late",
-          "backup_failed",
           "backup_folder_gone",
+          "backup_failed",
+          "backup_late",
           "backup_old_stay"
         ],
         "type": "string"
@@ -1140,6 +1140,7 @@
           "connection_without_person",
           "store_unavailable",
           "key_file_missing",
+          "store_gone",
           "store_damaged",
           "store_saves_failing",
           "store_limit_reached",

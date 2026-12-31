@@ -63,7 +63,7 @@ func refusing(t *testing.T, f *githubtest.Fake, op string, after int64) *sites.R
 func home(t *testing.T) (*githubtest.Fake, *poll.Connection) {
 	t.Helper()
 	f, r := gitHub(t, "app")
-	s := keep.New(storetest.DB(t, keep.Part))
+	s := keep.New(storetest.DB(t, keep.Parts()...))
 	c := &poll.Connection{Reader: r, Store: s, Owners: []string{"me"}}
 	at := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	if err := s.SaveConnection(t.Context(), at, 0); err != nil {

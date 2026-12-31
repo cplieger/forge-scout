@@ -5,10 +5,13 @@ import (
 	"context"
 	"database/sql"
 	_ "embed" // the tables
+	"slices"
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 //go:embed tables.sql
@@ -23,6 +26,13 @@ var Part = sqlitestore.Part{
 	// What a reading gives again.
 	NoBackup: []string{"repositories", "repository_owners", "items", "ended", "item_labels", "kept", "reads", "runs", "run_walks", "workflows", "findings", "waiting", "usage", "queue_places", "refusals"},
 }
+
+// File is the name of the app's own file.
+const File = "forge-scout"
+
+// Parts are all that [Store] needs in its file: its own tables, and those that say which settings
+// somebody has confirmed and shortened.
+func Parts() []sqlitestore.Part { return []sqlitestore.Part{Part, settingsapi.Part()} }
 
 // reserve is how far the file may grow beyond its limit: a full one still takes what a
 // person changes.
@@ -55,10 +65,24 @@ func (s *Store) Limit(ctx context.Context, bytes int64) error {
 	return s.db.Limit(ctx, max(bytes, now.Bytes)+reserve)
 }
 
-// State is how the file is, held against that limit.
+// State is how the file is, held against that limit: the one that SQLite holds has the reserve
+// beside it.
 func (s *Store) State(ctx context.Context) (sqlitestore.State, error) {
 	state, err := s.db.State(ctx)
 	state.MaxBytes = s.limit.Load()
+	ofSize := []string{sqlitestore.CondFull, sqlitestore.CondNearFull}
+	state.Conditions = slices.DeleteFunc(state.Conditions, func(c health.Condition) bool { return slices.Contains(ofSize, c.Code) })
+	used, most := state.Bytes-state.FreeBytes, state.MaxBytes
+	if most == 0 || used < most/5*4 || slices.Contains(state.Unasked, sqlitestore.CondFull) {
+		return state, err
+	}
+	c := health.Condition{Code: sqlitestore.CondNearFull, ID: File, Level: health.LevelWarning}
+	if used >= most-most/100 {
+		c.Code, c.Level = sqlitestore.CondFull, health.LevelProblem
+	}
+	c.Facts.SetNumber("in_use_bytes", float64(used))
+	c.Facts.SetNumber("max_bytes", float64(most))
+	state.Conditions = append(state.Conditions, c)
 	return state, err
 }
 

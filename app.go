@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access/accesswire"
@@ -111,6 +112,8 @@ type app struct {
 	watch *status.Watch
 	// people are the accounts, or nil where their file does not open.
 	people *account.Service
+	// setUp says that somebody has begun anew since the data was lost.
+	setUp atomic.Bool
 	// keyless is the path of the key file where it is missing.
 	keyless string
 	// names are those who have an account.
@@ -211,7 +214,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	}
 	var keys *sealed.KeyFile
 	files, err := store.Open(ctx, &store.Config{
-		Data: e.dataDir, Version: version, Logger: p.logger, Parts: chosen.Parts(), Changed: func() { a.backups.Changed() },
+		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath}, Parts: []sqlitestore.Part{chosen.Part()}, Changed: func() { a.backups.Changed() },
 		KeyID: func() string {
 			if keys == nil {
 				return ""
@@ -244,15 +247,10 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	a.watch = &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) { return a.facts(ctx, c.Certs) }}
 	metrics := obs.New(version, &obs.Source{Conditions: a.watch.All, Readings: a.readings, Taken: a.gate.Taken})
 	c.Record = metrics.RecordHTTP
-	checks := []health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}
-	for _, b := range files.Broken() {
-		p.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err, "detail", storecmd.Explain(program, b.Err))
-		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
-	}
 	if keys.Sealer().KeyIDs().Current == "" {
 		a.keyless = e.keyPath
-		checks = append(checks, health.Check{Reason: "the key file is missing"})
 	}
+	checks := append([]health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}, a.missing(ctx)...)
 	err = a.serve(ctx, c, files, keys.Sealer(), chosen, p.level)
 	if err != nil {
 		return nil, err
@@ -273,6 +271,21 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	return a, nil
+}
+
+// missing are the reasons of the store for which forge-scout is not healthy.
+func (a *app) missing(ctx context.Context) (checks []health.Check) {
+	for _, b := range a.files.Broken() {
+		a.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err, "detail", storecmd.Explain(program, b.Err))
+		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
+	}
+	if a.files.Lost {
+		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return a.begunAnew(ctx) }), Reason: "the data is gone, and a backup or the key file is still there: mount the right disk, or bring the backup back"})
+	}
+	if a.keyless != "" {
+		checks = append(checks, health.Check{Reason: "the key file is missing"})
+	}
+	return checks
 }
 
 // openKeys opens the key file. Where none is, it makes one only while kept counts nothing
@@ -356,7 +369,8 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	}
 	accts, err := accounts.New(ctx, &accounts.Config{
 		DB: files.Accounts, Keys: passing, Keyless: a.keyless != "", Logger: c.Logger,
-		Copy: a.backups.Found,
+		// Where the data is gone, whoever comes first is perhaps not the owner.
+		Copy: func(ctx context.Context) bool { return a.files.Lost || a.backups.Found(ctx) },
 	})
 	if err != nil {
 		return nil, err
@@ -544,10 +558,7 @@ func (a *app) read(ctx context.Context, f *status.Facts) map[string]error {
 		if name == store.Own && a.own != nil {
 			look = a.own.State // which knows the limit a person chose
 		}
-		state, err := look(ctx)
-		if unread[name] = err; err == nil {
-			f.Files[name] = state
-		}
+		f.Files[name], unread[name] = look(ctx) // beside an error it has what is known all the same
 	}
 	if a.own != nil {
 		var err error
@@ -618,13 +629,35 @@ func (a *app) keepBackups(ctx context.Context) {
 	}
 }
 
-// nights makes the nightly backups until ctx ends.
+// begunAnew reports that somebody has set forge-scout up since the data was lost.
+func (a *app) begunAnew(ctx context.Context) bool {
+	if a.setUp.Load() {
+		return true
+	}
+	people, err := a.names(ctx)
+	if err == nil && len(people) > 0 {
+		a.setUp.Store(true)
+	}
+	return a.setUp.Load()
+}
+
+// nights makes the nightly backups until ctx ends. Over lost data it waits until somebody has
+// set forge-scout up anew: a backup of nothing would be the newest one before that.
 func (a *app) nights(ctx context.Context) error {
+	for a.files.Lost && !a.begunAnew(ctx) {
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-time.After(setUpEvery):
+		}
+	}
 	a.files.Backups.Nights(ctx, a.backups.Night)
 	return nil
 }
 
 const (
+	// setUpEvery is how often forge-scout looks whether somebody has set it up over lost data.
+	setUpEvery = 5 * time.Second
 	// checkEvery is how often the accounts are read whole. Nothing else notices
 	// that a page of them is damaged and nobody can sign in.
 	checkEvery = 5 * time.Minute

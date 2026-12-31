@@ -170,7 +170,7 @@ func TestOnlyWhatCountsIsReadAnew(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db := storetest.DB(t, s.Parts()...)
+	db := storetest.DB(t, s.Part(), settingsapi.Part())
 	if err := s.Begin(t.Context(), db, false); err != nil {
 		t.Fatal(err)
 	}
@@ -234,7 +234,7 @@ func TestAHistoryNobodyCanReadStays(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			db := storetest.DB(t, s.Parts()...)
+			db := storetest.DB(t, s.Part(), settingsapi.Part())
 			if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 				_, err := tx.ExecContext(ctx, "insert into settings_sections values('history', ?, 'made-up-tag-of-26-letters0', '', '', 'kim', 1, null)", body)
 				return err
@@ -259,7 +259,7 @@ func TestADayBeginsWhereItIsSet(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	db, heard := storetest.DB(t, s.Parts()...), make(chan bool, 8)
+	db, heard := storetest.DB(t, s.Part(), settingsapi.Part()), make(chan bool, 8)
 	if err := s.Begin(t.Context(), db, false); err != nil {
 		t.Fatal(err)
 	}

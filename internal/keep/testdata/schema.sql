@@ -306,6 +306,21 @@ CREATE TABLE runs(
   primary key(site, repository, id),
   foreign key(site, repository) references repositories on delete cascade
 ) strict, without rowid;
+CREATE TABLE settingsapi_confirmed(
+  effect text not null primary key,
+  confirmed_at integer not null,
+  confirmed_by text not null,
+  seen_at integer not null,
+  basis text not null
+) strict, without rowid;
+CREATE TABLE settingsapi_shorter(
+  section text not null primary key,
+  saved_at integer not null
+) strict, without rowid;
+CREATE TABLE settingsapi_waits(
+  effect text not null primary key,
+  since integer not null
+) strict, without rowid;
 CREATE TABLE sites(
   id         integer primary key autoincrement,
   kind       text not null check(kind in ('github', 'gitlab', 'gitea')),

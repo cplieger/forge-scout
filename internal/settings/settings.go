@@ -20,6 +20,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/sealed"
@@ -191,15 +192,26 @@ type History struct {
 	Actions HistoryDays `json:"actions_days"`
 }
 
+// The fields of History.
+const runsDays, actionsDays = "runs_days", "actions_days"
+
 // shorter are the fields by which now keeps less than was, so that days are deleted.
 func shorter(was, now History) (fields []string) {
 	if now.Runs < was.Runs {
-		fields = append(fields, "runs_days")
+		fields = append(fields, runsDays)
 	}
 	if now.Actions < was.Actions {
-		fields = append(fields, "actions_days")
+		fields = append(fields, actionsDays)
 	}
 	return fields
+}
+
+// losses says how much a save of now deletes by field.
+func losses(ctx context.Context, q sqlitestore.Queryer, now History, field string) (settingsapi.Loss, error) {
+	if field == actionsDays {
+		return keep.Lost(ctx, q, true, int(now.Actions))
+	}
+	return keep.Lost(ctx, q, false, int(now.Runs))
 }
 
 // Values are all settings of one moment.
@@ -260,10 +272,8 @@ func New() (*Settings, error) {
 	return s, nil
 }
 
-// Parts are the tables of the settings, and of whether somebody has confirmed them.
-func (s *Settings) Parts() []sqlitestore.Part {
-	return []sqlitestore.Part{s.all.Part(), settingsapi.Part()}
-}
+// Part is the tables of the settings.
+func (s *Settings) Part() sqlitestore.Part { return s.all.Part() }
 
 // Begin comes after [Settings.Calls] and before [Settings.Open] and every job. hasData says
 // that db holds what the settings could delete.
@@ -455,8 +465,8 @@ func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx cont
 			&settingsapi.Section[LeftOut, settingsapi.NoSecrets]{Section: s.leftOut, Title: "Left out"},
 			&settingsapi.Section[Space, settingsapi.NoSecrets]{Section: s.space, Title: "Size of the store"},
 			&settingsapi.Section[History, settingsapi.NoSecrets]{
-				Section: s.history, Title: "History", Removes: shorter, RemoveRight: access.RightSettings, RemoveAction: "shorten_history", RemoveByKey: true,
-				Effects: []settingsapi.SectionEffect{{Effect: settingsapi.Deletes, Fields: []string{"runs_days", "actions_days"}}},
+				Section: s.history, Title: "History", Removes: shorter, RemoveRight: access.RightSettings, RemoveAction: "shorten_history", RemoveByKey: true, Losses: losses,
+				Effects: []settingsapi.SectionEffect{{Effect: settingsapi.Deletes, Fields: []string{runsDays, actionsDays}}},
 			},
 			backups.Row(),
 			&settingsapi.Section[Log, settingsapi.NoSecrets]{Section: s.log, Title: "Log"},

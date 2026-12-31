@@ -30,7 +30,7 @@ func until(t *testing.T, what string, done func() bool) {
 func TestRoundsFollowTheConnections(t *testing.T) {
 	f, _ := gitHub(t, "app")
 	issue(f, "me/app", 1, "open", "first")
-	s := keep.New(storetest.DB(t, keep.Part))
+	s := keep.New(storetest.DB(t, keep.Parts()...))
 	var opened, closed atomic.Int32
 	r := poll.NewRounds(&poll.Config{
 		Store: s, Gate: &half.Gate{}, Logger: slog.New(slog.DiscardHandler), Choices: func() poll.Choices { return poll.Choices{Every: 20 * time.Millisecond} },
@@ -122,7 +122,7 @@ func rounds(t *testing.T, s *keep.Store, open func(ctx context.Context) (*forgea
 // times, and then a person save the same connection.
 func TestASavedCheckStartsAStoppedReadingAgain(t *testing.T) {
 	f, _ := gitHub(t, "app")
-	s := keep.New(storetest.DB(t, keep.Part))
+	s := keep.New(storetest.DB(t, keep.Parts()...))
 	var opened atomic.Int32
 	r := rounds(t, s, func(context.Context) (*forgeapi.Client, error) {
 		if opened.Add(1) <= 3 {
@@ -169,7 +169,7 @@ func TestARestartAsksNoSiteThatRefuses(t *testing.T) {
 		"with another save":        {times: 3, ago: time.Minute, saved: true, asked: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := keep.New(storetest.DB(t, keep.Part))
+			s := keep.New(storetest.DB(t, keep.Parts()...))
 			c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}, Binding: 7, Shared: true}
 			if err := s.SaveConnection(t.Context(), &c, 0); err != nil {
 				t.Fatal(err)
@@ -209,7 +209,7 @@ func TestARestartAsksNoSiteThatRefuses(t *testing.T) {
 // TestARestartKnowsWhenASiteWasRead looks at a connection while the first round after a
 // restart waits for its site.
 func TestARestartKnowsWhenASiteWasRead(t *testing.T) {
-	s := keep.New(storetest.DB(t, keep.Part))
+	s := keep.New(storetest.DB(t, keep.Parts()...))
 	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}, Binding: 7, Shared: true}
 	if err := s.SaveConnection(t.Context(), &c, 0); err != nil {
 		t.Fatal(err)
@@ -231,7 +231,7 @@ func TestARestartKnowsWhenASiteWasRead(t *testing.T) {
 // reading waits for the site.
 func TestTwoReadingsOfAConnectionNeverMeet(t *testing.T) {
 	f, _ := gitHub(t, "app")
-	s := keep.New(storetest.DB(t, keep.Part))
+	s := keep.New(storetest.DB(t, keep.Parts()...))
 	var opened atomic.Int32
 	first, second := make(chan struct{}), make(chan struct{})
 	rounds(t, s, func(context.Context) (*forgeapi.Client, error) {

@@ -37,7 +37,7 @@ func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
 			}).registry
 		},
 		Read: func(context.Context) ([]health.Condition, map[string][]string, error) {
-			return []health.Condition{{Code: "store_unavailable", ID: "accounts", Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}}, map[string][]string{"connection": {"home"}, "file": {"accounts"}}, nil
+			return []health.Condition{{Code: "store_unavailable", ID: "accounts", Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}}, map[string][]string{"connection": {"home"}, "store_file": {"accounts"}}, nil
 		},
 		Codes: status.Codes, NoRule: notAlerted,
 		Released: map[string]string{"ForgeScoutDown": "", "ForgeScoutProblem": "", "ForgeScoutWarning": "", "ForgeScoutReadingStalled": "", "ForgeScoutScanDegraded": "ForgeScoutProblem", "ForgeScoutScanStalled": "ForgeScoutReadingStalled"},

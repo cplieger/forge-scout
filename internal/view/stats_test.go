@@ -129,7 +129,7 @@ func TestADayEndsWithItsLastCount(t *testing.T) {
 // TestDaysBeforeASiteWasConnectedAreNotNone asks for thirty days of two sites, the
 // second of which has not been read yet.
 func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Parts()...)), Zone: utc}
 	connect := func(key, web string) *keep.Connection {
 		t.Helper()
 		c := &keep.Connection{Key: key, Kind: "github", Web: web, Owners: []string{"me"}, Shared: true}
@@ -230,7 +230,7 @@ func TestDaysBeforeASiteWasConnectedAreNotNone(t *testing.T) {
 // TestASiteThatIsAwayStillCounts asks for two days, on the second of which only one of
 // three sites was read. One is still connected.
 func TestASiteThatIsAwayStillCounts(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc, Caller: as(7)}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Parts()...)), Zone: utc, Caller: as(7)}
 	now := time.Now().UTC()
 	for i, key := range []string{"home", "away", "gone"} {
 		c := &keep.Connection{Key: key, Kind: "github", Web: "https://" + key + ".example", Owners: []string{"me"}, Shared: true}
@@ -289,7 +289,7 @@ func TestHowLongWorkflowsRun(t *testing.T) {
 // TestDaysThatAreNoLongerKeptAreNotNone keeps a week of an account that is counted for
 // long, and asks for a month.
 func TestDaysThatAreNoLongerKeptAreNotNone(t *testing.T) {
-	v := &View{Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc}
+	v := &View{Store: keep.New(storetest.DB(t, keep.Parts()...)), Zone: utc}
 	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	now := time.Now()
 	if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
@@ -360,7 +360,7 @@ func TestDaysThatAreNoLongerKeptAreNotNone(t *testing.T) {
 // TestWhatIsOpenByAge counts items around each border, and a finding of each kind.
 func TestWhatIsOpenByAge(t *testing.T) {
 	v := &View{
-		Store: keep.New(storetest.DB(t, keep.Part)), Zone: utc, Caller: as(7), LeavesOut: func(_ string, it *forge.Item) int { return it.Number / 99 },
+		Store: keep.New(storetest.DB(t, keep.Parts()...)), Zone: utc, Caller: as(7), LeavesOut: func(_ string, it *forge.Item) int { return it.Number / 99 },
 		Unread: func(string, *forge.Repo) bool { return false },
 	}
 	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
