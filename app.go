@@ -109,6 +109,8 @@ type app struct {
 	watch *status.Watch
 	// people are the accounts, or nil where their file does not open.
 	people *account.Service
+	// keyless is the path of the key file where it is missing.
+	keyless string
 	// names are those who have an account.
 	names   func(ctx context.Context) (map[int64]string, error)
 	closers []func(context.Context) error
@@ -220,7 +222,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	}
 	a.files = files
 	a.later(files.Close)
-	keys, err = openKeys(ctx, e.keyPath, files.New, p.logger)
+	keys, err = openKeys(ctx, e.keyPath, func(ctx context.Context) (int, error) { return sealedValues(ctx, files) }, p.logger)
 	if err != nil {
 		return nil, err
 	}
@@ -246,9 +248,12 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		p.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err, "detail", storecmd.Explain(program, b.Err))
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
 	}
-	if files.Accounts == nil {
-		c.API = refuse(c.Errors, httpwire.CodeAccountsUnavailable)
-	} else if c.API, err = a.api(ctx, c, files, keys.Sealer(), chosen, p.level); err != nil {
+	if keys.Sealer().KeyIDs().Current == "" {
+		a.keyless = e.keyPath
+		checks = append(checks, health.Check{Reason: "the key file is missing"})
+	}
+	err = a.serve(ctx, c, files, keys.Sealer(), chosen, p.level)
+	if err != nil {
 		return nil, err
 	}
 	a.admin(ctx, e.socket, p.logger)
@@ -268,27 +273,41 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	return a, nil
 }
 
-// openKeys opens the key file, and makes one where none is. Where the store is
-// older than that, somebody has lost the key: every token and every authenticator
-// app has to be given again, unless they put the old file back.
-func openKeys(ctx context.Context, path string, first bool, logger *slog.Logger) (*sealed.KeyFile, error) {
-	ctx, cancel := context.WithTimeout(ctx, keysWait)
+// openKeys opens the key file. Where none is, it makes one only while kept counts nothing
+// that is sealed: a new key would cost every token and every authenticator app, and the
+// disk with the old one may only be late. The key file it answers then holds no key.
+func openKeys(ctx context.Context, path string, kept func(context.Context) (int, error), logger *slog.Logger) (*sealed.KeyFile, error) {
+	wait, cancel := context.WithTimeout(ctx, keysWait)
 	defer cancel()
-	keys, err := sealed.OpenKeyFile(ctx, path, sealed.WithLogger(logger))
+	keys, err := sealed.OpenKeyFile(wait, path, sealed.WithLogger(logger))
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", envKeyPath, err)
 	}
 	if keys.Sealer().KeyIDs().Current != "" {
 		return keys, nil
 	}
-	if !first {
-		logger.Error("store.key.lost", "setting", envKeyPath.String(),
-			"detail", "the key file is gone and a new one is made: stop forge-scout and put the old one back, or connect every site and every authenticator app again")
+	if n, err := kept(ctx); err != nil || n > 0 {
+		logger.Error("store.key.missing", "setting", envKeyPath.String(), "path", path, "sealed", n, "error", err,
+			"detail", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made, and nobody can sign in until then")
+		return keys, nil
 	}
-	if err := keys.Create(ctx); err != nil {
+	if err := keys.Create(wait); err != nil {
 		return nil, errors.Join(fmt.Errorf("%s: %w", envKeyPath, err), keys.Close())
 	}
 	return keys, nil
+}
+
+// sealedValues counts what only the key file opens. A file that does not open may hold some.
+func sealedValues(ctx context.Context, files *store.Files) (int, error) {
+	if files.Own == nil || files.Accounts == nil {
+		return 0, errors.New("a file of the store does not open")
+	}
+	tokens, err := keep.Tokens(ctx, files.Own)
+	if err != nil {
+		return 0, err
+	}
+	codes, err := accounts.Codes(ctx, files.Accounts)
+	return tokens + codes, err
 }
 
 // transport opens the certificates and the list of trusted proxies.
@@ -310,6 +329,19 @@ func (a *app) transport(ctx context.Context, c *server.Config, e *env) (err erro
 	c.Trusted, _ = httpserver.NewTrustedProxies(ctx, nil, c.Logger)
 	a.later(func(context.Context) error { return c.Trusted.Close() })
 	return nil
+}
+
+// serve gives c the API, or a refusal while something is missing that it needs.
+func (a *app) serve(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (err error) {
+	switch {
+	case files.Accounts == nil:
+		c.API = refuse(c.Errors, httpwire.CodeAccountsUnavailable, unopened)
+	case a.keyless != "":
+		c.API = refuse(c.Errors, httpwire.CodeAccountsUnavailable, "the key file of forge-scout is missing: put it back and start forge-scout again")
+	default:
+		c.API, err = a.api(ctx, c, files, keys, chosen, level)
+	}
+	return err
 }
 
 // api builds the accounts and the API over the open files, and tells the ports
@@ -360,7 +392,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	// People sign in while the app's own file does not open.
 	mux := http.NewServeMux()
 	mux.Handle(wirespec.Prefix+"/auth/", api)
-	mux.Handle("/", refuse(c.Errors, httpwire.CodeStoreUnavailable))
+	mux.Handle("/", refuse(c.Errors, httpwire.CodeStoreUnavailable, unopened))
 	return mux, nil
 }
 
@@ -396,6 +428,9 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	}
 	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
 		level.Set(v.Slog())
+		if v.KeepsAll {
+			c.Logger.Warn("settings.history.unreadable", "detail", "the length of the history is stored in a form that this version does not take, so nothing of it is deleted: save it again in the settings")
+		}
 		own.KeepHistory(v.HistoryFor())
 		own.KeepActions(v.ActionsFor())
 		if failed := own.Limit(context.WithoutCancel(ctx), v.MaxBytes()); failed != nil {
@@ -457,7 +492,7 @@ func (a *app) runs(ctx context.Context, what string, run func(ctx context.Contex
 
 // facts are what a condition can come from. A file that cannot be read is one of them.
 func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts, error) {
-	f := &status.Facts{Files: map[string]sqlitestore.State{}, Certs: new(certs.Facts()), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
+	f := &status.Facts{Keyless: a.keyless, Files: map[string]sqlitestore.State{}, Certs: new(certs.Facts()), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
 	for _, b := range a.files.Broken() {
 		f.Closed = append(f.Closed, b.File)
 	}
@@ -630,9 +665,12 @@ func modules(c *forgeapi.Client) poll.Modules {
 	return m
 }
 
+// unopened is why a call is refused while its file is missing or damaged.
+const unopened = "a file of forge-scout does not open"
+
 // refuse answers every request with code.
-func refuse(errs httpserver.ErrorResponder, code errcode.Code) http.Handler {
+func refuse(errs httpserver.ErrorResponder, code errcode.Code, why string) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		errs(w, r, http.StatusServiceUnavailable, code, "a file of forge-scout does not open")
+		errs(w, r, http.StatusServiceUnavailable, code, why)
 	})
 }

@@ -1053,6 +1053,7 @@
           "connection_without_encryption",
           "connection_without_person",
           "store_unavailable",
+          "key_file_missing",
           "store_damaged",
           "store_saves_failing",
           "store_limit_reached",

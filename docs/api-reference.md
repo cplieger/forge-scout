@@ -5289,7 +5289,7 @@ Members of Condition
 
 ### Shape `ConditionCode`
 
-Type\: one of `"connection_refused"`, `"connection_token_lost"`, `"connection_unread"`, `"connection_stalled"`, `"connection_allowance_used"`, `"connection_partial"`, `"connection_without_encryption"`, `"connection_without_person"`, `"store_unavailable"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`
+Type\: one of `"connection_refused"`, `"connection_token_lost"`, `"connection_unread"`, `"connection_stalled"`, `"connection_allowance_used"`, `"connection_partial"`, `"connection_without_encryption"`, `"connection_without_person"`, `"store_unavailable"`, `"key_file_missing"`, `"store_damaged"`, `"store_saves_failing"`, `"store_limit_reached"`, `"store_limit_near"`, `"store_disk_low"`, `"store_log_long"`, `"backup_folder_gone"`, `"backup_failed"`, `"backup_late"`, `"backup_old_stay"`, `"tls_root_expiring"`, `"tls_reissue_failed"`, `"tls_leaf_file_unwritten"`, `"tls_candidate_root_invalid"`
 
 ### Shape `Counts`
 

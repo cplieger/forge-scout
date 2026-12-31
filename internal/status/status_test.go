@@ -69,6 +69,7 @@ func TestWhatIsWrong(t *testing.T) {
 		"a list that was cut":                {facts: reads(connections.StatePartial, ""), want: "connection_partial home ?"},
 		"a token that does not open":         {facts: conn(func(d *connections.Doc) { d.Token = connections.CredentialMissing }), want: "connection_token_lost home ?"},
 		"a site without encryption":          {facts: conn(func(d *connections.Doc) { d.WebURL = "http://git.lan" }), want: "connection_without_encryption home 08:00"},
+		"no key file":                        {facts: &status.Facts{Keyless: "/data/keys/forge-scout.key"}, want: "key_file_missing  ?"},
 		"a file that does not open":          {facts: &status.Facts{Closed: []string{"accounts"}}, want: "store_unavailable accounts ?"},
 		"a full file":                        {facts: file(sqlitestore.State{Bytes: 100, MaxBytes: 100}), want: "store_limit_reached accounts ?"},
 		"a file nearly full":                 {facts: file(sqlitestore.State{Bytes: 85, MaxBytes: 100}), want: "store_limit_near accounts ?"},

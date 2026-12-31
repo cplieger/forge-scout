@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"time"
 
@@ -158,6 +159,17 @@ func (s *Service) People(ctx context.Context) (map[int64]string, error) {
 		}
 		return err
 	})
+}
+
+// Codes counts the authenticator secrets in db, which only the key file opens.
+func Codes(ctx context.Context, db *sqlitestore.DB) (int, error) {
+	n := 0
+	err := accessdb.New(db).View(ctx, func(tx account.Tx) error {
+		all, err := tx.ListTOTP(ctx, 0, math.MaxInt32)
+		n = len(all)
+		return err
+	})
+	return n, err
 }
 
 // Audit writes one event of the sign-in into the log.

@@ -220,3 +220,30 @@ func TestOnlyWhatCountsIsReadAnew(t *testing.T) {
 		t.Errorf("the store may have %d bytes, want a GiB", n)
 	}
 }
+
+// TestAHistoryNobodyCanReadStays opens a store in which the length of the history is a word,
+// and one in which it is too short: neither deletes a day until somebody has saved it again.
+func TestAHistoryNobodyCanReadStays(t *testing.T) {
+	for name, body := range map[string]string{"a word": `{"runs_days":"always","actions_days":365}`, "none": `{"runs_days":0,"actions_days":365}`} {
+		t.Run(name, func(t *testing.T) {
+			s, err := New()
+			if err != nil {
+				t.Fatal(err)
+			}
+			db := storetest.DB(t, s.Part())
+			if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+				_, err := tx.ExecContext(ctx, "insert into settings_sections values('history', ?, 'made-up-tag-of-26-letters0', '', '', 'kim', 1, null)", body)
+				return err
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if err := s.Open(t.Context(), db, slog.New(slog.DiscardHandler), func(*Values, bool) {}); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = s.Close(t.Context()) }()
+			if v := s.Now(); !v.KeepsAll || v.HistoryFor() < 50*365*24*time.Hour || v.ActionsFor() < 50*365*24*time.Hour {
+				t.Errorf("the history reaches %v and %v back, want everything kept", v.HistoryFor(), v.ActionsFor())
+			}
+		})
+	}
+}

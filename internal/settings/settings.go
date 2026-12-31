@@ -214,6 +214,9 @@ type Values struct {
 	Reading Reading
 	// titles are those of LeftOut's rules, nil for a rule without one.
 	titles []*regexp.Regexp
+	// KeepsAll says that how long the history goes back is stored in a form this version
+	// does not take: until somebody has saved it again, nothing of it is deleted.
+	KeepsAll bool
 }
 
 // Settings are the sections in the app's own file.
@@ -403,6 +406,8 @@ func (s *Settings) read(ctx context.Context) error {
 			v.Zone = time.UTC // this version's list of zones does not have it
 		}
 		v.Reading, v.LeftOut, v.Log, v.Space, v.History = reading.Value, leftOut.Value, log.Value, space.Value, history.Value
+		least, _ := HistoryDays(0).Range()
+		v.KeepsAll = len(history.Invalid) > 0 || int64(min(v.History.Runs, v.History.Actions)) < least
 		return errors.Join(err1, err2, err3, err4, err5, err6)
 	})
 	if err != nil {
@@ -467,10 +472,17 @@ func needed(tables []settingsapi.Table) (groups [][]string) {
 func (v *Values) MaxBytes() int64 { return int64(v.Space.MaxMiB) << 20 }
 
 // HistoryFor is how long the statistics keep what they count.
-func (v *Values) HistoryFor() time.Duration { return time.Duration(v.History.Runs) * 24 * time.Hour }
+func (v *Values) HistoryFor() time.Duration { return v.days(v.History.Runs) }
 
 // ActionsFor is how long the log of what was done is kept.
-func (v *Values) ActionsFor() time.Duration { return time.Duration(v.History.Actions) * 24 * time.Hour }
+func (v *Values) ActionsFor() time.Duration { return v.days(v.History.Actions) }
+
+func (v *Values) days(n HistoryDays) time.Duration {
+	if v.KeepsAll {
+		n = 100 * 365
+	}
+	return time.Duration(n) * 24 * time.Hour
+}
 
 // Every is the time between two rounds.
 func (v *Values) Every() time.Duration { return time.Duration(v.Reading.EveryMinutes) * time.Minute }

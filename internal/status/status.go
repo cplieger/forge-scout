@@ -26,6 +26,8 @@ type Facts struct {
 	Files  map[string]sqlitestore.State
 	Certs  *httpserver.CertFacts
 	Closed []string
+	// Keyless is the path of the key file where it is missing.
+	Keyless string
 	// Connections are nil where they cannot be read.
 	Connections []connections.Doc
 	// Readings are when each has to have been read again.
@@ -149,6 +151,9 @@ func derive(f *Facts) conditions {
 	}
 	for _, name := range f.Closed {
 		cs.add(storeUnavailable, name, time.Time{})
+	}
+	if f.Keyless != "" {
+		cs.add(keyFileMissing, "", time.Time{}).SetText(factPath, health.Text(f.Keyless))
 	}
 	cs.files(f.Files)
 	if f.Certs != nil {

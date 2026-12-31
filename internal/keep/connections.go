@@ -355,6 +355,15 @@ func exec(ctx context.Context, tx *sqlitestore.Tx, query string, args ...any) er
 	return err
 }
 
+// Tokens counts the stored tokens in db, which only the key file opens.
+func Tokens(ctx context.Context, db *sqlitestore.DB) (int, error) {
+	n := 0
+	err := db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return tx.QueryRowContext(ctx, "select count(token) from connections").Scan(&n)
+	})
+	return n, err
+}
+
 // SaveToken puts token in the place of the stored one, where the connection
 // with key still has binding, and reports whether it did.
 func (s *Store) SaveToken(ctx context.Context, key string, binding int64, token string) (saved bool, _ error) {

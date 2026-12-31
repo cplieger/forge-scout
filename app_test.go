@@ -15,8 +15,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/access"
+	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/access/account"
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/settings"
+	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
@@ -331,14 +335,12 @@ func TestAStartThatIsRefused(t *testing.T) {
 	}
 }
 
-// TestALostKeyIsNoFirstStart takes the key file away, and puts it back.
-func TestALostKeyIsNoFirstStart(t *testing.T) {
+// TestAMissingKeyIsWaitedFor takes the key file away, as a disk that is late does, and puts
+// it back: nothing is lost by the start in between.
+func TestAMissingKeyIsWaitedFor(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
 	p := signedIn(t, local(data))
-	if _, found := p.logs.find("store.key.lost"); found {
-		t.Error("a first start says that the key is lost")
-	}
 	_, web := hub(t, "me", 1)
 	if a := p.connect(t, "home", web, token); a.status != http.StatusOK {
 		t.Fatalf("connect = %d %s", a.status, a.body)
@@ -346,21 +348,91 @@ func TestALostKeyIsNoFirstStart(t *testing.T) {
 	header := p.header
 	p.stop(t)
 	key := filepath.Join(data, "keys", "forge-scout.key")
-	for _, step := range []struct {
-		from, to, token string
-		lost            bool
-	}{{key, key + ".away", "missing", true}, {key + ".away", key, "set", false}} {
-		if err := os.Rename(step.from, step.to); err != nil {
-			t.Fatal(err)
+	if err := os.Rename(key, key+".away"); err != nil {
+		t.Fatal(err)
+	}
+	d := start(t, local(data))
+	if line, _ := d.logs.find("store.key.missing"); line["path"] != key || line["sealed"] != float64(1) {
+		t.Errorf("the log says %v, want the path and one secret", line)
+	}
+	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "the key file is missing") {
+		t.Errorf("/healthz = %d %s", a.status, a.body)
+	}
+	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_condition{code="key_file_missing",id=""} 1`) {
+		t.Error("/metrics does not tell of the key file")
+	}
+	if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", nil); a.status != http.StatusServiceUnavailable || a.code(t) != "accounts_unavailable" {
+		t.Errorf("the state of the sign-in = %d %s", a.status, a.body)
+	}
+	d.stop(t)
+	if _, err := os.Stat(key); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("a new key lies in the place of the old one: %v", err)
+	}
+	if err := os.Rename(key+".away", key); err != nil {
+		t.Fatal(err)
+	}
+	p = &person{daemon: start(t, local(data)), header: header}
+	if c := p.connection(t, "home"); c.Token != "set" {
+		t.Errorf("with the key back the token is %s", c.Token)
+	}
+}
+
+// TestAKeyIsMadeOnlyWhereNothingNeedsTheOldOne has somebody with an authenticator app and
+// somebody without one lose the key file. Neither has connected a site.
+func TestAKeyIsMadeOnlyWhereNothingNeedsTheOldOne(t *testing.T) {
+	t.Parallel()
+	for name, sealed := range map[string]int{"without an authenticator app": 0, "with one": 1} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			data := t.TempDir()
+			signedIn(t, local(data)).stop(t)
+			if sealed > 0 {
+				withAuthenticator(t, data)
+			}
+			key := filepath.Join(data, "keys", "forge-scout.key")
+			if err := os.Remove(key); err != nil {
+				t.Fatal(err)
+			}
+			d := start(t, local(data))
+			line, missed := d.logs.find("store.key.missing")
+			if missed != (sealed > 0) || missed && line["sealed"] != float64(sealed) {
+				t.Errorf("the log says %v, want the key missed for %d secrets", line, sealed)
+			}
+			if _, err := os.Stat(key); (err == nil) == missed {
+				t.Errorf("the key file then: %v", err)
+			}
+			want := http.StatusOK
+			if missed {
+				want = http.StatusServiceUnavailable
+			}
+			if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", nil); a.status != want {
+				t.Errorf("the state of the sign-in = %d %s, want %d", a.status, a.body, want)
+			}
+		})
+	}
+}
+
+// withAuthenticator gives the first person of the closed forge-scout over data the sealed
+// secret of an authenticator app.
+func withAuthenticator(t *testing.T, data string) {
+	t.Helper()
+	chosen, err := settings.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Parts: []sqlitestore.Part{chosen.Part()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = accessdb.New(files.Accounts).Update(t.Context(), func(tx account.Tx) error {
+		people, err := tx.ListUsers(t.Context())
+		if err != nil {
+			return err
 		}
-		p = &person{daemon: start(t, local(data)), header: header}
-		if _, found := p.logs.find("store.key.lost"); found != step.lost {
-			t.Errorf("with the key at %s the log says that it is lost: %v", filepath.Base(step.to), found)
-		}
-		if c := p.connection(t, "home"); c.Token != step.token {
-			t.Errorf("with the key at %s the token is %s, want %s", filepath.Base(step.to), c.Token, step.token)
-		}
-		p.stop(t)
+		return tx.SetTOTP(t.Context(), access.TOTP{UserID: people[0].ID, Sealed: "sealed", CreatedAt: time.Now()})
+	})
+	if err = errors.Join(err, files.Close(t.Context())); err != nil {
+		t.Fatal(err)
 	}
 }
 

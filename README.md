@@ -79,7 +79,7 @@ You set everything else in the app itself. An empty variable counts as unset.
 | `OPS_LISTEN_ADDR` | Address of the port for health and metrics | `:29241` |
 | `PLAIN_LISTEN_ADDR` | Address of the plain HTTP port | `:29242` |
 | `ALLOWED_HOSTS` | Names forge-scout answers to, separated by commas. Any other name gets `403`, and an IP address or `localhost` always works | _(unset)_ |
-| `DATA_DIR` | Folder for everything forge-scout keeps. It must exist | `/data` |
+| `DATA_DIR` | Folder for everything forge-scout keeps. It must exist, on a disk of the machine and not on NFS or SMB | `/data` |
 | `KEY_PATH` | File with the key that encrypts the tokens | `keys/forge-scout.key` in `DATA_DIR` |
 | `ADMIN_SOCKET` | Socket for the `admin` commands, in a folder of its own | `admin/admin.sock` in `DATA_DIR` |
 | `LOG_FORMAT` | Form of the log on standard error, `text` or `json` | `text` |
@@ -92,11 +92,14 @@ You set everything else in the app itself. An empty variable counts as unset.
 - A person's own account shows what it can read to that person alone, except for the owners they name for everybody. It never acts for anybody else.
 - The image has no shell, runs without root and works with a read-only root filesystem.
 
+[Security](docs/hardening.md) lists what each port answers and has the hardened compose settings.
+
 ## Troubleshooting
 
 - The container stops at once. `docker logs forge-scout` names the variable or the folder that is wrong. The usual cause is a `data` folder that belongs to another user than the container runs as.
 - The page answers `403` with `host_not_allowed`. Add the name in the address bar to `ALLOWED_HOSTS`.
 - The container is unhealthy. `docker exec forge-scout /forge-scout health` says why.
+- The key file is missing. Put it back, or mount the disk it is on, and start forge-scout again. It makes no new key while stored tokens need the old one.
 - Nobody can sign in. `docker exec forge-scout /forge-scout admin help` lists the commands that help.
 - The data does not open. `docker compose run --rm forge-scout store help` lists the commands that check it and bring a backup back.
 
@@ -109,6 +112,7 @@ forge-scout says what is wrong with itself in the app, at `GET /api/status`, in 
 - [Connecting your accounts](docs/connecting.md) is for whoever connects a site: the GitHub App, tokens and their permissions.
 - [Monitoring and alerts](docs/monitoring.md) is for whoever runs the server.
 - [API reference](docs/api-reference.md) is for whoever writes a script or an agent, with the same content as [OpenAPI](docs/openapi.json).
+- [Upgrading from version 3](docs/upgrading-to-v4.md) is for whoever ran forge-scout 3.
 
 ## Contributing
 
