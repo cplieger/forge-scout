@@ -41,11 +41,10 @@ func SessionCookie() string { return cookies.CookieName() }
 func CookieNames() []string { return cookies.Names() }
 
 // Each key the service needs is derived from the app's one key file for one use.
-// A rotation of that file resets every count of wrong sign-ins, makes every
-// browser a new one, and asks for each authenticator app anew.
+// A rotation of that file resets every count of wrong sign-ins, and asks for each
+// authenticator app anew.
 const (
 	labelFailures sealed.Label = "forge-scout/internal/accounts/failures"
-	labelDevices  sealed.Label = "forge-scout/internal/accounts/devices"
 	labelTOTP     sealed.Label = "forge-scout/internal/accounts/totp"
 )
 
@@ -100,7 +99,7 @@ func New(ctx context.Context, c *Config) (*Service, error) {
 		return nil, wrong(err)
 	}
 	limits := ratelimit.DefaultConfig()
-	limits.Devices, limits.Logger = keys.devices, c.Logger
+	limits.Logger = c.Logger
 	if s.limiter, err = ratelimit.New(ctx, limits); err != nil {
 		return nil, wrong(err)
 	}
@@ -116,7 +115,7 @@ func New(ctx context.Context, c *Config) (*Service, error) {
 		Store: store, Policy: account.RightsPolicy{}, Rights: Rights(),
 		Authenticator: authn, Hasher: hasher, Limiter: s.limiter,
 		TOTP:       account.TOTPConfig{Sealer: keys.codes, Issuer: appName},
-		Rules:      func() account.Rules { return rules },
+		Rules:      func(context.Context, account.Tx) (account.Rules, error) { return rules, nil },
 		Logger:     c.Logger,
 		FailureKey: keys.failures,
 	})
@@ -141,8 +140,8 @@ func (noCodes) SetTOTP(context.Context, access.TOTP) error {
 }
 
 type derived struct {
-	devices, codes *access.Sealer
-	failures       []byte
+	codes    *access.Sealer
+	failures []byte
 }
 
 func sealer(from *sealed.Sealer, label sealed.Label) (*access.Sealer, error) {
@@ -154,9 +153,6 @@ func sealer(from *sealed.Sealer, label sealed.Label) (*access.Sealer, error) {
 }
 
 func deriveKeys(from *sealed.Sealer) (d derived, err error) {
-	if d.devices, err = sealer(from, labelDevices); err != nil {
-		return d, err
-	}
 	if d.codes, err = sealer(from, labelTOTP); err != nil {
 		return d, err
 	}

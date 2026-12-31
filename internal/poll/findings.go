@@ -43,7 +43,7 @@ func (c *Connection) ReadFindings(ctx context.Context, told *Told) error {
 	}
 	repos, err := c.Store.Repositories(ctx, c.ID)
 	if err == nil {
-		err = forgetFindings(ctx, c.Store, c.Site, c.ID, repos, c.NoFindings) // a fork can be new
+		err = forgetFindings(ctx, c.Store, c.Site, c.ID, repos, c.NoFindings, c.Findings.Kinds(c.Reader.Client())) // a fork can be new
 	}
 	if err != nil {
 		return err
@@ -169,14 +169,15 @@ func (c *Connection) findingsAsks(repos []forge.Repo, reads map[string]keep.Read
 
 // forgetFindings forgets what connection has read of the findings in those of repos that are
 // left out, and of those that skip names, of a kind in one of them, which nobody wants to know of, and has those read again that it names no
-// more.
-func forgetFindings(ctx context.Context, s *keep.Store, site, connection int64, repos []forge.Repo, skip func(*forge.Repo, forge.FindingKind) bool) error {
+// more. has are the kinds that the site has, for those that were never read: one that it lacks would
+// be waited for in vain.
+func forgetFindings(ctx context.Context, s *keep.Store, site, connection int64, repos []forge.Repo, skip func(*forge.Repo, forge.FindingKind) bool, has []forge.FindingKind) error {
 	reads, err := s.Reads(ctx, connection)
 	for i := range repos {
 		for _, kind := range forge.FindingKinds {
-			r := reads[keep.FindingsOf(kind, repos[i].Ref)]
+			r, read := reads[keep.FindingsOf(kind, repos[i].Ref)]
 			switch skips := repos[i].LeftOut || skip != nil && skip(&repos[i], kind); {
-			case skips == (r.Cut == keep.LeftOut):
+			case skips == (r.Cut == keep.LeftOut), !read && !slices.Contains(has, kind):
 			case skips:
 				err = errors.Join(err, s.ForgetFindings(ctx, site, connection, &repos[i], kind))
 			default:

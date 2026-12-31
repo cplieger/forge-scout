@@ -47,9 +47,9 @@ func (s *Store) People(ctx context.Context) (all []int64, err error) {
 		}, `select distinct person from connections where person is not null`); err != nil {
 			return err
 		}
-		muted, err := needsapi.MutedEntries(ctx, tx)
-		for i := range muted {
-			if person, failed := strconv.ParseInt(muted[i].Person, 10, 64); failed == nil {
+		seen, err := needsapi.Persons(ctx, tx) // who has looked at what waits, or muted some of it
+		for _, name := range seen {
+			if person, failed := strconv.ParseInt(name, 10, 64); failed == nil {
 				all = append(all, person)
 			}
 		}

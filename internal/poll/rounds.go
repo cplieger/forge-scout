@@ -308,7 +308,7 @@ func (r *Rounds) Rejudge(ctx context.Context) {
 	err = errors.Join(chosen, err)
 	for i := range all {
 		repos, failed := r.c.Store.Repositories(ctx, all[i].ID)
-		err = errors.Join(err, failed, forgetFindings(ctx, r.c.Store, all[i].Site, all[i].ID, repos, findingsAt(all[i].Web, choices.NoFindings)))
+		err = errors.Join(err, failed, forgetFindings(ctx, r.c.Store, all[i].Site, all[i].ID, repos, findingsAt(all[i].Web, choices.NoFindings), nil))
 	}
 	done := map[int64]bool{}
 	for i := range all {

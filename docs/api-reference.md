@@ -338,6 +338,7 @@ Version\: `1.0`
   - [Shape `Saved`](#shape-saved)
   - [Shape `SecretState`](#shape-secretstate)
   - [Shape `SectionEffect`](#shape-sectioneffect)
+  - [Shape `SectionLoss`](#shape-sectionloss)
   - [Shape `SectionState`](#shape-sectionstate)
   - [Shape `Sections`](#shape-sections)
   - [Shape `SeriesFrame`](#shape-seriesframe)
@@ -7481,6 +7482,18 @@ Members of SectionEffect
 | `effect` | [`Effect`](#shape-effect) | yes | |
 | `fields` | array of string or null | yes | |
 
+### Shape `SectionLoss`
+
+An answer may carry members not listed here; a client ignores them.
+
+Members of SectionLoss
+
+| Member | Type | Required | Constraints |
+| --- | --- | --- | --- |
+| `count` | integer | yes | `-2147483648` to `2147483647` |
+| `field` | string | yes | |
+| `oldest_at` | string | no | at most `35` characters; pattern `"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z\|[+-][0-9]{2}:[0-9]{2})$"`; format `"date-time"` |
+
 ### Shape `SectionState`
 
 An answer may carry members not listed here; a client ignores them.
@@ -7489,6 +7502,7 @@ Members of SectionState
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
+| `deletes` | array of [`SectionLoss`](#shape-sectionloss) | no | |
 | `effects` | array of [`SectionEffect`](#shape-sectioneffect) or null | yes | |
 | `invalid` | boolean | yes | |
 | `name` | string | yes | |

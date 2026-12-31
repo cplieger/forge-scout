@@ -369,3 +369,27 @@ func TestAForksFindingsGoWithTheWishForThem(t *testing.T) {
 		}
 	}
 }
+
+// TestAKindTheSiteLacksIsNotAwaited leaves a repository out by a rule, and takes the rule
+// back, at a site that has findings in code alone. No list may stay that nobody will read.
+func TestAKindTheSiteLacksIsNotAwaited(t *testing.T) {
+	_, c, _, round := ledger(t)
+	round()
+	for _, out := range []bool{true, false, false} {
+		c.Unread = func(*forge.Repo) bool { return out }
+		round()
+	}
+	reads, err := c.Store.Reads(t.Context(), c.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repos, err := c.Store.Repositories(t.Context(), c.ID)
+	if err != nil || len(repos) == 0 {
+		t.Fatal(repos, err)
+	}
+	for _, kind := range forge.FindingKinds {
+		if r, is := reads[keep.FindingsOf(kind, repos[0].Ref)]; is && r.FirstWhole.IsZero() {
+			t.Errorf("the findings in %s wait to be read for good: %+v", kind, r)
+		}
+	}
+}

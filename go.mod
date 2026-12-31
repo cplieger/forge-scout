@@ -3,9 +3,9 @@ module github.com/cplieger/forge-scout
 go 1.27.5
 
 require (
-	github.com/cplieger/access v1.0.0-dev.78
-	github.com/cplieger/access/accessdb v1.0.0-dev.2
-	github.com/cplieger/access/accesswire v1.0.0-dev.7
+	github.com/cplieger/access v1.0.0-dev.96
+	github.com/cplieger/access/accessdb v1.0.0-dev.3
+	github.com/cplieger/access/accesswire v1.0.0-dev.8
 	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.15
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.136
 	github.com/cplieger/go/apptest v1.0.0-dev.32
@@ -18,7 +18,7 @@ require (
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.8
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
 	github.com/cplieger/go/sqlitestore v1.0.0-dev.38
-	github.com/cplieger/go/storewire v1.0.0-dev.27
+	github.com/cplieger/go/storewire v1.0.0-dev.30
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.109
 	golang.org/x/mod v0.44.0

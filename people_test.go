@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"fmt"
 	"io"
 	"maps"
 	"net/http"
@@ -315,7 +314,7 @@ func leaves(t *testing.T, ann, eve *person, s *site, bens string) {
 	}
 	for _, u := range users {
 		if u.Username == "ben@example.org" {
-			if a := ann.do(t, http.MethodDelete, fmt.Sprintf("/auth/users/%d", u.ID), nil, nil); a.status != http.StatusNoContent {
+			if a := ann.do(t, http.MethodPost, "/auth/users/delete", m{"users": []int64{u.ID}}, nil); a.status != http.StatusOK {
 				t.Fatalf("ben goes = %d %s", a.status, a.body)
 			}
 		}

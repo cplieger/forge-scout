@@ -341,7 +341,8 @@ func TestTheStoreCommand(t *testing.T) {
 	}
 }
 
-// dayLater has the last save that shortens something be longer ago than a day.
+// dayLater has the last save that shortens something be longer ago than a day, and than the
+// one more that the first start after it gives.
 func dayLater(t *testing.T, vars map[string]string) {
 	t.Helper()
 	p, _, _ := newProc(vars)
@@ -350,7 +351,7 @@ func dayLater(t *testing.T, vars map[string]string) {
 		t.Fatal(err)
 	}
 	err = a.own.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-		_, err := tx.ExecContext(ctx, "update settingsapi_shorter set saved_at = saved_at - 90000000")
+		_, err := tx.ExecContext(ctx, "update settingsapi_shorter set saved_at = saved_at - 180000000, again_at = saved_at - 90000000")
 		return err
 	})
 	ctx, stop := context.WithCancel(t.Context())
