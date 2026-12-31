@@ -2636,3 +2636,27 @@ func TestDashboard_shows_every_read_cache_count_beside_the_request_cost(t *testi
 		}
 	}
 }
+
+// Loki 3 sorts the names of a grouping in place while it sends the same query to its other
+// nodes, and a swap in that moment can end the whole process
+// (https://github.com/grafana/loki/issues/23376). Sorted names are never swapped.
+// $split adds forge, so it stands behind day, which a line need not have.
+func TestDashboard_groupings_name_their_labels_in_order(t *testing.T) {
+	groupingRe := regexp.MustCompile(`\b(?:by|without)\s*\(([^)]*)\)`)
+	for path, least := range map[string]int{dashboardPath: 100, "../../alerts/logql.yaml": 1} {
+		raw, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := groupingRe.FindAllStringSubmatch(string(raw), -1)
+		if len(found) < least {
+			t.Errorf("%s has %d groupings, want %d or more", path, len(found), least)
+		}
+		for _, m := range found {
+			names := strings.Split(strings.ReplaceAll(strings.ReplaceAll(m[1], "$split", ",forge"), " ", ""), ",")
+			if !slices.IsSorted(names) {
+				t.Errorf("%s: %s names its labels unsorted", path, m[0])
+			}
+		}
+	}
+}
