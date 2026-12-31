@@ -110,3 +110,50 @@ func outside(t *testing.T, name string) (certificate, key string) {
 	}
 	return certificate, key
 }
+
+// TestAProxyIsNoVisitor has everybody come through one proxy, which an owner trusts. A stranger
+// who types wrong passwords is held up alone, and the plain port takes a sign-in that the proxy
+// was sent over HTTPS.
+func TestAProxyIsNoVisitor(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	through := func(from string) http.Header {
+		h := page.Clone()
+		h.Set("X-Forwarded-Proto", "https")
+		h.Set("X-Forwarded-For", from)
+		return h
+	}
+	var at struct {
+		Value m
+		Tag   string
+	}
+	p.do(t, http.MethodGet, "/signin/reach", nil, &at)
+	at.Value["trusted_proxies"] = []string{"127.0.0.1"}
+	if a := p.do(t, http.MethodPut, "/signin/reach", m{"value": at.Value}, nil, "If-Match", `"`+at.Tag+`"`, "X-Forwarded-Proto", "https", "X-Forwarded-For", "192.168.1.5"); a.status != http.StatusOK {
+		t.Fatalf("the proxy = %d %s", a.status, a.body)
+	}
+	signs := func(base, from, body string) *answer {
+		t.Helper()
+		return p.call(t, http.MethodPost, base+"/api/auth/login/password", body, through(from))
+	}
+	const wrong = `{"username":"kim@example.org","password":"not the right passphrase"}`
+	held := false
+	for range 50 {
+		if held = signs("https://"+p.https, "198.51.100.7", wrong).status == http.StatusTooManyRequests; held {
+			break
+		}
+	}
+	if !held {
+		t.Error("nobody stops a stranger who types wrong passwords")
+	}
+	for _, base := range []string{"https://" + p.https, "http://" + p.daemon.plain} {
+		if a := signs(base, "192.168.1.5", signIn); a.status != http.StatusOK || a.header["Set-Cookie"] == nil {
+			t.Errorf("the owner behind the same proxy, by %s = %d %s", base, a.status, a.body)
+		}
+	}
+	h := through("192.168.1.5")
+	h.Set("X-Forwarded-Proto", "http")
+	if a := p.call(t, http.MethodPost, "http://"+p.daemon.plain+"/api/auth/login/password", signIn, h); a.status == http.StatusOK {
+		t.Errorf("a sign-in that came to the proxy in the clear = %d", a.status)
+	}
+}

@@ -670,6 +670,9 @@ func TestConnectionsInAFileOfSettings(t *testing.T) {
 	}
 	bring := func(p *person, body string) *answer {
 		t.Helper()
+		if a := p.do(t, http.MethodPost, "/settings/import/check", json.RawMessage(body), nil); a.status != http.StatusOK {
+			t.Errorf("the check of a file = %d %s", a.status, a.body)
+		}
 		return p.do(t, http.MethodPost, "/settings/import", json.RawMessage(body), nil)
 	}
 	if a := bring(q, file.body); a.status != http.StatusOK {

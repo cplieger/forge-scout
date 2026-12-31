@@ -14,6 +14,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessadmin"
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/access/accesswire/signin"
@@ -291,6 +292,23 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	return a, nil
 }
 
+// client is where a request comes from, by the proxies that an owner trusts: the sign-in counts
+// its wrong passwords by it.
+func (a *app) client(r *http.Request) access.ClientAddr {
+	by := httpserver.ResolveClient(r, a.ports.TrustedProxies().Live()...)
+	c := access.ClientAddr{Peer: by.Peer, Secure: r.TLS != nil}
+	switch {
+	case by.Forwarded:
+		c.Forwarded, c.Secure = by.IP, by.ForwardedHTTPS
+	case by.PeerTrusted && by.ForwardingSeen:
+		c.Secure = by.ForwardedHTTPS
+	case by.PeerTrusted: // a neighbour of the proxy, which calls for itself
+	case !by.UntrustedForwarding && !by.ForwardingSeen:
+		c.Direct = true
+	}
+	return c
+}
+
 // rename has the ports go by other names soon. It can run inside a save, so it waits for nothing.
 func (a *app) rename() {
 	select {
@@ -436,7 +454,7 @@ func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Set
 	if a.keyless != "" {
 		passing = sealed.NewEphemeral()
 	}
-	accts, err := accounts.New(ctx, &accounts.Config{DB: a.files.Accounts, Keys: passing, Keyless: a.keyless != "", SignIn: a.signIn, Logger: a.logger})
+	accts, err := accounts.New(ctx, &accounts.Config{DB: a.files.Accounts, Keys: passing, Keyless: a.keyless != "", SignIn: a.signIn, Client: a.client, Logger: a.logger})
 	if err != nil { // the outage page and the commands of the store help then
 		a.files.Unreadable(err)
 		return refuse(a.site.Errors, httpwire.CodeAccountsUnavailable, unopened), nil
@@ -604,7 +622,11 @@ func (a *app) facts(ctx context.Context) (*status.Facts, error) {
 		f.Closed = append(f.Closed, b.File)
 	}
 	unread := a.read(ctx, f)
-	if a.sites != nil {
+	switch {
+	case a.sites == nil:
+	case unread[store.Accounts] != nil: // which say whose the connections are
+		f.Unasked = append(f.Unasked, status.OfConnections()...)
+	default:
 		err := a.settle(ctx)
 		if err != nil {
 			unread[store.Own] = errors.Join(unread[store.Own], err)
@@ -642,6 +664,7 @@ func (a *app) read(ctx context.Context, f *status.Facts) map[string]error {
 		if err != nil {
 			f.Unasked = append(f.Unasked, settings.Codes().Names()...)
 		}
+		unread[store.Own] = errors.Join(unread[store.Own], err)
 	}
 	if a.people != nil {
 		invalid, err := a.signIn.Conditions(ctx)
@@ -649,7 +672,7 @@ func (a *app) read(ctx context.Context, f *status.Facts) map[string]error {
 		if err != nil {
 			f.Unasked = append(f.Unasked, settings.Invalid)
 		}
-		unread[store.Own] = errors.Join(unread[store.Own], err)
+		unread[store.Accounts] = errors.Join(unread[store.Accounts], err)
 	}
 	return unread
 }

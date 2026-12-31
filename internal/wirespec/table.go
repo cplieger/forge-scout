@@ -3,6 +3,8 @@
 package wirespec
 
 import (
+	"slices"
+
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/accounts"
@@ -48,7 +50,7 @@ func Table(auth *httpwire.Adapter, calls ...*httpwire.Adapter) *httpwire.Table {
 		t.Schemes = append(t.Schemes, accesswire.SetupScheme())
 	}
 	for _, a := range append([]*httpwire.Adapter{&description}, calls...) {
-		t.Adapters = append(t.Adapters, httpwire.AdapterUse{Adapter: a, Mount: rows(a)})
+		t.Adapters = append(t.Adapters, httpwire.AdapterUse{Adapter: a, Mount: rows(a), Skip: left(a)})
 	}
 	if auth != nil {
 		t.Adapters = append(t.Adapters, httpwire.AdapterUse{Adapter: auth, Mount: rows(auth), Admits: true})
@@ -56,11 +58,23 @@ func Table(auth *httpwire.Adapter, calls ...*httpwire.Adapter) *httpwire.Table {
 	return t
 }
 
-// rows names all of a's calls.
+// needless is a call that has nothing to say: a file changes nothing of the sign-in.
+const needless = "signin.import.check"
+
+// rows names all of a's calls but needless.
 func rows(a *httpwire.Adapter) []string {
-	names := make([]string, len(a.Endpoints))
+	names := make([]string, 0, len(a.Endpoints))
 	for i := range a.Endpoints {
-		names[i] = a.Endpoints[i].Name
+		if name := a.Endpoints[i].Name; name != needless {
+			names = append(names, name)
+		}
 	}
 	return names
+}
+
+func left(a *httpwire.Adapter) []string {
+	if slices.ContainsFunc(a.Endpoints, func(e httpwire.Endpoint) bool { return e.Name == needless }) {
+		return []string{needless}
+	}
+	return nil
 }

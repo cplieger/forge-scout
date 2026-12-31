@@ -304,14 +304,16 @@ func TestAFileThatCannotBeReadIsNamed(t *testing.T) {
 	if kept := a.own.History(); kept != 90*24*time.Hour {
 		t.Errorf("the statistics are kept for %v, want the 90 days of the settings", kept)
 	}
-	undo := storetest.FailReads(t, a.files.Own, errors.New("the disk is gone"))
-	all, things, err := a.watch.All(t.Context())
-	if err != nil || len(all) != 1 || all[0].Code != "store_unavailable" || all[0].ID != "forge-scout" || len(things["store_file"]) != 2 {
-		t.Errorf("what is wrong = %+v, %v, %v", all, things, err)
-	}
-	undo()
-	if all, _, err := a.watch.All(t.Context()); err != nil || len(all) != 0 {
-		t.Errorf("afterwards %+v, %v", all, err)
+	for name, db := range a.stores() {
+		undo := storetest.FailReads(t, db, errors.New("the disk is gone"))
+		all, things, err := a.watch.All(t.Context())
+		if err != nil || len(all) != 1 || all[0].Code != "store_unavailable" || all[0].ID != name || len(things["store_file"]) != 2 {
+			t.Errorf("without %s what is wrong = %+v, %v, %v", name, all, things, err)
+		}
+		undo()
+		if all, _, err := a.watch.All(t.Context()); err != nil || len(all) != 0 {
+			t.Errorf("afterwards %+v, %v", all, err)
+		}
 	}
 	stop()
 	if err := <-ended; err != nil {

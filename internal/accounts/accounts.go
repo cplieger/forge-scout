@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
 	"time"
 
 	"github.com/cplieger/access"
@@ -55,6 +56,8 @@ type Config struct {
 	Keyless bool
 	// SignIn is what [SignIn] built, whose part DB has too.
 	SignIn *signin.Set
+	// Client says where a request comes from, and whether its visitor came over HTTPS.
+	Client func(*http.Request) access.ClientAddr
 	Logger *slog.Logger
 }
 
@@ -163,7 +166,7 @@ func New(ctx context.Context, c *Config) (_ *Service, err error) {
 	store := accessdb.New(c.DB)
 	s.store = store
 	authn, err := access.New(account.AuthStore(store), access.Config{
-		Cookie: cookies, TimeoutSource: c.SignIn.Timeouts, ActivityThrottle: time.Minute, Logger: c.Logger,
+		Cookie: cookies, TimeoutSource: c.SignIn.Timeouts, ClientAddr: c.Client, ActivityThrottle: time.Minute, Logger: c.Logger,
 	})
 	if err != nil {
 		return nil, wrong(err)

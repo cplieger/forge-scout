@@ -30,6 +30,16 @@ No label names a repository, a person or a token. The label `connection` and, fo
 | `forge_scout_site_requests_saved_total` | counter | `connection` | Unchanged answers that the site did not count, as GitHub does |
 | `forge_scout_http_requests_total` | counter | `method`, `route`, `code`, `refusal` | Requests to the app, with why one was refused before it reached a call |
 | `forge_scout_http_request_duration_seconds` | histogram | none | How long they took |
+| `forge_scout_store_file_bytes` | gauge | `file` | The size of a file of the store with its log |
+| `forge_scout_store_unused_bytes` | gauge | `file` | The room of deleted rows inside the file, which new rows use again |
+| `forge_scout_store_max_bytes` | gauge | `file` | The limit of the file from the settings. A file without one has no series |
+| `forge_scout_store_log_bytes` | gauge | `file` | The size of the log beside the file |
+| `forge_scout_store_disk_free_bytes` | gauge | none | The room left on the disk of the store |
+| `forge_scout_store_saves_total` | counter | `file`, `result` | Saves by how they ended: `saved`, `failed` for one that the disk refused, `refused` for one that forge-scout refused |
+| `forge_scout_backup_last_success_timestamp_seconds` | gauge | `file` | When the last good backup was made, 0 before any |
+| `forge_scout_backup_failures_total` | counter | `file` | Tries to make a backup that failed |
+| `forge_scout_backup_deadline_timestamp_seconds` | gauge | none | By when the next nightly backup has to have ended, 0 while there are none |
+| `forge_scout_backup_enabled` | gauge | none | 1 while nightly backups are on |
 | `forge_scout_build_info` | gauge | `version` | 1, with the running version |
 
 The page also carries the Go runtime and process families (`go_*`, `process_*`) under the names of Go's official Prometheus client, so stock Go dashboards work.
