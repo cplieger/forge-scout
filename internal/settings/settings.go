@@ -31,19 +31,6 @@ import (
 	"github.com/cplieger/go/storewire/settingsapi"
 )
 
-// TimeZone is a time zone by its IANA name, such as Europe/Paris.
-type TimeZone string
-
-// Bytes bounds a TimeZone.
-func (TimeZone) Bytes() (lo, hi int) { return 1, 64 }
-
-// General is what every part of forge-scout goes by.
-type General struct {
-	// TimeZone is where a day begins at midnight: for the statistics, and for the hour of
-	// the nightly backup. The log is in UTC.
-	TimeZone TimeZone `json:"time_zone"`
-}
-
 // Minutes is a time between two rounds.
 type Minutes int
 
@@ -203,9 +190,21 @@ type History struct {
 	Actions HistoryDays `json:"actions_days"`
 }
 
+// shorter are the fields by which now keeps less than was, so that days are deleted.
+func shorter(was, now History) (fields []string) {
+	if now.Runs < was.Runs {
+		fields = append(fields, "runs_days")
+	}
+	if now.Actions < was.Actions {
+		fields = append(fields, "actions_days")
+	}
+	return fields
+}
+
 // Values are all settings of one moment.
 type Values struct {
-	// Zone is General's.
+	// Zone is where a day begins at midnight: for the statistics, and for the hour of the
+	// nightly backup. The log is in UTC.
 	Zone    *time.Location
 	Space   Space
 	History History
@@ -222,7 +221,7 @@ type Values struct {
 // Settings are the sections in the app's own file.
 type Settings struct {
 	all     *settings.Settings
-	general *settings.Section[General]
+	general *settings.Section[settingsapi.GeneralSettings]
 	reading *settings.Section[Reading]
 	leftOut *settings.Section[LeftOut]
 	log     *settings.Section[Log]
@@ -241,7 +240,7 @@ type Settings struct {
 // New describes the sections.
 func New() (*Settings, error) {
 	s := &Settings{
-		general: &settings.Section[General]{Name: "general", Default: func() General { return General{TimeZone: "UTC"} }, Check: checkGeneral},
+		general: settingsapi.General(),
 		reading: &settings.Section[Reading]{Name: "reading", Default: func() Reading {
 			return Reading{EveryMinutes: 2, IdleDays: 30, PrivateFindings: true, Robots: Texts{}, Branches: Branches{}}
 		}, Check: checkReading},
@@ -267,20 +266,6 @@ func (s *Settings) Backups() *settings.Section[backupapi.Settings] { return s.ba
 // oneLine reports a text of one line without space around it.
 func oneLine(t Text) bool {
 	return strings.TrimSpace(string(t)) == string(t) && utf8.ValidString(string(t)) && !strings.ContainsFunc(string(t), textsafe.IsUnsafeSingleLine)
-}
-
-func checkGeneral(f settings.Findings, v General) {
-	if _, err := zone(v.TimeZone); err != nil {
-		f.Refuse("time_zone", errcode.FieldMalformed, "time_zone")
-	}
-}
-
-// zone is the place called name. The container's own is none that a person has chosen.
-func zone(name TimeZone) (*time.Location, error) {
-	if name == "Local" {
-		return nil, errors.New("settings: Local is no time zone")
-	}
-	return time.LoadLocation(string(name))
 }
 
 func checkReading(f settings.Findings, v Reading) {
@@ -402,8 +387,8 @@ func (s *Settings) read(ctx context.Context) error {
 		history, err5 := s.history.Get(ctx, tx)
 		general, err6 := s.general.Get(ctx, tx)
 		var unknown error
-		if v.Zone, unknown = zone(general.Value.TimeZone); unknown != nil {
-			v.Zone = time.UTC // this version's list of zones does not have it
+		if v.Zone, unknown = general.Value.TimeZone.Location(); unknown != nil {
+			v.Zone = time.Local // this version's list of zones does not have it
 		}
 		v.Reading, v.LeftOut, v.Log, v.Space, v.History = reading.Value, leftOut.Value, log.Value, space.Value, history.Value
 		least, _ := HistoryDays(0).Range()
@@ -421,12 +406,12 @@ func (s *Settings) read(ctx context.Context) error {
 	return nil
 }
 
-// Place is the time zone of now, UTC while the settings are not open.
+// Place is the time zone of now, the container's while the settings are not open.
 func (s *Settings) Place() *time.Location {
 	if v := s.now.Load(); v != nil {
 		return v.Zone
 	}
-	return time.UTC
+	return time.Local
 }
 
 // Now are the settings in force.
@@ -441,11 +426,13 @@ func (s *Settings) Calls(who func(ctx context.Context) string, may func(ctx cont
 		Name: "settings", Settings: s.all, File: func() (*sqlitestore.DB, error) { return s.db, nil }, Read: right, Save: right, Who: who, May: may, Landed: landed,
 		Tables: tables, Needs: needed(tables),
 		Rows: []settingsapi.Row{
-			&settingsapi.Section[General, settingsapi.NoSecrets]{Section: s.general, Title: "General"},
+			&settingsapi.Section[settingsapi.GeneralSettings, settingsapi.NoSecrets]{Section: s.general, Title: "General"},
 			&settingsapi.Section[Reading, settingsapi.NoSecrets]{Section: s.reading, Title: "Reading"},
 			&settingsapi.Section[LeftOut, settingsapi.NoSecrets]{Section: s.leftOut, Title: "Left out"},
 			&settingsapi.Section[Space, settingsapi.NoSecrets]{Section: s.space, Title: "Size of the store"},
-			&settingsapi.Section[History, settingsapi.NoSecrets]{Section: s.history, Title: "History"},
+			&settingsapi.Section[History, settingsapi.NoSecrets]{
+				Section: s.history, Title: "History", Removes: shorter, RemoveRight: access.RightSettings, RemoveAction: "shorten_history", RemoveByKey: true,
+			},
 			backups.Row(),
 			&settingsapi.Section[Log, settingsapi.NoSecrets]{Section: s.log, Title: "Log"},
 		},

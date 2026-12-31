@@ -13,6 +13,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/settings"
 	"github.com/cplieger/go/sqlitestore/storetest"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 func rules(r ...Rule) *Values {
@@ -245,5 +246,61 @@ func TestAHistoryNobodyCanReadStays(t *testing.T) {
 				t.Errorf("the history reaches %v and %v back, want everything kept", v.HistoryFor(), v.ActionsFor())
 			}
 		})
+	}
+}
+
+// TestADayBeginsWhereItIsSet reads the time zone before anybody has chosen one, chooses one,
+// and has one stored that this version does not know.
+func TestADayBeginsWhereItIsSet(t *testing.T) {
+	s, err := New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	db, heard := storetest.DB(t, s.Part()), make(chan bool, 8)
+	if err := s.Open(t.Context(), db, slog.New(slog.DiscardHandler), func(*Values, bool) { heard <- true }); err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = s.Close(t.Context()) }()
+	<-heard
+	if got := s.Place(); got != time.Local {
+		t.Errorf("a day begins in %v, want the container's own zone", got)
+	}
+	for _, tc := range []struct {
+		name settingsapi.TimeZone
+		want string
+	}{{"Asia/Tokyo", "Asia/Tokyo"}, {"Nowhere/AtAll", time.Local.String()}} {
+		if err := db.Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			_, err := tx.ExecContext(ctx, "delete from settings_sections where name = 'general'")
+			if err == nil {
+				_, err = tx.ExecContext(ctx, "insert into settings_sections values('general', ?, 'made-up-tag-of-26-letters0', '', '', 'kim', 1, null)", `{"time_zone":"`+string(tc.name)+`"}`)
+			}
+			if err == nil {
+				_, err = tx.Changed(ctx, "settings.general")
+			}
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		<-heard
+		if got := s.Place().String(); got != tc.want {
+			t.Errorf("with %s a day begins in %s, want %s", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestAShorterHistoryDeletes(t *testing.T) {
+	was := History{Runs: 90, Actions: 90}
+	for name, tc := range map[string]struct {
+		now  History
+		want []string
+	}{
+		"the same":     {now: was},
+		"longer":       {now: History{Runs: 91, Actions: 365}},
+		"fewer runs":   {now: History{Runs: 89, Actions: 365}, want: []string{"runs_days"}},
+		"both shorter": {now: History{Runs: 7, Actions: 7}, want: []string{"runs_days", "actions_days"}},
+	} {
+		if got := shorter(was, tc.now); !slices.Equal(got, tc.want) {
+			t.Errorf("%s: %v delete something, want %v", name, got, tc.want)
+		}
 	}
 }

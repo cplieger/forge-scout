@@ -214,8 +214,8 @@ Version\: `1.0`
   - [Shape `FrameRef`](#shape-frameref)
   - [Shape `FrameSeries`](#shape-frameseries)
   - [Shape `FrameType`](#shape-frametype)
-  - [Shape `General`](#shape-general)
-  - [Shape `GeneralInput`](#shape-generalinput)
+  - [Shape `GeneralSettings`](#shape-generalsettings)
+  - [Shape `GeneralSettingsInput`](#shape-generalsettingsinput)
   - [Shape `History`](#shape-history)
   - [Shape `HistoryInput`](#shape-historyinput)
   - [Shape `Imported`](#shape-imported)
@@ -326,7 +326,7 @@ Version\: `1.0`
   - [Shape `SaveRequest_Request`](#shape-saverequest_request)
   - [Shape `SaveResult`](#shape-saveresult)
   - [Shape `Save_BackupSettings_NoSecrets`](#shape-save_backupsettings_nosecrets)
-  - [Shape `Save_General_NoSecrets`](#shape-save_general_nosecrets)
+  - [Shape `Save_GeneralSettings_NoSecrets`](#shape-save_generalsettings_nosecrets)
   - [Shape `Save_History_NoSecrets`](#shape-save_history_nosecrets)
   - [Shape `Save_LeftOut_NoSecrets`](#shape-save_leftout_nosecrets)
   - [Shape `Save_Log_NoSecrets`](#shape-save_log_nosecrets)
@@ -363,7 +363,7 @@ Version\: `1.0`
   - [Shape `Verb`](#shape-verb)
   - [Shape `VersionAnswer`](#shape-versionanswer)
   - [Shape `View_BackupSettings`](#shape-view_backupsettings)
-  - [Shape `View_General`](#shape-view_general)
+  - [Shape `View_GeneralSettings`](#shape-view_generalsettings)
   - [Shape `View_History`](#shape-view_history)
   - [Shape `View_LeftOut`](#shape-view_leftout)
   - [Shape `View_Log`](#shape-view_log)
@@ -3369,6 +3369,12 @@ Answers of settings.backups.save
 | --- | --- |
 | 200 OK | JSON [`View_BackupSettings`](#shape-view_backupsettings) |
 
+Reasons of settings.backups.save
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
 Errors of settings.backups.save
 
 | Status | Codes |
@@ -3417,6 +3423,12 @@ Answers of settings.backups.save.check
 | Status | Answer |
 | --- | --- |
 | 200 OK | JSON [`Checked`](#shape-checked) |
+
+Reasons of settings.backups.save.check
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
 
 Errors of settings.backups.save.check
 
@@ -3497,6 +3509,12 @@ Answers of settings.export
 | --- | --- |
 | 200 OK | JSON any JSON value |
 
+Reasons of settings.export
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
 Errors of settings.export
 
 | Status | Codes |
@@ -3531,7 +3549,7 @@ Answers of settings.general.get
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`View_General`](#shape-view_general) |
+| 200 OK | JSON [`View_GeneralSettings`](#shape-view_generalsettings) |
 
 Errors of settings.general.get
 
@@ -3566,7 +3584,7 @@ After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it aga
 
 Check\: [`settings.general.save.check`](#post-apisettingsgeneralcheck-settingsgeneralsavecheck) takes the same request, changes nothing and says what this call would refuse
 
-Request body\: JSON [`Save_General_NoSecrets`](#shape-save_general_nosecrets)
+Request body\: JSON [`Save_GeneralSettings_NoSecrets`](#shape-save_generalsettings_nosecrets)
 
 Parameters of settings.general.save
 
@@ -3580,7 +3598,7 @@ Answers of settings.general.save
 
 | Status | Answer |
 | --- | --- |
-| 200 OK | JSON [`View_General`](#shape-view_general) |
+| 200 OK | JSON [`View_GeneralSettings`](#shape-view_generalsettings) |
 
 Errors of settings.general.save
 
@@ -3616,7 +3634,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) no client sends it again by itself
 
-Request body\: JSON [`Save_General_NoSecrets`](#shape-save_general_nosecrets)
+Request body\: JSON [`Save_GeneralSettings_NoSecrets`](#shape-save_generalsettings_nosecrets)
 
 Parameters of settings.general.save.check
 
@@ -3695,6 +3713,8 @@ Access\: an API key with scope `settings`
 
 Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
 
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `shorten_history`.
+
 Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
@@ -3717,12 +3737,18 @@ Answers of settings.history.save
 | --- | --- |
 | 200 OK | JSON [`View_History`](#shape-view_history) |
 
+Reasons of settings.history.save
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
 Errors of settings.history.save
 
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`if_match_invalid`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
@@ -3766,12 +3792,18 @@ Answers of settings.history.save.check
 | --- | --- |
 | 200 OK | JSON [`Checked`](#shape-checked) |
 
+Reasons of settings.history.save.check
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
 Errors of settings.history.save.check
 
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
@@ -3789,11 +3821,13 @@ Errors of settings.history.save.check
 
 Bring a file of settings in
 
-Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section.
+Takes a file that this app has written, all of it or nothing, in place of what is there. What belongs to this installation, such as its address, stays, and the values of the file are offered where the caller may save all of them. A field that is refused is named by its section, such as mail.port. It asks for the right of every other section, and for what a deletion asks for when a value of it deletes something.
 
 Access\: an API key with scope `settings`
 
 Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `settings` or `key` (HTTP bearer) with scope `settings`
+
+Person only\: Reachable only by a person's own session, stepped up where the row requires recent authentication, or by the owner's admin principal; never by an API key. Actions\: `shorten_history`.
 
 Adapter\: `settingsapi`
 
@@ -3814,19 +3848,25 @@ Answers of settings.import
 | --- | --- |
 | 200 OK | JSON [`Imported`](#shape-imported) |
 
+Reasons of settings.import
+
+| Code | Reasons |
+| --- | --- |
+| `right_missing` | , and reasons not listed here |
+
 Errors of settings.import
 
 | Status | Codes |
 | --- | --- |
 | 400 Bad Request | [`invalid_body`](#errors), [`bad_body`](#errors), [`idempotency_key_unsupported`](#errors), [`non_canonical_path`](#errors), [`forwarded_proto_required`](#errors) |
-| 403 Forbidden | [`right_missing`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
+| 403 Forbidden | [`right_missing`](#errors), [`person_required`](#errors), [`host_not_allowed`](#errors), [`loopback_only`](#errors), [`auth_https_required`](#errors), [`cross_origin_refused`](#errors) |
 | 404 Not Found | [`not_found`](#errors) |
 | 405 Method Not Allowed | [`method_not_allowed`](#errors) |
 | 409 Conflict | [`wire_mismatch`](#errors), [`account_mismatch`](#errors) |
 | 412 Precondition Failed | [`stale_version`](#errors) |
 | 413 Request Entity Too Large | [`body_too_large`](#errors), [`upload_over_cap`](#errors) |
 | 415 Unsupported Media Type | [`unsupported_media_type`](#errors) |
-| 422 Unprocessable Entity | [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
+| 422 Unprocessable Entity | [`settings_file_newer`](#errors), [`settings_file_too_old`](#errors), [`settings_file_breaks_rule`](#errors), [`secret_in_the_open`](#errors), [`settings_file_foreign`](#errors) |
 | 429 Too Many Requests | [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`outcome_unknown`](#errors) |
@@ -4899,7 +4939,10 @@ Every error code
 | `right_missing` | 403 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Ask an administrator for the right that the message names. |
 | `sealing_key_unavailable` | 503 | yes | yes | | [the error envelope](#the-error-envelope) | Wait for the server's sealing key to load, then retry. |
 | `secret_in_the_open` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Leave this entry out\: its name is that of a secret, and it would stand in every backup as plain text. |
-| `settings_file_foreign` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Choose a file of settings that this app has written in the version it has now. |
+| `settings_file_breaks_rule` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Change what breaks the rule in the app that has written the file, and take a new file from there. |
+| `settings_file_foreign` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Choose a file of settings that this app has written. |
+| `settings_file_newer` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Update this app to the version that has written the file, or to a newer one. Then bring the file in. |
+| `settings_file_too_old` | 422 | yes | no | `settingsapi` | [the error envelope](#the-error-envelope) | Bring the file into a version of this app that can still read it, and take it away from there as a new file. |
 | `site_refused` | 409 | yes | no | `act` | [the error envelope](#the-error-envelope) | Open it at its site to see why\: reason has the site's answer in one word. |
 | `site_unreachable` | 502 | yes | no | `act` | [the error envelope](#the-error-envelope) | Try again later\: the site did not answer, and nothing was done. |
 | `stale_version` | 412 | yes | no | | [the error envelope](#the-error-envelope) | Read the row again, reapply the change, and resend with the new tag. |
@@ -5924,25 +5967,25 @@ Members of FrameSeries
 
 Type\: one of `"series"`, `"bins"`, `"categories"`, `"boxes"`, `"points"`, `"grid"`, `"calendar"`, `"tree"`, `"flow"`, `"events"`, `"states"`, `"value"`
 
-### Shape `General`
+### Shape `GeneralSettings`
 
 An answer may carry members not listed here; a client ignores them.
 
-Members of General
+Members of GeneralSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `time_zone` | string | yes | `1` to `64` bytes |
+| `time_zone` | string | yes | at most `64` bytes |
 
-### Shape `GeneralInput`
+### Shape `GeneralSettingsInput`
 
 A member not listed here is refused.
 
-Members of GeneralInput
+Members of GeneralSettingsInput
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
-| `time_zone` | string | yes | `1` to `64` bytes |
+| `time_zone` | string | yes | at most `64` bytes |
 
 ### Shape `History`
 
@@ -7245,17 +7288,17 @@ Members of Save\_BackupSettings\_NoSecrets
 | `secrets` | [`NoSecrets`](#shape-nosecrets) | no | |
 | `value` | [`BackupSettingsInput`](#shape-backupsettingsinput) | yes | |
 
-### Shape `Save_General_NoSecrets`
+### Shape `Save_GeneralSettings_NoSecrets`
 
 A member not listed here is refused.
 
-Members of Save\_General\_NoSecrets
+Members of Save\_GeneralSettings\_NoSecrets
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `clear` | array of string or null | no | |
 | `secrets` | [`NoSecrets`](#shape-nosecrets) | no | |
-| `value` | [`GeneralInput`](#shape-generalinput) | yes | |
+| `value` | [`GeneralSettingsInput`](#shape-generalsettingsinput) | yes | |
 
 ### Shape `Save_History_NoSecrets`
 
@@ -7595,20 +7638,20 @@ Members of View\_BackupSettings
 | `tag` | string | yes | |
 | `value` | [`BackupSettings`](#shape-backupsettings) | yes | |
 
-### Shape `View_General`
+### Shape `View_GeneralSettings`
 
 An answer may carry members not listed here; a client ignores them.
 
-Members of View\_General
+Members of View\_GeneralSettings
 
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `invalid` | array of [`Fault`](#shape-fault) | no | |
-| `offered` | [`General`](#shape-general) | no | |
+| `offered` | [`GeneralSettings`](#shape-generalsettings) | no | |
 | `saved` | [`Saved`](#shape-saved) | no | |
 | `secrets` | map of string to [`SecretState`](#shape-secretstate) or null | yes | |
 | `tag` | string | yes | |
-| `value` | [`General`](#shape-general) | yes | |
+| `value` | [`GeneralSettings`](#shape-generalsettings) | yes | |
 
 ### Shape `View_History`
 

@@ -304,7 +304,17 @@ func TestAKeyConnects(t *testing.T) {
 	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusForbidden {
 		t.Errorf("without the right = %d %s", a.status, a.body)
 	}
+	// Fewer days delete what is older: a key with the right for the settings may do that.
+	var at struct{ Tag string }
+	p.answers(t, "/settings/history", &at)
+	fewer := m{"value": m{"runs_days": 30, "actions_days": 30}}
+	if a := p.do(t, http.MethodPut, "/settings/history", fewer, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusOK {
+		t.Errorf("a shorter history by a key = %d %s", a.status, a.body)
+	}
 	key("view", "connections")
+	if a := p.do(t, http.MethodPut, "/settings/history", fewer, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusForbidden {
+		t.Errorf("a shorter history without the right = %d %s", a.status, a.body)
+	}
 	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
 		t.Fatalf("with the right = %d %s", a.status, a.body)
 	}

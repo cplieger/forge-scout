@@ -37,6 +37,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/wirespec"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
@@ -60,6 +61,7 @@ const tlsName = "forge-scout.internal"
 // start or a listener fails. A file that does not open is no failed start: the
 // ports answer, and say which.
 func serve(ctx context.Context, p *proc) int {
+	lifecycle.Begin(p.logger, program, version)
 	a, err := open(ctx, p)
 	if err != nil {
 		p.logger.Error("app.server.start_failed", "error", err, "detail", storecmd.Explain(program, err))

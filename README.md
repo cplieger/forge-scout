@@ -82,6 +82,7 @@ You set everything else in the app itself. An empty variable counts as unset.
 | `DATA_DIR` | Folder for everything forge-scout keeps. It must exist, on a disk of the machine and not on NFS or SMB | `/data` |
 | `KEY_PATH` | File with the key that encrypts the tokens | `keys/forge-scout.key` in `DATA_DIR` |
 | `ADMIN_SOCKET` | Socket for the `admin` commands, in a folder of its own | `admin/admin.sock` in `DATA_DIR` |
+| `TZ` | Time zone of the nightly backup and of the days in the statistics, such as `Europe/Paris`, until you choose one in the settings | UTC |
 | `LOG_FORMAT` | Form of the log on standard error, `text` or `json`. The alert rules for Loki read `text` | `text` |
 
 ## Security
