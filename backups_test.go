@@ -268,6 +268,8 @@ func TestADamagedFileComesBackFromItsBackup(t *testing.T) {
 	for _, path := range []string{"/status", "/needs"} {
 		if a := p.do(t, http.MethodGet, path, nil, nil); a.status != http.StatusOK || !strings.Contains(a.body, `"code":"store_unavailable"`) || !strings.Contains(a.body, `"id":"forge-scout"`) {
 			t.Errorf("%s = %d %s, want the file named", path, a.status, a.body)
+		} else if strings.Contains(a.body, `"connections":`) {
+			t.Errorf("%s = %s, want no number of connections, which nobody can count", path, a.body)
 		}
 	}
 	runs := p.runs(t)

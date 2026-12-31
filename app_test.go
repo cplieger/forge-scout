@@ -493,51 +493,32 @@ func withAuthenticator(t *testing.T, data string) {
 	}
 }
 
-// TestALostKeyLetsItsOwnerInAgain has the key file gone for good, with somebody whose
-// authenticator app it sealed and a connection. The command on the server lets them in, they
-// remove the connection, and the next start makes a new key.
-func TestALostKeyLetsItsOwnerInAgain(t *testing.T) {
+// TestAMissingKeyMakesNoSignInEasier has the key file away: a password alone lets nobody in,
+// neither somebody whose authenticator app it sealed nor, after the reset on the server,
+// somebody who has to set a new one up.
+func TestAMissingKeyMakesNoSignInEasier(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
 	vars := local(data)
-	p := start(t, vars).setUp(t, "")
-	_, web := hub(t, "me", 1)
-	if a := p.connect(t, "home", web, token); a.status != http.StatusOK {
-		t.Fatalf("connect = %d %s", a.status, a.body)
-	}
-	p.stop(t)
-	key := filepath.Join(data, "keys", "forge-scout.key")
-	if err := os.Remove(key); err != nil {
+	start(t, vars).setUp(t, "").stop(t)
+	if err := os.Remove(filepath.Join(data, "keys", "forge-scout.key")); err != nil {
 		t.Fatal(err)
 	}
-	d := start(t, vars)
-	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/login/password", signIn, page); !strings.Contains(a.body, `"second_factor"`) || a.header["Set-Cookie"] != nil {
-		t.Fatalf("with the password alone = %d %s, want the authenticator app asked for", a.status, a.body)
+	p := &person{daemon: start(t, vars), header: page.Clone()}
+	asks := func(path string, body m, next string) (ticket string) {
+		var is struct{ Pending struct{ Ticket, Next string } }
+		if a := p.do(t, http.MethodPost, path, body, &is); is.Pending.Next != next || a.header["Set-Cookie"] != nil {
+			t.Fatalf("%s = %d %s, want %s to be next", path, a.status, a.body, next)
+		}
+		return is.Pending.Ticket
 	}
+	asks("/auth/login/password", m{"username": "kim@example.org", "password": "a long enough passphrase"}, "second_factor")
 	code, once, said := admin(t, vars, "temporary-password", "kim@example.org", "--reset-second-factor")
 	if code != 0 {
 		t.Fatalf("temporary-password = %d %s", code, said)
 	}
-	p = &person{daemon: d, header: page.Clone()}
-	var next struct{ Pending struct{ Ticket string } }
-	if a := p.do(t, http.MethodPost, "/auth/login/password", m{"username": "kim@example.org", "password": once}, &next); next.Pending.Ticket == "" {
-		t.Fatalf("the sign-in with it = %d %s", a.status, a.body)
-	}
-	const another = "another passphrase, long enough"
-	if a := p.do(t, http.MethodPost, "/auth/login/set-password", m{"ticket": next.Pending.Ticket, "password": another}, nil); a.status != http.StatusOK {
-		t.Fatalf("a new password = %d %s", a.status, a.body)
-	}
-	a := p.do(t, http.MethodPost, "/auth/login/password", m{"username": "kim@example.org", "password": another}, nil)
-	p.header = cookie(t, a, page)
-	p.header.Set("Account-Expect", a.header.Get("Account-Hint"))
-	if a := p.do(t, http.MethodDelete, "/forges/home?version="+p.connection(t, "home").Version, nil, nil); a.status != http.StatusOK {
-		t.Fatalf("the connection goes = %d %s", a.status, a.body)
-	}
-	p.stop(t)
-	start(t, vars)
-	if _, err := os.Stat(key); err != nil {
-		t.Errorf("the next start makes no new key: %v", err)
-	}
+	ticket := asks("/auth/login/password", m{"username": "kim@example.org", "password": once}, "set_credential")
+	asks("/auth/login/set-password", m{"ticket": ticket, "password": "another passphrase, long enough"}, "enrol")
 }
 
 func TestOneForgeScoutForOneFolder(t *testing.T) {

@@ -33,9 +33,10 @@ type Status struct {
 	Version Text    `json:"version"`
 	Waiting Waiting `json:"waiting"`
 	// Connections is how many sites are connected, and Troubled how many of them
-	// answer nothing now or refuse their token.
-	Connections Number `json:"connections"`
-	Troubled    Number `json:"troubled"`
+	// answer nothing now or refuse their token. Both are left out while the file that has
+	// them does not open.
+	Connections *Number `json:"connections,omitempty"`
+	Troubled    *Number `json:"troubled,omitempty"`
 	// TimeZone is where forge-scout's days begin and its nightly work runs, left out where
 	// the server has no name for it.
 	TimeZone Text `json:"time_zone,omitempty"`
@@ -87,10 +88,10 @@ func (v *View) status(ctx context.Context, _ httpwire.Call[none, none, none, non
 	if err != nil {
 		return s, err
 	}
-	s.Connections = Number(len(all))
+	s.Connections, s.Troubled = new(Number(len(all))), new(Number)
 	for i := range all {
 		if v.Trouble(all[i].ID) != "" {
-			s.Troubled++
+			*s.Troubled++
 		}
 	}
 	return s, nil

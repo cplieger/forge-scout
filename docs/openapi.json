@@ -7220,8 +7220,6 @@
         "required": [
           "version",
           "waiting",
-          "connections",
-          "troubled",
           "conditions"
         ],
         "type": "object"

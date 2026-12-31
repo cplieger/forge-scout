@@ -99,9 +99,9 @@ You set everything else in the app itself. An empty variable counts as unset.
 ## Troubleshooting
 
 - The container stops at once. `docker logs forge-scout` names the variable or the folder that is wrong. The usual cause is a `data` folder that belongs to another user than the container runs as.
-- The page answers `403` with `host_not_allowed`. Open forge-scout by its IP address, which says what is wrong if the accounts do not open, and add the name in the settings under **Sign-in**. If only the name reaches it, run `docker exec forge-scout /forge-scout admin set-address https://scout.example.com` with your own name.
+- The page answers `403` with `host_not_allowed`. Open forge-scout by its IP address, which says what is wrong if the accounts do not open, and add the name in the settings under **Sign-in**. If only the name reaches it, run `docker exec forge-scout /forge-scout admin set-address https://scout.example.com:29240` with your own name, and with the port you open it by.
 - The container is unhealthy. `docker exec forge-scout /forge-scout health` says why.
-- The key file is missing. Put it back, or mount the disk it is on, and start forge-scout again. It makes no new key while stored tokens need the old one. If the key is lost for good, run `docker exec forge-scout /forge-scout admin temporary-password NAME --reset-second-factor` for everybody who has an authenticator app, sign in, remove the connections and start forge-scout again.
+- The key file is missing. Put it back, or mount the disk it is on, and start forge-scout again. It makes no new key while stored tokens need the old one. If the key is lost for good, no token and no authenticator app opens any more. Begin with an empty data folder and bring your newest backup back, as [on a new server](docs/backups.md#bring-one-back-on-a-new-server). The people, connections and settings are there again, and you sign in at each site once more.
 - Nobody can sign in. `docker exec forge-scout /forge-scout admin help` lists the commands that help.
 - The data does not open. `docker compose run --rm forge-scout store help` lists the commands that check it and bring a backup back.
 

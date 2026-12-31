@@ -8511,9 +8511,9 @@ Members of Status
 | Member | Type | Required | Constraints |
 | --- | --- | --- | --- |
 | `conditions` | array of [`Condition`](#shape-condition) or null | yes | |
-| `connections` | integer | yes | `0` to `1099511627776` |
+| `connections` | integer | no | `0` to `1099511627776` |
 | `time_zone` | string | no | at most `4096` bytes |
-| `troubled` | integer | yes | `0` to `1099511627776` |
+| `troubled` | integer | no | `0` to `1099511627776` |
 | `version` | string | yes | at most `4096` bytes |
 | `waiting` | [`Waiting`](#shape-waiting) | yes | |
 
