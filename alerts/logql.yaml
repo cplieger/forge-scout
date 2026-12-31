@@ -27,7 +27,7 @@ groups:
             last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` != `"code":"connection_stalled"`
               | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
             or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` != `code=connection_stalled`
-              | logfmt code, id, standing | unwrap standing [25m]) by (code, id)
+              | logfmt | unwrap standing [25m]) by (code, id)
           ) > 0
         for: 30m
         labels:
@@ -45,7 +45,7 @@ groups:
             last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"warning"` !~ `"code":"(connection_allowance_used|connection_without_encryption)"`
               | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
             or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=warning` !~ `code=(connection_allowance_used|connection_without_encryption) `
-              | logfmt code, id, standing | unwrap standing [25m]) by (code, id)
+              | logfmt | unwrap standing [25m]) by (code, id)
           ) > 0
         for: 1h
         labels:
@@ -63,7 +63,7 @@ groups:
             last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"code":"connection_stalled"`
               | json id="id", standing="standing" | unwrap standing [25m]) by (id)
             or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `code=connection_stalled`
-              | logfmt id, standing | unwrap standing [25m]) by (id)
+              | logfmt | unwrap standing [25m]) by (id)
           ) > 0
         for: 0m
         labels:
