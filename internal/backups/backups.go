@@ -2,12 +2,14 @@
 package backups
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/cplieger/access"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/sqlitestore/settings"
@@ -25,6 +27,8 @@ type Config struct {
 	Restart func()
 	// Note says what a restart cuts now, or nothing.
 	Note func(ctx context.Context) (string, error)
+	// Write has an entry in the security log before somebody does something to a backup.
+	Write func(ctx context.Context, asks, about string) error
 	// Zone is where the hour of the nightly one is.
 	Zone   func() *time.Location
 	Logger *slog.Logger
@@ -37,9 +41,9 @@ func Calls(c *Config) (*backupapi.Calls, error) {
 		Section: c.Section, SettingsFile: store.Own, Who: c.Who, Restart: c.Restart, RestartNote: c.Note, Changes: wire.ListBackups,
 		Before: func(ctx context.Context, a backupapi.Act) error { //nolint:gocritic // hugeParam: the library's own form
 			c.Logger.Info("backups.asked", "what", a.Does, "by", c.Who(ctx), "backup", a.Run, "state", a.State, "folder", a.Folder)
-			return nil
+			return c.Write(ctx, "backup_"+string(a.Does), cmp.Or(string(a.Run), string(a.State), string(a.Folder)))
 		},
-		Read: wire.Right(access.RightView), Make: wire.Right(access.RightSettings), Settings: wire.Right(access.RightSettings), Restore: wire.Replacing(access.RightUsers), Zone: c.Zone,
+		Read: wire.Right(access.RightView), Make: wire.Right(access.RightSettings), Settings: wire.Right(access.RightSettings), Restore: wire.Replacing(access.RightUsers), Setup: accesswire.SetupAccess(), Zone: c.Zone,
 		Counts: map[string]backupapi.Table{
 			"connections": {File: store.Own, Table: "connections"},
 			"mutes":       {File: store.Own, Table: "needs_mutes"},

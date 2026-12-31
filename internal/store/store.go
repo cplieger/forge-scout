@@ -132,6 +132,11 @@ func Open(ctx context.Context, c *Config) (*Files, error) {
 	return f, nil
 }
 
+// Unreadable says that the accounts open and cannot be read, which is the same to everybody.
+func (f *Files) Unreadable(err error) {
+	f.broken, f.Accounts = append(f.broken, Broken{File: Accounts, Err: err}), nil
+}
+
 func (f *Files) open(name string) *sqlitestore.DB {
 	db, err := f.set.DB(name)
 	if err != nil {

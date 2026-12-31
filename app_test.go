@@ -176,7 +176,7 @@ func TestADamagedFileIsNamed(t *testing.T) {
 			if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", nil); a.status != state {
 				t.Errorf("the state of the sign-in = %d %s, want %d", a.status, a.body, state)
 			}
-			if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/needs", "", nil); a.status != http.StatusServiceUnavailable || a.code(t) != code {
+			if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/pulls", "", nil); a.status != http.StatusServiceUnavailable || a.code(t) != code {
 				t.Errorf("a call of the app's own = %d %s, want %s", a.status, a.body, code)
 			}
 			d.stop(t)
@@ -473,7 +473,7 @@ func withAuthenticator(t *testing.T, data string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signIn, err := accounts.SignIn(nil, nil, nil)
+	signIn, err := accounts.SignIn(nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

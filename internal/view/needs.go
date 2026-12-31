@@ -37,6 +37,9 @@ const (
 	fieldLevel   = "level"
 	fieldSubject = "subject"
 	fieldNew     = "new"
+
+	callNeeds  = "needs.list"
+	callStatus = "status.get"
 )
 
 // NewNeeds keeps what people mute and see of what waits, in the file of the store that has
@@ -53,11 +56,14 @@ func NewNeeds(open func() *sqlitestore.Set, wrong func(ctx context.Context) ([]h
 	})
 }
 
-// View answers from the store.
+// View answers from the store. While that does not open, it has neither Store nor Needs, and
+// says what is wrong all the same.
 type View struct {
 	Store *keep.Store
 	// Needs knows what people muted and saw, and since when something is wrong.
 	Needs *needsapi.Needs[NeedCode]
+	// Wrong is what is wrong now, with the codes that nobody can tell of.
+	Wrong func(ctx context.Context) ([]health.Condition, []string, error)
 	// Caller is the person behind a request, or whose key it carries, and
 	// their name.
 	Caller func(ctx context.Context) (id int64, name string)
@@ -110,18 +116,27 @@ func (v *View) Calls() *httpwire.Adapter {
 		},
 		Endpoints: append(rows, []httpwire.Endpoint{
 			{
-				Name: "needs.list", Method: http.MethodGet, Path: "/needs", Access: wire.Right(access.RightView), List: true, Personal: true, Adapter: adapterName,
+				Name: callNeeds, Method: http.MethodGet, Path: "/needs", Access: wire.Right(access.RightView), List: true, Personal: true, Adapter: adapterName,
 				Query: reflect.TypeFor[NeedQuery](), Response: reflect.TypeFor[Needs](),
 				Summary: "List what waits for you", Description: "One row for each reason, so a pull request that fails its checks and waits for your review is there twice: what is broken first, then what somebody has to decide, then what has stood still for long, and in each the oldest first. What is wrong with forge-scout itself is among it, as status.get has it. What waits for an account of somebody else alone is not there." + others, Searches: []string{fieldTitle, fieldRepository},
 			},
 		}...),
 		Bindings: append(calls,
-			httpwire.Bind("needs.list", v.needs),
+			httpwire.Bind(callNeeds, v.needs),
 		),
 	}
 	for i := range a.Endpoints {
 		a.Endpoints[i].Changes = shows[a.Endpoints[i].Name]
 	}
+	return a
+}
+
+// Outage are those of the calls that say what is wrong, for a view without a store.
+func (v *View) Outage() *httpwire.Adapter {
+	a, says := v.Calls(), []string{callStatus, "status.codes.all", callNeeds}
+	a.Endpoints = slices.DeleteFunc(a.Endpoints, func(e httpwire.Endpoint) bool { return !slices.Contains(says, e.Name) }) //nolint:gocritic // the form that slices asks for
+	a.Bindings = []httpwire.Binding{httpwire.Bind(callStatus, v.status), httpwire.Bind("status.codes.all", codes), httpwire.Bind(callNeeds, v.needs)}
+	a.Areas = []httpwire.Area{{Name: "needs", Description: "What is wrong with forge-scout."}, {Name: "status", Description: "How it stands, in a few numbers."}}
 	return a
 }
 
@@ -132,8 +147,8 @@ var needsOf = []string{
 
 // shows are the lists each read depends on.
 var shows = map[string][]string{
-	"needs.list":         {ListNeeds},
-	"status.get":         {ListNeeds},
+	callNeeds:            {ListNeeds},
+	callStatus:           {ListNeeds},
 	"queues.list":        {keep.ChangedQueues, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
 	"stats.queues":       {keep.ChangedQueues, keep.ChangedHistory, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
 	"pulls.list":         {keep.ChangedPulls, keep.ChangedRuns, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings, keep.ChangedActions},
@@ -154,6 +169,9 @@ var shows = map[string][]string{
 // watch has moved called for each list that a save changed, until stop. A setting
 // holds a moment after its save, so its own list is told of by the settings.
 func (v *View) watch(moved func(list string, persons ...string)) (stop func()) {
+	if v.Store == nil {
+		return func() {}
+	}
 	return v.Store.DB().OnSaved(func(all []sqlitestore.Change) {
 		waits := false
 		for i := range all {
@@ -168,7 +186,7 @@ func (v *View) watch(moved func(list string, persons ...string)) (stop func()) {
 
 func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none, none]) (l Needs, _ error) {
 	l.At = time.Now().UTC()
-	wrong, _, err := v.Needs.Conditions(ctx)
+	wrong, err := v.wrong(ctx)
 	if err != nil {
 		return l, err
 	}
@@ -200,6 +218,30 @@ func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none,
 	return l, err
 }
 
+// wrong is what is wrong now, and since when.
+func (v *View) wrong(ctx context.Context) (all []health.Condition, err error) {
+	if v.Needs == nil {
+		all, _, err = v.Wrong(ctx)
+	} else {
+		all, _, err = v.Needs.Conditions(ctx)
+	}
+	return all, err
+}
+
+// judged says of what is wrong what person did with it, which is nothing while nobody can tell.
+func (v *View) judged(ctx context.Context, person string, wrong []health.Condition) ([]needsapi.Need[NeedCode], error) {
+	entries, out := make([]needsapi.Entry, len(wrong)), make([]needsapi.Need[NeedCode], len(wrong))
+	for i := range wrong {
+		e := needsapi.OfCondition(&wrong[i])
+		entries[i] = e
+		out[i] = needsapi.Need[NeedCode]{Since: told(e.Since), Code: NeedCode(e.Code), ID: needsapi.ID(e.ID), Mark: needsapi.Mark(e.Mark), Level: e.Level}
+	}
+	if v.Needs == nil {
+		return out, nil
+	}
+	return v.Needs.Judge(ctx, person, entries)
+}
+
 // row is a row of the list and what it is of, which another row can be of too.
 type row struct {
 	thing string
@@ -210,11 +252,7 @@ type row struct {
 // first and the oldest before the others.
 func (v *View) rows(ctx context.Context, wrong []health.Condition) ([]row, error) {
 	id, _ := v.Caller(ctx)
-	entries := make([]needsapi.Entry, len(wrong))
-	for i := range wrong {
-		entries[i] = needsapi.OfCondition(&wrong[i])
-	}
-	judged, err := v.Needs.Judge(ctx, keep.PersonOf(id), entries)
+	judged, err := v.judged(ctx, keep.PersonOf(id), wrong)
 	if err != nil {
 		return nil, err
 	}
@@ -250,6 +288,9 @@ type waits struct {
 // waits are the stored reasons for a person but those that the settings leave out. One that
 // was muted before it moved to everybody, or from there, is so under the name it had then.
 func (v *View) waits(ctx context.Context, person int64) ([]waits, error) {
+	if v.Store == nil {
+		return nil, nil
+	}
 	all, err := v.Store.Needs(ctx, person)
 	if err != nil {
 		return nil, err

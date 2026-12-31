@@ -14,15 +14,15 @@ import (
 // Prefix is where the calls lie.
 const Prefix = "/api"
 
-// HostsSetting names what holds the names forge-scout answers for.
-const HostsSetting = "ALLOWED_HOSTS"
+// names are what holds those that forge-scout answers for.
+const names = "the names under Sign-in in the settings"
 
 // Catalog has every code forge-scout answers.
 var Catalog = mustCatalog()
 
 // mustCatalog panics on a refusal: its input is constant, so every test finds it.
 func mustCatalog() *httpwire.Catalog {
-	c, err := httpwire.NewCatalog(wire.Specs(), accesswire.Specs(), accesswire.RouteSpecs(), httpwire.PlainSpecs(httpserver.HostRefusalSpecs(HostsSetting)))
+	c, err := httpwire.NewCatalog(wire.Specs(), accesswire.Specs(), accesswire.RouteSpecs(), httpwire.PlainSpecs(httpserver.HostRefusalSpecs(names)))
 	if err != nil {
 		panic(err)
 	}
@@ -44,6 +44,7 @@ func Table(auth *httpwire.Adapter, calls ...*httpwire.Adapter) *httpwire.Table {
 	}
 	if len(calls) > 0 {
 		t.Lists = wire.Right(access.RightView) // the calls for the accounts name no list
+		t.Schemes = append(t.Schemes, accesswire.SetupScheme())
 	}
 	for _, a := range append([]*httpwire.Adapter{&description}, calls...) {
 		t.Adapters = append(t.Adapters, httpwire.AdapterUse{Adapter: a, Mount: rows(a)})

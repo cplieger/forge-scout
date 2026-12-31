@@ -2,12 +2,13 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"net"
 	"net/http"
+	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 // TestAnOwnerNamesForgeScout sets it up by its number, gives it a name, opens it by that, and
@@ -60,10 +61,8 @@ func TestAnOwnerNamesForgeScout(t *testing.T) {
 	if a := put(p, "address", m{"address": "", "aliases": []string{name}}); a.status != http.StatusOK {
 		t.Fatalf("one more name = %d %s", a.status, a.body)
 	}
-	for deadline := time.Now().Add(20 * time.Second); !opens(); time.Sleep(20 * time.Millisecond) {
-		if time.Now().After(deadline) {
-			t.Fatal("it does not answer to its new name")
-		}
+	if !opens() {
+		t.Fatal("it does not answer to its new name once that is saved")
 	}
 	if a := put(there, "address", m{"address": name, "aliases": []string{}}); a.status != http.StatusOK {
 		t.Fatalf("the address from its own page = %d %s", a.status, a.body)
@@ -87,5 +86,37 @@ func TestAnOwnerNamesForgeScout(t *testing.T) {
 	var now struct{ Value struct{ Address string } }
 	if a := p.do(t, http.MethodGet, "/signin/address", nil, &now); a.status != http.StatusOK || now.Value.Address != "" || !opens() {
 		t.Errorf("after set-address the address = %d %s, want none, and the name still answered to", a.status, a.body)
+	}
+}
+
+// TestSignInSettingsThatCannotBeRead has their table gone. Nobody signs in then, and whoever
+// runs the server is told: the health port answers, and a browser gets the outage page.
+func TestSignInSettingsThatCannotBeRead(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	signedIn(t, local(data)).stop(t)
+	db, err := sql.Open("sqlite", filepath.Join(data, "sqlite-live", "accounts.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var table string
+	if err := db.QueryRowContext(t.Context(), "select name from sqlite_schema where type = 'table' and name like 'settings%' limit 1").Scan(&table); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = db.ExecContext(t.Context(), "alter table "+table+" rename to away"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+	d := start(t, local(data))
+	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "accounts.db") {
+		t.Errorf("/healthz = %d %s", a.status, a.body)
+	}
+	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/login/password", signIn, page); a.status != http.StatusServiceUnavailable || a.code(t) != "accounts_unavailable" {
+		t.Errorf("a sign-in = %d %s", a.status, a.body)
+	}
+	if a := d.call(t, http.MethodGet, "https://"+d.https+"/", "", nil); a.status != http.StatusServiceUnavailable {
+		t.Errorf("a browser gets %d %s", a.status, a.body)
 	}
 }

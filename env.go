@@ -7,7 +7,6 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/cplieger/forge-scout/internal/wirespec"
 	"github.com/cplieger/go/core/envx"
 	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/httpserver/v3"
@@ -21,7 +20,7 @@ var (
 	envDataDir = envx.K("DATA_DIR")
 	envKeyPath = envx.K("KEY_PATH")
 	envSocket  = envx.K("ADMIN_SOCKET")
-	envHosts   = envx.K(wirespec.HostsSetting)
+	envHosts   = envx.K("ALLOWED_HOSTS")
 	envFormat  = envx.K("LOG_FORMAT")
 )
 

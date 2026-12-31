@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
@@ -261,8 +262,13 @@ func TestADamagedFileComesBackFromItsBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	p = start(t, vars).back(t)
-	if a := p.do(t, http.MethodGet, "/needs", nil, nil); a.status != http.StatusServiceUnavailable || a.code(t) != "store_unavailable" {
-		t.Errorf("what waits = %d %s", a.status, a.body)
+	if a := p.do(t, http.MethodGet, "/pulls", nil, nil); a.status != http.StatusServiceUnavailable || a.code(t) != "store_unavailable" {
+		t.Errorf("the pull requests = %d %s", a.status, a.body)
+	}
+	for _, path := range []string{"/status", "/needs"} {
+		if a := p.do(t, http.MethodGet, path, nil, nil); a.status != http.StatusOK || !strings.Contains(a.body, `"code":"store_unavailable"`) || !strings.Contains(a.body, `"id":"forge-scout"`) {
+			t.Errorf("%s = %d %s, want the file named", path, a.status, a.body)
+		}
 	}
 	runs := p.runs(t)
 	i := slices.IndexFunc(runs, func(k kept) bool { return k.Run == made.Run })
@@ -273,6 +279,93 @@ func TestADamagedFileComesBackFromItsBackup(t *testing.T) {
 	p = p.restored(t, vars, made.Run, append(runs[i].Asks, "today_unreadable:forge-scout")...).back(t)
 	if a := p.do(t, http.MethodGet, "/needs", nil, nil); a.status != http.StatusOK {
 		t.Errorf("what waits with the backup = %d %s", a.status, a.body)
+	}
+	if a := p.do(t, http.MethodGet, "/auth/security-log", nil, nil); a.status != http.StatusOK || !strings.Contains(a.body, `"forge_scout.backup_restore"`) || !strings.Contains(a.body, made.Run) {
+		t.Errorf("the security log = %d %s, want who brought which backup back", a.status, a.body)
+	}
+}
+
+// TestADataFolderThatGoesAway takes the files from a running forge-scout, as a disk does that
+// goes away: whoever is signed in is told, and so are the metrics.
+func TestADataFolderThatGoesAway(t *testing.T) {
+	t.Parallel()
+	vars := local(t.TempDir())
+	p := signedIn(t, vars)
+	live := filepath.Join(vars["DATA_DIR"], "sqlite-live")
+	if err := os.Rename(live, live+".away"); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/status", "/needs"} {
+		if a := p.do(t, http.MethodGet, path, nil, nil); a.status != http.StatusOK || !strings.Contains(a.body, `"code":"store_gone"`) {
+			t.Errorf("%s = %d %s, want the file named", path, a.status, a.body)
+		}
+	}
+	if a := p.call(t, http.MethodGet, "http://"+p.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_condition{code="store_gone",id="forge-scout"} 1`) {
+		t.Error("the metrics do not tell of it")
+	}
+}
+
+// TestANewServerBeginsWithABackup has whoever sets it up choose a backup in place of an empty
+// start, by the code of the setup and before anybody has an account.
+func TestANewServerBeginsWithABackup(t *testing.T) {
+	t.Parallel()
+	vars := local(t.TempDir())
+	p := signedIn(t, vars)
+	_, web := hub(t, "me", 1)
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	made := p.backUp(t)
+	p.stop(t)
+	if err := os.RemoveAll(filepath.Join(vars["DATA_DIR"], "sqlite-live")); err != nil {
+		t.Fatal(err)
+	}
+	code := func() string {
+		t.Helper()
+		n, secret, said := admin(t, vars, "setup-token")
+		if n != 0 || secret == "" {
+			t.Fatalf("the code of the setup = %d, %s", n, said)
+		}
+		return secret
+	}
+	d := start(t, vars)
+	stranger := &person{daemon: d, header: page.Clone()}
+	if a := stranger.do(t, http.MethodGet, "/backups/setup/runs", nil, nil); a.status/100 != 4 {
+		t.Fatalf("the backups for anybody = %d %s", a.status, a.body)
+	}
+	owner := &person{daemon: d, header: page.Clone()}
+	owner.header.Set(accesswire.SetupTokenHeader, code())
+	for _, path := range []string{"/backups/setup/state", "/backups/setup/folders"} {
+		if a := owner.do(t, http.MethodGet, path, nil, nil); a.status != http.StatusOK {
+			t.Errorf("%s = %d %s", path, a.status, a.body)
+		}
+	}
+	if a := owner.do(t, http.MethodPost, "/backups/setup/move", m{"folder": ""}, nil); a.status/100 != 2 {
+		t.Errorf("the folder of the backups = %d %s", a.status, a.body)
+	}
+	var list struct{ Runs []kept }
+	owner.do(t, http.MethodGet, "/backups/setup/runs", nil, &list)
+	i := slices.IndexFunc(list.Runs, func(k kept) bool { return k.Run == made.Run })
+	if i < 0 {
+		t.Fatalf("the backups = %+v", list)
+	}
+	if a := owner.do(t, http.MethodPost, "/backups/setup/restore", m{"run": made.Run, "agreed": list.Runs[i].Asks}, nil); a.status/100 != 2 {
+		t.Fatalf("the backup in the setup = %d %s", a.status, a.body)
+	}
+	select {
+	case <-d.code:
+		d.code <- 1
+	case <-time.After(20 * time.Second):
+		t.Fatal("forge-scout goes on")
+	}
+	d = start(t, vars)
+	p = d.setUp(t, code())
+	if c := p.connection(t, "home"); c.WebURL != web || c.Whose != "mine" {
+		t.Errorf("the connection = %+v, want theirs from the backup", c)
+	}
+	p.header.Set(accesswire.SetupTokenHeader, "x")
+	if a := p.do(t, http.MethodGet, "/backups/setup/runs", nil, nil); a.status/100 != 4 {
+		t.Errorf("the setup's list once somebody has set it up = %d %s", a.status, a.body)
 	}
 }
 

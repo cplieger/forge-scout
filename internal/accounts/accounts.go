@@ -12,6 +12,7 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/access/accessdb"
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/access/accesswire/signin"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/access/ratelimit"
@@ -57,10 +58,11 @@ type Config struct {
 
 // SignIn builds the settings of the sign-in: the address people open forge-scout by, what they
 // need to sign in, and how long they stay. copied reports a backup, whose people a new
-// forge-scout must not be set up over without its owner, and named is told the names.
-func SignIn(copied func(context.Context) bool, named func(signin.Address), logger *slog.Logger) (*signin.Set, error) {
+// forge-scout must not be set up over without its owner. named is told the names, and landed has
+// the ports go by them before a save is answered.
+func SignIn(copied func(context.Context) bool, named func(signin.Address), landed func(context.Context) error, logger *slog.Logger) (*signin.Set, error) {
 	set, err := signin.New(signin.Config{
-		App: appName, Title: appName, ReadRight: access.RightSettings, Named: named, Logger: logger,
+		App: appName, Title: appName, ReadRight: access.RightSettings, Named: named, Landed: landed, Logger: logger,
 		Rules: account.Rules{
 			SetupTokenRequired: account.Locality{Forwarder: httpserver.NewForwarderCheck().IsForwarder, Copy: copied}.TokenRequired,
 			ForbiddenWords:     []string{appName},
@@ -210,6 +212,19 @@ func Codes(ctx context.Context, db *sqlitestore.DB) (int, error) {
 		return err
 	})
 	return n, err
+}
+
+// Note writes into the security log what the person behind ctx, or whoever sets forge-scout up,
+// asks for about something. Where it cannot, nobody may go on.
+func (s *Service) Note(ctx context.Context, asks, about string) error {
+	by := account.OutOfBand("setup")
+	if p, is := accesswire.Principal(ctx); is {
+		by = account.As(p)
+	}
+	return s.store.Update(ctx, func(tx account.Tx) error {
+		_, err := s.account.AppendLog(ctx, tx, account.AppEntry{Kind: "forge_scout." + asks, Detail: about, Actor: by})
+		return err
+	})
 }
 
 // Audit writes one event of the sign-in into the log.

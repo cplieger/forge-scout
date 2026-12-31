@@ -25,7 +25,7 @@ It is for people who look after more repositories than they can open every day, 
 
 ## Quick start
 
-forge-scout 4 is still being built on this branch. Everything above works through its [API](docs/api-reference.md), and the web pages are not here yet: until they are, steps 4 and 5 are calls: `POST /api/auth/setup/password` with a user name and a password, `/api/auth/pending/totp/begin` and `finish` for the authenticator app, then `forge.test` and `forge.connect`. forge-scout starts empty and reads no configuration file, token variable or run state of forge-scout 3.
+forge-scout 4 is still being built on this branch. Everything above works through its [API](docs/api-reference.md), and the web pages are not here yet: until they are, steps 4 and 5 are calls. `POST /api/auth/setup/password` takes `username`, `password` and, where it asks for one, the setup token as `token`. It answers a `ticket`. Send that to `POST /api/auth/pending/totp/begin` for the secret of your authenticator app, and with the first `code` to `POST /api/auth/pending/totp/finish`, which signs you in. Then call `forge.test` and `forge.connect`. forge-scout starts empty and reads no configuration file, token variable or run state of forge-scout 3.
 
 1. Save this as `compose.yaml` in a folder of its own:
 
@@ -89,7 +89,7 @@ You set everything else in the app itself. An empty variable counts as unset.
 ## Security
 
 - **Publish only port `29240`** outside your network. The port for health and metrics has no sign-in.
-- Everybody signs in with a password and an authenticator app, a passkey or your login service. Each account and each API key has only the permissions you give it.
+- Everybody signs in with a password and an authenticator app, or with a passkey. If an owner switches the second factor off, a password alone is enough, and forge-scout belongs into your home network then. Each account and each API key has only the permissions you give it.
 - Tokens of your sites are encrypted in the data folder with the key in `KEY_PATH`. No page, answer or log line shows one, and no backup holds one: after you bring a backup back on a new server, connect each site again.
 - A person's own account shows what it can read to that person alone, except for the owners they name for everybody. It never acts for anybody else.
 - The image has no shell, runs without root and works with a read-only root filesystem.

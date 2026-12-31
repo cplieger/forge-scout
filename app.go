@@ -120,8 +120,9 @@ type app struct {
 	setUp atomic.Bool
 	// keyless is the path of the key file where it is missing.
 	keyless string
-	// known are those who have an account.
+	// known are those who have an account, and write has an entry in their security log.
 	known   func(ctx context.Context) (map[int64]string, error)
+	write   func(ctx context.Context, asks, about string) error
 	closers []func(context.Context) error
 }
 
@@ -217,7 +218,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	// Where the data is gone, whoever comes first is perhaps not the owner.
-	if a.signIn, err = accounts.SignIn(a.remains, a.rename, p.logger); err != nil {
+	if a.signIn, err = accounts.SignIn(a.remains, a.rename, a.applyNames, p.logger); err != nil {
 		return nil, err
 	}
 	var keys *sealed.KeyFile
@@ -240,7 +241,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	a.later(func(context.Context) error { return keys.Close() })
-	a.backups, err = backups.Calls(&backups.Config{Files: files, Section: chosen.Backups(), Who: name, Restart: a.restart, Note: a.cuts, Zone: chosen.Place, Logger: p.logger})
+	a.backups, err = backups.Calls(&backups.Config{Files: files, Section: chosen.Backups(), Who: name, Restart: a.restart, Note: a.cuts, Write: a.note, Zone: chosen.Place, Logger: p.logger})
 	if err != nil {
 		return nil, err
 	}
@@ -259,10 +260,10 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if keys.Sealer().KeyIDs().Current == "" {
 		a.keyless = e.keyPath
 	}
-	checks := append([]health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}, a.missing(ctx)...)
 	if failed := a.serve(ctx, keys.Sealer(), chosen, p.level); failed != nil {
 		return nil, failed
 	}
+	checks := append([]health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}, a.missing(ctx)...)
 	if a.rounds != nil {
 		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
 	}
@@ -305,19 +306,30 @@ func (a *app) names() httpserver.PortSettings {
 	return s
 }
 
-// follow puts other names in force until ctx ends.
+// applyNames has every port go by the names of now.
+func (a *app) applyNames(ctx context.Context) error { return a.ports.Apply(ctx, new(a.names())) }
+
+// follow does so for names that no page waits for, those of the first setup and of the command
+// on the server, until ctx ends.
 func (a *app) follow(ctx context.Context) error {
+	var again <-chan time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-a.renamed:
+		case <-again:
 		}
-		if err := a.ports.Apply(ctx, new(a.names())); err != nil && ctx.Err() == nil {
-			a.logger.Error("app.names.unchanged", "error", err, "detail", "no certificate could be made for the new names, so forge-scout answers to those from before: restart it, or save the names once more")
+		again = nil
+		if err := a.applyNames(ctx); err != nil && ctx.Err() == nil {
+			a.logger.Error("app.names.unchanged", "error", err, "detail", "no certificate could be made for the new names, so forge-scout answers to those from before, and tries again in a minute")
+			again = time.After(time.Minute)
 		}
 	}
 }
+
+// note writes into the security log what somebody asks for about a backup.
+func (a *app) note(ctx context.Context, asks, about string) error { return a.write(ctx, asks, about) }
 
 // missing are the reasons of the store for which forge-scout is not healthy.
 func (a *app) missing(ctx context.Context) (checks []health.Check) {
@@ -398,11 +410,12 @@ func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Set
 		passing = sealed.NewEphemeral()
 	}
 	accts, err := accounts.New(ctx, &accounts.Config{DB: a.files.Accounts, Keys: passing, Keyless: a.keyless != "", SignIn: a.signIn, Logger: a.logger})
-	if err != nil {
-		return nil, err
+	if err != nil { // the outage page and the commands of the store help then
+		a.files.Unreadable(err)
+		return refuse(a.site.Errors, httpwire.CodeAccountsUnavailable, unopened), nil
 	}
 	a.later(accts.Close)
-	a.people, a.known = accts.Account(), accts.People
+	a.people, a.known, a.write = accts.Account(), accts.People, accts.Note
 	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Audit: accts.Audit, Logger: a.logger})
 	if err != nil {
 		return nil, err
@@ -424,6 +437,8 @@ func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Set
 			return nil, err
 		}
 		own = append(own, set)
+	} else {
+		calls = append(calls, (&view.View{Caller: caller, Version: version, Wrong: a.watch.Now, Zone: chosen.Place}).Outage())
 	}
 	places, err := a.signIn.Adapter(a.people, own...)
 	if err != nil {
@@ -444,9 +459,10 @@ func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Set
 	if a.files.Own != nil {
 		return api, nil
 	}
-	// While the app's own file does not open, people sign in and bring a backup back.
+	// While the app's own file does not open, people sign in, see what is wrong and bring a
+	// backup back.
 	mux := http.NewServeMux()
-	for _, area := range []string{"/auth/", "/signin/", "/backups", "/backups/"} {
+	for _, area := range []string{"/auth/", "/signin/", "/status", "/status/", "/needs", "/backups", "/backups/"} {
 		mux.Handle(wirespec.Prefix+area, api)
 	}
 	mux.Handle("/", refuse(a.site.Errors, httpwire.CodeStoreUnavailable, unopened))

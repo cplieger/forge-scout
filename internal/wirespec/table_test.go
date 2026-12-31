@@ -6,10 +6,12 @@ import (
 	"log/slog"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
+	"github.com/cplieger/access/accesswire"
 	"github.com/cplieger/access/accesswire/accesswiretest"
 	"github.com/cplieger/access/account"
 	"github.com/cplieger/forge-scout/docs"
@@ -56,7 +58,7 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	signIn, err := accounts.SignIn(nil, nil, nil)
+	signIn, err := accounts.SignIn(nil, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,6 +117,12 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 		if e.Access.Class == httpwire.Public {
 			if e.Method != http.MethodGet || !slices.Contains([]string{"document.get", "document.version", "document.reference", "document.api_catalog"}, e.Name) {
 				t.Errorf("%s asks nobody who they are", e.Name)
+			}
+			continue
+		}
+		if setup := accesswire.SetupAccess(); reflect.DeepEqual(e.Access, setup) {
+			if !strings.HasPrefix(e.Name, "backups.setup.") {
+				t.Errorf("%s asks for the code of the setup alone", e.Name)
 			}
 			continue
 		}

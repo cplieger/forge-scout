@@ -55,7 +55,7 @@ type OwnerRow struct {
 
 func (v *View) status(ctx context.Context, _ httpwire.Call[none, none, none, none]) (s Status, _ error) {
 	s.Version = Text(v.Version)
-	wrong, _, err := v.Needs.Conditions(ctx)
+	wrong, err := v.wrong(ctx)
 	if err != nil {
 		return s, err
 	}
@@ -79,6 +79,9 @@ func (v *View) status(ctx context.Context, _ httpwire.Call[none, none, none, non
 		if rows[i].New {
 			s.Waiting.New++
 		}
+	}
+	if v.Store == nil {
+		return s, nil
 	}
 	all, err := v.Store.Connections(ctx)
 	if err != nil {
@@ -118,11 +121,15 @@ func owners(all []keep.ListedRepository) []OwnerRow {
 	return out
 }
 
+func codes(context.Context, httpwire.Call[none, none, none, none]) (health.Codes, error) {
+	return status.Codes, nil
+}
+
 // overview are the calls that count.
 func (v *View) overview() ([]httpwire.Endpoint, []httpwire.Binding) {
 	return []httpwire.Endpoint{
 		{
-			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: wire.Right(access.RightView), Personal: true, Adapter: adapterName,
+			Name: callStatus, Method: http.MethodGet, Path: "/status", Access: wire.Right(access.RightView), Personal: true, Adapter: adapterName,
 			Response: reflect.TypeFor[Status](), Summary: "Read how it stands", Description: "How much waits, how much of it is new, and what is wrong with forge-scout or with a site it reads.",
 		}, {
 			Name: "status.codes.all", Method: http.MethodGet, Path: "/status/codes/all", Access: wire.Right(access.RightView), Adapter: adapterName,
@@ -133,10 +140,8 @@ func (v *View) overview() ([]httpwire.Endpoint, []httpwire.Binding) {
 			Description: "Everybody whose repositories are read, with how much is open there. The owner of any other list takes these names.",
 		},
 	}, []httpwire.Binding{
-		httpwire.Bind("status.get", v.status),
-		httpwire.Bind("status.codes.all", func(context.Context, httpwire.Call[none, none, none, none]) (health.Codes, error) {
-			return status.Codes, nil
-		}),
+		httpwire.Bind(callStatus, v.status),
+		httpwire.Bind("status.codes.all", codes),
 		httpwire.Bind("owners.list", func(ctx context.Context, c httpwire.Call[none, wire.Query, none, none]) (l httpwire.List[OwnerRow], _ error) {
 			all, err := v.Store.AllRepositories(ctx)
 			if err != nil {

@@ -202,7 +202,7 @@ func storeCommand(ctx context.Context, p *proc, args []string) int {
 		fmt.Fprintf(p.stderr, "forge-scout: %v\n", err)
 		return 1
 	}
-	signIn, err := accounts.SignIn(nil, nil, p.logger)
+	signIn, err := accounts.SignIn(nil, nil, nil, p.logger)
 	if err != nil {
 		fmt.Fprintf(p.stderr, "forge-scout: %v\n", err)
 		return 1
