@@ -221,6 +221,10 @@ func TestANewServerTakesABackup(t *testing.T) {
 		}
 	}
 	healthy(http.StatusServiceUnavailable)
+	// Another start finds the empty store of this one, and the data is as gone as before.
+	d.stop(t)
+	d = start(t, vars)
+	healthy(http.StatusServiceUnavailable)
 	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page); a.status/100 == 2 {
 		t.Fatalf("anybody sets it up: %d %s", a.status, a.body)
 	}
@@ -466,7 +470,7 @@ func TestHowManyBackupsStay(t *testing.T) {
 // server that nobody has set up, with the commands, and the person of then sets it up.
 func TestANewServerIsSetUpFromABackup(t *testing.T) {
 	t.Parallel()
-	for name, before := range map[string]bool{"never started": false, "started once": true} {
+	for name, before := range map[string]bool{"new": false, "used": true} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			setUpFromABackup(t, before)
@@ -515,7 +519,10 @@ func setUpFromABackup(t *testing.T, before bool) {
 	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page); a.status/100 == 2 {
 		t.Fatalf("anybody sets it up: %d %s", a.status, a.body)
 	}
-	_, secret, _ := admin(t, vars, "setup-token")
+	code, secret, said := admin(t, vars, "setup-token")
+	if code != 0 || secret == "" {
+		t.Fatalf("the code of the setup = %d, %s", code, said)
+	}
 	a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", strings.TrimSuffix(signIn, "}")+`,"token":"`+secret+`"}`, page)
 	if a.status/100 != 2 {
 		t.Fatalf("the setup with the code = %d %s", a.status, a.body)

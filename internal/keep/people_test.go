@@ -639,7 +639,7 @@ func TestAMuteOutlivesARuleOnFindings(t *testing.T) {
 				t.Fatal(err)
 			}
 			waits = []needs.Waiting{{Reason: needs.FindingSevere, RepoID: 11, Finding: "secret 1", Mark: "1"}}
-		} else if err := s.ForgetFindings(t.Context(), site, &r, forge.FindingSecret); err != nil {
+		} else if err := s.ForgetFindings(t.Context(), site, first, &r, forge.FindingSecret); err != nil {
 			t.Fatal(err)
 		}
 		if _, _, err := s.Judge(t.Context(), site, at(day*24*60), func(*keep.Stand) []needs.Waiting { return waits }); err != nil {

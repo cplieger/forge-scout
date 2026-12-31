@@ -46,6 +46,7 @@ import (
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 // The bounds of what waits for something outside.
@@ -112,7 +113,7 @@ type app struct {
 	watch *status.Watch
 	// people are the accounts, or nil where their file does not open.
 	people *account.Service
-	// setUp says that somebody has begun anew since the data was lost.
+	// setUp says that somebody has an account.
 	setUp atomic.Bool
 	// keyless is the path of the key file where it is missing.
 	keyless string
@@ -279,9 +280,7 @@ func (a *app) missing(ctx context.Context) (checks []health.Check) {
 		a.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err, "detail", storecmd.Explain(program, b.Err))
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
 	}
-	if a.files.Lost {
-		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return a.begunAnew(ctx) }), Reason: "the data is gone, and a backup or the key file is still there: mount the right disk, or bring the backup back"})
-	}
+	checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.lost(ctx) }), Reason: "the data is gone, and a backup or the key file is still there: mount the right disk, or bring the backup back"})
 	if a.keyless != "" {
 		checks = append(checks, health.Check{Reason: "the key file is missing"})
 	}
@@ -370,7 +369,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	accts, err := accounts.New(ctx, &accounts.Config{
 		DB: files.Accounts, Keys: passing, Keyless: a.keyless != "", Logger: c.Logger,
 		// Where the data is gone, whoever comes first is perhaps not the owner.
-		Copy: func(ctx context.Context) bool { return a.files.Lost || a.backups.Found(ctx) },
+		Copy: a.remains,
 	})
 	if err != nil {
 		return nil, err
@@ -544,6 +543,9 @@ func (a *app) facts(ctx context.Context, certs *httpserver.Certs) (*status.Facts
 		}
 		all, err := a.sites.Docs(ctx)
 		f.Connections, unread[store.Own] = all, errors.Join(unread[store.Own], err)
+		if err != nil {
+			f.Unasked = append(f.Unasked, status.OfConnections()...)
+		}
 	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -569,6 +571,9 @@ func (a *app) read(ctx context.Context, f *status.Facts) map[string]error {
 	if a.own != nil {
 		var err error
 		f.Settings, err = settings.Unconfirmed(ctx, a.own.DB())
+		if err != nil {
+			f.Unasked = append(f.Unasked, settingsapi.CondUnconfirmed)
+		}
 		unread[store.Own] = errors.Join(unread[store.Own], err)
 	}
 	return unread
@@ -635,22 +640,27 @@ func (a *app) keepBackups(ctx context.Context) {
 	}
 }
 
-// begunAnew reports that somebody has set forge-scout up since the data was lost.
-func (a *app) begunAnew(ctx context.Context) bool {
-	if a.setUp.Load() {
-		return true
+// remains reports something of an earlier store: a backup, or the key file at this start.
+func (a *app) remains(ctx context.Context) bool { return a.files.Lost || a.backups.Found(ctx) }
+
+// lost reports that the data of an earlier store is gone, and nobody has set forge-scout up
+// since. That is so after another start too, which finds the empty store of this one.
+func (a *app) lost(ctx context.Context) bool {
+	if a.setUp.Load() || a.names == nil { // or the accounts do not open, which has a reason of its own
+		return false
 	}
 	people, err := a.names(ctx)
 	if err == nil && len(people) > 0 {
 		a.setUp.Store(true)
+		return false
 	}
-	return a.setUp.Load()
+	return a.remains(ctx)
 }
 
 // nights makes the nightly backups until ctx ends. Over lost data it waits until somebody has
 // set forge-scout up anew: a backup of nothing would be the newest one before that.
 func (a *app) nights(ctx context.Context) error {
-	for a.files.Lost && !a.begunAnew(ctx) {
+	for a.lost(ctx) {
 		select {
 		case <-ctx.Done():
 			return nil

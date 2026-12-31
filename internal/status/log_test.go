@@ -79,18 +79,28 @@ func TestWhatIsWrongIsWritten(t *testing.T) {
 	}
 }
 
-// TestTheLogRulesReadWhatIsWritten holds each rule for Loki to the lines of a watch.
+// TestTheLogRulesReadWhatIsWritten holds each rule for Loki to the lines of a watch, in both
+// forms that the log can have.
 func TestTheLogRulesReadWhatIsWritten(t *testing.T) {
-	lines := followed(t, func(b *bytes.Buffer) slog.Handler {
-		h, _ := slogx.NewHandler(slogx.Options{Output: b, Format: slogx.JSON})
-		return h
-	}, func(f *status.Facts) error {
-		d := connections.Doc{ID: "home", Token: connections.CredentialSet}
-		d.Reading.State = connections.StatePartial
-		f.Closed, f.Connections = []string{"accounts"}, []connections.Doc{d}
-		f.Readings = []poll.Reading{{Connection: "work", Deadline: time.Now().Add(-time.Hour)}}
-		return nil
-	})
+	var lines []string
+	for _, form := range []slogx.Format{slogx.JSON, slogx.Text} {
+		written := followed(t, func(b *bytes.Buffer) slog.Handler {
+			h, _ := slogx.NewHandler(slogx.Options{Output: b, Format: form})
+			return h
+		}, func(f *status.Facts) error {
+			d := connections.Doc{ID: "home", Token: connections.CredentialSet}
+			d.Reading.State = connections.StatePartial
+			f.Closed, f.Connections = []string{"accounts"}, []connections.Doc{d}
+			f.Readings = []poll.Reading{{Connection: "work", Deadline: time.Now().Add(-time.Hour)}}
+			return nil
+		})
+		for _, rule := range alertrules.Load(t, "../../alerts/logql.yaml") {
+			if !slices.ContainsFunc(written, func(line string) bool { return alertrules.Matches(t, "../../alerts/logql.yaml", rule.Alert, line) }) {
+				t.Errorf("%s finds no line of a log in form %d", rule.Alert, form)
+			}
+		}
+		lines = append(lines, written...)
+	}
 	alertrules.CheckLogQL(t, "../../alerts", alertrules.LogQL{
 		Lines: lines, Codes: status.Codes, Alternative: true,
 		Released: map[string]string{"ForgeScoutDown": "", "ForgeScoutProblem": "", "ForgeScoutWarning": "", "ForgeScoutReadingStalled": "", "ForgeScoutScanDegraded": "ForgeScoutProblem", "ForgeScoutScanStalled": "ForgeScoutReadingStalled"},
@@ -103,8 +113,12 @@ func TestBothFilesOfRulesReadTheSameCodes(t *testing.T) {
 	codes := func(file, open, end string) map[string]string {
 		all := map[string]string{}
 		for _, r := range alertrules.Load(t, "../../alerts/"+file) {
-			if _, list, ok := strings.Cut(r.Expr, open); ok {
-				all[r.Alert], _, _ = strings.Cut(list, end)
+			for _, list := range strings.Split(r.Expr, open)[1:] { // one for each form of the log
+				list, _, _ = strings.Cut(list, end)
+				if was := all[r.Alert]; was != "" && was != list {
+					t.Errorf("%s of %s has two lists of codes, %s and %s", r.Alert, file, was, list)
+				}
+				all[r.Alert] = list
 			}
 		}
 		return all

@@ -36,6 +36,18 @@ type Facts struct {
 	Backups []health.Condition
 	// Settings say that somebody has to confirm them, as they are.
 	Settings []health.Condition
+	// Unasked are the codes of which nobody can tell now, beside those that a file names itself.
+	Unasked []string
+}
+
+// OfConnections are the codes that come from the connections, for [Facts.Unasked].
+func OfConnections() (all []string) {
+	for i := range Codes {
+		if c := &Codes[i]; c.Subject == subjectConnection && c.Name != string(connectionStalled) {
+			all = append(all, c.Name)
+		}
+	}
+	return all
 }
 
 // Unread tells of file that a read of it failed. What it says of itself is left to
@@ -78,6 +90,7 @@ func (w *Watch) Now(ctx context.Context) (wrong []health.Condition, unasked []st
 	if err != nil {
 		return nil, nil, err
 	}
+	unasked = slices.Clone(f.Unasked)
 	for name := range f.Files {
 		unasked = append(unasked, f.Files[name].Unasked...)
 	}
@@ -103,7 +116,7 @@ func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 	}
 	all, now, began := derive(f), time.Now(), map[of]time.Time{}
 	for i := range w.last { // of what nobody can tell now it is not over either
-		if c := &w.last[i]; slices.Contains(f.Files[c.ID].Unasked, c.Code) {
+		if c := &w.last[i]; slices.Contains(f.Files[c.ID].Unasked, c.Code) || slices.Contains(f.Unasked, c.Code) {
 			all = append(all, *c)
 		}
 	}

@@ -17,7 +17,7 @@ import (
 	"github.com/cplieger/go/storewire/needsapi"
 )
 
-// Waiting is how many rows needs.list has without a condition.
+// Waiting is how many rows needs.list has when no filter is given.
 type Waiting struct {
 	Broken Number `json:"broken"`
 	Decide Number `json:"decide"`

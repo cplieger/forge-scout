@@ -2,7 +2,6 @@ package keep_test
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -131,6 +130,33 @@ func TestAMuteEndsWithAnItemThatLeaves(t *testing.T) {
 	}
 }
 
+// TestAMuteEndsWithAClosedItem closes a pull request that is ready, or has nothing keep it
+// any more, and has it there again with the same commit.
+func TestAMuteEndsWithAClosedItem(t *testing.T) {
+	for _, closed := range []bool{true, false} {
+		s, site, first, _ := store(t)
+		h := full(1)
+		judge := func(minute int) *keep.Waits {
+			t.Helper()
+			h.Asked = at(minute)
+			save(t, s, site, first, []forge.Held{h})
+			if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting {
+				return []needs.Waiting{{Reason: needs.Ready, Item: h.Item.Address(), RepoID: 11, Mark: "a1"}}
+			}); err != nil {
+				t.Fatal(err)
+			}
+			return &waiting(t, s)[0]
+		}
+		keeptest.Mute(t, s, judge(1))
+		if err := s.SaveItems(t.Context(), site, first, nil, []keep.Ended{{Address: h.Item.Address(), Asked: at(2), Closed: closed}}); err != nil {
+			t.Fatal(err)
+		}
+		if muted := keeptest.Muted(t, s, judge(3)); muted == closed {
+			t.Errorf("closed %v: muted %v when it is there again, want %v", closed, muted, !closed)
+		}
+	}
+}
+
 // TestAMuteOfWhatIsLeftOutGoesOn leaves a repository out, and one kind of its findings, or has
 // the reasons gone alone: a mute ends some time where nothing is said of it any more.
 func TestAMuteOfWhatIsLeftOutGoesOn(t *testing.T) {
@@ -161,7 +187,7 @@ func TestAMuteOfWhatIsLeftOutGoesOn(t *testing.T) {
 				t.Fatal(err)
 			}
 			if tc.secrets {
-				if err := errors.Join(s.SaveRead(t.Context(), first, keep.FindingsOf(forge.FindingSecret, "v1.a"), at(0), true, ""), s.ForgetFindings(t.Context(), site, &repo, forge.FindingSecret)); err != nil {
+				if err := s.ForgetFindings(t.Context(), site, first, &repo, forge.FindingSecret); err != nil { // which nobody has read since a restore
 					t.Fatal(err)
 				}
 			}

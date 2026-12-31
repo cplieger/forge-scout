@@ -1,8 +1,8 @@
 # LogQL alert rules for forge-scout, for Loki's ruler. They are the alternative
 # to alerts/promql.yaml: the same conditions under the same names, so load one of
-# the two. Ship the container's logs to Loki, keep the setting "Log level" at info
-# and LOG_FORMAT at json. The rules read two lines that forge-scout writes every
-# ten minutes: status.condition for each thing that is wrong, and status.look.
+# the two. Ship the container's logs to Loki and keep the setting "Log level" at
+# info. The rules read two lines that forge-scout writes every ten minutes, as JSON
+# or as text: status.condition for each thing that is wrong, and status.look.
 # Thresholds and severity labels are starting points. Change service_name to the
 # label your log collector sets. docs/monitoring.md explains each code and rule.
 groups:
@@ -10,7 +10,7 @@ groups:
     rules:
       - alert: ForgeScoutDown
         expr: |
-          absent_over_time({service_name="forge-scout"} |= `"msg":"status.look"` [35m])
+          absent_over_time({service_name="forge-scout"} |~ `msg(":"|=)status[.]look` [35m])
         for: 0m
         labels:
           severity: critical
@@ -24,6 +24,9 @@ groups:
       - alert: ForgeScoutProblem
         expr: |
           last_over_time({service_name="forge-scout"} |= `"msg":"status.condition"` | json
+            | code=~`backup_failed|backup_folder_gone|backup_late|connection_refused|connection_token_lost|connection_unread|key_file_missing|store_damaged|store_gone|store_limit_reached|store_saves_failing|store_unavailable|tls_reissue_failed`
+            | unwrap active [25m]) by (code, id) > 0
+          or last_over_time({service_name="forge-scout"} |= `msg=status.condition` | logfmt
             | code=~`backup_failed|backup_folder_gone|backup_late|connection_refused|connection_token_lost|connection_unread|key_file_missing|store_damaged|store_gone|store_limit_reached|store_saves_failing|store_unavailable|tls_reissue_failed`
             | unwrap active [25m]) by (code, id) > 0
         for: 30m
@@ -41,6 +44,9 @@ groups:
           last_over_time({service_name="forge-scout"} |= `"msg":"status.condition"` | json
             | code=~`backup_old_stay|connection_partial|connection_without_person|settings_unconfirmed|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring`
             | unwrap active [25m]) by (code, id) > 0
+          or last_over_time({service_name="forge-scout"} |= `msg=status.condition` | logfmt
+            | code=~`backup_old_stay|connection_partial|connection_without_person|settings_unconfirmed|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring`
+            | unwrap active [25m]) by (code, id) > 0
         for: 1h
         labels:
           severity: info
@@ -54,6 +60,8 @@ groups:
       - alert: ForgeScoutReadingStalled
         expr: |
           last_over_time({service_name="forge-scout"} |= `"msg":"status.condition"` | json
+            | code=`connection_stalled` | unwrap active [25m]) by (id) > 0
+          or last_over_time({service_name="forge-scout"} |= `msg=status.condition` | logfmt
             | code=`connection_stalled` | unwrap active [25m]) by (id) > 0
         for: 0m
         labels:

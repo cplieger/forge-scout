@@ -2,6 +2,7 @@ package status_test
 
 import (
 	"context"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/settingsapi"
 )
 
 func TestTheListOfCodesIsWhole(t *testing.T) {
@@ -164,5 +166,24 @@ func TestWhatNobodyCanTellIsNotOver(t *testing.T) {
 		if all, unasked, err := w.Now(t.Context()); err != nil || len(all) != step.want || !slices.Equal(unasked, state.Unasked) {
 			t.Errorf("look %d: %v and %v, %v, want %d and %v", i, all, unasked, err, step.want, state.Unasked)
 		}
+	}
+}
+
+// TestAStoreThatDoesNotAnswerEndsNothing has the connections and the settings unread for a
+// look, and then read again without fault.
+func TestAStoreThatDoesNotAnswerEndsNothing(t *testing.T) {
+	facts := &status.Facts{Connections: []connections.Doc{{ID: "home", Token: connections.CredentialSet, APIURL: "http://git.lan"}}, Settings: []health.Condition{{Code: settingsapi.CondUnconfirmed, Level: health.LevelWarning}}}
+	w := &status.Watch{Read: func(context.Context) (*status.Facts, error) { return facts, nil }}
+	first, _, err := w.Now(t.Context())
+	if err != nil || len(first) < 2 {
+		t.Fatalf("Setup: %v, %v", first, err)
+	}
+	facts = &status.Facts{Unasked: append(status.OfConnections(), settingsapi.CondUnconfirmed)}
+	if all, unasked, err := w.Now(t.Context()); err != nil || !reflect.DeepEqual(all, first) || !slices.Equal(unasked, facts.Unasked) {
+		t.Errorf("unread: %v, %v, %v, want %v still", all, unasked, err, first)
+	}
+	facts = &status.Facts{}
+	if all, _, err := w.Now(t.Context()); err != nil || len(all) != 0 {
+		t.Errorf("read again: %v, %v, want nothing", all, err)
 	}
 }

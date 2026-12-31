@@ -174,11 +174,11 @@ func forgetFindings(ctx context.Context, s *keep.Store, site, connection int64, 
 	reads, err := s.Reads(ctx, connection)
 	for i := range repos {
 		for _, kind := range forge.FindingKinds {
-			r, read := reads[keep.FindingsOf(kind, repos[i].Ref)]
+			r := reads[keep.FindingsOf(kind, repos[i].Ref)]
 			switch skips := repos[i].LeftOut || skip != nil && skip(&repos[i], kind); {
-			case !read || skips == (r.Cut == keep.LeftOut):
+			case skips == (r.Cut == keep.LeftOut):
 			case skips:
-				err = errors.Join(err, s.ForgetFindings(ctx, site, &repos[i], kind))
+				err = errors.Join(err, s.ForgetFindings(ctx, site, connection, &repos[i], kind))
 			default:
 				err = errors.Join(err, s.WantFindings(ctx, site, &repos[i], kind, time.Now()))
 			}

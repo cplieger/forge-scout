@@ -97,9 +97,14 @@ const LeftOut = "left_out"
 
 // ForgetFindings forgets the findings of one kind in a repository, which nobody wants to know
 // of. What a person muted of them stays, and none is news when somebody wants to know again.
-func (s *Store) ForgetFindings(ctx context.Context, site int64, r *forge.Repo, kind forge.FindingKind) error {
+// It is written down for connection also where that never read them, as after a restore.
+func (s *Store) ForgetFindings(ctx context.Context, site, connection int64, r *forge.Repo, kind forge.FindingKind) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if err := exec(ctx, tx, `update reads set first_whole_at = null, whole_at = null, since_at = null, cut = ? where list = ? and connection in (select id from connections where site = ?)`, LeftOut, FindingsOf(kind, r.Ref), site); err != nil {
+		list := FindingsOf(kind, r.Ref)
+		if err := errors.Join(
+			exec(ctx, tx, `insert into reads(connection, list, asked_at, cut) values(?, ?, ?, ?) on conflict do nothing`, connection, list, time.Now().UnixMilli(), LeftOut),
+			exec(ctx, tx, `update reads set first_whole_at = null, whole_at = null, since_at = null, cut = ? where list = ? and connection in (select id from connections where site = ?)`, LeftOut, list, site),
+		); err != nil {
 			return err
 		}
 		res, err := tx.ExecContext(ctx, `delete from findings where site = ? and repository = ? and kind = ?`, site, r.ForgeID, kind)

@@ -27,7 +27,7 @@ Then choose the folder in the app, or with `POST /api/backups/move`. The older b
 
 ## Bring one back on the same server
 
-In the app, choose the backup from the list. forge-scout ends and starts again with it, so your compose file needs `restart: unless-stopped` or another policy that starts it. The accounts and the tokens stay as they are today. What was there before is set aside, and you can go back to it from the same page.
+In the app, choose the backup from the list. forge-scout ends and starts again with it, so your compose file needs `restart: unless-stopped` or another policy that starts it. The accounts stay as they are today, and so does the token of each connection that is as it was then. Where somebody has changed its address, its owners or whose it is since the backup, sign in at that site again. What was there before is set aside, and you can go back to it from the same page.
 
 The settings come back too, and they can keep less than those you had. So forge-scout asks you once whether they are right. Until you have said so, it deletes no history and no older backup.
 

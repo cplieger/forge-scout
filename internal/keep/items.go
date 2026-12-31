@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -240,6 +241,8 @@ func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *En
 	case errors.Is(err, sql.ErrNoRows):
 	case err != nil:
 		return err
+	case k.Closed: // opened again it is news, whatever it waits for
+		ended.add(of.Thing(), needs.Reasons...)
 	case !k.LeftOut:
 		ended.add(of.Thing(), oneTime...)
 	}
