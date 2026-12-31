@@ -44,7 +44,7 @@ The answer is a page of a list. `total` says how many there are, `next_cursor` i
 | Merge, or have the site merge once the checks pass | `POST /api/pulls/{id}/merge`, `/api/pulls/{id}/arm` |
 | Close or reopen | `POST /api/pulls/{id}/close`, `/api/issues/{id}/close`, and `reopen` in place of `close` |
 | Do the same to up to 50 things | `POST /api/batches/act`, `/api/batches/merge`, then `GET /api/jobs/{id}` |
-| Hide something that waits, until something new happens to it | `POST /api/needs/mute` |
+| Hide something that waits, until something new happens to it or until a time | `POST /api/needs/mute`, with the `code`, `id` and `mark` that the list has |
 | Look at charts and times | `GET /api/stats/runs`, `/api/stats/open`, `/api/stats/workflows` and the others below `/api/stats/` |
 | See what was done, by whom, and how it ended | `GET /api/actions` |
 | Read your sites again now | `POST /api/connections/refresh` |
@@ -72,7 +72,7 @@ Every refusal is JSON with a `code`, a `message` and a `remediation`, which says
 
 ## Hear of changes
 
-`GET /api/lists/live?kind=pulls&kind=waiting` is a stream that says which list has changed, so you read it again only then. `GET /api/lists/now` answers the same once. The reference names the lists that each call depends on.
+`GET /api/lists/live?kind=pulls&kind=needs` is a stream that says which list has changed, so you read it again only then. `GET /api/lists/now` answers the same once. The reference names the lists that each call depends on.
 
 ## What stays the same
 

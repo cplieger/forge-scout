@@ -1,12 +1,15 @@
 package view
 
 import (
-	"strconv"
+	"slices"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/needs"
+	"github.com/cplieger/forge-scout/internal/status"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/needsapi"
 )
 
 // Text is what a site or a person wrote. Whoever reads it takes it as data: a
@@ -15,20 +18,6 @@ type Text string
 
 // Bytes bounds a Text.
 func (Text) Bytes() (lo, hi int) { return 0, 4096 }
-
-// NeedID names one reason that waits.
-type NeedID string
-
-// Bytes bounds a NeedID.
-func (NeedID) Bytes() (lo, hi int) { return 1, 20 }
-
-func (id NeedID) number() int64 {
-	n, err := strconv.ParseInt(string(id), 10, 64)
-	if err != nil {
-		return 0
-	}
-	return n
-}
 
 // Reason is why something waits.
 type Reason string
@@ -51,42 +40,62 @@ type Reasons []Reason
 // Count bounds the list.
 func (Reasons) Count() (lo, hi int) { return 0, 20 }
 
-// Band is how pressing a reason is: something is broken, somebody has to decide,
-// or nothing has happened for long.
-type Band string
+// NeedCode is what waits: something is wrong, or an item, a workflow or a finding needs
+// somebody.
+type NeedCode string
 
-var bands = map[needs.Band]Band{needs.Broken: "broken", needs.Decide: "decide", needs.Stale: "stale"}
+var needCodes = append(status.Codes.Names(), Reason("").Values()...)
 
-// Values lists the bands, the most pressing first.
-func (Band) Values() []string {
-	return []string{string(bands[needs.Broken]), string(bands[needs.Decide]), string(bands[needs.Stale])}
-}
+// Values lists the conditions, and then the reasons, the most pressing first.
+func (NeedCode) Values() []string { return slices.Clone(needCodes) }
 
-// Bytes bounds a Band.
-func (Band) Bytes() (lo, hi int) { return 1, 40 }
+// Open says that a later version can have more of them.
+func (NeedCode) Open() bool { return true }
 
-// Bands are several.
-type Bands []Band
+// Bytes bounds a NeedCode.
+func (NeedCode) Bytes() (lo, hi int) { return 1, 64 }
 
-// Count bounds the list.
-func (Bands) Count() (lo, hi int) { return 0, 20 }
-
-// Kind is what waits.
-type Kind string
-
-// Values lists the kinds.
-func (Kind) Values() []string {
-	return []string{string(forge.KindPullRequest), string(forge.KindIssue), "workflow", "finding"}
-}
-
-// Bytes bounds a Kind.
-func (Kind) Bytes() (lo, hi int) { return 1, 40 }
-
-// Kinds are several.
-type Kinds []Kind
+// NeedCodes are several.
+type NeedCodes []NeedCode
 
 // Count bounds the list.
-func (Kinds) Count() (lo, hi int) { return 0, 20 }
+func (NeedCodes) Count() (lo, hi int) { return 0, 32 }
+
+// Levels are several.
+type Levels []needsapi.Level
+
+// Count bounds the list.
+func (Levels) Count() (lo, hi int) { return 0, 3 }
+
+// Subject is what it is that waits.
+type Subject string
+
+const (
+	subjectWorkflow Subject = "workflow"
+	subjectFinding  Subject = "finding"
+	// subjectApp is that of a condition with no id, since it is of forge-scout as a whole.
+	subjectApp Subject = "app"
+)
+
+// Values lists the subjects of the reasons, and then those of the conditions.
+func (Subject) Values() []string {
+	all := []string{string(forge.KindPullRequest), string(forge.KindIssue), string(subjectWorkflow), string(subjectFinding), string(subjectApp)}
+	for i := range status.Codes {
+		if s := status.Codes[i].Subject; s != "" && !slices.Contains(all, s) {
+			all = append(all, s)
+		}
+	}
+	return all
+}
+
+// Bytes bounds a Subject.
+func (Subject) Bytes() (lo, hi int) { return 1, 40 }
+
+// Subjects are several.
+type Subjects []Subject
+
+// Count bounds the list.
+func (Subjects) Count() (lo, hi int) { return 0, 20 }
 
 // Severity is how bad a finding is.
 type Severity string
@@ -98,25 +107,20 @@ func (Severity) Values() []string {
 	}
 }
 
-// Need is one reason that waits.
+// Need is one reason why something waits.
 type Need struct {
-	// Since is from when on the reason holds, by the site, null where it does
-	// not say.
-	Since *time.Time `json:"since"`
+	needsapi.Need[NeedCode]
 	// UpdatedAt is when the item changed last.
 	UpdatedAt *time.Time `json:"updated_at,omitempty"`
-	MutedAt   *time.Time `json:"muted_at,omitempty"`
-	MutedBy   Text       `json:"muted_by,omitempty"`
-	ID        NeedID     `json:"id"`
-	// Mark says what of the reason a person saw. needs.mute takes it back.
-	Mark       Text     `json:"mark"`
-	Reason     Reason   `json:"reason"`
-	Band       Band     `json:"band"`
-	Kind       Kind     `json:"kind"`
-	Site       Text     `json:"site"`
-	Repository Text     `json:"repository"`
+	// Facts are those of a condition. status.codes.all says what they mean.
+	Facts   health.Facts `json:"facts,omitempty"`
+	Subject Subject      `json:"subject"`
+	// ItemID is the id of a pull request or an issue, for the calls that take one.
+	ItemID     ID       `json:"item_id,omitempty"`
+	Site       Text     `json:"site,omitempty"`
+	Repository Text     `json:"repository,omitempty"`
 	Title      Text     `json:"title"`
-	URL        Text     `json:"url"`
+	URL        Text     `json:"url,omitempty"`
 	Author     Text     `json:"author,omitempty"`
 	Branch     Text     `json:"branch,omitempty"`
 	Place      Text     `json:"place,omitempty"`
@@ -124,8 +128,6 @@ type Need struct {
 	// Number is a pull request's or an issue's.
 	Number Number `json:"number,omitempty"`
 	Draft  bool   `json:"draft,omitempty"`
-	// New says that it came up since the caller last left the list.
-	New bool `json:"new"`
 	// Mine says that it waits for an account of the caller alone, and nobody else sees
 	// this row.
 	Mine bool `json:"mine"`
@@ -141,39 +143,26 @@ func (Number) Range() (lo, hi int64) { return 0, 1 << 40 }
 // and of a repeated one any.
 type NeedQuery struct {
 	Of
-	Reason Reasons `json:"reason,omitempty"`
-	Band   Bands   `json:"band,omitempty"`
-	Kind   Kinds   `json:"kind,omitempty"`
-	// New chooses what came up since the caller last left the list.
+	Code    NeedCodes `json:"code,omitempty"`
+	Level   Levels    `json:"level,omitempty"`
+	Subject Subjects  `json:"subject,omitempty"`
+	// New chooses what came up since the caller has last seen the list.
 	New bool `json:"new,omitempty"`
 	// Muted chooses what is muted in place of what is not.
 	Muted bool `json:"muted,omitempty"`
 	// Mine chooses what waits for an account of the caller alone.
 	Mine bool `json:"mine,omitempty"`
+	httpwire.AskCounts
 	httpwire.Page
 }
 
 // Needs is what waits.
 type Needs struct {
+	// At is the time of this answer, for needs.seen.
+	At time.Time `json:"at"`
+	httpwire.Counted
 	httpwire.List[Need]
 	// Items is how many things the reasons of all pages are of: one pull request
 	// can wait for two.
 	Items Number `json:"items_total"`
-}
-
-// MuteRequest names a reason to mute, as its row told it.
-type MuteRequest struct {
-	ID   NeedID `json:"id"`
-	Mark Text   `json:"mark"`
-}
-
-// UnmuteRequest names a muted reason.
-type UnmuteRequest struct {
-	ID NeedID `json:"id"`
-}
-
-// SeenRequest says what a person saw.
-type SeenRequest struct {
-	// At is when they opened the list.
-	At time.Time `json:"at"`
 }

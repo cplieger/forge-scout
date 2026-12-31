@@ -15,6 +15,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/core/errcode"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
@@ -25,6 +26,23 @@ func utc() *time.Location { return time.UTC }
 // as is the caller of a view.
 func as(person int64) func(context.Context) (int64, string) {
 	return func(context.Context) (int64, string) { return person, "" }
+}
+
+// kept gives v a new store, with nothing wrong.
+func kept(t *testing.T, v *View) *View {
+	t.Helper()
+	set := storetest.Create(t, sqlitestore.File{Name: keep.File, Parts: keep.Parts()})
+	db, err := set.DB(keep.File)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v.Store = keep.New(db)
+	v.Needs, err = NewNeeds(func() *sqlitestore.Set { return set }, func(context.Context) ([]health.Condition, []string, error) { return nil, nil, nil },
+		func(ctx context.Context) (int64, string) { return v.Caller(ctx) })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
 }
 
 func TestAZoneNobodyKnowsIsRefused(t *testing.T) {
@@ -359,10 +377,9 @@ func TestDaysThatAreNoLongerKeptAreNotNone(t *testing.T) {
 
 // TestWhatIsOpenByAge counts items around each border, and a finding of each kind.
 func TestWhatIsOpenByAge(t *testing.T) {
-	v := &View{
-		Store: keep.New(storetest.DB(t, keep.Parts()...)), Zone: utc, Caller: as(7), LeavesOut: func(_ string, it *forge.Item) int { return it.Number / 99 },
-		Unread: func(string, *forge.Repo) bool { return false },
-	}
+	v := kept(t, &View{
+		Zone: utc, Caller: as(7), LeavesOut: func(_ string, it *forge.Item) int { return it.Number / 99 }, Unread: func(string, *forge.Repo) bool { return false },
+	})
 	c := &keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Owners: []string{"me"}, Shared: true}
 	if err := v.Store.SaveConnection(t.Context(), c, 0); err != nil {
 		t.Fatal(err)

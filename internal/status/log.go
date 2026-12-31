@@ -20,7 +20,7 @@ const (
 func (w *Watch) Follow(ctx context.Context, logger *slog.Logger) {
 	said := map[of]time.Time{}
 	for n := 0; ; n++ {
-		if all, err := w.Now(ctx); err == nil {
+		if all, _, err := w.Now(ctx); err == nil {
 			if changed := w.changed.Load(); say(ctx, logger, said, all, n%saidEvery == 0) && changed != nil {
 				(*changed)()
 			}

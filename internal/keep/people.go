@@ -5,8 +5,11 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
+	"strconv"
 
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/needsapi"
 )
 
 // Everyone stands in the place of a person for what all of them see together, which is
@@ -36,28 +39,46 @@ const (
 )
 
 // People are all to whom something belongs here.
-func (s *Store) People(ctx context.Context) ([]int64, error) {
-	return read(ctx, s, func(r *sql.Rows) (person int64, err error) {
-		err = r.Scan(&person)
-		return person, err
-	}, `select person from connections where person is not null union select person from mutes where person is not null union select person from marks`)
+func (s *Store) People(ctx context.Context) (all []int64, err error) {
+	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		if all, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (person int64, err error) {
+			err = r.Scan(&person)
+			return person, err
+		}, `select distinct person from connections where person is not null`); err != nil {
+			return err
+		}
+		muted, err := needsapi.MutedEntries(ctx, tx)
+		for i := range muted {
+			if person, failed := strconv.ParseInt(muted[i].Person, 10, 64); failed == nil {
+				all = append(all, person)
+			}
+		}
+		slices.Sort(all)
+		all = slices.Compact(all)
+		return err
+	})
+	return all, err
 }
 
-// Settle takes the connections away from people who are gone, with their mutes and their
-// marks. Such a connection belongs to nobody then: it goes on reading for all, and acts
+// Settle takes the connections away from people who are gone, with what they alone had
+// muted and seen. Such a connection belongs to nobody then: it goes on reading for all, and acts
 // for none.
 func (s *Store) Settle(ctx context.Context, gone []int64) error {
 	ids, err := json.Marshal(gone)
 	if err != nil || len(gone) == 0 {
 		return err
 	}
+	persons := make([]string, len(gone))
+	for i := range gone {
+		persons[i] = PersonOf(gone[i])
+	}
 	const theirs = ` where person in (select value from json_each(?))`
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		return errors.Join(
 			exec(ctx, tx, `update connections set person = null, revision = `+anew+theirs, ids),
-			exec(ctx, tx, `delete from waiting`+theirs, ids), exec(ctx, tx, `delete from mutes`+theirs, ids), exec(ctx, tx, `delete from marks`+theirs, ids),
+			exec(ctx, tx, `delete from waiting`+theirs, ids), needsapi.ForgetPersons(ctx, tx, persons...),
 			exec(ctx, tx, `delete from open_counts`+theirs, ids),
-			changed(ctx, tx, ChangedConnections, ChangedWaiting, ChangedMutes),
+			changed(ctx, tx, ChangedConnections, ChangedWaiting),
 		)
 	})
 }

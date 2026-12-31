@@ -127,16 +127,16 @@ func (p *person) waiting(t *testing.T, query ...string) (all []string) {
 	t.Helper()
 	var l struct {
 		Items []struct {
-			Reason string
+			Code   string
 			Number int
 			Mine   bool
 		}
 	}
-	if a := p.do(t, http.MethodGet, "/needs"+strings.Join(query, ""), nil, &l); a.status != http.StatusOK {
+	if a := p.do(t, http.MethodGet, "/needs?subject=issue"+strings.Replace(strings.Join(query, ""), "?", "&", 1), nil, &l); a.status != http.StatusOK {
 		t.Fatalf("needs = %d %s", a.status, a.body)
 	}
 	for _, n := range l.Items {
-		text := n.Reason + " " + strconv.Itoa(n.Number)
+		text := n.Code + " " + strconv.Itoa(n.Number)
 		if n.Mine {
 			text += " mine"
 		}
@@ -416,24 +416,19 @@ func TestOnePersonAloneNoticesNothing(t *testing.T) {
 	if a := p.connect(t, "home", web, token); a.status != http.StatusOK {
 		t.Fatalf("connect = %d %s", a.status, a.body)
 	}
-	waits := func(want string) (ids map[string]m) {
+	waits := func(want string) (all []need) {
 		t.Helper()
 		var got string
 		for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
-			got, ids = "", map[string]m{}
+			got, all = "", nil
 			for _, muted := range []string{"false", "true"} {
-				var l struct {
-					Items []struct {
-						ID, Mark, Reason string
-						New              bool
-					}
-				}
-				if a := p.do(t, http.MethodGet, "/needs?muted="+muted, nil, &l); a.status != http.StatusOK {
+				var l needList
+				if a := p.do(t, http.MethodGet, "/needs?subject=issue&muted="+muted, nil, &l); a.status != http.StatusOK {
 					t.Fatalf("needs = %d %s", a.status, a.body)
 				}
+				all = append(all, l.Items...)
 				for _, n := range l.Items {
-					ids[n.Reason] = m{"id": n.ID, "mark": n.Mark}
-					got += n.Reason
+					got += n.Code
 					if n.New {
 						got += " new"
 					}
@@ -442,16 +437,16 @@ func TestOnePersonAloneNoticesNothing(t *testing.T) {
 				got += "| "
 			}
 			if got == want {
-				return ids
+				return all
 			}
 			if time.Now().After(deadline) {
 				t.Fatalf("waits %q, want %q", got, want)
 			}
 		}
 	}
-	for reason, id := range waits("assigned; idle; | | ") {
-		if a := p.do(t, http.MethodPost, "/needs/mute", id, nil); a.status/100 != 2 {
-			t.Fatalf("the mute of %s = %d %s", reason, a.status, a.body)
+	for _, n := range waits("assigned; idle; | | ") {
+		if !p.mute(t, n) {
+			t.Fatalf("%+v is not muted", n)
 		}
 	}
 	waits("| assigned; idle; | ")

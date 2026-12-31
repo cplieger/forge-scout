@@ -10,11 +10,11 @@ import (
 
 	"github.com/cplieger/access"
 	"github.com/cplieger/forge-scout/internal/keep"
-	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
+	"github.com/cplieger/go/storewire/needsapi"
 )
 
 // Waiting is how many rows needs.list has without a condition.
@@ -22,7 +22,7 @@ type Waiting struct {
 	Broken Number `json:"broken"`
 	Decide Number `json:"decide"`
 	Stale  Number `json:"stale"`
-	// New is how many of them came up since the person last left the list.
+	// New is how many of them came up since the person has last seen the list.
 	New Number `json:"new"`
 }
 
@@ -57,17 +57,25 @@ type OwnerRow struct {
 
 func (v *View) status(ctx context.Context, _ httpwire.Call[none, none, none, none]) (s Status, _ error) {
 	s.Version = Text(v.Version)
-	rows, _, err := v.rows(ctx, &NeedQuery{})
+	wrong, _, err := v.Needs.Conditions(ctx)
+	if err != nil {
+		return s, err
+	}
+	s.Conditions = append(Conditions{}, wrong...)
+	rows, err := v.rows(ctx, wrong)
 	if err != nil {
 		return s, err
 	}
 	for i := range rows {
-		switch rows[i].Band {
-		case bands[needs.Broken]:
+		if rows[i].MutedAt != nil {
+			continue
+		}
+		switch rows[i].Level {
+		case needsapi.Broken:
 			s.Waiting.Broken++
-		case bands[needs.Decide]:
+		case needsapi.Decide:
 			s.Waiting.Decide++
-		case bands[needs.Stale]:
+		case needsapi.Stale:
 			s.Waiting.Stale++
 		}
 		if rows[i].New {
@@ -84,10 +92,7 @@ func (v *View) status(ctx context.Context, _ httpwire.Call[none, none, none, non
 			s.Troubled++
 		}
 	}
-	if s.Conditions, err = v.Wrong(ctx); s.Conditions == nil {
-		s.Conditions = Conditions{}
-	}
-	return s, err
+	return s, nil
 }
 
 func owners(all []keep.ListedRepository) []OwnerRow {
@@ -119,7 +124,7 @@ func owners(all []keep.ListedRepository) []OwnerRow {
 func (v *View) overview() ([]httpwire.Endpoint, []httpwire.Binding) {
 	return []httpwire.Endpoint{
 		{
-			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: wire.Right(access.RightView), Adapter: adapterName,
+			Name: "status.get", Method: http.MethodGet, Path: "/status", Access: wire.Right(access.RightView), Personal: true, Adapter: adapterName,
 			Response: reflect.TypeFor[Status](), Summary: "Read how it stands", Description: "How much waits, how much of it is new, and what is wrong with forge-scout or with a site it reads.",
 		}, {
 			Name: "status.codes.all", Method: http.MethodGet, Path: "/status/codes/all", Access: wire.Right(access.RightView), Adapter: adapterName,

@@ -27,6 +27,7 @@ import (
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/storewire/backupapi"
+	"github.com/cplieger/go/storewire/needsapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 	"github.com/cplieger/go/wiregen/v3"
 )
@@ -70,7 +71,11 @@ func generate(ctx context.Context, root string) error {
 	if err != nil {
 		return err
 	}
-	calls = append(calls, rounds.Calls(), (&view.View{}).Calls(), (&act.Service{}).Calls(), choices, kept.Adapter())
+	waits, err := view.NewNeeds(files.Set, func(context.Context) ([]health.Condition, []string, error) { return nil, nil, nil }, func(context.Context) (int64, string) { return 0, "" })
+	if err != nil {
+		return err
+	}
+	calls = append(calls, rounds.Calls(), (&view.View{}).Calls(), waits.Adapter(), (&act.Service{}).Calls(), choices, kept.Adapter())
 	// access's calls are served, and stand in the document once its types can.
 	table, err := httpwire.Derive(wirespec.Table(nil, calls...), func(httpwire.Access) []errcode.Code { return nil })
 	if err != nil {
@@ -83,14 +88,14 @@ func generate(ctx context.Context, root string) error {
 			Description: "What waits for you across your forges: pull requests, issues, failing workflows and security findings, and what you can do about each.",
 		},
 		TSNames: map[wiregen.Type]string{
-			wiregen.TypeRef[settings.Level](): "LogLevel",
+			wiregen.TypeRef[settings.Level](): "LogLevel", wiregen.TypeRef[needsapi.Level](): "NeedLevel",
 			// These have names that others of forge-scout's own calls have too.
 			wiregen.TypeRef[backupapi.Change](): "BackupChange", wiregen.TypeRef[backupapi.Run](): "BackupRun", wiregen.TypeRef[backupapi.Condition](): "BackupCondition",
 			wiregen.TypeRef[backupapi.Outcome](): "BackupOutcome", wiregen.TypeRef[backupapi.State](): "BackupState", wiregen.TypeRef[backupapi.Settings](): "BackupSettings",
 		},
 		Enums: []wiregen.EnumRef{
 			wiregen.StringEnum[connections.Credential](), wiregen.StringEnum[connections.State](), wiregen.StringEnum[connections.RoundStep](), wiregen.StringEnum[connections.Whose](),
-			wiregen.StringEnum[view.Reason](), wiregen.StringEnum[view.Band](), wiregen.StringEnum[view.Kind](), wiregen.StringEnum[view.Severity](),
+			wiregen.StringEnum[view.Reason](), wiregen.StringEnum[view.NeedCode](), wiregen.StringEnum[needsapi.Level](), wiregen.StringEnum[view.Subject](), wiregen.StringEnum[view.Severity](),
 			wiregen.StringEnum[view.Known](), wiregen.StringEnum[view.Result](), wiregen.StringEnum[view.Sort](), wiregen.StringEnum[view.Trigger](), wiregen.StringEnum[view.Switch](), wiregen.StringEnum[view.FindingKind](),
 			wiregen.StringEnum[act.Outcome](), wiregen.StringEnum[status.ConditionCode](), wiregen.StringEnum[health.Level](), wiregen.StringEnum[health.FactKind](), wiregen.StringEnum[view.SplitBy](), wiregen.StringEnum[view.OpenOf](), wiregen.StringEnum[chartdata.FrameType](), wiregen.StringEnum[chartdata.FrameAxis](), wiregen.StringEnum[measure.ReadState](), wiregen.StringEnum[act.JobKind](), wiregen.StringEnum[act.JobState](), wiregen.StringEnum[act.StepResult](), wiregen.StringEnum[act.Verb](), wiregen.StringEnum[act.MergeVerb](), wiregen.StringEnum[act.TargetKind](), wiregen.StringEnum[view.Method](), wiregen.StringEnum[view.Feature](), wiregen.StringEnum[view.Offered](), wiregen.StringEnum[view.Missing](), wiregen.StringEnum[view.QueueState](), wiregen.StringEnum[act.MergePath](), wiregen.StringEnum[act.ItemState](), wiregen.StringEnum[settings.RuleKind](), wiregen.StringEnum[settings.RuleDraft](), wiregen.StringEnum[settings.Level](), wiregen.StringEnum[settingsapi.SecretState](), wiregen.StringEnum[settingsapi.Effect](),
 			wiregen.StringEnum[backupapi.Trouble](), wiregen.StringEnum[backupapi.Outcome](), wiregen.StringEnum[backupapi.Replacer](), wiregen.StringEnum[backupapi.Refused](), wiregen.StringEnum[backupapi.Why](), wiregen.StringEnum[backupapi.Condition](),

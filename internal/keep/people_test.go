@@ -1,7 +1,6 @@
 package keep_test
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"slices"
@@ -11,6 +10,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/keep/keeptest"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
 )
@@ -178,25 +178,25 @@ func TestWhatWaitsForOneIsTheirs(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	waits := func(who int64) (text string, ids map[string]int64) {
+	waits := func(who int64) (text string, of map[string]*keep.Waits) {
 		t.Helper()
 		all, err := s.Needs(t.Context(), who)
 		if err != nil {
 			t.Fatal(err)
 		}
-		ids = map[string]int64{}
+		of = map[string]*keep.Waits{}
 		for i := range all {
 			n := string(all[i].Reason)
 			if all[i].Person != 0 {
 				n += "+"
 			}
-			ids[n] = all[i].ID
-			if !all[i].MutedAt.IsZero() {
+			of[n] = &all[i].Waits
+			if keeptest.Muted(t, s, &all[i].Waits) {
 				n += " muted"
 			}
 			text += n + "; "
 		}
-		return text, ids
+		return text, of
 	}
 	judge(needs.Waiting{Reason: needs.ReviewRequested, Person: ann}, needs.Waiting{Reason: needs.ReviewRequested, Person: ben}, needs.Waiting{Reason: needs.FromSomeoneElse})
 	for who, want := range map[int64]string{ann: "review_requested+; from_someone_else; ", ben: "review_requested+; ", eve: "from_someone_else; ", keep.Everyone: "review_requested+; review_requested+; "} {
@@ -210,23 +210,18 @@ func TestWhatWaitsForOneIsTheirs(t *testing.T) {
 	}
 
 	_, hers := waits(ann)
-	for _, id := range []int64{hers["review_requested+"], 0} {
-		if did, err := s.Mute(t.Context(), ben, id, "m", "ben", at(6)); did || err != nil {
-			t.Errorf("ben mutes what waits for ann = %v, %v", did, err)
+	for _, e := range keeptest.Entries(t, s) { // whose it is decides who can mute it
+		if want := map[string][]string{"review_requested": {keep.PersonOf(ann), keep.PersonOf(ben)}, "from_someone_else": {""}}[e.Code]; !slices.Contains(want, e.Person) {
+			t.Errorf("%s belongs to %q, want one of %q", e.ID, e.Person, want)
 		}
 	}
-	if did, err := s.Mute(t.Context(), ann, hers["review_requested+"], "m", "ann", at(6)); !did || err != nil {
-		t.Fatalf("Mute = %v, %v", did, err)
-	}
+	keeptest.Mute(t, s, hers["review_requested+"])
 	judge(needs.Waiting{Reason: needs.ReviewRequested, Person: ann}, needs.Waiting{Reason: needs.ReviewRequested, Person: ben})
 	if a, _ := waits(ann); a != "review_requested+ muted; " {
 		t.Errorf("for ann waits %q, want it muted", a)
 	}
 	if b, _ := waits(ben); b != "review_requested+; " {
 		t.Errorf("for ben waits %q, want nothing muted", b)
-	}
-	if did, err := s.Unmute(t.Context(), ben, hers["review_requested+"]); did || err != nil {
-		t.Errorf("ben ends ann's mute = %v, %v", did, err)
 	}
 
 	// Ann goes: what was hers goes with her, and her account belongs to nobody.
@@ -243,14 +238,14 @@ func TestWhatWaitsForOneIsTheirs(t *testing.T) {
 		t.Fatal(err)
 	}
 	stop()
-	if want := []string{keep.ChangedConnections, keep.ChangedWaiting, keep.ChangedMutes}; !slices.Equal(told, want) {
+	if want := []string{keep.ChangedConnections, keep.ChangedWaiting}; !slices.Equal(told, want) {
 		t.Errorf("an open page hears of %q, want %q", told, want)
 	}
 	if all, err := s.People(t.Context()); err != nil || !slices.Equal(all, []int64{ben}) {
 		t.Errorf("after ann is gone People = %v, %v", all, err)
 	}
-	if all, _ := waits(keep.Everyone); all != "review_requested+; " {
-		t.Errorf("after ann is gone waits %q", all)
+	if all, _ := waits(keep.Everyone); all != "review_requested+; " || keeptest.Muted(t, s, hers["review_requested+"]) {
+		t.Errorf("after ann is gone waits %q, and what she muted", all)
 	}
 	if c, err := s.ConnectionAt(t.Context(), "ann"); err != nil || c.Person != 0 || c.Shared || c.Revision == of["ann"].Revision {
 		t.Errorf("ann's account = %+v, %v, want it nobody's", c, err)
@@ -401,8 +396,7 @@ func TestAQueueOfHersAlone(t *testing.T) {
 }
 
 // TestAReasonThatMovesIsNoNews has a reason of ann alone become everybody's, as when she
-// names the owner, and one of everybody's hers: the first is as old as it was, and her mute
-// holds for her alone.
+// names the owner, and one of everybody's hers: it is as old as it was.
 func TestAReasonThatMovesIsNoNews(t *testing.T) {
 	s, site, _ := team(t)
 	idle := needs.Waiting{Reason: needs.Idle, Mark: "m", RepoID: 11, Item: forge.Address{Repo: "v1.a", Kind: forge.KindPullRequest, Number: 1}}
@@ -435,24 +429,9 @@ func TestAReasonThatMovesIsNoNews(t *testing.T) {
 	if _, err := s.ChangeConnection(t.Context(), &c); err != nil {
 		t.Fatal(err)
 	}
-	if did, err := s.Mute(t.Context(), ann, first.ID, "m", "ann", at(2)); !did || err != nil {
-		t.Fatal(did, err)
-	}
 	judge(7, 0)
-	if hers := only(ann); !hers.Up.Equal(first.Up) || hers.MutedAt.IsZero() {
-		t.Errorf("what is everybody's by now = %+v for ann, want it as old as it was, and muted", hers)
-	}
-	if his := only(ben); !his.MutedAt.IsZero() {
-		t.Errorf("ann's mute holds for ben: %+v", his)
-	}
-	if did, err := s.Mute(t.Context(), ben, only(ben).ID, "m", "ben", at(8)); !did || err != nil {
-		t.Fatal(did, err)
-	}
-	if hers, all := only(ann), only(eve); hers.MutedAt.IsZero() || all.MutedAt.IsZero() {
-		t.Errorf("everybody's mute = %+v for ann and %+v for eve", hers, all)
-	}
-	if did, err := s.Unmute(t.Context(), ann, only(ann).ID); !did || err != nil || !only(ann).MutedAt.IsZero() {
-		t.Errorf("after the end of the mutes ann has %+v, %v, %v", only(ann), did, err)
+	if hers := only(ann); !hers.Up.Equal(first.Up) {
+		t.Errorf("what is everybody's by now = %+v for ann, want it as old as it was", hers)
 	}
 	judge(9, ann, ben)
 	if hers, his := only(ann), only(ben); !hers.Up.Equal(first.Up) || !his.Up.Equal(first.Up) {
@@ -646,8 +625,7 @@ func TestAnAnswerAfterAnOwnerWasTakenOff(t *testing.T) {
 	}
 }
 
-// TestAMuteOutlivesARuleOnFindings mutes a finding that nobody wants to know of for longer
-// than a mute whose reason is gone lasts.
+// TestAMuteOutlivesARuleOnFindings mutes a finding that nobody wants to know of for a while.
 func TestAMuteOutlivesARuleOnFindings(t *testing.T) {
 	s, site, first, _ := store(t)
 	app(t, s, site, first)
@@ -680,9 +658,7 @@ func TestAMuteOutlivesARuleOnFindings(t *testing.T) {
 	if len(all) != 1 {
 		t.Fatalf("Setup: %+v waits", all)
 	}
-	if muted, err := s.Mute(t.Context(), eve, all[0].ID, all[0].Mark, "eve", at(1)); err != nil || !muted {
-		t.Fatalf("Setup: muted %v, %v", muted, err)
-	}
+	keeptest.Mute(t, s, &all[0].Waits)
 	for _, day := range []int{1, 40, 80} {
 		if all = look(day, false); len(all) != 0 {
 			t.Fatalf("on day %d %+v waits", day, all)
@@ -691,23 +667,14 @@ func TestAMuteOutlivesARuleOnFindings(t *testing.T) {
 	if err := s.WantFindings(t.Context(), site, &r, forge.FindingSecret, at(81*24*60)); err != nil {
 		t.Fatal(err)
 	}
-	if all = look(81, true); len(all) != 1 || all[0].MutedAt.IsZero() {
+	if all = look(81, true); len(all) != 1 || !keeptest.Muted(t, s, &all[0].Waits) {
 		t.Errorf("without the rule %+v waits, want it muted as before", all)
 	}
-	// It ends at its site, and comes up again after more than a month.
-	for _, day := range []int{82, 83, 120} {
-		if err := s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
-			_, err := tx.ExecContext(ctx, `delete from findings`)
-			return err
-		}); err != nil {
-			t.Fatal(err)
-		}
-		if _, _, err := s.Judge(t.Context(), site, at(day*24*60), func(*keep.Stand) []needs.Waiting { return nil }); err != nil {
-			t.Fatal(err)
-		}
+	if err := s.DropFindings(t.Context(), site, 11, forge.FindingSecret, []string{"1"}); err != nil {
+		t.Fatal(err)
 	}
-	if all = look(121, true); len(all) != 1 || !all[0].MutedAt.IsZero() {
-		t.Errorf("a month after it had gone %+v waits, want no mute any more", all)
+	if all = look(82, true); len(all) != 1 || keeptest.Muted(t, s, &all[0].Waits) {
+		t.Errorf("after it had ended at its site %+v waits, want no mute any more", all)
 	}
 }
 

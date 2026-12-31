@@ -433,6 +433,11 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	}
 	a.later(conns.Close)
 	a.sites = conns
+	waits, err := view.NewNeeds(a.files.Set, a.watch.Now, caller)
+	if err != nil {
+		return nil, err
+	}
+	a.watch.OnChange(func() { waits.Changed() })
 	var lists *view.View
 	a.rounds = poll.NewRounds(&poll.Config{
 		Store: own, Open: conns.Open, Modules: modules, Gate: &a.gate, Logger: c.Logger, Choices: func() poll.Choices { return choicesOf(chosen.Now()) },
@@ -443,7 +448,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 		},
 	})
 	lists = &view.View{
-		Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, Wrong: a.watch.Now, OnWrong: a.watch.OnChange,
+		Store: own, Caller: caller, Version: version, Offers: a.rounds.Offers, Trouble: func(id int64) string { st, _ := a.rounds.Standing(id); return st.Trouble }, Needs: waits,
 		Zone:      func() *time.Location { return chosen.Now().Zone },
 		Acts:      func(ctx context.Context, kind string, id view.ID) view.Stand { return a.acts.Acts(ctx, kind, id) },
 		LeavesOut: func(site string, it *forge.Item) int { return chosen.Now().Item(site, it) }, Unread: func(site string, r *forge.Repo) bool { return chosen.Now().Repository(site, r) },
@@ -465,7 +470,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	if err != nil {
 		return nil, err
 	}
-	if err := a.begin(ctx, own, chosen, level); err != nil {
+	if err := a.begin(ctx, own, chosen, level, func() { waits.Changed() }); err != nil {
 		return nil, err
 	}
 	a.runs(ctx, "a reading", a.rounds.Run)
@@ -476,12 +481,12 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	a.runs(ctx, "a merge", acts.Run)
 	a.runs(ctx, "a batch", acts.RunBatches)
 	a.acts = acts
-	return append(calls, a.rounds.Calls(), lists.Calls(), choices, acts.Calls(), a.backups.Adapter()), nil
+	return append(calls, a.rounds.Calls(), lists.Calls(), waits.Adapter(), choices, acts.Calls(), a.backups.Adapter()), nil
 }
 
 // begin puts the settings in force. Over data that was there before, those that delete wait until
-// somebody has said that they are right.
-func (a *app) begin(ctx context.Context, own *keep.Store, chosen *settings.Settings, level *slog.LevelVar) error {
+// somebody has said that they are right. moved is called when what waits can be something else.
+func (a *app) begin(ctx context.Context, own *keep.Store, chosen *settings.Settings, level *slog.LevelVar, moved func()) error {
 	if err := chosen.Begin(ctx, own.DB(), !a.files.New); err != nil {
 		return err
 	}
@@ -498,6 +503,7 @@ func (a *app) begin(ctx context.Context, own *keep.Store, chosen *settings.Setti
 		if counts {
 			a.rounds.Rejudge(context.WithoutCancel(ctx))
 			a.rounds.Refresh(0)
+			moved()
 		}
 	})
 	if err != nil {

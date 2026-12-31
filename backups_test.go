@@ -391,7 +391,7 @@ func TestHowManyBackupsStay(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for db, change := range map[*sqlitestore.DB]string{a.files.Own: `insert into marks(person, seen_at) values(abs(random()), 1)`, a.files.Accounts: `update access_users set updated_at = updated_at + 1`} {
+		for db, change := range map[*sqlitestore.DB]string{a.files.Own: `insert into needs_seen(person, seen_at) values(random(), 1)`, a.files.Accounts: `update access_users set updated_at = updated_at + 1`} {
 			for range n {
 				if db == nil {
 					continue

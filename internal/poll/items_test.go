@@ -1,7 +1,6 @@
 package poll_test
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -10,6 +9,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/keep/keeptest"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/sites"
@@ -174,7 +174,10 @@ func TestAMuteOfTwoAccountsAfterARestore(t *testing.T) {
 	muted := func(all []keep.Waits) string {
 		for i := range all {
 			if all[i].Reason == needs.Assigned {
-				return cmp.Or(all[i].MutedBy, "nobody")
+				if keeptest.Muted(t, c.Store, &all[i]) {
+					return "me"
+				}
+				return "nobody"
 			}
 		}
 		return ""
@@ -182,9 +185,7 @@ func TestAMuteOfTwoAccountsAfterARestore(t *testing.T) {
 	turn(t, c, 1)
 	_, all := turn(t, other, 1)
 	for i := range all {
-		if ok, err := c.Store.Mute(t.Context(), keep.Everyone, all[i].ID, all[i].Mark, "me", at(1)); err != nil || !ok {
-			t.Fatal(ok, err)
-		}
+		keeptest.Mute(t, c.Store, &all[i])
 	}
 	if err := c.Store.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
 		for _, table := range []string{"waiting", "items", "ended", "repositories", "reads", "run_walks"} {

@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -131,21 +132,19 @@ func (s *Store) DropFindings(ctx context.Context, site, repository int64, kind f
 		return nil
 	}
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		ended := over{}
 		for _, id := range ids {
+			of := Waits{Site: site, RepoID: repository, Finding: string(kind) + " " + id}
+			ended.add(of.Thing(), needs.FindingSevere, needs.SecretLeaked)
 			for _, q := range []string{
 				`delete from findings where site = ? and repository = ? and kind || ' ' || id = ?`,
 				`delete from waiting where site = ? and repository = ? and finding = ?`,
-				`delete from mutes where site = ? and repository = ? and finding = ?`,
 			} {
-				if _, err := tx.ExecContext(ctx, q, site, repository, string(kind)+" "+id); err != nil {
+				if _, err := tx.ExecContext(ctx, q, site, repository, of.Finding); err != nil {
 					return err
 				}
 			}
 		}
-		if _, err := tx.Changed(ctx, ChangedFindings); err != nil {
-			return err
-		}
-		_, err := tx.Changed(ctx, ChangedWaiting)
-		return err
+		return errors.Join(ended.forget(ctx, tx), changed(ctx, tx, ChangedFindings, ChangedWaiting))
 	})
 }

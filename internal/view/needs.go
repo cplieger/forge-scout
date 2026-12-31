@@ -2,6 +2,7 @@
 package view
 
 import (
+	"cmp"
 	"context"
 	"net/http"
 	"reflect"
@@ -14,12 +15,14 @@ import (
 	"github.com/cplieger/forge-scout/internal/accounts"
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/storewire"
+	"github.com/cplieger/go/storewire/needsapi"
 )
 
 type none = httpwire.None
@@ -27,12 +30,34 @@ type none = httpwire.None
 const (
 	adapterName = "view"
 
-	codeNeedUnknown errcode.Code = "need_unknown"
+	// ListNeeds is the live list of what waits, which is each person's own.
+	ListNeeds = "needs"
+
+	fieldCode    = "code"
+	fieldLevel   = "level"
+	fieldSubject = "subject"
+	fieldNew     = "new"
 )
+
+// NewNeeds keeps what people mute and see of what waits, in the file of the store that has
+// [keep.Parts]. wrong is what is wrong now, with the codes that nobody can tell of, and
+// caller the person behind a request and their name.
+func NewNeeds(open func() *sqlitestore.Set, wrong func(ctx context.Context) ([]health.Condition, []string, error), caller func(ctx context.Context) (int64, string)) (*needsapi.Needs[NeedCode], error) {
+	return needsapi.New[NeedCode](needsapi.Config{
+		Open: open, File: keep.File, Conditions: wrong, Entries: keep.Entries, Changes: ListNeeds,
+		Caller: func(ctx context.Context) (person, name string) {
+			id, name := caller(ctx)
+			return keep.PersonOf(id), name
+		},
+		Read: wire.Right(access.RightView), Mute: wire.Right(accounts.RightTriage), See: wire.Person(access.RightView),
+	})
+}
 
 // View answers from the store.
 type View struct {
 	Store *keep.Store
+	// Needs knows what people muted and saw, and since when something is wrong.
+	Needs *needsapi.Needs[NeedCode]
 	// Caller is the person behind a request, or whose key it carries, and
 	// their name.
 	Caller func(ctx context.Context) (id int64, name string)
@@ -49,16 +74,11 @@ type View struct {
 	Zone func() *time.Location
 	// Trouble is why the last round of a connection read nothing, or empty.
 	Trouble func(connection int64) string
-	// Wrong is what is wrong with forge-scout or a site now.
-	Wrong func(ctx context.Context) ([]health.Condition, error)
-	// OnWrong calls changed whenever something begins or ends to be wrong, until stop.
-	OnWrong func(changed func()) (stop func())
 	// Version is forge-scout's own.
 	Version string
 }
 
-// Calls are the calls that read what is stored, and those by which a person says
-// what they saw and what they do not want to see.
+// Calls are the calls that read what is stored.
 func (v *View) Calls() *httpwire.Adapter {
 	rows, calls := v.lists()
 	row, call := v.capabilities()
@@ -69,17 +89,13 @@ func (v *View) Calls() *httpwire.Adapter {
 	rows, calls = append(rows, lines...), append(calls, stand...)
 	charts, drawn := v.stats()
 	rows, calls = append(rows, charts...), append(calls, drawn...)
-	seen := wire.Right(access.RightView)
-	seen.Class, seen.Schemes = httpwire.Session, seen.Schemes[:1]
 	a := &httpwire.Adapter{
 		Name: adapterName, Watch: v.watch,
 		Specs: map[errcode.Code]httpwire.Spec{
-			codeNeedUnknown: {Status: http.StatusNotFound, Remediation: "Read needs.list again: this reason is gone, or holds for something newer.", NoEffect: true},
 			codeZoneUnknown: {Status: http.StatusBadRequest, Remediation: "Name a zone as Europe/Paris does.", NoEffect: true},
 		},
 		Owners: []*httpwire.Owner{storewire.Owner()},
 		Areas: []httpwire.Area{
-			{Name: "needs", Description: "What waits for a person, and why."},
 			{Name: "pulls", Description: "The open pull requests."},
 			{Name: "issues", Description: "The open issues."},
 			{Name: "runs", Description: "What ran lately."},
@@ -94,28 +110,13 @@ func (v *View) Calls() *httpwire.Adapter {
 		},
 		Endpoints: append(rows, []httpwire.Endpoint{
 			{
-				Name: "needs.list", Method: http.MethodGet, Path: "/needs", Access: wire.Right(access.RightView), List: true, Adapter: adapterName,
+				Name: "needs.list", Method: http.MethodGet, Path: "/needs", Access: wire.Right(access.RightView), List: true, Personal: true, Adapter: adapterName,
 				Query: reflect.TypeFor[NeedQuery](), Response: reflect.TypeFor[Needs](),
-				Summary: "List what waits for you", Description: "One row for each reason, so a pull request that fails its checks and waits for your review is there twice: what is broken first, then what somebody has to decide, then what has stood still for long, and in each the oldest first. What waits for an account of somebody else alone is not there." + others, Searches: []string{fieldTitle, fieldRepository},
-			},
-			{
-				Name: "needs.mute", Method: http.MethodPost, Path: "/needs/mute", Access: wire.Right(accounts.RightTriage), Adapter: adapterName,
-				Request: reflect.TypeFor[MuteRequest](), Codes: []errcode.Code{codeNeedUnknown},
-				Summary: "Mute a reason", Description: "Takes one reason out of the list for as long as it is the same: a new commit, a new failure or a new word brings it back. What waits for you alone (mine) is muted for you alone, everything else for everybody. Send mark as the row had it: where the reason holds for something newer by now, nothing is muted.",
-			},
-			{
-				Name: "needs.unmute", Method: http.MethodPost, Path: "/needs/unmute", Access: wire.Right(accounts.RightTriage), Adapter: adapterName,
-				Request: reflect.TypeFor[UnmuteRequest](), Codes: []errcode.Code{codeNeedUnknown},
-				Summary: "Show a muted reason again", Description: "Ends the mute of a reason. needs.list with muted=true has them.",
-			},
-			{
-				Name: "needs.seen", Method: http.MethodPost, Path: "/needs/seen", Access: seen, Adapter: adapterName,
-				Request: reflect.TypeFor[SeenRequest](),
-				Summary: "Say that you saw the list", Description: "Keeps that you have seen what waited at that time: only what comes up later is new for you then. The time never goes back, and one that has not come yet counts as now.",
+				Summary: "List what waits for you", Description: "One row for each reason, so a pull request that fails its checks and waits for your review is there twice: what is broken first, then what somebody has to decide, then what has stood still for long, and in each the oldest first. What is wrong with forge-scout itself is among it, as status.get has it. What waits for an account of somebody else alone is not there." + others, Searches: []string{fieldTitle, fieldRepository},
 			},
 		}...),
 		Bindings: append(calls,
-			httpwire.Bind("needs.list", v.needs), httpwire.Bind("needs.mute", v.mute), httpwire.Bind("needs.unmute", v.unmute), httpwire.Bind("needs.seen", v.seen),
+			httpwire.Bind("needs.list", v.needs),
 		),
 	}
 	for i := range a.Endpoints {
@@ -124,18 +125,15 @@ func (v *View) Calls() *httpwire.Adapter {
 	return a
 }
 
-// listWrong is the live list of what is wrong.
-const listWrong = "conditions"
+// needsOf are the lists that say what waits.
+var needsOf = []string{
+	keep.ChangedWaiting, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedRuns, keep.ChangedWorkflows, keep.ChangedFindings, keep.ChangedRepositories, keep.ChangedConnections,
+}
 
 // shows are the lists each read depends on.
 var shows = map[string][]string{
-	"needs.list": {
-		keep.ChangedWaiting, keep.ChangedMutes, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedRuns,
-		keep.ChangedWorkflows, keep.ChangedFindings, keep.ChangedRepositories, wire.ListSettings,
-	},
-	"status.get": {
-		keep.ChangedWaiting, keep.ChangedMutes, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings, listWrong,
-	},
+	"needs.list":         {ListNeeds},
+	"status.get":         {ListNeeds},
 	"queues.list":        {keep.ChangedQueues, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
 	"stats.queues":       {keep.ChangedQueues, keep.ChangedHistory, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
 	"pulls.list":         {keep.ChangedPulls, keep.ChangedRuns, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings, keep.ChangedActions},
@@ -156,45 +154,125 @@ var shows = map[string][]string{
 // watch has moved called for each list that a save changed, until stop. A setting
 // holds a moment after its save, so its own list is told of by the settings.
 func (v *View) watch(moved func(list string, persons ...string)) (stop func()) {
-	saved, wrong := v.Store.DB().OnSaved(func(all []sqlitestore.Change) {
+	return v.Store.DB().OnSaved(func(all []sqlitestore.Change) {
+		waits := false
 		for i := range all {
 			moved(all[i].Kind)
+			waits = waits || slices.Contains(needsOf, all[i].Kind)
 		}
-	}), v.OnWrong(func() { moved(listWrong) })
-	return func() { saved(); wrong() }
+		if waits {
+			moved(ListNeeds)
+		}
+	})
 }
 
 func (v *View) needs(ctx context.Context, c httpwire.Call[none, NeedQuery, none, none]) (l Needs, _ error) {
-	rows, items, err := v.rows(ctx, &c.Query)
+	l.At = time.Now().UTC()
+	wrong, _, err := v.Needs.Conditions(ctx)
 	if err != nil {
 		return l, err
 	}
-	l.Items = Number(items)
-	l.List, err = wire.Short(&c, rows, func(n *Need) string { return string(n.ID) })
+	all, err := v.rows(ctx, wrong)
+	if err != nil {
+		return l, err
+	}
+	rows, things := []Need{}, map[string]bool{}
+	counts := map[string]map[string]int64{fieldCode: {}, fieldLevel: {}, fieldSubject: {}, fieldNew: {}}
+	for i := range all {
+		n := &all[i].Need
+		if c.Query.takes(n, "") {
+			rows = append(rows, *n)
+			things[all[i].thing] = true
+		}
+		for filter, value := range map[string]string{fieldCode: string(n.Code), fieldLevel: string(n.Level), fieldSubject: string(n.Subject), fieldNew: strconv.FormatBool(n.New)} {
+			if c.Query.Counts && c.Query.takes(n, filter) {
+				counts[filter][value]++
+			}
+		}
+	}
+	if c.Query.Counts {
+		for filter, of := range counts {
+			l.Count(filter, of)
+		}
+	}
+	l.Items = Number(len(things))
+	l.List, err = wire.Short(&c, rows, func(n *Need) string { return string(n.Code) + " " + string(n.ID) })
 	return l, err
 }
 
-// rows are the reasons that q asks for, for the person behind ctx, and of how many
-// things they are.
-func (v *View) rows(ctx context.Context, q *NeedQuery) (rows []Need, things int, _ error) {
+// row is a row of the list and what it is of, which another row can be of too.
+type row struct {
+	thing string
+	Need
+}
+
+// rows are all that waits for the person behind ctx, and wrong with it, the most pressing
+// first and the oldest before the others.
+func (v *View) rows(ctx context.Context, wrong []health.Condition) ([]row, error) {
 	id, _ := v.Caller(ctx)
-	all, err := v.Store.Needs(ctx, id)
-	if err != nil {
-		return nil, 0, err
+	entries := make([]needsapi.Entry, len(wrong))
+	for i := range wrong {
+		entries[i] = needsapi.OfCondition(&wrong[i])
 	}
-	seen, err := v.Store.Seen(ctx, id)
+	judged, err := v.Needs.Judge(ctx, keep.PersonOf(id), entries)
 	if err != nil {
-		return nil, 0, err
+		return nil, err
 	}
-	rows, items := []Need{}, map[string]bool{}
-	for i := range all {
-		n := need(&all[i], seen)
-		if q.takes(&n) && !v.leavesOut(&all[i]) {
-			rows = append(rows, n)
-			items[thing(&all[i])] = true
+	all := make([]row, 0, len(wrong))
+	for i := range wrong {
+		c := &status.Codes[slices.IndexFunc(status.Codes, func(c health.Code) bool { return c.Name == wrong[i].Code })]
+		all = append(all, row{c.Name + " " + wrong[i].ID, Need{Need: judged[i], Facts: wrong[i].Facts, Subject: cmp.Or(Subject(c.Subject), subjectApp), Title: Text(c.Meaning)}})
+	}
+	waits, err := v.waits(ctx, id)
+	for i := range waits {
+		all = append(all, row{waits[i].Thing(), need(&waits[i])})
+	}
+	rank := func(n *Need) int { return slices.Index(n.Level.Values(), string(n.Level)) }
+	since := func(n *Need) (t time.Time) {
+		if n.Since != nil {
+			t = *n.Since
 		}
+		return t
 	}
-	return rows, len(items), nil
+	// What is wrong with forge-scout stands before what is as old, and the store has the others in their order.
+	slices.SortStableFunc(all, func(a, b row) int { //nolint:gocritic // the form that slices asks for
+		return cmp.Or(cmp.Compare(rank(&a.Need), rank(&b.Need)), since(&a.Need).Compare(since(&b.Need)))
+	})
+	return all, err
+}
+
+// waits is a stored reason, with what people did with it.
+type waits struct {
+	keep.Need
+	judged needsapi.Need[NeedCode]
+}
+
+// waits are the stored reasons for a person but those that the settings leave out. One that
+// was muted before it moved to everybody, or from there, is so under the name it had then.
+func (v *View) waits(ctx context.Context, person int64) ([]waits, error) {
+	all, err := v.Store.Needs(ctx, person)
+	if err != nil {
+		return nil, err
+	}
+	all = slices.DeleteFunc(all, func(n keep.Need) bool { return v.leavesOut(&n) }) //nolint:gocritic // the form that slices asks for
+	entries := make([]needsapi.Entry, 0, 2*len(all))
+	for i := range all {
+		entries = append(entries, all[i].Entry(), all[i].Twin(person))
+	}
+	judged, err := v.Needs.Judge(ctx, keep.PersonOf(person), entries)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]waits, len(all))
+	for i := range all {
+		own, twin := &judged[2*i], &judged[2*i+1]
+		if own.MutedAt == nil && twin.MutedAt != nil {
+			own = twin
+		}
+		own.New = own.New || twin.New // the end of a mute is news under either name
+		out[i] = waits{all[i], *own}
+	}
+	return out, nil
 }
 
 // leavesOut reports a reason of what the settings leave out. It is stored all the
@@ -206,18 +284,16 @@ func (v *View) leavesOut(n *keep.Need) bool {
 	return v.LeavesOut(n.Web, &forge.Item{Kind: n.Item.Kind, Repo: n.Repo, Author: n.Author, Robot: n.Robot, Labels: n.Labels, Title: n.Title, Draft: n.Draft}) != 0
 }
 
-// thing names what a reason is of.
-func thing(n *keep.Need) string {
-	return strings.Join([]string{number(n.Site), number(n.RepoID), n.Item.Repo, n.Kind, number(int64(n.Item.Number)), n.Finding, n.Workflow, n.Branch}, "\x1f")
-}
-
-func need(n *keep.Need, seen time.Time) Need {
-	return Need{
-		Since: told(n.Since), UpdatedAt: told(n.Updated), MutedAt: told(n.MutedAt), MutedBy: Text(n.MutedBy), ID: NeedID(strconv.FormatInt(n.ID, 10)), Mark: Text(n.Mark),
-		Reason: Reason(n.Reason), Band: bands[n.Reason.Band()], Kind: Kind(n.Kind), Site: Text(n.Web), Repository: Text(n.Repo), Title: Cut(n.Title), URL: Cut(n.URL),
-		Author: Text(n.Author), Branch: Cut(n.Branch), Place: Cut(n.Place), Severity: Severity(n.Severity), Number: Number(n.Item.Number), Draft: n.Draft,
-		New: n.Up.After(seen), Mine: n.Person != 0,
+func need(n *waits) Need {
+	r := Need{
+		Need: n.judged, UpdatedAt: told(n.Updated), Subject: Subject(n.Kind), Site: Text(n.Web), Repository: Text(n.Repo), Title: Cut(n.Title), URL: Cut(n.URL),
+		Author: Text(n.Author), Branch: Cut(n.Branch), Place: Cut(n.Place), Severity: Severity(n.Severity), Number: Number(n.Item.Number), Draft: n.Draft, Mine: n.Person != 0,
 	}
+	if n.Item.Number != 0 {
+		_, id, _ := strings.Cut(n.Thing(), "/")
+		r.ItemID = ID(id)
+	}
+	return r
 }
 
 func told(t time.Time) *time.Time {
@@ -236,9 +312,10 @@ func Cut(s string) Text {
 	return Text(s)
 }
 
-func (q *NeedQuery) takes(n *Need) bool {
-	return (n.MutedAt != nil) == q.Muted && (n.New || !q.New) && (n.Mine || !q.Mine) &&
-		among(q.Reason, n.Reason) && among(q.Band, n.Band) && among(q.Kind, n.Kind) &&
+// takes reports whether q chooses n, by all its filters but the one named.
+func (q *NeedQuery) takes(n *Need, but string) bool {
+	return (n.MutedAt != nil) == q.Muted && (but == fieldNew || n.New || !q.New) && (n.Mine || !q.Mine) &&
+		(but == fieldCode || among(q.Code, n.Code)) && (but == fieldLevel || among(q.Level, n.Level)) && (but == fieldSubject || among(q.Subject, n.Subject)) &&
 		q.covers(n.Repository, n.Title)
 }
 
@@ -248,30 +325,4 @@ func among[T comparable](all []T, v T) bool { return len(all) == 0 || slices.Con
 // below reports a repository of owner's, or of a group below it.
 func below(repository, owner Text) bool {
 	return owner == "" || strings.HasPrefix(strings.ToLower(string(repository)), strings.ToLower(string(owner))+"/")
-}
-
-func (v *View) mute(ctx context.Context, c httpwire.Call[none, none, MuteRequest, none]) (none, error) {
-	id, name := v.Caller(ctx)
-	return known(v.Store.Mute(ctx, id, c.Body.ID.number(), string(c.Body.Mark), name, time.Now()))
-}
-
-func (v *View) unmute(ctx context.Context, c httpwire.Call[none, none, UnmuteRequest, none]) (none, error) {
-	id, _ := v.Caller(ctx)
-	return known(v.Store.Unmute(ctx, id, c.Body.ID.number()))
-}
-
-func known(did bool, err error) (none, error) {
-	if err == nil && !did {
-		err = &httpwire.Error{Code: codeNeedUnknown, Message: "no such reason waits"}
-	}
-	return none{}, err
-}
-
-func (v *View) seen(ctx context.Context, c httpwire.Call[none, none, SeenRequest, none]) (none, error) {
-	id, _ := v.Caller(ctx)
-	at := c.Body.At
-	if now := time.Now(); at.After(now) {
-		at = now
-	}
-	return none{}, v.Store.See(ctx, id, at)
 }

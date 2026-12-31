@@ -11,6 +11,7 @@ import (
 
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/needsapi"
 	"github.com/cplieger/go/storewire/settingsapi"
 )
 
@@ -30,9 +31,11 @@ var Part = sqlitestore.Part{
 // File is the name of the app's own file.
 const File = "forge-scout"
 
-// Parts are all that [Store] needs in its file: its own tables, and those that say which settings
-// somebody has confirmed and shortened.
-func Parts() []sqlitestore.Part { return []sqlitestore.Part{Part, settingsapi.Part()} }
+// Parts are all that [Store] needs in its file: its own tables, those that say which settings
+// somebody has confirmed and shortened, and those with what people muted and saw.
+func Parts() []sqlitestore.Part {
+	return []sqlitestore.Part{Part, settingsapi.Part(), needsapi.Part()}
+}
 
 // reserve is how far the file may grow beyond its limit: a full one still takes what a
 // person changes.

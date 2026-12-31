@@ -7,6 +7,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/keep/keeptest"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
 )
@@ -67,13 +68,11 @@ func TestASiteThatMovesIsReadAgain(t *testing.T) {
 	if len(waits) != 1 {
 		t.Fatalf("%+v waits, want one", waits)
 	}
-	if done, err := s.Mute(t.Context(), keep.Everyone, waits[0].ID, "a", "me", at(3)); err != nil || !done {
-		t.Fatalf("Mute = %v, %v", done, err)
-	}
+	keeptest.Mute(t, s, &waits[0])
 	if err := s.SaveConnection(t.Context(), &keep.Connection{Key: "first", Kind: "github", Web: "https://moved.example"}, 0); err != nil {
 		t.Fatal(err)
 	}
-	for table, want := range map[string]int{"items": 0, "repositories": 0, "waiting": 0, "reads": 0, "kept": 0, "mutes": 1, "connections": 2, "sites": 1} {
+	for table, want := range map[string]int{"items": 0, "repositories": 0, "waiting": 0, "reads": 0, "kept": 0, "needs_mutes": 1, "connections": 2, "sites": 1} {
 		if n := rows(t, s, table); n != want {
 			t.Errorf("%d rows in %s after the move, want %d", n, table, want)
 		}

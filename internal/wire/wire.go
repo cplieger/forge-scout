@@ -27,10 +27,17 @@ func Fresh(name string) httpwire.Access {
 	return a
 }
 
+// Person is a call for a person alone, who has the right.
+func Person(name string) httpwire.Access {
+	return httpwire.Access{Class: httpwire.Session, Scope: name, Schemes: []string{accesswire.SchemeSession}, PersonOnly: true}
+}
+
 // Confirmed is a call for a person alone, who has the right and has just shown
 // who they are.
 func Confirmed(name string) httpwire.Access {
-	return httpwire.Access{Class: httpwire.Session, Scope: name, Schemes: []string{accesswire.SchemeSession}, PersonOnly: true, RecentAuth: httpwire.RecentStepUp}
+	a := Person(name)
+	a.RecentAuth = httpwire.RecentStepUp
+	return a
 }
 
 // Replacing is a call for a person alone that replaces everything: they have the right

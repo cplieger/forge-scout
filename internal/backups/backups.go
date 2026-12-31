@@ -42,7 +42,7 @@ func Calls(c *Config) (*backupapi.Calls, error) {
 		Read: wire.Right(access.RightView), Make: wire.Right(access.RightSettings), Settings: wire.Right(access.RightSettings), Restore: wire.Replacing(access.RightUsers), Zone: c.Zone,
 		Counts: map[string]backupapi.Table{
 			"connections": {File: store.Own, Table: "connections"},
-			"mutes":       {File: store.Own, Table: "mutes"},
+			"mutes":       {File: store.Own, Table: "needs_mutes"},
 			"actions":     {File: store.Own, Table: "actions"},
 		},
 	})

@@ -681,11 +681,11 @@ func (v *View) countFindings(ctx context.Context, c *keep.OpenCount) error {
 }
 
 func (v *View) countWaiting(ctx context.Context, c *keep.OpenCount) error {
-	all, err := v.Store.Needs(ctx, c.Person)
+	all, err := v.waits(ctx, c.Person)
 	counted := map[string]bool{}
 	for i := range all {
-		if all[i].Site == c.Site && all[i].MutedAt.IsZero() && !v.leavesOut(&all[i]) {
-			counted[thing(&all[i])+string(all[i].Reason)] = true
+		if all[i].Site == c.Site && all[i].judged.MutedAt == nil {
+			counted[all[i].Thing()+string(all[i].Reason)] = true
 		}
 	}
 	c.Waiting = len(counted)

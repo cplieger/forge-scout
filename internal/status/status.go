@@ -72,15 +72,29 @@ func (w *Watch) OnChange(changed func()) (stop func()) {
 
 type of struct{ code, id string }
 
-// Now answers what is wrong, by code and id.
-func (w *Watch) Now(ctx context.Context) ([]health.Condition, error) {
-	all, _, err := w.All(ctx)
-	return all, err
+// Now answers what is wrong, by code and id, and the codes of which nobody can tell now.
+func (w *Watch) Now(ctx context.Context) (wrong []health.Condition, unasked []string, _ error) {
+	wrong, f, err := w.look(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	for name := range f.Files {
+		unasked = append(unasked, f.Files[name].Unasked...)
+	}
+	return wrong, unasked, nil
 }
 
-// All answers the same with the ids of everything a code can be about, so that each has
+// All answers what is wrong with the ids of everything a code can be about, so that each has
 // a series.
 func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[string][]string, _ error) {
+	wrong, f, err := w.look(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	return wrong, f.things(), nil
+}
+
+func (w *Watch) look(ctx context.Context) ([]health.Condition, *Facts, error) {
 	w.mu.Lock() // also while it reads: an older look must not end after a newer one
 	defer w.mu.Unlock()
 	f, err := w.Read(ctx)
@@ -106,7 +120,7 @@ func (w *Watch) All(ctx context.Context) (wrong []health.Condition, things map[s
 		c.Since = c.Since.UTC().Truncate(time.Second)
 	}
 	w.began, w.last = began, slices.Clone(all)
-	return all, f.things(), nil
+	return all, f, nil
 }
 
 // things are the ids by what a code is about.

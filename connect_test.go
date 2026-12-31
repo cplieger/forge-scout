@@ -334,16 +334,29 @@ func TestAKeyConnects(t *testing.T) {
 }
 
 type need struct {
-	ID, Mark, Reason, Band, Kind, Site, Repository, Title, URL, Author string
-	Number                                                             int
-	New                                                                bool
-	MutedBy                                                            string `json:"muted_by"`
+	ID, Mark, Code, Level, Subject, Site, Repository, Title, URL, Author string
+	Number                                                               int
+	New                                                                  bool
+	MutedBy                                                              string `json:"muted_by"`
+	ItemID                                                               string `json:"item_id"`
+}
+
+// mute mutes n for as long as it is as it was, and answers whether anything was muted.
+func (p *person) mute(t *testing.T, n need) bool {
+	t.Helper()
+	var l struct{ Refused []struct{ ID string } }
+	if a := p.do(t, http.MethodPost, "/needs/mute", m{"needs": []m{{"code": n.Code, "id": n.ID, "mark": n.Mark}}}, &l); a.status != http.StatusOK {
+		t.Fatalf("the mute of %+v = %d %s", n, a.status, a.body)
+	}
+	return len(l.Refused) == 0
 }
 
 type needList struct {
-	Items []need
-	Total int
-	Kinds int `json:"items_total"`
+	At     time.Time
+	Items  []need
+	Counts map[string]map[string]int
+	Total  int
+	Kinds  int `json:"items_total"`
 }
 
 // TestWhatWaitsIsListed reads what waits at a site, mutes it, and says that it
@@ -362,7 +375,7 @@ func TestWhatWaitsIsListed(t *testing.T) {
 	}
 	needs := func(query string) (l needList) {
 		t.Helper()
-		if a := p.do(t, http.MethodGet, "/needs"+query, nil, &l); a.status != http.StatusOK {
+		if a := p.do(t, http.MethodGet, "/needs?subject=issue"+strings.Replace(query, "?", "&", 1), nil, &l); a.status != http.StatusOK {
 			t.Fatalf("needs%s = %d %s", query, a.status, a.body)
 		}
 		return l
@@ -374,7 +387,7 @@ func TestWhatWaitsIsListed(t *testing.T) {
 		}
 	}
 	first := needs("?q=hers").Items[0]
-	want := need{ID: first.ID, Mark: first.Mark, Reason: "from_someone_else", Band: "decide", Kind: "issue", Site: web, Repository: "me/app", Title: "An issue <b>of</b> hers", URL: first.URL, Author: "her", Number: 1}
+	want := need{ID: "issue/" + first.ItemID, ItemID: first.ItemID, Mark: first.Mark, Code: "from_someone_else", Level: "decide", Subject: "issue", Site: web, Repository: "me/app", Title: "An issue <b>of</b> hers", URL: first.URL, Author: "her", Number: 1}
 	if first != want || !strings.HasSuffix(first.URL, "/me/app/issues/1") || l.Kinds != 2 {
 		t.Errorf("the row = %+v, want %+v; %d things", first, want, l.Kinds)
 	}
@@ -397,7 +410,7 @@ func TestWhatWaitsIsListed(t *testing.T) {
 		}
 		return s
 	}
-	if s := stands(); s.Version != version || s.Waiting.Decide != 2 || s.Waiting.Broken+s.Waiting.Stale != 0 || s.Connections != 1 || s.Troubled != 0 || slices.ContainsFunc(s.Conditions, func(c struct{ Code, ID, Level string }) bool { return c.ID == "home" && c.Level == "problem" }) {
+	if s := stands(); s.Version != version || s.Waiting.Decide != 2 || s.Waiting.Broken != 0 || s.Waiting.Stale != 1 || s.Connections != 1 || s.Troubled != 0 || slices.ContainsFunc(s.Conditions, func(c struct{ Code, ID, Level string }) bool { return c.ID == "home" && c.Level == "problem" }) {
 		t.Errorf("the status = %+v", s)
 	}
 	opened := func(what string, issues, waiting float64) {
@@ -431,21 +444,28 @@ func TestWhatWaitsIsListed(t *testing.T) {
 	if a := p.do(t, http.MethodGet, "/stats/repositories?days=90", nil, nil); a.status != http.StatusOK {
 		t.Errorf("the repositories = %d %s", a.status, a.body)
 	}
-	if one := needs("?limit=1"); len(one.Items) != 1 || one.Total != 2 {
+	if one := needs("?limit=1&counts=true"); len(one.Items) != 1 || one.Total != 2 || one.Counts["code"]["from_someone_else"] != 2 || one.Counts["subject"]["connection"] != 1 || one.At.IsZero() {
 		t.Errorf("a page of one = %+v", one)
 	}
-	if got := needs("?reason=idle&reason=pr_ready"); got.Total != 0 {
-		t.Errorf("other reasons = %+v", got)
+	// What is wrong with forge-scout waits too, as the status has it, and can be muted.
+	var wrong needList
+	if p.do(t, http.MethodGet, "/needs?subject=connection", nil, &wrong); wrong.Total != 1 || wrong.Items[0].Code != "connection_without_encryption" || wrong.Items[0].ID != "home" || wrong.Items[0].Title == "" || !p.mute(t, wrong.Items[0]) {
+		t.Fatalf("what is wrong = %+v", wrong)
 	}
-	if a := p.do(t, http.MethodGet, "/needs?reason=nonsense", nil, nil); a.status != http.StatusBadRequest {
-		t.Errorf("a reason there is not = %d %s", a.status, a.body)
+	if s := stands(); s.Waiting.Stale != 0 || len(s.Conditions) != 1 {
+		t.Errorf("the status after a warning was muted = %+v, want it among the conditions alone", s)
+	}
+	if got := needs("?code=idle&code=pr_ready"); got.Total != 0 {
+		t.Errorf("other codes = %+v", got)
+	}
+	if a := p.do(t, http.MethodGet, "/needs?level=nonsense", nil, nil); a.status != http.StatusBadRequest {
+		t.Errorf("a level there is not = %d %s", a.status, a.body)
 	}
 
-	if a := p.do(t, http.MethodPost, "/needs/mute", m{"id": first.ID, "mark": first.Mark + "x"}, nil); a.status != http.StatusNotFound {
-		t.Errorf("a mute of something older = %d %s", a.status, a.body)
-	}
-	if a := p.do(t, http.MethodPost, "/needs/mute", m{"id": first.ID, "mark": first.Mark}, nil); a.status != http.StatusNoContent {
-		t.Errorf("the mute = %d %s", a.status, a.body)
+	older := first
+	older.Mark += "x"
+	if p.mute(t, older) || !p.mute(t, first) {
+		t.Error("something older is muted, or what waits is not")
 	}
 	if left, muted := needs(""), needs("?muted=true"); left.Total != 1 || muted.Total != 1 || muted.Items[0].ID != first.ID || muted.Items[0].MutedBy != "kim@example.org" {
 		t.Errorf("after the mute: %+v, muted %+v", left, muted)
@@ -457,7 +477,7 @@ func TestWhatWaitsIsListed(t *testing.T) {
 	if s := stands(); s.Waiting.Decide != 1 {
 		t.Errorf("the status after the mute = %+v, want one waiting", s)
 	}
-	if a := p.do(t, http.MethodPost, "/needs/unmute", m{"id": first.ID}, nil); a.status != http.StatusNoContent || needs("").Total != 2 {
+	if a := p.do(t, http.MethodPost, "/needs/unmute", m{"needs": []m{{"code": first.Code, "id": first.ID}}}, nil); a.status != http.StatusNoContent || needs("").Total != 2 {
 		t.Errorf("the end of the mute = %d %s", a.status, a.body)
 	}
 
@@ -493,9 +513,9 @@ func TestASettingHoldsAtOnce(t *testing.T) {
 	}
 	wait := func(what string, needs, issues, leftOut int) {
 		t.Helper()
-		for deadline := time.Now().Add(20 * time.Second); total("/needs") != needs || total("/issues") != issues || total("/issues?left_out=true") != leftOut; time.Sleep(20 * time.Millisecond) {
+		for deadline := time.Now().Add(20 * time.Second); total("/needs?subject=issue") != needs || total("/issues") != issues || total("/issues?left_out=true") != leftOut; time.Sleep(20 * time.Millisecond) {
 			if time.Now().After(deadline) {
-				t.Fatalf("%s: %d wait, %d issues, %d left out; want %d, %d, %d", what, total("/needs"), total("/issues"), total("/issues?left_out=true"), needs, issues, leftOut)
+				t.Fatalf("%s: %d wait, %d issues, %d left out; want %d, %d, %d", what, total("/needs?subject=issue"), total("/issues"), total("/issues?left_out=true"), needs, issues, leftOut)
 			}
 		}
 	}
@@ -688,10 +708,9 @@ func TestAMuteOutlivesARule(t *testing.T) {
 	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
 		t.Fatalf("connect = %d %s", a.status, a.body)
 	}
-	type row struct{ ID, Mark, Reason string }
-	needs := func(query string) (l struct{ Items []row }) {
+	needs := func(query string) (l needList) {
 		t.Helper()
-		if a := p.do(t, http.MethodGet, "/needs"+query, nil, &l); a.status != http.StatusOK {
+		if a := p.do(t, http.MethodGet, "/needs?subject=issue"+strings.Replace(query, "?", "&", 1), nil, &l); a.status != http.StatusOK {
 			t.Fatalf("needs = %d %s", a.status, a.body)
 		}
 		return l
@@ -714,8 +733,8 @@ func TestAMuteOutlivesARule(t *testing.T) {
 	}
 	wait("at first", 1, 0)
 	first := needs("").Items[0]
-	if a := p.do(t, http.MethodPost, "/needs/mute", m{"id": first.ID, "mark": first.Mark}, nil); first.Reason != "assigned" || a.status != http.StatusNoContent {
-		t.Fatalf("the mute of %+v = %d %s", first, a.status, a.body)
+	if first.Code != "assigned" || !p.mute(t, first) {
+		t.Fatalf("%+v is not muted", first)
 	}
 	save := func(rules ...m) {
 		t.Helper()
@@ -751,13 +770,13 @@ func TestAPageHearsOfAChange(t *testing.T) {
 	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
 		t.Fatalf("connect = %d %s", a.status, a.body)
 	}
-	var needs struct{ Items []struct{ ID, Mark string } }
+	var needs needList
 	for deadline := time.Now().Add(20 * time.Second); len(needs.Items) == 0 || p.connection(t, "home").Reading.State != "current"; time.Sleep(20 * time.Millisecond) {
-		if p.do(t, http.MethodGet, "/needs", nil, &needs); time.Now().After(deadline) {
+		if p.do(t, http.MethodGet, "/needs?subject=issue", nil, &needs); time.Now().After(deadline) {
 			t.Fatal("nothing waits")
 		}
 	}
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+p.https+"/api/lists/live?kind=settings&kind=mutes&kind=connections&kind=other", http.NoBody)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "https://"+p.https+"/api/lists/live?kind=settings&kind=needs&kind=connections&kind=other", http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -793,7 +812,7 @@ func TestAPageHearsOfAChange(t *testing.T) {
 		}
 	}
 	at := hear()
-	if len(at) != 3 || at["settings"] == "" || at["mutes"] == "" || at["connections"] == "" {
+	if len(at) != 3 || at["settings"] == "" || at["needs"] == "" || at["connections"] == "" {
 		t.Fatalf("the line begins with %v", at)
 	}
 	var tag struct{ Tag string }
@@ -802,8 +821,9 @@ func TestAPageHearsOfAChange(t *testing.T) {
 		list, path string
 		change     func() *answer
 	}{
-		{"mutes", "/needs", func() *answer {
-			return p.do(t, http.MethodPost, "/needs/mute", m{"id": needs.Items[0].ID, "mark": needs.Items[0].Mark}, nil)
+		{"needs", "/needs", func() *answer {
+			n := &needs.Items[0]
+			return p.do(t, http.MethodPost, "/needs/mute", m{"needs": []m{{"code": n.Code, "id": n.ID, "mark": n.Mark}}}, nil)
 		}},
 		{"settings", "/issues", func() *answer {
 			rule := m{"kind": "any", "site": "", "owner": "", "repository": "", "author": "her", "label": "", "title": "", "draft": "either"}

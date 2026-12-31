@@ -4,13 +4,13 @@ import (
 	"cmp"
 	"context"
 	"database/sql"
-	"errors"
 	"slices"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/needsapi"
 )
 
 // Need is one reason with what it is of.
@@ -32,7 +32,6 @@ type Need struct {
 	Place    string
 	Severity forge.Severity
 	Labels   []string
-	Site     int64
 	Draft    bool
 }
 
@@ -41,25 +40,20 @@ type Need struct {
 func (s *Store) Needs(ctx context.Context, person int64) (all []Need, err error) {
 	err = s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		all, err = sqlitestore.All(ctx, tx, func(r *sql.Rows) (v Need, err error) {
-			var since, up, muted, updated sql.NullInt64
+			var since, up, updated sql.NullInt64
 			var labels string
-			err = r.Scan(&v.ID, &v.Reason, &v.RepoID, &v.Workflow, &v.Branch, &v.Commit, &v.Finding, &v.Run, &since, &up, &v.Mark, &muted, &v.MutedBy,
-				&v.Site, &v.SiteKind, &v.Web, &v.Repo, &v.Kind, &v.Item.Repo, &v.Item.Number, &v.Author, &v.Draft, &updated, &v.Title, &v.URL, &v.Severity, &v.Place, &labels, &v.Person, &v.Robot)
-			v.Since, v.Up, v.MutedAt, v.Updated = timeOf(since), timeOf(up), timeOf(muted), timeOf(updated)
+			err = r.Scan(append(v.thing(), &v.Reason, &v.Run, &since, &up, &v.Mark, &v.Site, &v.SiteKind, &v.Web, &v.Repo, &v.Kind, &v.Author, &v.Draft, &updated,
+				&v.Title, &v.URL, &v.Severity, &v.Place, &labels, &v.Person, &v.Robot)...)
+			v.Since, v.Up, v.Updated = timeOf(since), timeOf(up), timeOf(updated)
 			v.Labels = parts(labels)
-			if v.Item.Number != 0 {
-				v.Item.Kind = forge.Kind(v.Kind)
-			}
 			return v, err
-		}, `select w.id, w.reason, coalesce(i.repo_number, w.repository), w.workflow, w.branch, w.head, w.finding, w.run, w.since_at, w.up_at, w.mark, m.muted_at, coalesce(m.muted_by, ''),
-				s.id, s.kind, s.web, coalesce(p.path, i.repo, ''),
-				coalesce(i.kind, iif(w.finding <> '', 'finding', 'workflow')), coalesce(i.repo_ref, ''), coalesce(i.number, 0), coalesce(i.author, ''), coalesce(i.draft, 0), i.updated_at,
+		}, `select `+thingColumns+`, w.reason, w.run, w.since_at, w.up_at, w.mark, s.id, s.kind, s.web, coalesce(p.path, i.repo, ''),
+				coalesce(i.kind, iif(w.finding <> '', 'finding', 'workflow')), coalesce(i.author, ''), coalesce(i.draft, 0), i.updated_at,
 				coalesce(i.title, nullif(f.title, ''), f.rule, nullif(l.name, ''), nullif(r.name, ''), w.workflow), coalesce(i.url, f.url, r.url, l.url, p.url, s.web),
 				coalesce(f.severity, ''), coalesce(nullif(f.package, ''), f.place, ''),
 				coalesce((select group_concat(name, char(31)) from item_labels where item = i.id), ''), ifnull(w.person, 0), ifnull(i.robot, 0)
 			from waiting w join sites s on s.id = w.site
 				left join items i on i.id = w.item
-				left join mutes m on m.id = (select max(m.id) from mutes m where `+sameLine+` and `+holds+`)
 				left join repositories p on p.site = w.site and p.number = coalesce(i.repo_number, w.repository)
 				left join findings f on f.site = w.site and f.repository = w.repository
 					and f.kind = substr(w.finding, 1, instr(w.finding, ' ') - 1) and f.id = substr(w.finding, instr(w.finding, ' ') + 1)
@@ -69,34 +63,11 @@ func (s *Store) Needs(ctx context.Context, person int64) (all []Need, err error)
 			where `+concerns+` order by w.id`, sql.Named("person", person))
 		return err
 	})
+	levels := func(n Need) int { return slices.Index(needsapi.Level("").Values(), string(n.Reason.Level())) }
 	slices.SortStableFunc(all, func(a, b Need) int {
-		return cmp.Or(cmp.Compare(a.Reason.Band(), b.Reason.Band()), a.Since.Compare(b.Since), cmp.Compare(slices.Index(needs.Reasons, a.Reason), slices.Index(needs.Reasons, b.Reason)))
+		return cmp.Or(cmp.Compare(levels(a), levels(b)), a.Since.Compare(b.Since), cmp.Compare(slices.Index(needs.Reasons, a.Reason), slices.Index(needs.Reasons, b.Reason)))
 	})
 	return all, err
-}
-
-// Seen is when the person last left the list, zero for never.
-func (s *Store) Seen(ctx context.Context, person int64) (at time.Time, _ error) {
-	err := s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		var ms int64
-		switch err := tx.QueryRowContext(ctx, `select seen_at from marks where person = ?`, person).Scan(&ms); {
-		case errors.Is(err, sql.ErrNoRows):
-			return nil
-		case err != nil:
-			return err
-		}
-		at = time.UnixMilli(ms).UTC()
-		return nil
-	})
-	return at, err
-}
-
-// See keeps that the person saw at at what waits, never an earlier time than
-// before. No open page hears of it, since it is nobody else's business.
-func (s *Store) See(ctx context.Context, person int64, at time.Time) error {
-	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return exec(ctx, tx, `insert into marks(person, seen_at) values(?1, ?2) on conflict do update set seen_at = max(seen_at, ?2)`, person, at.UnixMilli())
-	})
 }
 
 // changed says that this save changes data of kinds.

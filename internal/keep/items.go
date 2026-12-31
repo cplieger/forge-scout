@@ -3,6 +3,7 @@ package keep
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"slices"
 	"time"
 
@@ -105,11 +106,15 @@ func (s *Store) SaveItems(ctx context.Context, site, connection int64, write []f
 				return err
 			}
 		}
+		ended := over{}
 		for i := range leave {
 			changed[leave[i].Kind] = true
-			if err := drop(ctx, tx, site, connection, &leave[i]); err != nil {
+			if err := drop(ctx, tx, site, connection, &leave[i], ended); err != nil {
 				return err
 			}
+		}
+		if err := ended.forget(ctx, tx); err != nil {
+			return err
 		}
 		return tell(ctx, tx, changed, len(leave) > 0)
 	})
@@ -216,8 +221,9 @@ func saveItem(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, h
 }
 
 // drop ends what keeps the item for connection, and the item with it where no
-// other connection keeps it.
-func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *Ended) error {
+// other connection keeps it. What ends with its reason ends with the item too.
+func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *Ended, ended over) error {
+	of := Waits{Site: site, Item: k.Address}
 	if k.Closed {
 		// Another connection has seen it open since that answer was asked for.
 		var newer bool
@@ -226,23 +232,20 @@ func drop(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, k *En
 			return err
 		}
 	}
-	for _, q := range []struct {
-		sql  string
-		args []any
-	}{
-		// What ends with its reason ends with the item too.
-		{`delete from mutes where reason in ` + oneTime + ` and exists(select 1 from items i where i.site = ?1 and i.repo_ref = ?2 and i.kind = ?3 and i.number = ?4
-			and mutes.site = i.site and mutes.repository = i.repo_number and mutes.kind = i.kind and mutes.number = i.number
-			and not ?7 and (?6 or not exists(select 1 from kept where item = i.id and connection <> ?5)))`, []any{connection, k.Closed, k.LeftOut}},
-		{`delete from kept where (connection = ?5 or ?6) and item = (select id from items where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4)`, []any{connection, k.Closed}},
-		{`delete from items where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4 and not exists(select 1 from kept where item = items.id)`, nil},
-		{`insert into ended(site, repo_ref, kind, number, asked_at) values(?1, ?2, ?3, ?4, ?5)
-			on conflict do update set asked_at = max(asked_at, excluded.asked_at)`, []any{k.Asked.UnixMilli()}},
-	} {
-		if _, err := tx.ExecContext(ctx, q.sql, append([]any{site, k.Repo, k.Kind, k.Number}, q.args...)...); err != nil {
-			return err
-		}
+	const where = ` where site = ?1 and repo_ref = ?2 and kind = ?3 and number = ?4`
+	if err := exec(ctx, tx, `delete from kept where (connection = ?5 or ?6) and item = (select id from items`+where+`)`, site, k.Repo, k.Kind, k.Number, connection, k.Closed); err != nil {
+		return err
 	}
-	_, err := tx.ExecContext(ctx, `delete from ended where site = ? and asked_at < ?`, site, k.Asked.Add(-endedLife).UnixMilli())
-	return err
+	switch err := tx.QueryRowContext(ctx, `delete from items`+where+` and not exists(select 1 from kept where item = items.id) returning repo_number`, site, k.Repo, k.Kind, k.Number).Scan(&of.RepoID); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return err
+	case !k.LeftOut:
+		ended.add(of.Thing(), oneTime...)
+	}
+	return errors.Join(
+		exec(ctx, tx, `insert into ended(site, repo_ref, kind, number, asked_at) values(?, ?, ?, ?, ?)
+			on conflict do update set asked_at = max(asked_at, excluded.asked_at)`, site, k.Repo, k.Kind, k.Number, k.Asked.UnixMilli()),
+		exec(ctx, tx, `delete from ended where site = ? and asked_at < ?`, site, k.Asked.Add(-endedLife).UnixMilli()),
+	)
 }

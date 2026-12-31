@@ -230,7 +230,6 @@ create table waiting(
   id         integer primary key autoincrement,
   site       integer not null references sites on delete cascade,
   reason     text    not null,
-  band       integer not null check(band between 1 and 3),
   item       integer references items on delete cascade,
   repository integer not null,
   workflow   text    not null,
@@ -245,26 +244,7 @@ create table waiting(
 ) strict;
 create unique index waiting_items on waiting(item, reason, ifnull(person, 0)) where item is not null;
 create unique index waiting_lines on waiting(site, repository, workflow, branch, head, finding, reason) where item is null;
-create index waiting_by_band on waiting(site, band, since_at, id);
-
-create table mutes(
-  id         integer primary key autoincrement,
-  site       integer not null references sites on delete cascade,
-  reason     text    not null,
-  repository integer not null,
-  kind       text    not null,
-  number     integer not null,
-  workflow   text    not null,
-  branch     text    not null,
-  head       text    not null,
-  finding    text    not null,
-  mark       text    not null,
-  muted_by   text    not null,
-  muted_at   integer not null,
-  gone_at    integer,
-  person     integer
-) strict;
-create unique index mutes_by_line on mutes(site, repository, kind, number, workflow, branch, head, finding, reason, ifnull(person, 0));
+create index waiting_by_site on waiting(site);
 
 create table actions(
   id          integer primary key autoincrement,
@@ -367,11 +347,6 @@ create table steps(
   reason text    not null,
   primary key(batch, place)
 ) strict, without rowid;
-
-create table marks(
-  person  integer primary key,
-  seen_at integer not null
-) strict;
 
 create table usage(
   site    text    not null,

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
+	"github.com/cplieger/go/storewire/needsapi"
 )
 
 // Reason is why something waits. Its value is the code a program reads.
@@ -37,25 +38,15 @@ var Reasons = []Reason{
 	FromSomeoneElse, Idle, WorkflowDisabled,
 }
 
-// Band is how pressing a reason is.
-type Band int
-
-// The bands, most pressing first.
-const (
-	Broken Band = iota + 1
-	Decide
-	Stale
-)
-
-// Band is r's.
-func (r Reason) Band() Band {
+// Level is how pressing r is.
+func (r Reason) Level() needsapi.Level {
 	switch r {
 	case WorkflowFailing, ReleaseFailing, FindingSevere, SecretLeaked:
-		return Broken
+		return needsapi.Broken
 	case Idle, WorkflowDisabled:
-		return Stale
+		return needsapi.Stale
 	}
-	return Decide
+	return needsapi.Decide
 }
 
 // Rules are the person's choices that a reason depends on.

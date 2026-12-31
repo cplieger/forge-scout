@@ -8,6 +8,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/keep/keeptest"
 	"github.com/cplieger/forge-scout/internal/needs"
 )
 
@@ -32,7 +33,7 @@ func TestWhatWaitsKeepsWhenItCameUp(t *testing.T) {
 		}
 		all := waiting(t, s)
 		for i := range all {
-			all[i].ID = 0
+			all[i].Site = 0 // is the same everywhere
 		}
 		return all
 	}
@@ -182,10 +183,8 @@ func TestTwoForksWithOneBranchName(t *testing.T) {
 	if len(all) != 2 || all[0].Commit == all[1].Commit {
 		t.Fatalf("%+v waits, want one for each commit", all)
 	}
-	if ok, err := s.Mute(t.Context(), keep.Everyone, all[0].ID, all[0].Mark, "me", at(10)); !ok || err != nil {
-		t.Fatalf("Mute = %v, %v", ok, err)
-	}
-	if all = waiting(t, s); all[0].MutedAt.IsZero() == all[1].MutedAt.IsZero() {
+	keeptest.Mute(t, s, &all[0])
+	if keeptest.Muted(t, s, &all[0]) == keeptest.Muted(t, s, &all[1]) {
 		t.Errorf("%+v waits, want one of the two muted", all)
 	}
 }

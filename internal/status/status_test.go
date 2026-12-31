@@ -86,7 +86,7 @@ func TestWhatIsWrong(t *testing.T) {
 	} {
 		w := &status.Watch{Read: func(context.Context) (*status.Facts, error) { return tc.facts, nil }}
 		began := time.Now().UTC().Truncate(time.Second)
-		got, err := w.Now(t.Context())
+		got, _, err := w.Now(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -161,8 +161,8 @@ func TestWhatNobodyCanTellIsNotOver(t *testing.T) {
 		{sqlitestore.State{Unasked: []string{sqlitestore.CondNearFull}}, 0},
 	} {
 		state = step.state
-		if all, err := w.Now(t.Context()); err != nil || len(all) != step.want {
-			t.Errorf("look %d: %v, %v, want %d", i, all, err, step.want)
+		if all, unasked, err := w.Now(t.Context()); err != nil || len(all) != step.want || !slices.Equal(unasked, state.Unasked) {
+			t.Errorf("look %d: %v and %v, %v, want %d and %v", i, all, unasked, err, step.want, state.Unasked)
 		}
 	}
 }

@@ -3,11 +3,13 @@ package poll_test
 import (
 	"context"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/keep/keeptest"
 	"github.com/cplieger/forge-scout/internal/modules/findings"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/forge-scout/internal/poll"
@@ -15,6 +17,7 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/storewire/needsapi"
 )
 
 func TestFindingsOverSeveralRounds(t *testing.T) {
@@ -66,9 +69,7 @@ func TestFindingsOverSeveralRounds(t *testing.T) {
 			t.Errorf("%s waits for %q, want %q", all[i].Reason, all[i].Finding, want)
 		}
 	}
-	if ok, err := c.Store.Mute(t.Context(), keep.Everyone, all[0].ID, all[0].Mark, "me", at(0)); !ok || err != nil {
-		t.Fatalf("Mute = %v, %v", ok, err)
-	}
+	keeptest.Mute(t, c.Store, &all[0])
 	if told, _ = read(); told.Findings != 0 || told.Resolved != 0 {
 		t.Errorf("a round without news: %+v, want nothing", told)
 	}
@@ -247,22 +248,24 @@ func TestAMuteIsOfOneFindingAndItsOpening(t *testing.T) {
 	_, c, s, round := ledger(t)
 	both := rows(severe(11, "1", began), severe(11, "2", began))
 	s.lists[11] = both
-	w := round()["code 1"]
-	if ok, err := c.Store.Mute(t.Context(), keep.Everyone, w.ID, w.Mark, "me", at(0)); !ok || err != nil {
-		t.Fatalf("Mute = %v, %v", ok, err)
+	muted := func(all map[string]keep.Waits, id string) bool {
+		w, waits := all[id]
+		return waits && keeptest.Muted(t, c.Store, &w)
 	}
-	if all := round(); all["code 1"].MutedBy != "me" || all["code 2"].MutedBy != "" {
+	w := round()["code 1"]
+	keeptest.Mute(t, c.Store, &w)
+	if all := round(); !muted(all, "code 1") || muted(all, "code 2") {
 		t.Errorf("%+v waits, want finding 1 alone muted", all)
 	}
 	s.lists[11] = rows(severe(11, "2", began))
 	if err := c.ReadFindings(t.Context(), &poll.Told{}); err != nil {
 		t.Fatal(err)
 	}
-	if ok, err := c.Store.Mute(t.Context(), keep.Everyone, w.ID, w.Mark, "me", at(0)); ok || err != nil {
-		t.Errorf("Mute of a finding that has ended = %v, %v, want nothing muted", ok, err)
+	if slices.ContainsFunc(keeptest.Entries(t, c.Store), func(e needsapi.Entry) bool { return e.ID == w.Thing() }) {
+		t.Error("a finding that has ended can be muted")
 	}
 	s.lists[11] = both
-	if all := round(); all["code 1"].MutedBy != "" {
+	if all := round(); muted(all, "code 1") {
 		t.Errorf("opened again %+v waits, want finding 1 told anew", all["code 1"])
 	}
 }

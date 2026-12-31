@@ -23,6 +23,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/view"
 	"github.com/cplieger/forge-scout/internal/wirespec"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
 	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/httpwire/httpwiretest"
@@ -58,7 +59,11 @@ func table(t *testing.T) *httpwire.Table {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{Store: keep.New(storetest.DB(t, keep.Parts()...)), OnWrong: func(func()) func() { return func() {} }}).Calls(), choices, (&act.Service{}).Calls(), kept.Adapter())...)
+	waits, err := view.NewNeeds(files.Set, func(context.Context) ([]health.Condition, []string, error) { return nil, nil, nil }, func(context.Context) (int64, string) { return 0, "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	return wirespec.Table(nil, append(calls, rounds.Calls(), (&view.View{Store: keep.New(storetest.DB(t, keep.Parts()...))}).Calls(), waits.Adapter(), choices, (&act.Service{}).Calls(), kept.Adapter())...)
 }
 
 // TestWhoMayCallWhat sends every call as every kind of caller: nobody, people and

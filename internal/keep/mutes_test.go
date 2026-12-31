@@ -2,10 +2,13 @@ package keep_test
 
 import (
 	"context"
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/keep"
+	"github.com/cplieger/forge-scout/internal/keep/keeptest"
 	"github.com/cplieger/forge-scout/internal/needs"
 	"github.com/cplieger/go/sqlitestore"
 )
@@ -30,8 +33,7 @@ func TestAMuteHoldsWhileItsReasonIsTheSame(t *testing.T) {
 	}{
 		"the same":            {mute: line("7"), then: []step{{minute: 1, now: []needs.Waiting{line("7")}, muted: true}}},
 		"a new failure":       {mute: line("7"), then: []step{{minute: 1, now: []needs.Waiting{line("9")}}, {minute: 2, now: []needs.Waiting{line("7")}}}},
-		"away for a while":    {mute: item(needs.Ready, "a1"), then: []step{{minute: 1}, {minute: 29 * day, now: []needs.Waiting{item(needs.Ready, "a1")}, muted: true}, {minute: 40 * day, now: []needs.Waiting{item(needs.Ready, "a1")}, muted: true}}},
-		"away for long":       {mute: item(needs.Ready, "a1"), then: []step{{minute: 1}, {minute: 32 * day}, {minute: 32*day + 1, now: []needs.Waiting{item(needs.Ready, "a1")}}}},
+		"away for a while":    {mute: item(needs.Ready, "a1"), then: []step{{minute: 1}, {minute: 29 * day, now: []needs.Waiting{item(needs.Ready, "a1")}, muted: true}}},
 		"asked a second time": {mute: item(needs.ReviewRequested, ""), then: []step{{minute: 1, now: []needs.Waiting{item(needs.ReviewRequested, "")}, muted: true}, {minute: 2}, {minute: 3, now: []needs.Waiting{item(needs.ReviewRequested, "")}}}},
 		"another reason":      {mute: item(needs.Ready, "a1"), then: []step{{minute: 1, now: []needs.Waiting{item(needs.Idle, "a1")}}}},
 	} {
@@ -46,45 +48,17 @@ func TestAMuteHoldsWhileItsReasonIsTheSame(t *testing.T) {
 				all := waiting(t, s)
 				return all
 			}
-			seen := judge(0, []needs.Waiting{tc.mute})[0]
-			if ok, err := s.Mute(t.Context(), keep.Everyone, seen.ID, "another", "me", at(0)); ok || err != nil {
-				t.Fatalf("Mute of what changed since it was seen = %v, %v, want nothing muted", ok, err)
-			}
-			if ok, err := s.Mute(t.Context(), keep.Everyone, seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
-				t.Fatalf("Mute = %v, %v", ok, err)
-			}
+			keeptest.Mute(t, s, &judge(0, []needs.Waiting{tc.mute})[0])
 			for _, st := range tc.then {
 				all := judge(st.minute, st.now)
 				if len(all) != len(st.now) {
 					t.Fatalf("minute %d: %+v", st.minute, all)
 				}
-				if len(all) == 1 && (all[0].MutedBy == "me" && all[0].MutedAt.Equal(at(0))) != st.muted {
-					t.Errorf("minute %d: muted by %q at %v, want muted %v", st.minute, all[0].MutedBy, all[0].MutedAt, st.muted)
+				if len(all) == 1 && keeptest.Muted(t, s, &all[0]) != st.muted {
+					t.Errorf("minute %d: muted %v, want %v", st.minute, !st.muted, st.muted)
 				}
 			}
 		})
-	}
-}
-
-func TestUnmute(t *testing.T) {
-	s, site, first, _ := store(t)
-	h := full(1)
-	save(t, s, site, first, []forge.Held{h})
-	now := []needs.Waiting{{Reason: needs.Ready, Item: h.Item.Address(), RepoID: 11, Mark: "a1"}}
-	if _, _, err := s.Judge(t.Context(), site, at(0), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
-		t.Fatal(err)
-	}
-	all := waiting(t, s)
-	if ok, err := s.Mute(t.Context(), keep.Everyone, all[0].ID, "a1", "me", at(0)); !ok || err != nil {
-		t.Fatalf("Mute = %v, %v", ok, err)
-	}
-	for _, want := range []bool{true, false} {
-		if ok, err := s.Unmute(t.Context(), keep.Everyone, all[0].ID); ok != want || err != nil {
-			t.Errorf("Unmute = %v, %v, want %v", ok, err, want)
-		}
-	}
-	if all = waiting(t, s); !all[0].MutedAt.IsZero() {
-		t.Errorf("%+v waits, want it not muted", all)
 	}
 }
 
@@ -105,10 +79,7 @@ func TestAMuteOutlivesTheTablesBeingReadAgain(t *testing.T) {
 			}
 			waits := needs.Waiting{Reason: reason, Item: h.Item.Address(), RepoID: 11, Mark: "a1"}
 			save(t, s, site, first, []forge.Held{h})
-			seen := judge(0, waits)[0]
-			if ok, err := s.Mute(t.Context(), keep.Everyone, seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
-				t.Fatalf("Mute = %v, %v", ok, err)
-			}
+			keeptest.Mute(t, s, &judge(0, waits)[0])
 			if err := s.DB().Save(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
 				_, err := tx.ExecContext(ctx, `delete from items`)
 				return err
@@ -117,7 +88,7 @@ func TestAMuteOutlivesTheTablesBeingReadAgain(t *testing.T) {
 			}
 			judge(1)
 			save(t, s, site, first, []forge.Held{h})
-			if all := judge(2, waits); len(all) != 1 || all[0].MutedBy != "me" {
+			if all := judge(2, waits); len(all) != 1 || !keeptest.Muted(t, s, &all[0]) {
 				t.Errorf("after the items were read again: %+v, want it muted still", all)
 			}
 		})
@@ -146,58 +117,93 @@ func TestAMuteEndsWithAnItemThatLeaves(t *testing.T) {
 	}
 	save(t, s, site, first, []forge.Held{h})
 	save(t, s, site, second, []forge.Held{h})
-	seen := judge(0, waits)[0]
-	if ok, err := s.Mute(t.Context(), keep.Everyone, seen.ID, seen.Mark, "me", at(0)); !ok || err != nil {
-		t.Fatalf("Mute = %v, %v", ok, err)
-	}
+	keeptest.Mute(t, s, &judge(0, waits)[0])
 	leave(first, 1)
-	if all := judge(1, waits); all[0].MutedBy != "me" {
+	if all := judge(1, waits); !keeptest.Muted(t, s, &all[0]) {
 		t.Errorf("while another account keeps it: %+v, want it muted still", all)
 	}
 	leave(second, 2)
 	judge(2)
 	h.Asked = at(3)
 	save(t, s, site, first, []forge.Held{h})
-	if all := judge(3, waits); len(all) != 1 || all[0].MutedBy != "" {
+	if all := judge(3, waits); len(all) != 1 || keeptest.Muted(t, s, &all[0]) {
 		t.Errorf("asked for again: %+v, want it not muted", all)
 	}
 }
 
-// TestAMuteOfWhatIsLeftOutDoesNotAge leaves a repository out for a year, or has its
-// reason gone for as long.
-func TestAMuteOfWhatIsLeftOutDoesNotAge(t *testing.T) {
-	const day = 24 * 60
-	for _, leftOut := range []bool{true, false} {
-		s, site, first, _ := store(t)
-		app(t, s, site, first)
-		h := full(1)
-		reason := needs.Waiting{Reason: needs.Assigned, Item: h.Item.Address(), RepoID: 11}
-		judge := func(minute int, now ...needs.Waiting) {
-			t.Helper()
-			if _, _, err := s.Judge(t.Context(), site, at(minute), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
+// TestAMuteOfWhatIsLeftOutGoesOn leaves a repository out, and one kind of its findings, or has
+// the reasons gone alone: a mute ends some time where nothing is said of it any more.
+func TestAMuteOfWhatIsLeftOutGoesOn(t *testing.T) {
+	for name, tc := range map[string]struct{ repository, secrets, item, code, secret bool }{
+		"the repository": {repository: true, item: true, code: true, secret: true},
+		"its secrets":    {secrets: true, secret: true},
+		"nothing":        {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, site, first, _ := store(t)
+			app(t, s, site, first)
+			h := full(1)
+			save(t, s, site, first, []forge.Held{h})
+			judge := func(now ...needs.Waiting) {
+				t.Helper()
+				if _, _, err := s.Judge(t.Context(), site, at(1), func(*keep.Stand) []needs.Waiting { return now }); err != nil {
+					t.Fatal(err)
+				}
+			}
+			judge(needs.Waiting{Reason: needs.Ready, Item: h.Item.Address(), RepoID: 11, Mark: "a1"},
+				needs.Waiting{Reason: needs.FindingSevere, RepoID: 11, Finding: "code 1", Mark: "1"}, needs.Waiting{Reason: needs.SecretLeaked, RepoID: 11, Finding: "secret 1", Mark: "1"})
+			all := waiting(t, s)
+			for i := range all {
+				keeptest.Mute(t, s, &all[i])
+			}
+			repo := forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main", LeftOut: tc.repository}
+			if err := s.SaveRepositories(t.Context(), site, first, "me", at(2), []forge.Repo{repo}); err != nil {
 				t.Fatal(err)
 			}
+			if tc.secrets {
+				if err := errors.Join(s.SaveRead(t.Context(), first, keep.FindingsOf(forge.FindingSecret, "v1.a"), at(0), true, ""), s.ForgetFindings(t.Context(), site, &repo, forge.FindingSecret)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			judge()
+			goes := map[string]bool{}
+			for _, e := range keeptest.Entries(t, s) {
+				goes[e.Code] = true
+			}
+			if goes["pr_ready"] != tc.item || goes["finding_severe"] != tc.code || goes["secret_leaked"] != tc.secret {
+				t.Errorf("%v go on, want %+v", goes, tc)
+			}
+		})
+	}
+}
+
+// TestTheNameOfAThing holds that no two things have one name, and that none is longer than
+// the mutes take.
+func TestTheNameOfAThing(t *testing.T) {
+	long := strings.Repeat("b", 2000)
+	item := forge.Address{Repo: "v1.a", Kind: forge.KindIssue, Number: 7}
+	pull := item
+	pull.Kind = forge.KindPullRequest
+	names := map[string]string{}
+	for want, w := range map[string]*keep.Waits{
+		"issue/1.11.7":                     {Site: 1, Waiting: needs.Waiting{RepoID: 11, Item: item}},
+		"issue/1.v1.a.7":                   {Site: 1, Waiting: needs.Waiting{Item: item}},
+		"issue/2.11.7@3":                   {Site: 2, Waiting: needs.Waiting{RepoID: 11, Item: item, Person: 3}},
+		"pull_request/1.11.7":              {Site: 1, Waiting: needs.Waiting{RepoID: 11, Item: pull}},
+		"finding/1.11.code.7":              {Site: 1, Waiting: needs.Waiting{RepoID: 11, Finding: "code 7"}},
+		"workflow/1.11.ci.yaml:main":       {Site: 1, Waiting: needs.Waiting{RepoID: 11, Workflow: "ci.yaml", Branch: "main"}},
+		"workflow/1.11.ci.yaml:main:a1":    {Site: 1, Waiting: needs.Waiting{RepoID: 11, Workflow: "ci.yaml", Branch: "main", Commit: "a1"}},
+		"workflow/1.11.ci.yaml:release@20": {Site: 1, Waiting: needs.Waiting{RepoID: 11, Workflow: "ci.yaml", Branch: "release@20"}},
+		"a long branch":                    {Site: 1, Waiting: needs.Waiting{RepoID: 11, Workflow: "ci.yaml", Branch: long}},
+		"another":                          {Site: 1, Waiting: needs.Waiting{RepoID: 11, Workflow: "ci.yaml", Branch: long + "b", Mark: long}},
+	} {
+		e := w.Entry()
+		if strings.Contains(want, "/") && e.ID != want {
+			t.Errorf("the name = %s, want %s", e.ID, want)
 		}
-		save(t, s, site, first, []forge.Held{h})
-		judge(1, reason)
-		if ok, err := s.Mute(t.Context(), keep.Everyone, waiting(t, s)[0].ID, "", "me", at(1)); !ok || err != nil {
-			t.Fatalf("Mute = %v, %v", ok, err)
+		if other, taken := names[e.ID]; taken || len(e.ID) > 1024 || len(e.Mark) > 255 {
+			t.Errorf("%s has the name %s, %d bytes, with a mark of %d, as %q", want, e.ID, len(e.ID), len(e.Mark), other)
 		}
-		repo := forge.Repo{ForgeID: 11, Ref: "v1.a", Path: "me/app", Owner: "me", DefaultBranch: "main", LeftOut: leftOut}
-		if err := s.SaveRepositories(t.Context(), site, first, "me", at(2), []forge.Repo{repo}); err != nil {
-			t.Fatal(err)
-		}
-		if err := s.SaveItems(t.Context(), site, first, nil, []keep.Ended{{Address: h.Item.Address(), Asked: h.Asked, LeftOut: true}}); err != nil {
-			t.Fatal(err)
-		}
-		for _, minute := range []int{2, 40 * day, 365 * day} {
-			judge(minute)
-		}
-		h.Asked = at(366 * day)
-		save(t, s, site, first, []forge.Held{h})
-		judge(366*day, reason)
-		if all := waiting(t, s); len(all) != 1 || (all[0].MutedBy == "me") != leftOut {
-			t.Errorf("left out %v: a year later %+v waits, want it muted: %v", leftOut, all, leftOut)
-		}
+		names[e.ID] = want
 	}
 }
