@@ -383,14 +383,15 @@ var pauses = []time.Duration{5 * time.Minute, 30 * time.Minute}
 // again by a restart. It answers how long it is left alone, 0 for until a person helps, and
 // whether it is at all.
 func (d *reader) resume(ctx context.Context) (wait time.Duration, rests bool) {
-	last, err := d.r.c.Store.Refusal(ctx, d.at.ID)
-	if err != nil || last.Times == 0 {
+	reads, err1 := d.r.c.Store.Reads(ctx, d.at.ID)
+	last, err2 := d.r.c.Store.Refusal(ctx, d.at.ID)
+	if err1 != nil || err2 != nil {
 		return 0, false // a store that fails tells the round of it
 	}
-	d.refused, d.kept = last.Times, true
-	s := Standing{Trouble: last.Reason, Since: last.Since}
-	rests = true
-	if last.Times <= len(pauses) {
+	s := Standing{Trouble: last.Reason, Since: last.Since, Read: reads[keep.Rounds].Asked, Whole: reads[keep.Rounds].Whole}
+	d.refused, d.kept = last.Times, last.Times > 0
+	rests = d.kept
+	if d.kept && last.Times <= len(pauses) {
 		pause := pauses[last.Times-1]
 		wait = min(time.Until(last.Last.Add(pause)), pause) // the clock of then can have been wrong
 		s.Next, rests = time.Now().Add(wait), wait > 0
@@ -401,8 +402,14 @@ func (d *reader) resume(ctx context.Context) (wait time.Duration, rests bool) {
 	return wait, rests
 }
 
-// remember keeps how often the site has not taken the token, or that it takes it again.
+// remember keeps when the site was read, and how often it has not taken the token, or that it
+// takes it again.
 func (d *reader) remember(ctx context.Context, why string) {
+	if why == "" {
+		if err := d.r.c.Store.SaveRead(ctx, d.at.ID, keep.Rounds, d.standing.Read, d.standing.Whole.Equal(d.standing.Read), ""); err != nil {
+			d.r.c.Logger.Warn("poll.round.unsaved", "connection", d.at.Key, "error", err)
+		}
+	}
 	var last keep.Refusal
 	switch {
 	case Refused(why):

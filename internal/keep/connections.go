@@ -10,6 +10,7 @@ import (
 
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/go/sqlitestore"
+	"github.com/cplieger/go/sqlitestore/settings"
 )
 
 // ChangedConnections is the kind of a change of the connections.
@@ -359,11 +360,11 @@ func exec(ctx context.Context, tx *sqlitestore.Tx, query string, args ...any) er
 	return err
 }
 
-// Tokens counts the stored tokens in db, which only the key file opens.
-func Tokens(ctx context.Context, db *sqlitestore.DB) (int, error) {
-	n := 0
-	err := db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		return tx.QueryRowContext(ctx, "select count(token) from connections").Scan(&n)
+// Sealed counts what db holds that only the key file opens.
+func Sealed(ctx context.Context, db *sqlitestore.DB) (n int, err error) {
+	err = db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) (err error) {
+		n, err = settings.Sealed(ctx, tx, "connections.token")
+		return err
 	})
 	return n, err
 }

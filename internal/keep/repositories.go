@@ -19,6 +19,10 @@ const ChangedRepositories = "repositories"
 // day.
 const DaysOfRuns = "days of runs"
 
+// Rounds is how the rounds are called: when the last one read something, and when one read
+// everything whole.
+const Rounds = "rounds"
+
 // RepositoriesOf is how the list of owner's repositories is called in
 // [Store.Reads].
 func RepositoriesOf(owner string) string { return "repositories " + owner }

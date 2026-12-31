@@ -302,7 +302,7 @@ func sealedValues(ctx context.Context, files *store.Files) (int, error) {
 	if files.Own == nil || files.Accounts == nil {
 		return 0, errors.New("a file of the store does not open")
 	}
-	tokens, err := keep.Tokens(ctx, files.Own)
+	tokens, err := keep.Sealed(ctx, files.Own)
 	if err != nil {
 		return 0, err
 	}

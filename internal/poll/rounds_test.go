@@ -2,6 +2,7 @@ package poll_test
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"sync/atomic"
 	"testing"
@@ -145,6 +146,11 @@ func TestASavedCheckStartsAStoppedReadingAgain(t *testing.T) {
 	}
 	until(t, "the reading goes on", func() bool { st, _ := r.Standing(c.ID); return !st.Whole.IsZero() })
 	until(t, "the refusals are forgotten", func() bool { now, err := s.Refusal(t.Context(), c.ID); return err == nil && now.Times == 0 })
+	until(t, "the time of the round is kept", func() bool {
+		reads, err := s.Reads(t.Context(), c.ID)
+		st, _ := r.Standing(c.ID)
+		return err == nil && !st.Whole.IsZero() && reads[keep.Rounds].Whole.Equal(st.Whole.Truncate(time.Millisecond))
+	})
 }
 
 // TestARestartAsksNoSiteThatRefuses starts the rounds anew after one refusal, after the
@@ -197,6 +203,27 @@ func TestARestartAsksNoSiteThatRefuses(t *testing.T) {
 				return err == nil && now.Times > 0 && (tc.saved || now.Times > tc.times)
 			})
 		})
+	}
+}
+
+// TestARestartKnowsWhenASiteWasRead looks at a connection while the first round after a
+// restart waits for its site.
+func TestARestartKnowsWhenASiteWasRead(t *testing.T) {
+	s := keep.New(storetest.DB(t, keep.Part))
+	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}, Binding: 7, Shared: true}
+	if err := s.SaveConnection(t.Context(), &c, 0); err != nil {
+		t.Fatal(err)
+	}
+	whole := time.Now().Add(-10 * time.Minute).Truncate(time.Millisecond)
+	read := whole.Add(8 * time.Minute)
+	if err := errors.Join(s.SaveRead(t.Context(), c.ID, keep.Rounds, whole, true, ""), s.SaveRead(t.Context(), c.ID, keep.Rounds, read, false, "")); err != nil {
+		t.Fatal(err)
+	}
+	r := rounds(t, s, func(ctx context.Context) (*forgeapi.Client, error) { <-ctx.Done(); return nil, ctx.Err() })
+	var st poll.Standing
+	until(t, "the first round", func() bool { st, _ = r.Standing(c.ID); return st.Now != nil })
+	if !st.Read.Equal(read) || !st.Whole.Equal(whole) || st.Trouble != "" {
+		t.Errorf("the reading stands at %+v, want it read at %v and whole at %v", st, read, whole)
 	}
 }
 
