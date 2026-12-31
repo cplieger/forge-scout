@@ -138,7 +138,7 @@ func derive(f *Facts) conditions {
 		if d.Reading.Reason == poll.StoreFailed && f.failing(store.Own) {
 			d.Reading = connections.Progress{} // the site is not why, and the file has its own
 		}
-		cs.connection(d)
+		cs.connection(d, f.Keyless != "")
 	}
 	for i := range f.Readings {
 		r := &f.Readings[i]
@@ -162,7 +162,9 @@ func derive(f *Facts) conditions {
 	return cs
 }
 
-func (cs *conditions) connection(d *connections.Doc) {
+// connection adds what is wrong with d. While the key file is missing, no token opens, which
+// has a condition of its own.
+func (cs *conditions) connection(d *connections.Doc, keyless bool) {
 	id, r := string(d.ID), &d.Reading
 	if strings.HasPrefix(string(d.WebURL), "http://") || strings.HasPrefix(string(d.APIURL), "http://") {
 		cs.add(connectionPlain, id, d.CreatedAt)
@@ -171,7 +173,9 @@ func (cs *conditions) connection(d *connections.Doc) {
 		cs.add(connectionUnowned, id, time.Time{})
 	}
 	if d.Token != connections.CredentialSet {
-		cs.add(connectionTokenLost, id, time.Time{})
+		if !keyless {
+			cs.add(connectionTokenLost, id, time.Time{})
+		}
 		return
 	}
 	since := time.Time{}

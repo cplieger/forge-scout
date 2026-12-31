@@ -97,7 +97,7 @@ var Codes = slices.Concat(health.Codes{
 	code(connectionPlain, subjectConnection, health.LevelWarning, "The token of a connection goes over the network without encryption, since an address of it begins with http://."),
 	code(connectionUnowned, subjectConnection, health.LevelWarning, "An account at a site belonged to a person who is not here any more. It goes on reading for everybody and acts for nobody, until somebody takes it, gives it to everybody or removes it."),
 	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open or cannot be read, so what is in it is not served. The log says why. Only the metric has this, since the API cannot answer then.")),
-	urgent(code(keyFileMissing, "", health.LevelProblem, "The key file is missing although stored secrets need it, so nobody can sign in and nothing is read. Put it back and start forge-scout again. Only the metric and the log have this, since the API cannot answer then.",
+	urgent(code(keyFileMissing, "", health.LevelProblem, "The key file is missing although stored secrets need it: no site is read or changed, and nobody signs in with an authenticator app. Put it back and start forge-scout again.",
 		health.FactSpec{Name: factPath, Kind: health.FactText, Meaning: "Where it has to be."})),
 	urgent(code(storeDamaged, subjectFile, health.LevelProblem, "The data in a file of the store is damaged: the nightly look has found it. Bring back a backup from before that night.")),
 	urgent(code(storeFailing, subjectFile, health.LevelProblem, "The disk has refused every save of a file of the store for two minutes or longer, so nothing new is kept.")),

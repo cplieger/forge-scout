@@ -30,7 +30,7 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), j
 	forge, err := forgewire.Adapter(s.connector, forgewire.Rows[Request]{
 		Access: fresh, Change: fresh, Caller: caller, Draft: s.draft, Grant: s.grant, Save: s.save, Remove: s.remove,
 		// A draft or a key can show that it takes more than the right to look.
-		DraftCodes: []errcode.Code{access.CodeRightRequired, codeNotYours}, RemoveCodes: []errcode.Code{access.CodeRightRequired},
+		DraftCodes: []errcode.Code{access.CodeRightRequired, codeNotYours, codeKeyless}, RemoveCodes: []errcode.Code{access.CodeRightRequired},
 	})
 	if err != nil {
 		return nil, err
@@ -43,12 +43,12 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), j
 		Areas:  []httpwire.Area{{Name: name, Description: "The accounts forge-scout reads and acts as, each at one site."}},
 		Endpoints: []httpwire.Endpoint{
 			{
-				Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedConnections},
+				Name: "connections.list", Method: http.MethodGet, Path: "/connections", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedConnections, keep.ChangedReadings},
 				Query: reflect.TypeFor[wire.Query](), Response: reflect.TypeFor[httpwire.List[Doc]](),
 				Summary: "List the connections", Description: "Every connected account by name, with its site, whose repositories it reads whole and whose account it is. What it brings from a repository of an owner that no connection names is for that person alone, and it acts for them alone. Of a token it says only whether it is there: with `missing`, a person has to connect the site again. forge.connect makes and changes one, forge.delete removes it. Where a site has a client_id, forge.device.begin lets a person sign in there by a short code, without a token.",
 			},
 			{
-				Name: "connections.get", Method: http.MethodGet, Path: "/connections/{id}", Access: wire.Right(access.RightView), Adapter: name, Changes: []string{keep.ChangedConnections},
+				Name: "connections.get", Method: http.MethodGet, Path: "/connections/{id}", Access: wire.Right(access.RightView), Adapter: name, Changes: []string{keep.ChangedConnections, keep.ChangedReadings},
 				Params: reflect.TypeFor[Params](), Response: reflect.TypeFor[Doc](), Codes: []errcode.Code{wire.CodeConnectionUnknown},
 				Summary: "Read a connection", Description: "One connection as connections.list has it. Send tag as If-Match to connections.save, and version to forge.delete.",
 			},

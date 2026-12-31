@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/forgeapi/v3/creds"
 	"github.com/cplieger/go/core/masked"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/httpwire"
 	"github.com/cplieger/go/sqlitestore"
 )
 
@@ -82,7 +83,22 @@ func (s *Service) OpenActing(ctx context.Context, c *keep.Connection) (*forgeapi
 	return s.client(ctx, c, forgeapi.WithMutationReserve(reserve))
 }
 
+// Ready is why nothing can go out through c, nil where its token opens.
+func (s *Service) Ready(c *keep.Connection) error {
+	if _, opens := s.open(c); opens {
+		return nil
+	}
+	why := reasonUnreadable
+	if c.Token == "" {
+		why = forgeapi.CodeReconnectRequired
+	}
+	return &forgeapi.Error{Kind: forgeapi.KindUnauthorized, Code: why}
+}
+
 func (s *Service) client(ctx context.Context, c *keep.Connection, options ...forgeapi.Option) (*forgeapi.Client, error) {
+	if err := s.Ready(c); err != nil {
+		return nil, err
+	}
 	conn, reach := address(c)
 	options = append(options, forgeapi.WithLogger(s.logger), forgeapi.WithPrivateAddresses(reach.PrivateAddresses), forgeapi.WithPlaintextHTTP(reach.PlaintextHTTP))
 	source, err := s.custody.Source(conn, c.Key, c.Binding, options...)
@@ -145,6 +161,10 @@ const (
 	reasonPlainHTTP    = "plain_http"
 	reasonOtherAccount = "account_differs"
 	reasonOtherSite    = "site_differs"
+
+	// reasonUnreadable is why nothing goes out under a token that no key of today opens. The
+	// site has not refused it, so it is tried again: the key file can come back.
+	reasonUnreadable = "token_unreadable"
 )
 
 var families = map[string]forgeapi.Family{
@@ -159,6 +179,9 @@ func (s *Service) draft(ctx context.Context, key string, r *Request) (*forgewire
 	}
 	if err := s.mayDraft(ctx, key, r); err != nil {
 		return nil, err
+	}
+	if s.keys.KeyIDs().Current == "" {
+		return nil, &httpwire.Error{Code: codeKeyless, Message: "the key file is missing, so no token can be kept"}
 	}
 	return draftOf(r)
 }

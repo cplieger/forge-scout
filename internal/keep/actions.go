@@ -166,6 +166,8 @@ func (s *Store) through(ctx context.Context, which string, person, first, site, 
 type UnderWayError struct {
 	Began  time.Time
 	Number int64
+	// Person is who alone sees that action, 0 where all do.
+	Person int64
 }
 
 func (e *UnderWayError) Error() string { return "keep: an earlier action on this has not ended" }
@@ -189,7 +191,7 @@ const lostArm = `what = '` + whatArm + `' and ticket = ''`
 func (s *Store) Begin(ctx context.Context, a *Action) error {
 	var number int64
 	err := s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
-		if err := underWay(ctx, tx, a); err != nil {
+		if err := underWay(ctx, tx, a, ""); err != nil {
 			return err
 		}
 		if err := tx.QueryRowContext(ctx, `insert into actions(site, web, connection, what, repository, ref, path, kind, number, title, url, detail, who, began_at, by_queue, person, result, reason, ticket)
@@ -216,22 +218,28 @@ func (s *Store) Begin(ctx context.Context, a *Action) error {
 	return err
 }
 
-func underWay(ctx context.Context, tx *sqlitestore.Tx, a *Action) error {
-	var earlier, began int64
-	err := tx.QueryRowContext(ctx, `select id, began_at from actions where `+onSame+` and not (? = '`+whatCancel+`' and `+lostArm+`) limit 1`,
-		a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID, a.What).Scan(&earlier, &began)
+// underWay finds an earlier action on the same that has not ended, of those that also holds for.
+func underWay(ctx context.Context, tx *sqlitestore.Tx, a *Action, also string) error {
+	var began int64
+	var earlier UnderWayError
+	err := tx.QueryRowContext(ctx, `select id, began_at, ifnull(person, 0) from actions where `+onSame+` and not (? = '`+whatCancel+`' and `+lostArm+`)`+also+` limit 1`,
+		a.Site, a.Repo.Ref, a.Repo.ForgeID, a.Kind, a.ID, a.What).Scan(&earlier.Number, &began, &earlier.Person)
 	switch {
 	case err == nil:
-		return &UnderWayError{Number: earlier, Began: time.UnixMilli(began).UTC()}
+		earlier.Began = time.UnixMilli(began).UTC()
+		return &earlier
 	case errors.Is(err, sql.ErrNoRows):
 		return nil
 	}
 	return err
 }
 
-// UnderWay is the [UnderWayError] with which [Store.Begin] would refuse a now, or nil.
+// UnderWay is the [UnderWayError] with which [Store.Begin] would refuse a after
+// [Store.Interrupted], or nil: only a merge goes on beyond its call.
 func (s *Store) UnderWay(ctx context.Context, a *Action) error {
-	return s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error { return underWay(ctx, tx, a) })
+	return s.db.Read(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
+		return underWay(ctx, tx, a, ` and what in `+followed)
+	})
 }
 
 // MayWrite is whether the account of the connection may write in the repository, as its site

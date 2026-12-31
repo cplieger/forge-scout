@@ -8,20 +8,21 @@ It takes nothing over from version 3. The old file holds only your settings, and
 
 ## Move over
 
-1. Keep `config.yaml` at hand. Stop the container.
-2. Replace your `compose.yaml` by the one in the [quick start](../README.md#quick-start). It has a port, a data folder and `ALLOWED_HOSTS`, and no token and no configuration file.
-3. Create the data folder, empty, on a disk of this machine. forge-scout refuses to start with its data on a network share such as NFS or SMB, because a database is damaged there.
-4. Start it, create the first account and connect each site, with the steps in [Connecting your accounts](connecting.md). The tokens of version 3 could only read. To act from forge-scout, sign in with an App of your own or give the token more permissions.
+1. Keep the folder of version 3 as it is, with `config.yaml`, its `data` folder and `.env`. Run `docker compose down` in it.
+2. Make a new folder for version 4 with the `compose.yaml` of the [quick start](../README.md#quick-start). It has a port, a data folder and `ALLOWED_HOSTS`, and no token and no configuration file.
+3. Create the `data` folder in there, empty, on a disk of this machine. forge-scout refuses to start with its data on a network share such as NFS or SMB, because a database is damaged there.
+4. Start it, create the first account and connect each site, with the steps in [Connecting your accounts](connecting.md). A token that can only read shows everything and changes nothing. To act from forge-scout, sign in with an App of your own or give the token more permissions.
 5. Enter your rules and settings with the table below.
-6. When everything shows, delete the old `/config` and `/data` folders and the tokens in your `.env` file.
+6. Delete the old folder when you are sure that you do not want to go back. The statistics of version 4 begin with the runs of the last eight days that your sites still list, so the older counts are in the old folder and in your logs alone.
 
-Both versions can run beside each other for a while, since each has folders of its own. They then share the hourly allowance of your account.
+Both versions can run beside each other for a while, if you give one of them another container name. They then share the hourly allowance of your account.
 
 ## Where each setting is now
 
 | Version 3 | Version 4 |
 | --- | --- |
-| `connections` with `name`, `url`, `api_url`, `token`, `owners`, `private_addresses`, `allow_plaintext` | The connections, one for each account |
+| `connections` with `name`, `url`, `api_url`, `token`, `owners` | The connections, one for each account |
+| `private_addresses`, `allow_plaintext` | One switch of the connection, for an address of your home network. It allows `http://` too, but only for a private IP address or a home name such as `git` or `git.lan`. A site on the internet needs `https://` |
 | `scan_interval` | **Reading**, the time between two rounds. It begins with 2 minutes, because most rounds ask only what changed |
 | `lookback` | Not needed. forge-scout keeps the runs that matter and catches up on the days it did not run |
 | `log_level` | **Log** |

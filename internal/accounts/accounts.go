@@ -54,6 +54,9 @@ type Config struct {
 	// DB is the file of the accounts, which has accessdb.Part.
 	DB   *sqlitestore.DB
 	Keys *sealed.Sealer
+	// Keyless says that Keys end with this run, since the key file is missing: who has an
+	// authenticator app cannot sign in with it then, and nobody sets one up.
+	Keyless bool
 	// Copy reports a backup, whose people a new forge-scout must not be set up
 	// over without its owner.
 	Copy   func(context.Context) bool
@@ -85,7 +88,10 @@ func New(ctx context.Context, c *Config) (*Service, error) {
 	if err != nil {
 		return nil, wrong(err)
 	}
-	store := accessdb.New(c.DB)
+	var store account.Store = accessdb.New(c.DB)
+	if c.Keyless {
+		store = withoutCodes{store}
+	}
 	s.store = store
 	authn, err := access.New(account.AuthStore(store), access.Config{
 		Cookie: cookies, IdleTimeout: idle, TrustedIdleTimeout: trustedIdle, ActivityThrottle: time.Minute, Logger: c.Logger,
@@ -118,6 +124,20 @@ func New(ctx context.Context, c *Config) (*Service, error) {
 		return nil, errors.Join(wrong(err), s.limiter.Shutdown(ctx))
 	}
 	return s, nil
+}
+
+// withoutCodes stores no secret of an authenticator app: sealed with a key that ends with this
+// run, it would lock its owner out after the next start.
+type withoutCodes struct{ account.Store }
+
+func (s withoutCodes) Update(ctx context.Context, fn func(tx account.Tx) error) error {
+	return s.Store.Update(ctx, func(tx account.Tx) error { return fn(noCodes{tx}) })
+}
+
+type noCodes struct{ account.Tx }
+
+func (noCodes) SetTOTP(context.Context, access.TOTP) error {
+	return errors.New("accounts: the key file is missing, so no authenticator app is set up")
 }
 
 type derived struct {

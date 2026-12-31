@@ -1618,7 +1618,7 @@ Errors of forge.connect
 | 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors), [`outcome_unknown`](#errors) |
-| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors) |
+| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`key_file_missing`](#errors) |
 
 ### `DELETE /api/forges/{key}` forge.delete
 
@@ -1727,6 +1727,7 @@ Errors of forge.detect
 | 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors) |
+| 503 Service Unavailable | [`key_file_missing`](#errors) |
 
 ### `POST /api/forges/devices/begin` forge.device.begin
 
@@ -1787,7 +1788,7 @@ Errors of forge.device.begin
 | 429 Too Many Requests | [`forge_rate_limited`](#errors), [`forge_device_busy`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors) |
-| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors) |
+| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`key_file_missing`](#errors) |
 
 ### `POST /api/forges/devices/{handle}/cancel` forge.device.cancel
 
@@ -1928,7 +1929,7 @@ Errors of forge.test
 | 429 Too Many Requests | [`forge_rate_limited`](#errors), [`rate_limited`](#errors) |
 | 500 Internal Server Error | [`internal_error`](#errors), [`internal_not_run`](#errors) |
 | 502 Bad Gateway | [`forge_unreachable`](#errors) |
-| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors) |
+| 503 Service Unavailable | [`store_unavailable`](#errors), [`store_failed`](#errors), [`key_file_missing`](#errors) |
 
 ## Area `issues`
 
@@ -4882,6 +4883,7 @@ Every error code
 | `job_not_owned` | 403 | yes | no | `act` | [the error envelope](#the-error-envelope) | Ask who started it, or somebody with the right to change the settings. |
 | `job_running` | 409 | yes | no | `act` | [the error envelope](#the-error-envelope) | Wait for the end of the one that runs, or stop it\: jobs.list has it. |
 | `job_unknown` | 404 | yes | no | `act` | [the error envelope](#the-error-envelope) | Read jobs.list again\: no job has this id. |
+| `key_file_missing` | 503 | yes | no | `connections` | [the error envelope](#the-error-envelope) | Put the key file back, or mount the disk it is on, and start forge-scout again\: without it no token can be kept. |
 | `loopback_only` | 403 | yes | yes | | [the error envelope](#the-error-envelope) | Call this endpoint from the server's own host. |
 | `method_not_allowed` | 405 | no | no | | [the error envelope](#the-error-envelope) | Resend with a method the Allow header lists. |
 | `need_unknown` | 404 | yes | no | `view` | [the error envelope](#the-error-envelope) | Read needs.list again\: this reason is gone, or holds for something newer. |

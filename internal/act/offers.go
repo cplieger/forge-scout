@@ -16,12 +16,12 @@ import (
 func (s *Service) Acts(ctx context.Context, kind string, id view.ID) (stand view.Stand) {
 	t, err := s.stands(ctx, kind, string(id), &stand)
 	if err != nil {
-		stand.No = toldWhy(err)
+		stand.No = s.whyTo(ctx, err)
 		stand.NoCancel = stand.No
 		return stand
 	}
-	stand.No = toldWhy(s.Store.UnderWay(ctx, &keep.Action{Target: t}))
-	stand.NoCancel = toldWhy(s.Store.UnderWay(ctx, &keep.Action{What: cancelName, Target: t}))
+	stand.No = s.whyTo(ctx, s.Store.UnderWay(ctx, &keep.Action{Target: t}))
+	stand.NoCancel = s.whyTo(ctx, s.Store.UnderWay(ctx, &keep.Action{What: cancelName, Target: t}))
 	return stand
 }
 
@@ -44,6 +44,9 @@ func (s *Service) stands(ctx context.Context, kind, id string, stand *view.Stand
 	by, err := s.Store.Actor(ctx, person, t.Site, t.Repo.ForgeID, item)
 	if err != nil {
 		return t, err
+	}
+	if closed := s.Ready(&by); closed != nil {
+		return t, refusal(closed)
 	}
 	stand.MayWrite, err = s.Store.MayWrite(ctx, by.ID, t.Repo.ForgeID)
 	return t, err
@@ -130,5 +133,5 @@ func (s *Service) closedBy(ctx context.Context, a *keep.Action) error {
 	if err == nil {
 		err = s.Store.UnderWay(ctx, &keep.Action{What: a.What, Target: was.Target})
 	}
-	return toldWhy(err)
+	return s.whyTo(ctx, err)
 }

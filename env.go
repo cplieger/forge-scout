@@ -60,8 +60,8 @@ func readEnv(lookup func(string) (string, bool)) (*env, error) {
 	for _, p := range []struct {
 		key  envx.Key
 		path string
-	}{{envDataDir, e.dataDir}, {envKeyPath, e.keyPath}, {envSocket, e.socket}} {
-		if !filepath.IsAbs(p.path) {
+	}{{envDataDir, e.dataDir}, {envKeyPath, src.String(envKeyPath)}, {envSocket, src.String(envSocket)}} {
+		if p.path != "" && !filepath.IsAbs(p.path) {
 			wrong = append(wrong, fmt.Errorf("%s %q is not an absolute path: begin it with /", p.key, shown(p.path)))
 		}
 	}

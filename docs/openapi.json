@@ -8152,7 +8152,10 @@
         },
         "x-adapter": "act",
         "x-changes": [
-          "actions"
+          "actions",
+          "connections",
+          "issues",
+          "pulls"
         ]
       }
     },
@@ -13496,7 +13499,8 @@
         },
         "x-adapter": "connections",
         "x-changes": [
-          "connections"
+          "connections",
+          "readings"
         ]
       }
     },
@@ -14053,7 +14057,8 @@
         },
         "x-adapter": "connections",
         "x-changes": [
-          "connections"
+          "connections",
+          "readings"
         ]
       },
       "put": {
@@ -15240,7 +15245,8 @@
                     "code": {
                       "enum": [
                         "store_unavailable",
-                        "store_failed"
+                        "store_failed",
+                        "key_file_missing"
                       ]
                     },
                     "detail": {
@@ -15253,7 +15259,8 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "store_unavailable",
-              "store_failed"
+              "store_failed",
+              "key_file_missing"
             ]
           }
         },
@@ -15681,6 +15688,29 @@
             "x-error-codes": [
               "forge_unreachable"
             ]
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope",
+                  "properties": {
+                    "code": {
+                      "enum": [
+                        "key_file_missing"
+                      ]
+                    },
+                    "detail": {
+                      "not": {}
+                    }
+                  }
+                }
+              }
+            },
+            "description": "Service Unavailable",
+            "x-error-codes": [
+              "key_file_missing"
+            ]
           }
         },
         "security": [
@@ -16103,7 +16133,8 @@
                     "code": {
                       "enum": [
                         "store_unavailable",
-                        "store_failed"
+                        "store_failed",
+                        "key_file_missing"
                       ]
                     },
                     "detail": {
@@ -16116,7 +16147,8 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "store_unavailable",
-              "store_failed"
+              "store_failed",
+              "key_file_missing"
             ]
           }
         },
@@ -17108,7 +17140,8 @@
                     "code": {
                       "enum": [
                         "store_unavailable",
-                        "store_failed"
+                        "store_failed",
+                        "key_file_missing"
                       ]
                     },
                     "detail": {
@@ -17121,7 +17154,8 @@
             "description": "Service Unavailable",
             "x-error-codes": [
               "store_unavailable",
-              "store_failed"
+              "store_failed",
+              "key_file_missing"
             ]
           }
         },
@@ -22762,6 +22796,7 @@
           "connections",
           "pulls",
           "repositories",
+          "runs",
           "settings",
           "waiting"
         ],
@@ -41220,6 +41255,12 @@
       "no_effect": true,
       "remediation": "Read jobs.list again: no job has this id.",
       "status": 404
+    },
+    "key_file_missing": {
+      "adapter": "connections",
+      "no_effect": true,
+      "remediation": "Put the key file back, or mount the disk it is on, and start forge-scout again: without it no token can be kept.",
+      "status": 503
     },
     "loopback_only": {
       "no_effect": true,

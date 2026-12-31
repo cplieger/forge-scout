@@ -138,7 +138,7 @@ var shows = map[string][]string{
 	},
 	"queues.list":        {keep.ChangedQueues, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
 	"stats.queues":       {keep.ChangedQueues, keep.ChangedHistory, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings},
-	"pulls.list":         {keep.ChangedPulls, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings, keep.ChangedActions},
+	"pulls.list":         {keep.ChangedPulls, keep.ChangedRuns, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings, keep.ChangedActions},
 	"issues.list":        {keep.ChangedIssues, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, wire.ListSettings, keep.ChangedActions},
 	"runs.list":          {keep.ChangedRuns, keep.ChangedRepositories, keep.ChangedConnections, keep.ChangedActions},
 	"workflows.list":     {keep.ChangedWorkflows, keep.ChangedRuns, keep.ChangedWaiting, keep.ChangedRepositories, keep.ChangedConnections, keep.ChangedActions},

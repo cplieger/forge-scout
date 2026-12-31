@@ -12,12 +12,12 @@ This page covers what forge-scout exposes, how it keeps your tokens, the hardene
 
 The quick start publishes `29240` alone. Every port answers only to an IP address, to `localhost` and to the names in `ALLOWED_HOSTS`, which stops a web page elsewhere from reaching forge-scout through your browser.
 
-forge-scout sends requests to the sites you connect and to nothing else. It reads your sites by itself. It changes something there only when you, or an API key with that right, asked for it. A connection refuses a private address and an `http://` address until you allow each for that connection.
+forge-scout sends requests to the sites you connect and to nothing else. It reads your sites by itself. It changes something there only when you, or an API key with that right, asked for it. A connection refuses an address of your home network until you allow that for the connection, and takes an `http://` address only there.
 
 ## How it keeps your tokens
 
 - Every token is encrypted in the data folder with the key in `KEY_PATH`. Keep a copy of that file in another place. Without it, every site has to be connected again.
-- If the key file is missing and stored secrets need it, forge-scout makes no new one. It waits as unhealthy and says which file it needs, so a disk that was mounted late costs nothing.
+- If the key file is missing and stored secrets need it, forge-scout makes no new one. It is unhealthy, says which file it needs and leaves your sites alone until you put the file back and start it again, so a disk that was mounted late costs nothing.
 - No page, API answer, log line or backup shows a token. For a leaked secret that a site reports, forge-scout keeps the place and the kind, never the secret itself.
 - What you delete in forge-scout, such as an account or an API key, stays in the backups made before, until the last of them is removed. The settings of the backups say how many are kept.
 - If you put `KEY_PATH` on another disk than the data folder, somebody who copies the data folder cannot open the tokens.

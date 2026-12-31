@@ -158,6 +158,7 @@ func TestARestartAsksNoSiteThatRefuses(t *testing.T) {
 	}{
 		"a minute after the first": {times: 1, ago: time.Minute},
 		"after the wait":           {times: 1, ago: 6 * time.Minute, asked: true},
+		"by a clock a year ahead":  {times: 2, ago: -365 * 24 * time.Hour},
 		"a day after the third":    {times: 3, ago: 24 * time.Hour},
 		"with another save":        {times: 3, ago: time.Minute, saved: true, asked: true},
 	} {
@@ -168,7 +169,7 @@ func TestARestartAsksNoSiteThatRefuses(t *testing.T) {
 				t.Fatal(err)
 			}
 			last := time.Now().Add(-tc.ago).Truncate(time.Millisecond)
-			if err := s.SaveRefusal(t.Context(), c.ID, &keep.Refusal{Times: tc.times, Reason: forgeapi.CodeReconnectRequired, Since: last, Last: last}); err != nil {
+			if err := s.SaveRefusal(t.Context(), &c, &keep.Refusal{Times: tc.times, Reason: forgeapi.CodeReconnectRequired, Since: last, Last: last}); err != nil {
 				t.Fatal(err)
 			}
 			if tc.saved {
@@ -186,7 +187,7 @@ func TestARestartAsksNoSiteThatRefuses(t *testing.T) {
 			if asked := opened.Load() > 0; asked != tc.asked {
 				t.Errorf("the site was asked: %v, want %v", asked, tc.asked)
 			}
-			if !tc.asked && (!st.Since.Equal(last) || st.Next.IsZero() != (tc.times == 3)) {
+			if !tc.saved && !st.Since.Equal(last) || !tc.asked && st.Next.IsZero() != (tc.times == 3) || time.Until(st.Next) > 31*time.Minute {
 				t.Errorf("the reading stands at %+v, want since %v", st, last)
 			}
 			r.Refresh(c.ID)

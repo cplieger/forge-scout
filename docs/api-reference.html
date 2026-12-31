@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="2ce7c3a8e57e5705">
+<meta name="document-digest" content="0f4b1dafbd3a79a1">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -1872,7 +1872,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>forge_rate_limited</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>forge_unreachable</code></a>, <a href="#errors"><code>outcome_unknown</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>store_failed</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>store_failed</code></a>, <a href="#errors"><code>key_file_missing</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opForgeDelete"><code>DELETE /api/forges/{key}</code> forge.delete</h3>
@@ -2003,6 +2003,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>forge_rate_limited</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>forge_unreachable</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>key_file_missing</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opForgeDeviceBegin"><code>POST /api/forges/devices/begin</code> forge.device.begin</h3>
@@ -2074,7 +2075,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>forge_rate_limited</code></a>, <a href="#errors"><code>forge_device_busy</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>forge_unreachable</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>store_failed</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>store_failed</code></a>, <a href="#errors"><code>key_file_missing</code></a></td></tr>
 </tbody>
 </table>
 <h3 id="opForgeDeviceCancel"><code>POST /api/forges/devices/{handle}/cancel</code> forge.device.cancel</h3>
@@ -2242,7 +2243,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td>429 Too Many Requests</td><td><a href="#errors"><code>forge_rate_limited</code></a>, <a href="#errors"><code>rate_limited</code></a></td></tr>
 <tr><td>500 Internal Server Error</td><td><a href="#errors"><code>internal_error</code></a>, <a href="#errors"><code>internal_not_run</code></a></td></tr>
 <tr><td>502 Bad Gateway</td><td><a href="#errors"><code>forge_unreachable</code></a></td></tr>
-<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>store_failed</code></a></td></tr>
+<tr><td>503 Service Unavailable</td><td><a href="#errors"><code>store_unavailable</code></a>, <a href="#errors"><code>store_failed</code></a>, <a href="#errors"><code>key_file_missing</code></a></td></tr>
 </tbody>
 </table>
 </section>
@@ -5727,6 +5728,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>job_not_owned</code></td><td>403</td><td>yes</td><td>no</td><td><code>act</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Ask who started it, or somebody with the right to change the settings.</td></tr>
 <tr><td><code>job_running</code></td><td>409</td><td>yes</td><td>no</td><td><code>act</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the end of the one that runs, or stop it: jobs.list has it.</td></tr>
 <tr><td><code>job_unknown</code></td><td>404</td><td>yes</td><td>no</td><td><code>act</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read jobs.list again: no job has this id.</td></tr>
+<tr><td><code>key_file_missing</code></td><td>503</td><td>yes</td><td>no</td><td><code>connections</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Put the key file back, or mount the disk it is on, and start forge-scout again: without it no token can be kept.</td></tr>
 <tr><td><code>loopback_only</code></td><td>403</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Call this endpoint from the server&#39;s own host.</td></tr>
 <tr><td><code>method_not_allowed</code></td><td>405</td><td>no</td><td>no</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Resend with a method the Allow header lists.</td></tr>
 <tr><td><code>need_unknown</code></td><td>404</td><td>yes</td><td>no</td><td><code>view</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Read needs.list again: this reason is gone, or holds for something newer.</td></tr>

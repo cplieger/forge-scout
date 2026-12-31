@@ -205,7 +205,7 @@ func (s *Service) Calls() *httpwire.Adapter {
 		Owners: []*httpwire.Owner{storewire.Owner()},
 		Areas:  []httpwire.Area{{Name: "actions", Description: "What was pressed here, by whom, and how it ended."}},
 		Endpoints: []httpwire.Endpoint{{
-			Name: "actions.list", Method: http.MethodGet, Path: "/actions", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedActions},
+			Name: "actions.list", Method: http.MethodGet, Path: "/actions", Access: wire.Right(access.RightView), List: true, Adapter: name, Changes: []string{keep.ChangedActions, keep.ChangedPulls, keep.ChangedIssues, keep.ChangedConnections},
 			Query: reflect.TypeFor[ActionQuery](), Response: reflect.TypeFor[httpwire.List[Action]](), Summary: "List what was done here",
 			Description: "The action log, the newest first: each press with who pressed it, on what, and how it ended. unknown is one whose answer was lost. What somebody did where only their own account sees it stands there for them alone. The settings say for how many days it is kept, 90 at first.",
 		}},
@@ -307,12 +307,25 @@ func (s *Service) list(ctx context.Context, c httpwire.Call[none, ActionQuery, n
 func (s *Service) answer(ctx context.Context) func(keep.Action, error) (Action, error) {
 	return func(a keep.Action, err error) (Action, error) {
 		if err != nil {
-			return Action{}, toldWhy(err)
+			return Action{}, s.whyTo(ctx, err)
 		}
 		d := doc(&a)
-		d.Offers, err = s.offers(context.WithoutCancel(ctx), &a)
-		return d, err
+		if d.Offers, err = s.offers(context.WithoutCancel(ctx), &a); err != nil {
+			s.Logger.Warn("act.offers.unread", "action", a.Number, "error", err) // it has been done all the same
+		}
+		return d, nil
 	}
+}
+
+// whyTo is err as a call says it to the caller, who hears nothing of an action that only
+// somebody else sees but that one is under way.
+func (s *Service) whyTo(ctx context.Context, err error) error {
+	if e, ok := errors.AsType[*keep.UnderWayError](err); ok && e.Person != 0 {
+		if person, _ := s.Caller(ctx); person != e.Person {
+			return &httpwire.Error{Code: codeSiteUnreachable, Reason: busy, Message: "an earlier action still runs"}
+		}
+	}
+	return toldWhy(err)
 }
 
 // toldWhy is err as a call says it.

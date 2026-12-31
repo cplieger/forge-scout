@@ -288,7 +288,7 @@ func openKeys(ctx context.Context, path string, kept func(context.Context) (int,
 	}
 	if n, err := kept(ctx); err != nil || n > 0 {
 		logger.Error("store.key.missing", "setting", envKeyPath.String(), "path", path, "sealed", n, "error", err,
-			"detail", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made, and nobody can sign in until then")
+			"detail", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made. Until then no site is read, and nobody can sign in with an authenticator app")
 		return keys, nil
 	}
 	if err := keys.Create(wait); err != nil {
@@ -333,26 +333,27 @@ func (a *app) transport(ctx context.Context, c *server.Config, e *env) (err erro
 
 // serve gives c the API and the pages, or a refusal while something is missing that they need.
 func (a *app) serve(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (err error) {
-	switch {
-	case files.Accounts == nil:
+	if files.Accounts == nil {
 		c.API = refuse(c.Errors, httpwire.CodeAccountsUnavailable, unopened)
-	case a.keyless != "":
-		c.API = refuse(c.Errors, httpwire.CodeAccountsUnavailable, "the key file of forge-scout is missing: put it back and start forge-scout again")
-	default:
+	} else {
 		c.API, err = a.api(ctx, c, files, keys, chosen, level)
 	}
 	if err != nil {
 		return err
 	}
-	c.Pages, err = a.pages(c, files.Broken())
+	c.Pages, err = pages(c, files.Broken())
 	return err
 }
 
 // api builds the accounts and the API over the open files, and tells the ports
 // what it takes for a credential.
 func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (http.Handler, error) {
+	passing := keys // what is sealed for the page alone
+	if a.keyless != "" {
+		passing = sealed.NewEphemeral()
+	}
 	accts, err := accounts.New(ctx, &accounts.Config{
-		DB: files.Accounts, Keys: keys, Logger: c.Logger,
+		DB: files.Accounts, Keys: passing, Keyless: a.keyless != "", Logger: c.Logger,
 		Copy: a.backups.Found,
 	})
 	if err != nil {
@@ -381,7 +382,7 @@ func (a *app) api(ctx context.Context, c *server.Config, files *store.Files, key
 	}
 	api, err := httpwire.New(wirespec.Table(auth, calls...), nil,
 		httpwire.WithGuard(guard), httpwire.WithSchema(docs.OpenAPI), httpwire.WithReference(docs.Reference),
-		httpwire.WithSealer(keys), httpwire.WithKeyRate(rate), httpwire.WithAppVersion(version), httpwire.WithLogger(c.Logger),
+		httpwire.WithSealer(passing), httpwire.WithKeyRate(rate), httpwire.WithAppVersion(version), httpwire.WithLogger(c.Logger),
 		httpwire.WithCursorOwner(func(p httpwire.Principal) string { return cmp.Or(p.Hint(), p.Credential()) }))
 	if err != nil {
 		return nil, err
@@ -434,7 +435,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	err = chosen.Open(ctx, own.DB(), c.Logger, func(v *settings.Values, counts bool) {
 		level.Set(v.Slog())
 		if v.KeepsAll {
-			c.Logger.Warn("settings.history.unreadable", "detail", "the length of the history is stored in a form that this version does not take, so nothing of it is deleted: save it again in the settings")
+			c.Logger.Warn("settings.history.unreadable", "detail", "the length of the history is stored in a form that this version does not take, so no day of it is deleted: save it again in the settings")
 		}
 		own.KeepHistory(v.HistoryFor())
 		own.KeepActions(v.ActionsFor())
@@ -470,7 +471,7 @@ func (a *app) reading(ctx context.Context, c *server.Config, own *keep.Store, ke
 	}
 	acts := act.New(ctx, &act.Service{
 		Store: own, Open: conns.OpenActing, OpenReading: conns.Open, Rounds: a.rounds, Logger: c.Logger, Caller: caller,
-		May: may,
+		May: may, Ready: conns.Ready,
 	})
 	a.runs(ctx, "a merge", acts.Run)
 	a.runs(ctx, "a batch", acts.RunBatches)

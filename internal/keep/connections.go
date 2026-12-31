@@ -15,6 +15,9 @@ import (
 // ChangedConnections is the kind of a change of the connections.
 const ChangedConnections = "connections"
 
+// ChangedReadings is that of how far a round is, which is told every few seconds.
+const ChangedReadings = "readings"
+
 // anew is a revision no state of a connection has had, also none from before a backup
 // was brought back, so a page that is older than its row saves over nothing.
 const anew = `(random() & 0x7fffffffffffffff)`

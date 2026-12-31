@@ -41,6 +41,8 @@ type Service struct {
 	Open func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error)
 	// OpenReading opens one that reads by itself, within what an hour leaves for that.
 	OpenReading func(ctx context.Context, c *keep.Connection) (*forgeapi.Client, error)
+	// Ready is why neither can open one, without asking the site, or nil.
+	Ready func(c *keep.Connection) error
 	// Rounds judge anew what waits, and read again what an action changed.
 	Rounds *poll.Rounds
 	// Caller is the person behind a request, or whose key it carries, and their name.

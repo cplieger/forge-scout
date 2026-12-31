@@ -331,6 +331,9 @@ func TestAStartThatIsRefused(t *testing.T) {
 			}
 			line, ok := logs.find("app.server.start_failed")
 			text, _ := line["error"].(string)
+			if n := strings.Count(text, ": begin it with /"); n > 1 {
+				t.Errorf("the log says %q, want nothing of what is not set", text)
+			}
 			for want := range strings.FieldsSeq(tc.want) {
 				if !ok || !strings.Contains(text, want) {
 					t.Errorf("the log says %v, want %s named", line, want)
@@ -368,13 +371,25 @@ func TestAMissingKeyIsWaitedFor(t *testing.T) {
 	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_condition{code="key_file_missing",id=""} 1`) {
 		t.Error("/metrics does not tell of the key file")
 	}
-	if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", nil); a.status != http.StatusServiceUnavailable || a.code(t) != "accounts_unavailable" {
-		t.Errorf("the state of the sign-in = %d %s", a.status, a.body)
+	// Somebody is still signed in, sees what is stored and what is wrong, and loses nothing.
+	p = &person{daemon: d, header: header}
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		c := p.connection(t, "home")
+		if c.Token == "missing" && c.Reading.Reason == "token_unreadable" && c.Reading.State == "failing" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the connection = %+v, want its token unreadable and tried again", c)
+		}
 	}
-	if a := d.call(t, http.MethodGet, "https://"+d.https+"/", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "KEY_PATH") || strings.Contains(a.body, key) {
-		t.Errorf("a browser gets %d %s, want a page that names the setting and no path", a.status, a.body)
+	var is struct{ Conditions []struct{ Code string } }
+	if a := p.do(t, http.MethodGet, "/status", nil, &is); a.status != http.StatusOK || !slices.ContainsFunc(is.Conditions, func(c struct{ Code string }) bool { return c.Code == "key_file_missing" }) || strings.Contains(a.body, "connection_token_lost") {
+		t.Errorf("the status = %d %s, want the key file and not each token", a.status, a.body)
 	}
-	d.stop(t)
+	if a := p.connect(t, "work", web, token); a.status != http.StatusServiceUnavailable || a.code(t) != "key_file_missing" {
+		t.Errorf("another connection = %d %s", a.status, a.body)
+	}
+	p.stop(t)
 	if _, err := os.Stat(key); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a new key lies in the place of the old one: %v", err)
 	}
@@ -382,8 +397,14 @@ func TestAMissingKeyIsWaitedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	p = &person{daemon: start(t, local(data)), header: header}
-	if c := p.connection(t, "home"); c.Token != "set" {
-		t.Errorf("with the key back the token is %s", c.Token)
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		c := p.connection(t, "home")
+		if c.Token == "set" && c.Reading.State == "current" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("with the key back the connection = %+v, want it read", c)
+		}
 	}
 }
 
@@ -411,12 +432,10 @@ func TestAKeyIsMadeOnlyWhereNothingNeedsTheOldOne(t *testing.T) {
 			if _, err := os.Stat(key); (err == nil) == missed {
 				t.Errorf("the key file then: %v", err)
 			}
-			want := http.StatusOK
-			if missed {
-				want = http.StatusServiceUnavailable
-			}
-			if a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", nil); a.status != want {
-				t.Errorf("the state of the sign-in = %d %s, want %d", a.status, a.body, want)
+			// With the password alone nobody comes in who has an authenticator app.
+			a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/login/password", signIn, page)
+			if in := a.header["Set-Cookie"] != nil; a.status != http.StatusOK || in == missed || strings.Contains(a.body, `"next":"second_factor"`) != missed {
+				t.Errorf("a sign-in with the password = %d %s %v", a.status, a.body, a.header["Set-Cookie"])
 			}
 		})
 	}

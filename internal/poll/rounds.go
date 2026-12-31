@@ -389,16 +389,16 @@ func (d *reader) resume(ctx context.Context) (wait time.Duration, rests bool) {
 	}
 	d.refused, d.kept = last.Times, true
 	s := Standing{Trouble: last.Reason, Since: last.Since}
+	rests = true
 	if last.Times <= len(pauses) {
-		s.Next = last.Last.Add(pauses[last.Times-1])
-		if wait = time.Until(s.Next); wait <= 0 {
-			return 0, false
-		}
+		pause := pauses[last.Times-1]
+		wait = min(time.Until(last.Last.Add(pause)), pause) // the clock of then can have been wrong
+		s.Next, rests = time.Now().Add(wait), wait > 0
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.standing = s
-	return wait, true
+	return wait, rests
 }
 
 // remember keeps how often the site has not taken the token, or that it takes it again.
@@ -412,7 +412,7 @@ func (d *reader) remember(ctx context.Context, why string) {
 	case why != "" || !d.kept:
 		return
 	}
-	if err := d.r.c.Store.SaveRefusal(ctx, d.at.ID, &last); err != nil {
+	if err := d.r.c.Store.SaveRefusal(ctx, &d.at, &last); err != nil {
 		d.r.c.Logger.Warn("poll.refusal.unsaved", "connection", d.at.Key, "error", err)
 		return
 	}
@@ -479,15 +479,15 @@ func (d *reader) tell(ctx context.Context) {
 			tick.Stop()
 			return
 		case <-tick.C:
-			d.r.changed()
+			d.r.changed(keep.ChangedReadings)
 		}
 	}
 }
 
-// changed says that how the connections stand has changed.
-func (r *Rounds) changed() {
+// changed says that a list has changed.
+func (r *Rounds) changed(list string) {
 	if moved := r.moved.Load(); moved != nil {
-		(*moved)(keep.ChangedConnections)
+		(*moved)(list)
 	}
 }
 
@@ -687,7 +687,7 @@ func (d *reader) settle(told *Told, all bool, why string, wait time.Duration, er
 	}
 	after := *s
 	d.mu.Unlock()
-	d.r.changed()
+	d.r.changed(keep.ChangedConnections)
 	d.say(&before, &after, told, err)
 	d.r.c.Logger.Debug("poll.round", "connection", d.at.Key, "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", told.missed(""), "took", took.Round(time.Millisecond))
 }

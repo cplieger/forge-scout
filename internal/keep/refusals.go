@@ -35,14 +35,15 @@ func (s *Store) Refusal(ctx context.Context, connection int64) (r Refusal, _ err
 	return r, err
 }
 
-// SaveRefusal keeps r for the connection, and forgets it for the zero one.
-func (s *Store) SaveRefusal(ctx context.Context, connection int64, r *Refusal) error {
+// SaveRefusal keeps r for the token that c has, and forgets it for the zero one. Where
+// somebody has connected it again since, nothing is kept.
+func (s *Store) SaveRefusal(ctx context.Context, c *Connection, r *Refusal) error {
 	return s.db.Save(ctx, func(ctx context.Context, tx *sqlitestore.Tx) error {
 		if r.Times == 0 {
-			return exec(ctx, tx, forgiven, connection)
+			return exec(ctx, tx, forgiven, c.ID)
 		}
-		return exec(ctx, tx, `insert into refusals(connection, times, since_at, last_at, reason) select id, ?2, ?3, ?4, ?5 from connections where id = ?1
+		return exec(ctx, tx, `insert into refusals(connection, times, since_at, last_at, reason) select id, ?2, ?3, ?4, ?5 from connections where id = ?1 and binding = ?6
 			on conflict(connection) do update set times = ?2, since_at = ?3, last_at = ?4, reason = ?5`,
-			connection, r.Times, r.Since.UnixMilli(), r.Last.UnixMilli(), r.Reason)
+			c.ID, r.Times, r.Since.UnixMilli(), r.Last.UnixMilli(), r.Reason, c.Binding)
 	})
 }
