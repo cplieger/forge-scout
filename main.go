@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/cplieger/forge-scout/internal/settings"
 	"github.com/cplieger/forge-scout/internal/store"
@@ -30,10 +29,6 @@ var version = "dev"
 
 // program is the program's name in what its commands say.
 const program = "forge-scout"
-
-// probeTimeout is the health probe's budget, below the image's 5 s
-// HEALTHCHECK --timeout so a hung endpoint fails with its reason written.
-const probeTimeout = 4 * time.Second
 
 // proc is what run reads from the process.
 type proc struct {
@@ -78,7 +73,7 @@ var commands = []command{
 OPS_LISTEN_ADDR names (default %s), and writes the reason to standard error
 when it fails or takes over %s. The image's HEALTHCHECK runs it.
 
-Exit codes: 0 when /healthz answers 2xx, 1 otherwise, 2 on a usage error.`, defaultOps, probeTimeout),
+Exit codes: 0 when /healthz answers 2xx, 1 otherwise, 2 on a usage error.`, defaultOps, probe.Budget),
 	},
 	{name: "admin", args: "<command>", summary: "help somebody who cannot sign in", maxArgs: -1, detail: adminDetail()},
 	{
@@ -191,7 +186,7 @@ func usageLine(c command) string {
 // probeHealth asks the ops listener's /healthz on loopback: 0 when it
 // answers 2xx, 1 otherwise, the reason on stderr.
 func probeHealth(p *proc) int {
-	return probe.CheckSetting(p.stderr, probeTimeout, envOps.String(), readOpsAddr(p.lookup), "/healthz")
+	return probe.CheckSetting(p.stderr, probe.Budget, envOps.String(), readOpsAddr(p.lookup), "/healthz")
 }
 
 // storeCommand is store, over the files that forge-scout itself opens.

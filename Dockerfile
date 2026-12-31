@@ -29,7 +29,7 @@ COPY --from=builder /out/usr/share/licenses /usr/share/licenses
 USER 65532:65532
 # HTTPS, health and metrics, and plain HTTP, which sends browsers on to HTTPS.
 EXPOSE 29240 29241 29242
-# `forge-scout health` gives up at 4 s with its reason, below the timeout.
-HEALTHCHECK --interval=30s --timeout=5s --retries=3 --start-period=15s \
+# `forge-scout health` gives up at 5 s with its reason, below the timeout.
+HEALTHCHECK --interval=30s --timeout=6s --retries=3 --start-period=15s \
     CMD ["/forge-scout", "health"]
 ENTRYPOINT ["/forge-scout"]
