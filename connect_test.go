@@ -761,6 +761,9 @@ func TestAPageHearsOfAChange(t *testing.T) {
 			return
 		}
 		defer resp.Body.Close()
+		if resp.StatusCode == http.StatusOK {
+			answeredWell(req.Method, req.URL.String())
+		}
 		for lines := bufio.NewScanner(resp.Body); lines.Scan(); {
 			if data, ok := strings.CutPrefix(lines.Text(), "data: "); ok {
 				var word struct{ At map[string]string }

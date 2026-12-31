@@ -111,7 +111,8 @@ forge-scout says what is wrong with itself in the app, at `GET /api/status`, in 
 
 - [Connecting your accounts](docs/connecting.md) is for whoever connects a site: the GitHub App, tokens and their permissions.
 - [Monitoring and alerts](docs/monitoring.md) is for whoever runs the server.
-- [API reference](docs/api-reference.md) is for whoever writes a script or an agent, with the same content as [OpenAPI](docs/openapi.json).
+- [Backups](docs/backups.md) says what is backed up, how to keep it on another disk and how to bring it back.
+- [Using the API](docs/api.md) is for whoever writes a script or an agent. The [API reference](docs/api-reference.md) has every call, with the same content as [OpenAPI](docs/openapi.json).
 - [Upgrading from version 3](docs/upgrading-to-v4.md) is for whoever ran forge-scout 3.
 
 ## Contributing

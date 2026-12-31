@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -374,5 +375,70 @@ func TestHowManyBackupsStay(t *testing.T) {
 	p.stop(t)
 	if more(2); count(store.Own) > left {
 		t.Errorf("after a restart %d backups stay, want %d as before", count(store.Own), left)
+	}
+}
+
+// TestANewServerIsSetUpFromABackup does what docs/backups.md says: it takes a backup to a
+// server that nobody has set up, with the commands, and the person of then sets it up.
+func TestANewServerIsSetUpFromABackup(t *testing.T) {
+	t.Parallel()
+	old := local(t.TempDir())
+	p := signedIn(t, old)
+	_, web := hub(t, "me", 1)
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	p.invite(t, "ben@example.org", "view")
+	p.backUp(t)
+	p.stop(t)
+
+	from := "--from=" + filepath.Join(old["DATA_DIR"], "backups")
+	vars := local(t.TempDir())
+	command := func(args ...string) string {
+		t.Helper()
+		c, _, said := newProc(vars, append([]string{"store"}, args...)...)
+		if code := run(t.Context(), c); code != 0 {
+			t.Fatalf("store %v = %d: %s%s", args, code, c.stdout, said)
+		}
+		return fmt.Sprint(c.stdout)
+	}
+	var names []string
+	for word := range strings.FieldsSeq(command("backups", from)) {
+		if strings.HasSuffix(word, ".db") && !slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "accounts") == strings.Contains(word, "accounts") }) {
+			names = append(names, word)
+		}
+	}
+	if len(names) != 2 {
+		t.Fatalf("the newest backups are %v", names)
+	}
+	command(append([]string{"restore", from}, names...)...)
+
+	d := start(t, vars)
+	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page); a.status/100 == 2 {
+		t.Fatalf("anybody sets it up: %d %s", a.status, a.body)
+	}
+	_, secret, _ := admin(t, vars, "setup-token")
+	a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", strings.TrimSuffix(signIn, "}")+`,"token":"`+secret+`"}`, page)
+	if a.status/100 != 2 {
+		t.Fatalf("the setup with the code = %d %s", a.status, a.body)
+	}
+	h := cookie(t, a, page)
+	h.Set("Account-Expect", a.header.Get("Account-Hint"))
+	p = &person{daemon: d, header: h}
+	if c := p.connection(t, "home"); c.WebURL != web || c.Token != "missing" || c.Whose != "mine" {
+		t.Errorf("the connection = %+v, want it theirs and without a token", c)
+	}
+	var users []struct {
+		Username string
+		Enabled  bool
+	}
+	if p.do(t, http.MethodGet, "/auth/users", nil, &users); len(users) != 2 || !slices.ContainsFunc(users, func(u struct {
+		Username string
+		Enabled  bool
+	},
+	) bool {
+		return u.Username == "ben@example.org" && !u.Enabled
+	}) {
+		t.Errorf("the people = %+v, want ben too, switched off", users)
 	}
 }

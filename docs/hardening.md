@@ -19,7 +19,7 @@ forge-scout sends requests to the sites you connect and to nothing else. It read
 - Every token is encrypted in the data folder with the key in `KEY_PATH`. Keep a copy of that file in another place. Without it, every site has to be connected again.
 - If the key file is missing and stored secrets need it, forge-scout makes no new one. It is unhealthy, says which file it needs and leaves your sites alone until you put the file back and start it again, so a disk that was mounted late costs nothing.
 - No page, API answer, log line or backup shows a token. For a leaked secret that a site reports, forge-scout keeps the place and the kind, never the secret itself.
-- What you delete in forge-scout, such as an account or an API key, stays in the backups made before, until the last of them is removed. The settings of the backups say how many are kept.
+- No [backup](backups.md) holds a password or an API key. What you delete in forge-scout, such as a person or a connection, stays in the backups made before, until the last of them is removed.
 - If you put `KEY_PATH` on another disk than the data folder, somebody who copies the data folder cannot open the tokens.
 
 ## Hardened deployment

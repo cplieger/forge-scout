@@ -163,5 +163,8 @@ func (d *daemon) call(t *testing.T, method, url, body string, header http.Header
 	if err != nil {
 		t.Fatal(err)
 	}
+	if resp.StatusCode/100 == 2 {
+		answeredWell(method, url)
+	}
 	return &answer{status: resp.StatusCode, body: string(b), header: resp.Header}
 }

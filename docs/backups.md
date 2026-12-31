@@ -1,0 +1,53 @@
+# Backups
+
+This page covers what forge-scout backs up, where the files go and how you bring one back. It is for whoever runs the server.
+
+## What a backup holds
+
+| In a backup | Not in a backup |
+| --- | --- |
+| The names of the people and their permissions | Passwords, passkeys, authenticator apps and API keys, so nobody can sign in with what a backup holds |
+| Connections with their addresses and owners | The tokens of your sites and the key in `KEY_PATH` |
+| Settings, what you muted and the log of what was done | Pull requests, issues, runs and findings, which forge-scout reads again |
+| The counts of each day for the statistics | The serving certificate |
+
+## When and where
+
+forge-scout makes a backup every night at 2, in the time zone of the settings, and one whenever you ask for it. At first it keeps seven of the nights, seven you asked for and three that an API key asked for. You change all of that under **Backups** in the settings.
+
+The files go to `backups` in the data folder, on the same disk as the data. To survive the loss of that disk, mount a folder of another disk or a share at `/backups`:
+
+```yaml
+    volumes:
+      - "./data:/data"
+      - "/mnt/usb/forge-scout:/backups"
+```
+
+Then choose the folder in the app, or with `POST /api/backups/move`. The older backups stay where they are. If the folder is not there one night, forge-scout makes no backup elsewhere and says so with the condition `backup_folder_gone`.
+
+## Bring one back on the same server
+
+In the app, choose the backup from the list. forge-scout ends and starts again with it, so your compose file needs `restart: unless-stopped` or another policy that starts it. The accounts and the tokens stay as they are today. What was there before is set aside, and you can go back to it from the same page.
+
+If the app does not start, use the commands on the server. Stop forge-scout first:
+
+```sh
+docker compose stop forge-scout
+docker compose run --rm forge-scout store backups
+docker compose run --rm forge-scout store restore NAME NAME
+docker compose start forge-scout
+```
+
+`store backups` lists the names, the newest first. A backup has two files, one with the accounts and one with everything else. Name both. `store back` returns to how it was before.
+
+## Bring one back on a new server
+
+1. Mount the folder with the backups and an empty data folder, and do not open the app yet. Once somebody has set it up, the people of the backup stay away.
+2. Run the commands above, with `--from=/backups` where the backups are in that folder.
+3. Start forge-scout, open it and create the first account with the name you had in the backup. You are that person again. The page asks for a setup token, which `docker exec forge-scout /forge-scout admin setup-token` prints.
+4. Switch the other people on again and give each their permissions and a temporary password.
+5. Connect each site again, since no backup holds a token.
+
+## What you delete
+
+What you delete in forge-scout stays in the backups made before, until the last of them is removed. If that is too long, delete these backups in the app.
