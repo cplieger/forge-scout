@@ -52,11 +52,11 @@ var logging = slogx.Options{Cause: httpclient.CauseWord}
 
 func main() {
 	version = cmp.Or(os.Getenv("BUILD_VERSION"), version)
-	form, known := slogx.ParseFormat(os.Getenv(envFormat.String()), slogx.Text)
+	form, known := slogx.ParseFormat(os.Getenv(envFormat.String()), slogx.JSON)
 	logging.Format = form
 	level := slogx.Setup(logging)
 	if !known {
-		slog.Warn("app.log_format.unknown", "setting", envFormat.String(), "detail", "it is text or json, so the log is text")
+		slog.Warn("app.log_format.unknown", "setting", envFormat.String(), "detail", "it is json or text, so the log is json")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level})
