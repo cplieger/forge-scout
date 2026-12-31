@@ -166,5 +166,9 @@ func (d *daemon) call(t *testing.T, method, url, body string, header http.Header
 	if resp.StatusCode/100 == 2 {
 		answeredWell(method, url)
 	}
+	var refused struct{ Code, Message string }
+	if resp.StatusCode >= 400 && json.Unmarshal(b, &refused) == nil && refused.Code != "" && refused.Message == "" {
+		t.Errorf("%s %s is refused as %s without a sentence for a person", method, url, refused.Code)
+	}
 	return &answer{status: resp.StatusCode, body: string(b), header: resp.Header}
 }
