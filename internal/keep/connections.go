@@ -303,8 +303,10 @@ func unname(ctx context.Context, tx *sqlitestore.Tx, site, connection int64, for
 	for _, o := range former {
 		err = errors.Join(
 			dropReads(ctx, tx, connection, RepositoriesOf(o), OwnersList(forge.KindPullRequest, o), OwnersList(forge.KindIssue, o)),
+			// What is somebody's own there by now, also by another account, is no news.
+			exec(ctx, tx, `update kept set quiet = 1 where item in (select item from kept where connection = ? and lower(owner) = lower(?) and listed = 1)`, connection, o),
 			exec(ctx, tx, `delete from kept where connection = ? and lower(owner) = lower(?) and opened + assigned + review = 0`, connection, o),
-			exec(ctx, tx, `update kept set listed = 0, quiet = 1 where connection = ? and lower(owner) = lower(?) and listed = 1`, connection, o),
+			exec(ctx, tx, `update kept set listed = 0 where connection = ? and lower(owner) = lower(?) and listed = 1`, connection, o),
 		)
 		for i := range repos {
 			if err == nil && strings.EqualFold(repos[i].Owner, o) {
@@ -400,7 +402,8 @@ var orphans = []string{
 // the item. Whoever is asked still has it back with the account, muted as it was: only what a
 // site says ends a mute.
 const unasked = `delete from waiting where site = ?1 and item is not null
-	and not exists(select 1 from kept k join connections c on c.id = k.connection where k.item = waiting.item and iif(waiting.person is null, c.shared = 1, c.person = waiting.person))
+	and not exists(select 1 from kept k join connections c on c.id = k.connection where k.item = waiting.item and iif(waiting.person is null, c.shared = 1, c.person = waiting.person)
+		and case reason when 'review_requested' then k.review when 'assigned' then k.assigned when 'changes_requested' then k.opened else 1 end)
 	and (person is not null or reason in ('review_requested', 'assigned', 'changes_requested'))`
 
 // RemoveConnection ends the connection with key, whose binding is expected, and

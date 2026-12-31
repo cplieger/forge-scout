@@ -187,6 +187,15 @@ func (s *saving) end(ctx context.Context, holds map[reasonKey]bool) error {
 			return err
 		}
 		switch {
+		case k.reason == needs.WorkflowFailing || k.reason == needs.ReleaseFailing:
+			// Seen to have passed, the next failure is another one, also when no run from before is left.
+			passed, err := s.passed(ctx, k, r.run)
+			if err != nil {
+				return err
+			}
+			if passed {
+				s.over.add(r.thing, k.reason)
+			}
 		case !slices.Contains(oneTime, k.reason):
 		case !holds[k.of(Everyone)]:
 			s.over.add(r.thing, k.reason)
@@ -195,6 +204,13 @@ func (s *saving) end(ctx context.Context, holds map[reasonKey]bool) error {
 		}
 	}
 	return s.over.forget(ctx, s.tx)
+}
+
+// passed reports a run of the line k that passed after this one failed.
+func (s *saving) passed(ctx context.Context, k reasonKey, failed int64) (is bool, _ error) { //nolint:gocritic // a key
+	err := s.tx.QueryRowContext(ctx, `select exists(select 1 from runs r where r.site = ?1 and r.repository = ?2 and r.workflow = ?3 and r.branch = ?4 and r.verdict = 'passing' and `+ownStart+`
+			and r.started_at >= coalesce((select started_at from runs where site = ?1 and repository = ?2 and id = ?5), 0))`, s.site, k.repository, k.workflow, k.branch, failed).Scan(&is)
+	return is, err
 }
 
 // told ends the quiet of what was judged once, a repository's, which only what

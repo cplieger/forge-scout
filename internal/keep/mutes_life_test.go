@@ -220,6 +220,16 @@ func TestAMuteOfAnOffWorkflowOutlivesItsOwner(t *testing.T) {
 	judged(t, s, site, at(9))
 	if now := theOne(t, s, needs.WorkflowDisabled); keeptest.Muted(t, s, now) {
 		t.Errorf("off once more it is muted: %+v", now)
+	} else {
+		keeptest.Mute(t, s, now)
+	}
+	emptied(t, s) // a backup knows the mute and not the workflows
+	app(t, s, site, first)
+	list(10, forge.WorkflowOn)
+	list(11, forge.WorkflowOffInactivity)
+	judged(t, s, site, at(12))
+	if now := theOne(t, s, needs.WorkflowDisabled); keeptest.Muted(t, s, now) {
+		t.Errorf("seen to run after a restore, and off once more, it is muted: %+v", now)
 	}
 }
 
@@ -249,5 +259,63 @@ func TestAnOwnerTakenOffMakesNothingNew(t *testing.T) {
 	now := theOne(t, s, needs.ChecksFailing)
 	if now.Person != ann || now.Up.Equal(at(500)) {
 		t.Errorf("it came up at %v and is %v by now for %d, which is news", was.Up, now.Up, now.Person)
+	}
+}
+
+// TestAFailureAfterALongRestIsNews has a workflow that runs four times a year: it fails and is
+// muted, passes the next day, and fails again when that run is no longer stored.
+func TestAFailureAfterALongRestIsNews(t *testing.T) {
+	s, site, first, _ := store(t)
+	app(t, s, site, first)
+	run := func(on int, verdict forge.Verdict) {
+		t.Helper()
+		r := ran(int64(on+1), "main", verdict, forge.TriggerSchedule)
+		r.Created, r.Started = at(on*day), at(on*day)
+		if _, err := s.SaveRuns(t.Context(), site, at(on*day+1), []forge.Run{r}); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.DropOldRuns(t.Context(), site, at(on*day+2)); err != nil {
+			t.Fatal(err)
+		}
+		judged(t, s, site, at(on*day+3))
+	}
+	run(0, forge.VerdictFailing)
+	keeptest.Mute(t, s, theOne(t, s, needs.WorkflowFailing))
+	run(1, forge.VerdictPassing)
+	if all := waiting(t, s); len(all) != 0 {
+		t.Fatalf("after it has passed %+v waits", all)
+	}
+	run(90, forge.VerdictFailing)
+	if w := theOne(t, s, needs.WorkflowFailing); keeptest.Muted(t, s, w) {
+		t.Errorf("the new failure is muted: %+v", w)
+	}
+}
+
+// TestAMuteOfOneAccountOutlivesIt has Ann assigned by one account to what another one of
+// hers opened. She removes the first and makes it again.
+func TestAMuteOfOneAccountOutlivesIt(t *testing.T) {
+	s := open(t)
+	opened, assigned := &keep.Connection{Key: "opened", Person: ann}, &keep.Connection{Key: "assigned", Person: ann}
+	hold := func(c *keep.Connection, minute int, why forge.Why) {
+		t.Helper()
+		c.Kind, c.Web = "github", "https://github.com"
+		if err := s.SaveConnection(t.Context(), c, 0); err != nil {
+			t.Fatal(err)
+		}
+		h := full(1)
+		h.Lost, h.Hidden, h.Asked, h.Item.Why, h.Item.Checks = time.Time{}, false, at(minute), why, forge.VerdictPassing
+		save(t, s, c.Site, c.ID, []forge.Held{h})
+		judged(t, s, c.Site, at(minute), poll.Account{Login: "ann", Person: ann})
+	}
+	hold(opened, 1, forge.Why{Opened: true})
+	hold(assigned, 2, forge.Why{Assigned: true})
+	keeptest.Mute(t, s, theOne(t, s, needs.Assigned))
+	if _, err := s.RemoveConnection(t.Context(), "assigned", assigned.Binding); err != nil {
+		t.Fatal(err)
+	}
+	judged(t, s, opened.Site, at(3), poll.Account{Login: "ann", Person: ann})
+	hold(&keep.Connection{Key: "assigned", Person: ann}, 4, forge.Why{Assigned: true})
+	if w := theOne(t, s, needs.Assigned); !keeptest.Muted(t, s, w) {
+		t.Errorf("connected again it is no longer muted: %+v", w)
 	}
 }
