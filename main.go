@@ -50,7 +50,7 @@ var logging = slogx.Options{Cause: httpclient.CauseWord}
 func main() {
 	version = cmp.Or(os.Getenv("BUILD_VERSION"), version)
 	form, known := slogx.ParseFormat(os.Getenv(envFormat.String()), slogx.JSON)
-	logging.Format = form
+	logging.Format, logging.Output = form, logTo(os.Args[1:])
 	level := slogx.Setup(logging)
 	memlimit.Set(memlimit.Config{Beside: 2 * sqlitestore.MemoryPerFile}) // for the two files of the store
 	if !known {
@@ -60,6 +60,15 @@ func main() {
 	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level})
 	stop()
 	os.Exit(code)
+}
+
+// logTo is where the log goes: to standard output, as it always has, and for a command to
+// standard error, since its answer stands on standard output.
+func logTo(args []string) io.Writer {
+	if len(args) == 0 {
+		return os.Stdout
+	}
+	return os.Stderr
 }
 
 // command is a verb of the command line: maxArgs is how many arguments it

@@ -2,9 +2,11 @@ package main
 
 import (
 	"bytes"
+	"io"
 	"log/slog"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -180,5 +182,14 @@ func TestAFailedCallHasOneWordInTheLog(t *testing.T) {
 	slog.New(h).Warn("poll.connection.failed", "error", err)
 	if text := out.String(); !strings.Contains(text, " cause=refused") {
 		t.Errorf("the line = %s", text)
+	}
+}
+
+// TestWhereTheLogGoes keeps the server's log where version 3 wrote it, and a command's answer alone.
+func TestWhereTheLogGoes(t *testing.T) {
+	for args, want := range map[string]io.Writer{"": os.Stdout, "store backups": os.Stderr, "admin help": os.Stderr} {
+		if got := logTo(strings.Fields(args)); got != want {
+			t.Errorf("the log of forge-scout %s goes to %v, want %v", args, got, want)
+		}
 	}
 }
