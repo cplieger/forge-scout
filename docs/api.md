@@ -2,9 +2,35 @@
 
 This page covers how a script or an agent works with forge-scout: how it signs in, which call does what, and what it has to know before it changes something at your sites. Everything a person can do in the app is a call. The [API reference](api-reference.md) lists every call with its fields.
 
+## Trust the certificate
+
+forge-scout serves its own certificate. Copy `data/tls-public/bundle.pem` to the machine that calls, and trust it there, as `--cacert` does below. Use the IP address of the server, or a name that the settings have under **Sign-in**.
+
+## Make the first account
+
+In the app, a page does this. Without one, a command on the server and three calls do it:
+
+```sh
+ask() {
+  curl -s --cacert bundle.pem -H "Sec-Fetch-Site: same-origin" -H "Content-Type: application/json" \
+    -d "$2" "https://192.168.1.10:29240/api/auth/$1"
+}
+TOKEN=$(docker exec forge-scout /forge-scout admin setup-token)
+TICKET=$(ask setup/password '{"username": "kim@example.org", "password": "a long passphrase", "token": "'"$TOKEN"'"}' | jq -r .pending.ticket)
+ask pending/totp/begin '{"ticket": "'"$TICKET"'"}' | jq -r .text
+```
+
+The username is an email address. The last line prints a secret. Enter it in your authenticator app, and send the code that the app shows:
+
+```sh
+ask pending/totp/finish '{"ticket": "'"$TICKET"'", "code": "123456"}'
+```
+
+This account may do everything. The header `Sec-Fetch-Site` belongs to each call below `/api/auth/`, because a browser says by it that a request comes from the app's own page. Without it the answer is `auth_cross_origin`. The calls with an API key need no such header.
+
 ## Make a key
 
-Each program gets an API key of its own, with only the permissions it needs. Make one in the app, or on the server:
+Each program gets an API key of its own, with only the permissions it needs. It belongs to a person, so the first account has to be there. Make one in the app, or on the server:
 
 ```sh
 docker exec forge-scout /forge-scout admin create-key --label my-script --right view --right triage
@@ -25,14 +51,37 @@ A key never has more than the person it belongs to, and it ends with them. Some 
 
 ## Make the first call
 
-forge-scout serves its own certificate. Copy `data/tls-public/bundle.pem` to the machine that calls, and trust it there. Use the IP address of the server, or a name that the settings have under **Sign-in**.
-
 ```sh
 export KEY=forge_scout_...
 curl --cacert bundle.pem -H "Authorization: Bearer $KEY" https://192.168.1.10:29240/api/needs
 ```
 
 The answer is a page of a list. `total` says how many there are, `next_cursor` is there while more follow, and `limit` takes up to 200.
+
+## Connect a site
+
+Two calls connect an account: the first asks the site and saves nothing, the second saves what the first has seen. The key needs the permission `connections`. [Connecting your accounts](connecting.md) says what the token has to be allowed.
+
+```sh
+call() {
+  curl -s --cacert bundle.pem -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+    -d "$2" "https://192.168.1.10:29240/api/$1"
+}
+SITE='"key": "github", "token": "ghp_...", "connection": {"kind": "github", "web_url": "https://github.com", "name": "GitHub", "owners": ["my-account"]}'
+TICKET=$(call forges/test "{$SITE}" | jq -r .test_ticket)
+call forges/connect "{$SITE, \"test_ticket\": \"$TICKET\"}"
+```
+
+`key` is the id that the connection gets, and `owners` are the accounts and organizations whose repositories it reads whole.
+
+If no connection comes of it, send `forges/test` alone: its answer says what the site has against the token or the address.
+
+To sign in with a short code, leave out `token` and give the connection the `client_id` of your App:
+
+1. `POST /api/forges/devices/begin` with `key` and `connection` answers a `user_code`, a `verification_uri` and a `handle`.
+2. Open the page and enter the code. At GitHub it works for 15 minutes.
+3. Ask `GET /api/forges/devices/{handle}/read` until `state` is `granted`.
+4. Send the two calls above, with the handle as `device` in place of `token`.
 
 ## Which call does what
 

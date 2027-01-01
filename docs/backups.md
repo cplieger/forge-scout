@@ -13,7 +13,7 @@ This page covers what forge-scout backs up, where the files go and how you bring
 
 ## When and where
 
-forge-scout makes a backup every night at 2, in the time zone of the settings, and one whenever you ask for it. At first it keeps seven of the nights, seven you asked for and three that an API key asked for. You change all of that under **Backups** in the settings. If you choose a smaller number, no backup goes for a day, so you can set a wrong number right.
+forge-scout makes a backup at its first start and then every night at 2, in the time zone of the settings. You can ask for one at any time, in the app, with `POST /api/backups/make`, or with `docker compose run --rm forge-scout store backup` while forge-scout is stopped. At first it keeps seven of the nights, seven you asked for and three that an API key asked for. You change all of that under **Backups** in the settings. If you choose a smaller number, no backup goes for a day, so you can set a wrong number right.
 
 The files go to `backups` in the data folder, on the same disk as the data. To survive the loss of that disk, mount a folder of another disk or a share at `/backups`:
 

@@ -25,7 +25,7 @@ It is for people who look after more repositories than they can open every day, 
 
 ## Quick start
 
-forge-scout 4 is still being built on this branch. Everything above works through its [API](docs/api-reference.md), and the web pages are not here yet: until they are, steps 4 and 5 are calls. `POST /api/auth/setup/password` takes `username`, `password` and, where it asks for one, the setup token as `token`. It answers a `ticket`. Send that to `POST /api/auth/pending/totp/begin` for the secret of your authenticator app, and with the first `code` to `POST /api/auth/pending/totp/finish`, which signs you in. Then call `forge.test` and `forge.connect`. forge-scout starts empty and reads no configuration file, token variable or run state of forge-scout 3.
+forge-scout 4 is still being built on this branch. Everything above works through its [API](docs/api-reference.md), and the web pages are not here yet. Until they are, steps 4 and 5 are calls, which [Using the API](docs/api.md#make-the-first-account) has one by one. forge-scout starts empty and reads no configuration file, token variable or run state of forge-scout 3.
 
 1. Save this as `compose.yaml` in a folder of its own:
 
@@ -95,16 +95,16 @@ You set everything else in the app itself. An empty variable counts as unset.
 - The container stops at once. `docker logs forge-scout` names the variable or the folder that is wrong. The usual cause is a `data` folder that belongs to another user than the container runs as.
 - The page answers `403` with `host_not_allowed`. Open forge-scout by its IP address, which says what is wrong if the accounts do not open, and add the name in the settings under **Sign-in**. If only the name reaches it, run `docker exec forge-scout /forge-scout admin set-address https://scout.example.com:29240` with your own name, and with the port you open it by. Behind a reverse proxy, add `--proxy` and the address of the proxy.
 - Nobody can open forge-scout any more since a proxy, a certificate or a name for monitoring was changed. `docker exec forge-scout /forge-scout admin reset-reach` forgets all three. Then open it by its IP address at the HTTPS port.
-- The container is unhealthy. `docker exec forge-scout /forge-scout health` says why.
+- The container is unhealthy. `docker exec forge-scout /forge-scout health` says why. It prints nothing when all is well.
 - The key file is missing. Stop forge-scout, put the file back or mount the disk it is on, and start it again. It makes no new key while stored tokens need the old one.
 - The key file is not the right one or cannot be used. `docker exec forge-scout /forge-scout health` names the condition, such as `key_file_foreign` for that of another installation. [Monitoring](docs/monitoring.md#conditions) has the steps for each.
-- The key file is lost for good. If `health` names `key_file_older`, leave the file where it is, because it still opens what was stored before. If another wrong or a damaged one lies in its place, stop forge-scout, move that one away and start it again. Then run `docker exec forge-scout /forge-scout admin new-key` and restart the container. People, connections and settings stay. Give each site its token again. Whoever has an authenticator app signs in with a passkey or the recovery code and sets up a new app. Whoever has neither needs `docker exec forge-scout /forge-scout admin temporary-password NAME --reset-second-factor --keep-keys`, which prints a password for one sign-in and ends their passkeys. Without `--keep-keys` their API keys end too.
+- The key file is lost for good. If `health` names `key_file_older`, leave the file where it is, because it still opens what was stored before. If another wrong or a damaged one lies in its place, stop forge-scout, move that one away and start it again. Then run `docker exec forge-scout /forge-scout admin new-key` and restart the container. People, connections and settings stay. Give each site its token again. Whoever has an authenticator app signs in with a passkey or the recovery code of their account and sets up a new app. Whoever has neither needs `docker exec forge-scout /forge-scout admin temporary-password NAME --reset-second-factor --keep-keys`, which prints a password for one sign-in and ends their passkeys. Without `--keep-keys` their API keys end too.
 - Nobody can sign in. `docker exec forge-scout /forge-scout admin help` lists the commands that help.
 - The data does not open. `docker compose run --rm forge-scout store help` lists the commands that check it and bring a backup back.
 
 ## Monitoring
 
-forge-scout says what is wrong with itself in the app, at `GET /api/status`, in its log and as metrics for Prometheus. Alert rules for Prometheus and for Loki are in [`alerts/`](alerts/). [Monitoring and alerts](docs/monitoring.md) lists every condition with what to do.
+forge-scout says what is wrong with itself in the app, at `GET /api/status` for an [API key](docs/api.md#make-a-key), in its log and as metrics for Prometheus. Alert rules for Prometheus and for Loki are in [`alerts/`](alerts/). [Monitoring and alerts](docs/monitoring.md) lists every condition with what to do.
 
 ## Documentation
 

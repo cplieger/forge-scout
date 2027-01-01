@@ -49,7 +49,7 @@ A permission you leave out takes away what its row says, and forge-scout says wh
 
 1. On the App's page, click **Install App**, then **Install** beside each account whose repositories you want to see.
 2. Choose **All repositories**, or select some. forge-scout can read any public repository besides these, but it changes only what you select here.
-3. In forge-scout, connect `https://github.com` with the client ID.
+3. In forge-scout, connect `https://github.com` with the client ID. [Using the API](api.md#connect-a-site) has the calls for it.
 4. forge-scout shows a short code. Open the page it names, enter the code and confirm.
 
 GitHub ends a sign-in that was not used for six months. forge-scout uses it all the time, so this happens only after a long stop. Sign in again with a new code then.
