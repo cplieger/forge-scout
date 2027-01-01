@@ -1,12 +1,15 @@
 package store_test
 
 import (
+	"context"
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/cplieger/forge-scout/internal/store"
+	"github.com/cplieger/go/sqlitestore/backup"
 )
 
 func open(t *testing.T, data string) (*store.Files, error) {
@@ -76,5 +79,31 @@ func TestAFileThatDoesNotOpenLeavesTheOther(t *testing.T) {
 	}
 	if b := f.Broken(); len(b) != 1 || b[0].File != store.Own || b[0].Err == nil {
 		t.Errorf("Broken = %+v, want the app's own file and why", b)
+	}
+}
+
+// TestTheBackupsOnAMountAreASign holds the sign of a lost store beside the names that backups
+// really get. Without it a new server takes itself for a new forge-scout, and anybody sets it up.
+func TestTheBackupsOnAMountAreASign(t *testing.T) {
+	data := t.TempDir()
+	f, err := open(t, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = f.Close(context.WithoutCancel(t.Context())) })
+	if _, err = f.Backups.Run(t.Context(), backup.ByHand, ""); err != nil {
+		t.Fatal(err)
+	}
+	made, err := filepath.Glob(filepath.Join(data, "backups", "*.db"))
+	if err != nil || len(made) != 2 {
+		t.Fatalf("the backups = %v, %v, want one of each file", made, err)
+	}
+	for _, folder := range []string{"", "nas"} {
+		for _, m := range made {
+			on := filepath.Join(store.Place, folder, filepath.Base(m))
+			if !slices.ContainsFunc(f.Config.Signs, func(sign string) bool { is, _ := filepath.Match(sign, on); return is }) {
+				t.Errorf("%s is no sign, want one of %v to name it", on, f.Config.Signs)
+			}
+		}
 	}
 }

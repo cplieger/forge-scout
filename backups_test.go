@@ -220,17 +220,17 @@ func TestANewServerTakesABackup(t *testing.T) {
 	if line, ok := d.logs.find("store.data.missing"); !ok || line["level"] != "ERROR" {
 		t.Errorf("the log says %v", line)
 	}
-	healthy := func(want int) {
+	lost := func() {
 		t.Helper()
-		if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != want {
-			t.Errorf("/healthz = %d %s, want %d", a.status, a.body, want)
+		if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, `"store_lost: `) {
+			t.Errorf("/healthz = %d %s, want the loss told", a.status, a.body)
 		}
 	}
-	healthy(http.StatusServiceUnavailable)
+	lost()
 	// Another start finds the empty store of this one, and the data is as gone as before.
 	d.stop(t)
 	d = start(t, vars)
-	healthy(http.StatusServiceUnavailable)
+	lost()
 	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page); a.status/100 == 2 {
 		t.Fatalf("anybody sets it up: %d %s", a.status, a.body)
 	}
@@ -240,7 +240,11 @@ func TestANewServerTakesABackup(t *testing.T) {
 	}
 	p = d.setUp(t, secret)
 	p.onePassword(t)
-	healthy(http.StatusOK)
+	for deadline := time.Now().Add(20 * time.Second); d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil).status != http.StatusOK; time.Sleep(50 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatal("it is still unhealthy once somebody has set it up")
+		}
+	}
 	runs := p.runs(t)
 	i := slices.IndexFunc(runs, func(k kept) bool { return k.Run == made.Run })
 	if i < 0 || !slices.Contains(runs[i].Asks, "other_store") {
@@ -389,7 +393,7 @@ func TestAKeyBesideNoDataIsALoss(t *testing.T) {
 		}
 	}
 	d := start(t, vars)
-	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "the data is gone") {
+	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, `"store_lost: `) {
 		t.Errorf("/healthz = %d %s", a.status, a.body)
 	}
 	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page); a.status/100 == 2 {

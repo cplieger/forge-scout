@@ -25,9 +25,9 @@ groups:
       - alert: ForgeScoutStoreFault
         expr: |
           (
-            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` |~ `"code":"(key_file_|store_(damaged|gone|saves_failing|unavailable))`
+            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` |~ `"code":"(key_file_|store_(damaged|gone|lost|saves_failing|unavailable))`
               | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
-            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` |~ `code=(key_file_|store_(damaged|gone|saves_failing|unavailable))`
+            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` |~ `code=(key_file_|store_(damaged|gone|lost|saves_failing|unavailable))`
               | logfmt | unwrap standing [25m]) by (code, id)
           ) > 0
         for: 5m
@@ -43,9 +43,9 @@ groups:
       - alert: ForgeScoutProblem
         expr: |
           (
-            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` !~ `"code":"(connection_stalled|key_file_|store_(damaged|gone|saves_failing|unavailable))`
+            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` !~ `"code":"(connection_stalled|key_file_|store_(damaged|gone|lost|saves_failing|unavailable))`
               | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
-            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` !~ `code=(connection_stalled|key_file_|store_(damaged|gone|saves_failing|unavailable))`
+            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` !~ `code=(connection_stalled|key_file_|store_(damaged|gone|lost|saves_failing|unavailable))`
               | logfmt | unwrap standing [25m]) by (code, id)
           ) > 0
         for: 30m
@@ -97,8 +97,8 @@ groups:
       - alert: ForgeScoutErrorLogged
         expr: |
           (
-            sum by (msg) (count_over_time({service_name="forge-scout"} |= `"level":"ERROR"` !~ `"msg":"(condition[.]state[.]|store[.]key[.]wrong|store[.]file[.](open_failed|unread)|sqlitestore[.](damage[.]found|file[.]not_in_place)|backup[.](remove_)?failed|access[.]sweep[.]failures_failed)` | json msg="msg" [15m]))
-            or sum by (msg) (count_over_time({service_name="forge-scout"} |= `level=ERROR` !~ `msg=(condition[.]state[.]|store[.]key[.]wrong|store[.]file[.](open_failed|unread)|sqlitestore[.](damage[.]found|file[.]not_in_place)|backup[.](remove_)?failed|access[.]sweep[.]failures_failed)` | logfmt [15m]))
+            sum by (msg) (count_over_time({service_name="forge-scout"} |= `"level":"ERROR"` !~ `"msg":"(condition[.]state[.]|store[.]key[.]wrong|store[.]data[.]missing|store[.]file[.](open_failed|unread)|sqlitestore[.](damage[.]found|file[.]not_in_place)|backup[.](remove_)?failed|access[.]sweep[.]failures_failed)` | json msg="msg" [15m]))
+            or sum by (msg) (count_over_time({service_name="forge-scout"} |= `level=ERROR` !~ `msg=(condition[.]state[.]|store[.]key[.]wrong|store[.]data[.]missing|store[.]file[.](open_failed|unread)|sqlitestore[.](damage[.]found|file[.]not_in_place)|backup[.](remove_)?failed|access[.]sweep[.]failures_failed)` | logfmt [15m]))
           ) > 0
         for: 0m
         labels:

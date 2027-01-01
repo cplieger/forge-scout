@@ -66,6 +66,7 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | `settings_unconfirmed` | Somebody has to say that the settings are right, because a backup, a settings file or a new version has changed them. Until then forge-scout deletes nothing by its age, neither history nor older backups | Look at the numbers under **History** and **Backups** in the settings, then confirm them. A program calls `settings.confirm` |
 | `store_unavailable` | A file of the store does not open or cannot be read. `/api/status` cannot answer then, so only the metric says it | Read the log for the cause. If the file is damaged, restore the newest backup |
 | `store_gone` | The data folder is not in its place any more, because a disk went away or somebody deleted it. forge-scout refuses every save, so nothing counts as saved that is not | Bring the disk or the folder back. If you cannot, restart forge-scout and bring a backup back |
+| `store_lost` | The data is gone, and a backup or the key file of it is still there. forge-scout has begun with empty files, and makes no backup of them until somebody has chosen | Look first whether the right disk is mounted, and start again with it. If the data is lost, [bring a backup back](backups.md#if-the-data-is-gone), or set forge-scout up anew |
 | `store_damaged` | The data in a file is damaged. forge-scout looks every night | Bring back a backup from before that night |
 | `store_saves_failing` | The disk has refused every save for two minutes or longer | Check the disk and who may write to the data folder |
 | `store_limit_reached` | A file of the store has reached its limit. New runs are no longer kept, everything else goes on | Give the store more room in the settings, or leave out repositories you do not need |
@@ -115,10 +116,10 @@ Two conditions have no alert. `connection_allowance_used` ends by itself within 
 | `/healthz` | `GET`, `HEAD` | 29241 (`OPS_LISTEN_ADDR`) | none. The name has to be an IP address or one entered for monitoring, and loopback is always let in | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
 | `/metrics` | `GET` | the same port | none. Keep the port on your network | Prometheus text format |
 
-**What healthy means.** The listeners serve, every file of the store opened, the data is not gone beside a backup of it, no reading and no look at what is wrong hangs, and forge-scout is not starting or stopping. These conditions make it unhealthy too, and `reasons` has their code with what it means:
+**What healthy means.** The listeners serve, every file of the store opened, no reading and no look at what is wrong hangs, and forge-scout is not starting or stopping. These conditions make it unhealthy too, and `reasons` has their code with what it means:
 
 - forge-scout cannot write where it has to: `store_gone`, `store_saves_failing`, `backup_failed`, `backup_folder_gone`
-- a file of the store cannot be read any more: `store_unavailable`
+- its data is gone or cannot be read any more: `store_lost`, `store_unavailable`
 - its key file is not the right one: `key_file_missing`, `key_file_foreign`, `key_file_older`, `key_file_unusable`
 
 It goes on all the same, shows what it has and refuses to save, and it is healthy again a minute or two after the trouble is over. After a failed backup it is healthy again with the next good one. Make one by hand if you do not want to wait for the night. A site that does not answer or refuses the token never makes it unhealthy. That is the condition `connection_unread` or `connection_refused`, with an alert of its own.
@@ -161,6 +162,7 @@ The message of a line is a name that never changes, so you can search for it and
 | `store.key.wrong` | ERROR | The key file is missing, is not the right one or cannot be used. `code` is the [condition](#conditions) |
 | `store.key.not_made` | ERROR | `admin new-key` could not make a key file, and why |
 | `store.limit.unset` | ERROR | The limit for the size of the store could not be set |
+| `store.fresh.failed` | WARN | The store could not note that somebody has set forge-scout up anew after a loss. forge-scout tries again |
 | `store.restore.failed` | ERROR | A backup could not take the place of the data, and why |
 | `settings.values.unread` | ERROR | The settings cannot be read, so those from before go on |
 | `settings.history.unreadable` | WARN | The length of the history cannot be read, so no day of it is deleted |

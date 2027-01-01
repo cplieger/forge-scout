@@ -1335,6 +1335,7 @@
           "key_file_foreign",
           "key_file_older",
           "key_file_unusable",
+          "store_lost",
           "store_gone",
           "store_damaged",
           "store_saves_failing",
@@ -4565,6 +4566,7 @@
           "key_file_foreign",
           "key_file_older",
           "key_file_unusable",
+          "store_lost",
           "store_gone",
           "store_damaged",
           "store_saves_failing",
@@ -19344,7 +19346,7 @@
     },
     "/api/forges/test": {
       "post": {
-        "description": "Reads what the draft's credential can do at its destination: the account and its owners, every grant key's verdict, the probe's reach and permissions and the consumer's own checks, with the test_ticket forge.connect takes back. A draft keeping a saved secret at another destination is the person action secret_retarget.",
+        "description": "Reads what the draft's credential can do at its destination: the account and its owners, every grant key's verdict, the probe's reach and permissions and the consumer's own checks, with the test_ticket forge.connect takes back. A draft that keeps a saved secret at another destination is the action secret_retarget, of whom the app lets do that.",
         "operationId": "forge.test",
         "parameters": [
           {
@@ -23326,6 +23328,7 @@
                   "key_file_foreign",
                   "key_file_older",
                   "key_file_unusable",
+                  "store_lost",
                   "store_gone",
                   "store_damaged",
                   "store_saves_failing",

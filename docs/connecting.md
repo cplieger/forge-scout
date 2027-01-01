@@ -17,15 +17,16 @@ A GitHub App gives forge-scout the permissions below on the repositories you cho
 
 ### Register the App
 
-1. On GitHub, open **Settings**, **Developer settings**, **GitHub Apps** and click **New GitHub App**. For an organization, start from the organization's settings.
+1. Open one of these links. GitHub shows its form for a new App, with the permissions below already set:
+   - [forge-scout shows and acts](https://github.com/settings/apps/new?url=https://github.com/cplieger/forge-scout&webhook_active=false&actions=write&checks=read&contents=write&issues=write&merge_queues=write&metadata=read&pull_requests=write&secret_scanning_alerts=read&security_events=read&statuses=read&vulnerability_alerts=read&workflows=write)
+   - [forge-scout only shows](https://github.com/settings/apps/new?url=https://github.com/cplieger/forge-scout&webhook_active=false&actions=read&checks=read&contents=read&issues=read&merge_queues=read&metadata=read&pull_requests=read&secret_scanning_alerts=read&security_events=read&statuses=read&vulnerability_alerts=read)
+
+   For an App of an organization, replace `settings/apps/new` in the address with `organizations/<its name>/settings/apps/new`.
 2. Enter a name nobody on GitHub uses yet, such as `forge-scout` followed by your account's name.
-3. As **Homepage URL**, enter `https://github.com/cplieger/forge-scout`.
-4. Leave **Expire user authorization tokens** selected. forge-scout renews the token before it expires.
-5. Select **Enable Device Flow**. Without it GitHub refuses the short code.
-6. Under **Webhook**, clear **Active**. forge-scout asks GitHub by itself and takes no webhooks.
-7. Under **Repository permissions**, set what the table below lists.
-8. Under **Where can this GitHub App be installed?**, select **Any account** if your repositories belong to more than one account, or if somebody else signs in with this App too. Otherwise keep **Only on this account**. A private App of an organization works for its members.
-9. Click **Create GitHub App**, and copy the **Client ID** from the App's page. You need no client secret and no private key.
+3. Select **Enable Device Flow**, which the link cannot do for you. Without it GitHub refuses the short code.
+4. Under **Where can this GitHub App be installed?**, select **Any account** if your repositories belong to more than one account, or if somebody else signs in with this App too. Otherwise keep **Only on this account**. A private App of an organization works for its members.
+5. Leave everything else as it is. forge-scout takes no webhooks, and it renews the token before it expires.
+6. Click **Create GitHub App**, and copy the **Client ID** from the App's page. You need no client secret and no private key.
 
 | Permission | Access | What forge-scout does with it |
 | --- | --- | --- |
@@ -42,7 +43,7 @@ A GitHub App gives forge-scout the permissions below on the repositories you cho
 | Secret scanning alerts | Read-only | shows that an alert is open, never the secret. GitHub shows these to administrators of the repository and to security managers alone |
 | Workflows | Read and write | merges a pull request that changes a workflow file |
 
-A permission you leave out takes away what its row says, and forge-scout says what is missing. With **Read-only** in every row and without **Workflows**, which has no such choice, forge-scout shows all of this and changes nothing. You never get more than your own account may do in a repository.
+A permission you leave out takes away what its row says, and forge-scout says what is missing. The second link sets **Read-only** in every row and leaves out **Workflows**, which has no such choice: forge-scout then shows all of this and changes nothing. You never get more than your own account may do in a repository.
 
 ### Install it and sign in
 

@@ -75,6 +75,8 @@ tests:
         values: 1x40
       - series: 'forge_scout_condition{code="store_damaged", id="accounts", job="forge-scout"}'
         values: 1x40
+      - series: 'forge_scout_condition{code="store_lost", id="accounts", job="forge-scout"}'
+        values: 1x40
       - series: 'forge_scout_condition{code="store_saves_failing", id="accounts", job="forge-scout"}'
         values: 1x40
       - series: 'forge_scout_condition{code="store_unavailable", id="accounts", job="forge-scout"}'
@@ -158,6 +160,17 @@ tests:
               id: accounts
             exp_annotations:
               summary: "forge-scout: store_damaged accounts"
+              description: >
+                What forge-scout keeps is in danger: a file of the store or the key
+                file is gone, damaged or takes no save. docs/monitoring.md says for
+                each code what to do. Read that before you restart it.
+          - exp_labels:
+              severity: critical
+              job: forge-scout
+              code: store_lost
+              id: accounts
+            exp_annotations:
+              summary: "forge-scout: store_lost accounts"
               description: >
                 What forge-scout keeps is in danger: a file of the store or the key
                 file is gone, damaged or takes no save. docs/monitoring.md says for

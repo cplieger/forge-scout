@@ -21,7 +21,7 @@ groups:
             another name than "forge-scout".
 
       - alert: ForgeScoutStoreFault
-        expr: forge_scout_condition{code=~"key_file_foreign|key_file_missing|key_file_older|key_file_unusable|store_damaged|store_gone|store_saves_failing|store_unavailable"} == 1
+        expr: forge_scout_condition{code=~"key_file_foreign|key_file_missing|key_file_older|key_file_unusable|store_damaged|store_gone|store_lost|store_saves_failing|store_unavailable"} == 1
         for: 5m
         labels:
           severity: critical
@@ -70,9 +70,9 @@ groups:
 
       - alert: ForgeScoutErrorLogged
         expr: |
-          increase(forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"}[15m]) > 0
-          or (forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} unless forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} offset 15m) > 0 and on (job, instance) forge_scout_errors_logged_total{event="other"} offset 15m
-          or forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
+          increase(forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.data.missing",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"}[15m]) > 0
+          or (forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.data.missing",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} unless forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.data.missing",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} offset 15m) > 0 and on (job, instance) forge_scout_errors_logged_total{event="other"} offset 15m
+          or forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.data.missing",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
         for: 0m
         labels:
           severity: warning

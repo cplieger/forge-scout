@@ -44,7 +44,7 @@ docker compose start forge-scout
 
 ## If the data is gone
 
-When forge-scout starts and finds no data, but a backup or its key file is still there, it does not take that for a first start. It is unhealthy, `/healthz` says why, and it makes no nightly backup.
+When forge-scout starts and finds no data, but a backup or its key file is still there, it does not take that for a first start. It looks for them in the data folder, in `/backups` and in each folder mounted below it, and the log line `store.data.missing` names what it has found. It is unhealthy, `/healthz` says why, and it makes no nightly backup.
 
 1. Look first whether the right disk is mounted. If it was not, mount it and restart the container. Everything is there again.
 2. If the data is lost, stop forge-scout and follow the next part from its second step. Do that before anybody creates an account.

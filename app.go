@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"slices"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access"
@@ -121,11 +120,11 @@ type app struct {
 	gate half.Gate
 	// sites are the connections, or nil where a file of the store does not open.
 	sites *connections.Service
+	// watch is what is wrong, and said what of it the log and /healthz know.
 	watch *status.Watch
+	said  *health.ConditionLog
 	// people are the accounts, or nil where their file does not open.
 	people *account.Service
-	// setUp says that somebody has an account.
-	setUp atomic.Bool
 	// key is what is wrong with the key file, with no code where it is right. keys is nil for one
 	// that cannot be used.
 	key  status.Key
@@ -270,15 +269,14 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if failed := a.serve(ctx, sealer, chosen, p.level); failed != nil {
 		return nil, failed
 	}
-	said, err := status.NewLog(p.logger)
-	if err != nil {
+	if a.said, err = status.NewLog(p.logger); err != nil {
 		return nil, err
 	}
-	checks := append([]health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}, a.missing(ctx)...)
+	checks := append([]health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}, a.missing()...)
 	if a.rounds != nil {
 		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
 	}
-	checks = append(append(checks, said.Checks()...), health.Check{Signal: health.SignalFunc(func() bool { return !a.watch.Hangs() }), Reason: "the look at what is wrong does not end"})
+	checks = append(append(checks, a.said.Checks()...), health.Check{Signal: health.SignalFunc(func() bool { return !a.watch.Hangs() }), Reason: "the look at what is wrong does not end"})
 	a.ports, err = a.reach.OpenPorts(ctx, &httpserver.PortsConfig{
 		Name: program, DataDir: e.dataDir, Logger: p.logger, Addrs: httpserver.PortAddrs{HTTPS: e.https.Addr, Plain: e.plain.Addr, Ops: e.ops.Addr},
 		Metrics: metrics.Handler(), Healthz: health.CheckHandler(checks...), Readyz: health.CheckHandler(checks...),
@@ -286,12 +284,12 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
-	a.watch.Tell(ctx, said) // so /healthz is right from the first moment
+	a.watch.Tell(ctx, a.said) // so /healthz is right from the first moment
 	a.keepBackups(ctx)
 	a.admin(e, p.logger)
 	a.runs("backups", a.nights)
 	a.runs("files", a.check)
-	a.runs("status", func(ctx context.Context) error { return a.watch.Follow(ctx, said, p.logger) })
+	a.runs("status", func(ctx context.Context) error { return a.watch.Follow(ctx, a.said, p.logger) })
 	a.runs("names", a.follow)
 	return a, nil
 }
@@ -363,12 +361,11 @@ func (a *app) follow(ctx context.Context) error {
 func (a *app) note(ctx context.Context, asks, about string) error { return a.write(ctx, asks, about) }
 
 // missing are the reasons of the store for which forge-scout is not healthy.
-func (a *app) missing(ctx context.Context) (checks []health.Check) {
+func (a *app) missing() (checks []health.Check) {
 	for _, b := range a.files.Broken() {
 		a.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err, "detail", storecmd.Explain(store.OnServer, b.Err))
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
 	}
-	checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.lost(ctx) }), Reason: "the data is gone, and a backup or the key file is still there: mount the right disk, or bring the backup back"})
 	return checks
 }
 
@@ -770,27 +767,22 @@ func (a *app) keepBackups(ctx context.Context) {
 	}
 }
 
-// remains reports something of an earlier store: a backup, or the key file at this start.
-func (a *app) remains(ctx context.Context) bool { return a.files.Lost || a.backups.Found(ctx) }
-
-// lost reports that the data of an earlier store is gone, and nobody has set forge-scout up
-// since. That is so after another start too, which finds the empty store of this one.
-func (a *app) lost(ctx context.Context) bool {
-	if a.setUp.Load() || a.known == nil { // or the accounts do not open, which has a reason of its own
-		return false
-	}
-	people, err := a.known(ctx)
-	if err == nil && len(people) > 0 {
-		a.setUp.Store(true)
-		return false
-	}
-	return a.remains(ctx)
+// remains reports something of an earlier store: a backup, or what else a lost one has left.
+func (a *app) remains(ctx context.Context) bool {
+	return a.files.Set().Lost() || a.backups.Found(ctx)
 }
 
-// nights makes the nightly backups until ctx ends. Over lost data it waits until somebody has
-// set forge-scout up anew: a backup of nothing would be the newest one before that.
+// nights makes the nightly backups. After a loss the store makes none until a person has chosen
+// how to go on. Whoever sets forge-scout up anew has chosen to begin with nothing.
 func (a *app) nights(ctx context.Context) error {
-	for a.lost(ctx) {
+	for a.known != nil && a.files.Set().Lost() {
+		if people, err := a.known(ctx); err == nil && len(people) > 0 {
+			if err = a.files.Set().StartFresh(ctx); err == nil {
+				a.watch.Tell(ctx, a.said)
+				break
+			}
+			a.logger.Warn("store.fresh.failed", "error", err)
+		}
 		select {
 		case <-ctx.Done():
 			return nil

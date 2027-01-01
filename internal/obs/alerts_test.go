@@ -27,6 +27,7 @@ var quiet = map[string]string{
 	"condition.state.began":         "the alert of the condition rings",
 	"condition.state.changed":       "the alert of the condition rings",
 	"condition.state.stands":        "the alert of the condition rings",
+	"store.data.missing":            "ForgeScoutStoreFault has it as store_lost",
 	"store.file.open_failed":        "ForgeScoutStoreFault has it as store_unavailable",
 	"store.file.unread":             "ForgeScoutStoreFault has it as store_unavailable",
 	"store.key.wrong":               "ForgeScoutStoreFault has it as the condition of the key file",

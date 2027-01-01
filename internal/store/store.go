@@ -24,6 +24,8 @@ const (
 )
 
 const (
+	// app begins the name of each backup.
+	app = "forge-scout"
 	// folder is that of the files below the data folder, and backups that of their
 	// backups.
 	folder  = "sqlite-live"
@@ -43,6 +45,7 @@ type Config struct {
 	KeepAll       func() bool
 	Data, Version string
 	// Signs are files that say that there was a store before, such as the one with the key.
+	// The backups are signs without being named here.
 	Signs []string
 	// Settings are in the app's own file. A command that brings a backup back ends with them.
 	Settings *settings.Settings
@@ -52,7 +55,8 @@ type Config struct {
 
 func (c *Config) files() sqlitestore.Config {
 	return sqlitestore.Config{
-		Dir: filepath.Join(c.Data, folder), Version: c.Version, Logger: c.Logger, Signs: c.Signs,
+		Dir: filepath.Join(c.Data, folder), Version: c.Version, Logger: c.Logger,
+		Signs: append([]string{filepath.Join(Place, app+"-*.db"), filepath.Join(Place, "*", app+"-*.db")}, c.Signs...),
 		Files: []sqlitestore.File{
 			{Name: Accounts, Parts: append([]sqlitestore.Part{accessdb.Part()}, c.People...)},
 			{Name: Own, Parts: append([]sqlitestore.Part{c.Settings.Part()}, keep.Parts()...)},
@@ -71,7 +75,7 @@ const OnServer = "docker compose run --rm forge-scout"
 // Backups is how the backups are made, also for the command on the server.
 func (c *Config) Backups() backup.Config {
 	return backup.Config{
-		Store: c.files(), App: "forge-scout", Program: OnServer, Dir: filepath.Join(c.Data, backups), Keep: map[string]backup.Keep{Accounts: everything, Own: everything},
+		Store: c.files(), App: app, Program: OnServer, Dir: filepath.Join(c.Data, backups), Keep: map[string]backup.Keep{Accounts: everything, Own: everything},
 		KeyID: c.KeyID, Changed: c.Changed, KeepAll: c.KeepAll, Settings: map[string]*settings.Settings{Own: c.Settings}, Logger: c.Logger,
 	}
 }
@@ -86,9 +90,8 @@ type Files struct {
 	Dir    string
 	set    *sqlitestore.Set
 	broken []Broken
-	// New says that the files were made just now, and Lost that there had been others: a backup
-	// or the key file is still there.
-	New, Lost bool
+	// New says that the files were made just now.
+	New bool
 }
 
 // Broken is a file that does not open, and why.
@@ -126,9 +129,8 @@ func Open(ctx context.Context, c *Config) (*Files, error) {
 		set, err = sqlitestore.Create(ctx, f.Config)
 	}
 	if errors.Is(err, sqlitestore.ErrLost) {
-		f.Lost = true
-		found, failed := f.Backups.List(ctx)
-		c.Logger.Error("store.data.missing", "backups", len(found.Backups), "error", failed,
+		left, failed := sqlitestore.Left(ctx, f.Config)
+		c.Logger.Error("store.data.missing", "found", left, "error", failed,
 			"detail", "the data is gone, and a backup or the key file is still there. Look first whether the right disk is mounted. If it is, stop forge-scout and bring a backup back with store restore, before anybody creates an account")
 		set, err = sqlitestore.CreateAnew(ctx, f.Config)
 	}
