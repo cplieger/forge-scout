@@ -17,7 +17,7 @@ require (
 	github.com/cplieger/go/httpwire v1.0.0-dev.145
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.9
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.66
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.68
 	github.com/cplieger/go/storewire v1.0.0-dev.38
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.110
