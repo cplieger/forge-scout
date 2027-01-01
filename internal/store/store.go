@@ -38,7 +38,9 @@ type Config struct {
 	// KeyID names the key that seals what is secret, "" while there is none.
 	KeyID func() string
 	// Changed hears that the backups stand differently.
-	Changed       func()
+	Changed func()
+	// KeepAll says that no backup goes now, whatever number the settings have.
+	KeepAll       func() bool
 	Data, Version string
 	// Signs are files that say that there was a store before, such as the one with the key.
 	Signs []string
@@ -60,16 +62,15 @@ func (c *Config) files() sqlitestore.Config {
 // goes: where a file is damaged, they may never say it.
 var everything = backup.Keep{Nightly: math.MaxInt32, ByHand: math.MaxInt32, ByKey: math.MaxInt32}
 
-// OnServer is what a person types before "store" on the server, for the log of a day on which a
-// file does not open: the image has no shell, and a backup comes back only while forge-scout is
-// stopped.
+// OnServer is what a person types before "store" on the server: the image has no shell, and a
+// backup comes back only while forge-scout is stopped.
 const OnServer = "docker compose run --rm forge-scout"
 
 // Backups is how the backups are made, also for the command on the server.
 func (c *Config) Backups() backup.Config {
 	return backup.Config{
-		Store: c.files(), App: "forge-scout", Dir: filepath.Join(c.Data, backups), Keep: map[string]backup.Keep{Accounts: everything, Own: everything},
-		KeyID: c.KeyID, Changed: c.Changed, Logger: c.Logger,
+		Store: c.files(), App: "forge-scout", Program: OnServer, Dir: filepath.Join(c.Data, backups), Keep: map[string]backup.Keep{Accounts: everything, Own: everything},
+		KeyID: c.KeyID, Changed: c.Changed, KeepAll: c.KeepAll, Logger: c.Logger,
 	}
 }
 

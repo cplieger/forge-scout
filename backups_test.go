@@ -588,6 +588,14 @@ func TestHowManyBackupsStay(t *testing.T) {
 	if more(2); count(store.Own) > left {
 		t.Errorf("after a restart %d backups stay, want %d as before", count(store.Own), left)
 	}
+	// Nobody can sign in to take the smaller number back, so all stay.
+	if err := os.WriteFile(filepath.Join(data, "sqlite-live", "accounts.db"), []byte("no database"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	was[store.Own] = count(store.Own)
+	if more(3); count(store.Own) < was[store.Own]+3 {
+		t.Errorf("with damaged accounts %d backups stay of %d", count(store.Own), was[store.Own]+3)
+	}
 }
 
 // storeSays runs a command of the store over the closed forge-scout of vars, and answers what it prints.

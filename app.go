@@ -235,6 +235,8 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		KeyID: func() string {
 			return sealer.KeyIDs().Current
 		},
+		// Whoever could take a wrong number back has to be able to sign in.
+		KeepAll: func() bool { return a.people == nil || a.keyless != "" },
 	})
 	if err != nil {
 		return nil, err
