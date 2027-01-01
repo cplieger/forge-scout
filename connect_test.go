@@ -675,6 +675,12 @@ func TestConnectionsInAFileOfSettings(t *testing.T) {
 		}
 		return p.do(t, http.MethodPost, "/settings/import", json.RawMessage(body), nil)
 	}
+	if a := q.do(t, http.MethodPost, "/settings/import/check", json.RawMessage(file.body), nil); a.status != http.StatusOK || !strings.Contains(a.body, "connections") {
+		t.Errorf("the check of the file elsewhere = %d %s, want the connection named", a.status, a.body)
+	}
+	if a := q.do(t, http.MethodGet, "/connections/home", nil, nil); a.status != http.StatusNotFound {
+		t.Errorf("after the check alone the connection is there: %d %s", a.status, a.body)
+	}
 	if a := bring(q, file.body); a.status != http.StatusOK {
 		t.Fatalf("the file elsewhere = %d %s", a.status, a.body)
 	}

@@ -97,7 +97,7 @@ You set everything else in the app itself. An empty variable counts as unset.
 - The container is unhealthy. `docker exec forge-scout /forge-scout health` says why.
 - The key file is missing. Put it back, or mount the disk it is on, and start forge-scout again. It makes no new key while stored tokens need the old one.
 - The key file is that of another installation. Put the right one in its place, and start forge-scout again. If yours is lost for good, move the wrong one away first and start forge-scout again, so that the file counts as missing.
-- The key file is lost for good. Run `docker exec forge-scout /forge-scout admin new-key` and restart the container. People, connections and settings stay. Give each site its token again. Whoever has an authenticator app gets in with a passkey, or with the password that `admin temporary-password NAME --reset-second-factor` prints, and sets up a new app.
+- The key file is lost for good. Run `docker exec forge-scout /forge-scout admin new-key` and restart the container. People, connections and settings stay. Give each site its token again. Whoever has an authenticator app signs in with a passkey, or with the password alone after `docker exec forge-scout /forge-scout admin reset-second-factor NAME`, and sets up a new app. For the only owner that command names another one, which ends their passkeys and API keys too.
 - Nobody can sign in. `docker exec forge-scout /forge-scout admin help` lists the commands that help.
 - The data does not open. `docker compose run --rm forge-scout store help` lists the commands that check it and bring a backup back.
 

@@ -35,7 +35,7 @@ No label names a repository, a person or a token. The label `connection` and, fo
 | `forge_scout_store_max_bytes` | gauge | `file` | The limit of the file from the settings. A file without one has no series |
 | `forge_scout_store_log_bytes` | gauge | `file` | The size of the log beside the file |
 | `forge_scout_store_disk_free_bytes` | gauge | none | The room left on the disk of the store |
-| `forge_scout_store_saves_total` | counter | `file`, `result` | Saves by how they ended: `saved`, `failed` for one that the disk refused, `refused` for one that forge-scout refused |
+| `forge_scout_store_saves_total` | counter | `file`, `result` | Saves by how they ended: `saved`, `failed` for one that SQLite or the disk refused, `refused` for one that forge-scout or a rule of the store refused |
 | `forge_scout_backup_last_success_timestamp_seconds` | gauge | `file` | When the last good backup was made, 0 before any |
 | `forge_scout_backup_failures_total` | counter | `file` | Tries to make a backup that failed |
 | `forge_scout_backup_deadline_timestamp_seconds` | gauge | none | By when the next nightly backup has to have ended, 0 while there are none |
@@ -118,7 +118,7 @@ Two conditions have no alert. `connection_allowance_used` ends by itself within 
 | You run | A dead app | A wedged app |
 | --- | --- | --- |
 | Prometheus with these rules | `ForgeScoutDown` | `ForgeScoutReadingStalled` |
-| Loki with these rules | `ForgeScoutDown`, after 25 minutes, when the other alerts end. An uptime prober on `/healthz` is faster | `ForgeScoutReadingStalled` |
+| Loki with these rules | `ForgeScoutDown`, after 25 minutes. The other alerts end 25 minutes after the last line of their own. An uptime prober on `/healthz` is faster | `ForgeScoutReadingStalled` |
 | Docker or Unraid only | An uptime prober on `/healthz`, or something that watches Docker health | The same |
 
 **Probing from outside.** Check `GET http://<host>:29241/healthz` and pass on status 200 only. Do not match the body. Use a 5-second timeout, check every 60 seconds and alert after 3 failures. Address forge-scout by its IP address or by a name entered for monitoring, or it refuses the request with a 403. A Kubernetes liveness probe that must ignore readiness uses a `tcpSocket` probe on the port.

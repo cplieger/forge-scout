@@ -18,8 +18,24 @@ forge-scout sends requests to the sites you connect and to nothing else. It read
 
 ## Behind a reverse proxy
 
-1. Let the proxy call `https://<address of the machine>:29240` and trust `data/tls-public/bundle.pem`. If it is in the same Docker network, it can call port `29242` over plain HTTP. It has to send `X-Forwarded-For` and `X-Forwarded-Proto`, and pass on the `Host` header as it came, with its port. Caddy, Traefik and Nginx Proxy Manager do that.
+1. Let the proxy call `https://<address of the machine>:29240`, trust `data/tls-public/bundle.pem` and expect the name `forge-scout.internal` in the certificate. If it is in the same Docker network, it can call port `29242` over plain HTTP. It has to send `X-Forwarded-For`, set `X-Forwarded-Proto` itself, and pass on the `Host` header as it came.
 2. Open forge-scout by its IP address. In the settings, add the name people use under **Sign-in**, and the address of the proxy under **Proxies, certificate and monitoring**.
+
+Caddy from version 2.11 on puts another name into `Host` when it calls an `https` address, so tell it not to:
+
+```caddyfile
+scout.example.com {
+	reverse_proxy https://192.168.1.10:29240 {
+		header_up Host {hostport}
+		transport http {
+			tls_trust_pool file /etc/caddy/forge-scout.pem
+			tls_server_name forge-scout.internal
+		}
+	}
+}
+```
+
+`forge-scout.pem` is a copy of `data/tls-public/bundle.pem`, and `192.168.1.10` is the machine forge-scout runs on.
 
 Without the second step forge-scout takes every visitor for the proxy, so one person who types a wrong password too often slows everybody down. A proxy in Docker often has no fixed address. You can enter the network it shares with forge-scout then, such as `172.20.0.0/16`. Every container in that network can claim to be any visitor, so keep others out of it.
 

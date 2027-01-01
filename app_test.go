@@ -545,6 +545,9 @@ func TestANewKeyIsMadeOnTheServer(t *testing.T) {
 	if a := p.call(t, http.MethodGet, "http://"+p.ops+"/healthz", "", nil); a.status != http.StatusOK {
 		t.Errorf("/healthz with the new key = %d %s", a.status, a.body)
 	}
+	if code, _, said := admin(t, vars, "reset-second-factor", "kim@example.org"); code != 1 || !strings.Contains(said, "temporary-password") {
+		t.Errorf("reset-second-factor for the only owner = %d %s, want the command named that helps", code, said)
+	}
 	code, once, said := admin(t, vars, "temporary-password", "kim@example.org", "--reset-second-factor")
 	if code != 0 {
 		t.Fatalf("temporary-password = %d %s", code, said)

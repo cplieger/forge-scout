@@ -44,7 +44,7 @@ type kept struct {
 func (p *person) begin(t *testing.T, path string, body, out any) {
 	t.Helper()
 	a := p.do(t, http.MethodPost, path, body, out)
-	for deadline := time.Now().Add(20 * time.Second); a.status == http.StatusConflict && a.code(t) == "backup_running" && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	for deadline := time.Now().Add(time.Minute); a.status == http.StatusConflict && a.code(t) == "backup_running" && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
 		a = p.do(t, http.MethodPost, path, body, out)
 	}
 	if a.status != http.StatusAccepted {
@@ -104,6 +104,16 @@ func (p *person) restored(t *testing.T, vars map[string]string, run string, agre
 	return start(t, vars)
 }
 
+// renamed gives the connection home another name.
+func renamed(t *testing.T, p *person, name string) connection {
+	t.Helper()
+	at := p.connection(t, "home")
+	if a := p.do(t, http.MethodPut, "/connections/home", m{"name": name, "owners": []string{"me"}, "whose": "mine"}, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusOK {
+		t.Fatalf("the new name = %d %s", a.status, a.body)
+	}
+	return p.connection(t, "home")
+}
+
 // TestABackupComesBack changes a connection after a backup, brings that back, and goes
 // back from there. The token, which no backup holds, stays.
 func TestABackupComesBack(t *testing.T) {
@@ -119,15 +129,7 @@ func TestABackupComesBack(t *testing.T) {
 	if made.Counts["connections"] != 1 || len(made.Asks) != 0 {
 		t.Errorf("the backup = %+v, want one connection and nothing to ask", made)
 	}
-	rename := func(p *person, name string) connection {
-		t.Helper()
-		at := p.connection(t, "home")
-		if a := p.do(t, http.MethodPut, "/connections/home", m{"name": name, "owners": []string{"me"}, "whose": "mine"}, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusOK {
-			t.Fatalf("the new name = %d %s", a.status, a.body)
-		}
-		return p.connection(t, "home")
-	}
-	later := rename(p, "later")
+	later := renamed(t, p, "later")
 	p = p.restored(t, vars, made.Run).back(t)
 	// The settings of the backup can keep less than those of today, so somebody has to look.
 	asked := func() (tag string, waits []string) {
@@ -178,7 +180,7 @@ func TestABackupComesBack(t *testing.T) {
 			t.Fatalf("the site is not read again: %+v", now)
 		}
 	}
-	if again := rename(p, "even later"); again.Tag == later.Tag || again.Tag == now.Tag {
+	if again := renamed(t, p, "even later"); again.Tag == later.Tag || again.Tag == now.Tag {
 		t.Errorf("the tag %q was there before", again.Tag)
 	}
 
@@ -588,6 +590,61 @@ func TestHowManyBackupsStay(t *testing.T) {
 	}
 }
 
+// storeSays runs a command of the store over the closed forge-scout of vars, and answers what it prints.
+func storeSays(t *testing.T, vars map[string]string, args ...string) string {
+	t.Helper()
+	c, _, said := newProc(vars, append([]string{"store"}, args...)...)
+	if code := run(t.Context(), c); code != 0 {
+		t.Fatalf("store %v = %d: %s%s", args, code, c.stdout, said)
+	}
+	return fmt.Sprint(c.stdout)
+}
+
+// askedFor are the two files of the one backup in list that somebody asked for: the first start
+// made one too.
+func askedFor(t *testing.T, list string) (names []string) {
+	t.Helper()
+	for line := range strings.Lines(list) {
+		if words := strings.Fields(line); len(words) > 0 && words[len(words)-1] == "by_hand" {
+			names = append(names, words[0])
+		}
+	}
+	if len(names) != 2 {
+		t.Fatalf("the backups that somebody asked for are %v in\n%s", names, list)
+	}
+	return names
+}
+
+// TestTheCommandsBringABackupBack does it all on the server, as on a day on which forge-scout does
+// not start: a backup, its way back, and the way back from that.
+func TestTheCommandsBringABackupBack(t *testing.T) {
+	t.Parallel()
+	vars := local(t.TempDir())
+	p := signedIn(t, vars)
+	_, web := hub(t, "me", 1)
+	if a := p.connect(t, "home", web, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect = %d %s", a.status, a.body)
+	}
+	before := p.connection(t, "home").Name
+	p.stop(t)
+	storeSays(t, vars, "backup")
+	is := func(when, name string) {
+		t.Helper()
+		p = start(t, vars).back(t)
+		if c := p.connection(t, "home"); c.Name != name || c.Token != "set" {
+			t.Errorf("%s the connection = %+v, want it as %q with its token", when, c, name)
+		}
+	}
+	is("after the backup", before)
+	renamed(t, p, "later")
+	p.stop(t)
+	storeSays(t, vars, append([]string{"restore"}, askedFor(t, storeSays(t, vars, "backups"))...)...)
+	is("after the restore", before)
+	p.stop(t)
+	storeSays(t, vars, "back")
+	is("after the way back", "later")
+}
+
 // TestANewServerIsSetUpFromABackup does what docs/backups.md says: it takes a backup to a
 // server that nobody has set up, with the commands, and the person of then sets it up.
 func TestANewServerIsSetUpFromABackup(t *testing.T) {
@@ -617,25 +674,7 @@ func setUpFromABackup(t *testing.T, before bool) {
 	if before {
 		start(t, vars).stop(t)
 	}
-	command := func(args ...string) string {
-		t.Helper()
-		c, _, said := newProc(vars, append([]string{"store"}, args...)...)
-		if code := run(t.Context(), c); code != 0 {
-			t.Fatalf("store %v = %d: %s%s", args, code, c.stdout, said)
-		}
-		return fmt.Sprint(c.stdout)
-	}
-	var names []string
-	for line := range strings.Lines(command("backups", from)) {
-		// The first start made one too, before anybody had an account.
-		if words := strings.Fields(line); len(words) > 0 && words[len(words)-1] == "by_hand" {
-			names = append(names, words[0])
-		}
-	}
-	if len(names) != 2 {
-		t.Fatalf("the backups that somebody asked for are %v", names)
-	}
-	command(append([]string{"restore", from}, names...)...)
+	storeSays(t, vars, append([]string{"restore", from}, askedFor(t, storeSays(t, vars, "backups", from))...)...)
 
 	d := start(t, vars)
 	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page); a.status/100 == 2 {

@@ -672,7 +672,8 @@ func (a *app) read(ctx context.Context, f *status.Facts) map[string]error {
 		if err != nil {
 			f.Unasked = append(f.Unasked, settings.Invalid)
 		}
-		unread[store.Accounts] = errors.Join(unread[store.Accounts], err)
+		_, unknown := a.known(ctx) // whose the connections are
+		unread[store.Accounts] = errors.Join(unread[store.Accounts], err, unknown)
 	}
 	return unread
 }

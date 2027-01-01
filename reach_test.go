@@ -137,6 +137,15 @@ func TestAProxyIsNoVisitor(t *testing.T) {
 		return p.call(t, http.MethodPost, base+"/api/auth/login/password", body, through(from))
 	}
 	const wrong = `{"username":"kim@example.org","password":"not the right passphrase"}`
+	// It calls the HTTPS port as docs/hardening.md says.
+	tr, _ := p.client.Transport.(*http.Transport)
+	check := tr.TLSClientConfig.Clone()
+	check.ServerName = "forge-scout.internal"
+	if c, err := (&tls.Dialer{Config: check}).DialContext(t.Context(), "tcp", p.https); err != nil {
+		t.Errorf("the certificate for a proxy = %v", err)
+	} else {
+		c.Close()
+	}
 	held := false
 	for range 50 {
 		if held = signs("https://"+p.https, "198.51.100.7", wrong).status == http.StatusTooManyRequests; held {
@@ -155,5 +164,20 @@ func TestAProxyIsNoVisitor(t *testing.T) {
 	h.Set("X-Forwarded-Proto", "http")
 	if a := p.call(t, http.MethodPost, "http://"+p.daemon.plain+"/api/auth/login/password", signIn, h); a.status == http.StatusOK {
 		t.Errorf("a sign-in that came to the proxy in the clear = %d", a.status)
+	}
+}
+
+// TestBehindAProxyTheSetupAsksForTheCode has a new forge-scout that no proxy is entered in yet:
+// at home nobody needs the code, and whoever a proxy hands on does.
+func TestBehindAProxyTheSetupAsksForTheCode(t *testing.T) {
+	t.Parallel()
+	d := start(t, local(t.TempDir()))
+	for name, needs := range map[string]bool{"Accept": false, "X-Forwarded-For": true, "X-Forwarded-Proto": true, "Via": true} {
+		h := page.Clone()
+		h.Set(name, "192.168.1.5")
+		a := d.call(t, http.MethodGet, "https://"+d.https+"/api/auth/state", "", h)
+		if got := strings.Contains(a.body, `"setup_token_required":true`); got != needs {
+			t.Errorf("with %s the setup asks for its code: %v, want %v", name, got, needs)
+		}
 	}
 }
