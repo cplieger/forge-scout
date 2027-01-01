@@ -344,7 +344,7 @@ func TestAStartThatIsRefused(t *testing.T) {
 		"a relative socket":      {map[string]string{"ADMIN_SOCKET": "admin.sock"}, "ADMIN_SOCKET"},
 		"no folder":              {map[string]string{"DATA_DIR": "/nonexistent-forge-scout"}, "DATA_DIR"},
 		"a file for a folder":    {map[string]string{"DATA_DIR": file}, "DATA_DIR"},
-		"a relative key":         {map[string]string{"KEY_PATH": "key"}, "KEY_PATH"},
+		"a relative key":         {map[string]string{"KEY_PATH": "made-up-secret"}, "KEY_PATH"},
 		"three mistakes at once": {map[string]string{"DATA_DIR": "/nonexistent-forge-scout", "KEY_PATH": "key", "PLAIN_LISTEN_ADDR": "127.0.0.1:17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "DATA_DIR KEY_PATH PLAIN_LISTEN_ADDR"},
 		"two ports that are one": {map[string]string{"PLAIN_LISTEN_ADDR": "127.0.0.1:17466", "OPS_LISTEN_ADDR": "127.0.0.1:17466"}, "OPS_LISTEN_ADDR"},
 		"HTTPS port taken":       {map[string]string{"LISTEN_ADDR": taken.Addr().String()}, "LISTEN_ADDR"},
@@ -362,6 +362,9 @@ func TestAStartThatIsRefused(t *testing.T) {
 			}
 			line, ok := logs.find("app.server.start_failed")
 			text, _ := line["error"].(string)
+			if strings.Contains(fmt.Sprint(line), "made-up-secret") {
+				t.Errorf("the log says %v, want nothing of a value that is no path", line)
+			}
 			if n := strings.Count(text, ": begin it with /"); n > 1 {
 				t.Errorf("the log says %q, want nothing of what is not set", text)
 			}
@@ -393,7 +396,7 @@ func TestAMissingKeyIsWaitedFor(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := start(t, local(data))
-	if line, _ := d.logs.find("store.key.missing"); line["path"] != key || line["sealed"] != float64(1) {
+	if line, _ := d.logs.find("store.key.wrong"); line["code"] != "key_file_missing" || line["path"] != "keys/forge-scout.key" || line["sealed"] != float64(1) {
 		t.Errorf("the log says %v, want the path and one secret", line)
 	}
 	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "the key file is missing") {
@@ -456,8 +459,8 @@ func TestAKeyIsMadeOnlyWhereNothingNeedsTheOldOne(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := start(t, local(data))
-			line, missed := d.logs.find("store.key.missing")
-			if missed != (sealed > 0) || missed && line["sealed"] != float64(sealed) {
+			line, missed := d.logs.find("store.key.wrong")
+			if missed != (sealed > 0) || missed && (line["code"] != "key_file_missing" || line["sealed"] != float64(sealed)) {
 				t.Errorf("the log says %v, want the key missed for %d secrets", line, sealed)
 			}
 			if _, err := os.Stat(key); (err == nil) == missed {
@@ -548,7 +551,7 @@ func TestANewKeyIsMadeOnTheServer(t *testing.T) {
 	if code, _, said := admin(t, vars, "new-key"); code != 1 {
 		t.Errorf("new-key without a folder for it = %d %s", code, said)
 	}
-	if line, ok := p.logs.find("store.key.not_made"); !ok || line["path"] != filepath.Join(keys, "forge-scout.key") || line["error"] == nil {
+	if line, ok := p.logs.find("store.key.not_made"); !ok || line["path"] != "keys/forge-scout.key" || line["error"] == nil {
 		t.Errorf("the log says %v, want why no key was made", line)
 	}
 	if err := errors.Join(os.Remove(keys), os.Rename(keys+".away", keys)); err != nil {
@@ -633,6 +636,9 @@ func TestAKeyFileThatIsNotTheRightOne(t *testing.T) {
 				t.Fatal(err)
 			}
 			p.daemon = start(t, vars)
+			if line, _ := p.logs.find("store.key.wrong"); line["code"] != code {
+				t.Errorf("the log says %v, want %s", line, code)
+			}
 			healthy := p.call(t, http.MethodGet, "http://"+p.ops+"/healthz", "", nil)
 			if healthy.status != http.StatusServiceUnavailable || !strings.Contains(healthy.body, "the key file ") {
 				t.Errorf("/healthz = %d %s", healthy.status, healthy.body)

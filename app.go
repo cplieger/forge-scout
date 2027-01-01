@@ -241,7 +241,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	}
 	a.files = files
 	a.later(files.Close)
-	a.keys, a.key, err = openKeys(ctx, e.keyPath, files, p.logger)
+	a.keys, a.key, err = openKeys(ctx, e, files, p.logger)
 	if err != nil {
 		return nil, err
 	}
@@ -282,7 +282,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	a.keepBackups(ctx)
-	a.admin(e.socket, p.logger)
+	a.admin(e, p.logger)
 	a.runs("backups", a.nights)
 	a.runs("files", a.check)
 	a.runs("status", func(ctx context.Context) error { return a.watch.Follow(ctx, p.logger) })
@@ -370,21 +370,21 @@ func (a *app) missing(ctx context.Context) (checks []health.Check) {
 }
 
 // keyTroubles are the words for a key file that is not the right one, for /healthz and for the log.
-var keyTroubles = map[status.ConditionCode]struct{ reason, event, detail string }{
-	status.KeyFileMissing:  {"the key file is missing", "store.key.missing", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made by itself: if the file is lost for good, forge-scout admin new-key makes one."},
-	status.KeyFileForeign:  {"the key file is that of another installation", "store.key.foreign", "the key file is that of another installation, and no stored secret opens with it: put the right one in its place and start forge-scout again. If that one is lost for good, move this one away and start forge-scout, and it says what to do next."},
-	status.KeyFileOlder:    {"the key file is one from before", "store.key.older", "the key file is one from before, and what was stored since does not open with it: put the later one in its place and start forge-scout again. If that one is lost for good, forge-scout admin new-key goes on with this one."},
-	status.KeyFileUnusable: {"the key file cannot be used", "store.key.unusable", "the key file is there and cannot be used, for the reason named here: put a good copy in its place, for the user that forge-scout runs as, and start forge-scout again. If there is no good copy, move the file away and start forge-scout, and it says what to do next."},
+var keyTroubles = map[status.ConditionCode]struct{ reason, detail string }{
+	status.KeyFileMissing:  {"the key file is missing", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made by itself: if the file is lost for good, forge-scout admin new-key makes one."},
+	status.KeyFileForeign:  {"the key file is that of another installation", "the key file is that of another installation, and no stored secret opens with it: put the right one in its place and start forge-scout again. If that one is lost for good, move this one away and start forge-scout, and it says what to do next."},
+	status.KeyFileOlder:    {"the key file is one from before", "the key file is one from before, and what was stored since does not open with it: put the later one in its place and start forge-scout again. If that one is lost for good, forge-scout admin new-key goes on with this one."},
+	status.KeyFileUnusable: {"the key file cannot be used", "the key file is there and cannot be used, for the reason named here: put a good copy in its place, for the user that forge-scout runs as, and start forge-scout again. If there is no good copy, move the file away and start forge-scout, and it says what to do next."},
 }
 
 // openKeys opens the key file, and says what is wrong with it. Where none is, it makes one only
 // while nothing is sealed: a new key would cost every token and every authenticator app, and the
 // disk with the old one may only be late.
-func openKeys(ctx context.Context, path string, files *store.Files, logger *slog.Logger) (keys *sealed.KeyFile, wrong status.Key, err error) {
+func openKeys(ctx context.Context, e *env, files *store.Files, logger *slog.Logger) (keys *sealed.KeyFile, wrong status.Key, err error) {
 	wait, cancel := context.WithTimeout(ctx, keysWait)
 	defer cancel()
-	wrong.Path = path
-	keys, failed := sealed.OpenKeyFile(wait, path, sealed.WithLogger(logger))
+	wrong.Path = e.keyPath
+	keys, failed := sealed.OpenKeyFile(wait, e.keyPath, sealed.WithLogger(logger))
 	kept, unread := files.Set().CheckKey(ctx, keys.Sealer()) // which names a file that does not open beside it: it may hold some
 	switch is := keys.Sealer().KeyIDs().Current != ""; {
 	case failed != nil:
@@ -407,7 +407,7 @@ func openKeys(ctx context.Context, path string, files *store.Files, logger *slog
 		return keys, status.Key{}, nil
 	}
 	say := keyTroubles[wrong.Code]
-	logger.Error(say.event, "setting", envKeyPath.String(), "path", path, "sealed", kept.Sealed, "reason", wrong.Reason, "error", errors.Join(failed, unread),
+	logger.Error("store.key.wrong", "code", wrong.Code, "setting", envKeyPath.String(), "path", e.keyName(), "sealed", kept.Sealed, "reason", wrong.Reason, "error", errors.Join(failed, unread),
 		"detail", say.detail+" Until then no site is read, and nobody can sign in with an authenticator app.")
 	return keys, wrong, nil
 }

@@ -2,7 +2,7 @@
 # to alerts/promql.yaml: the same conditions under the same names, so load one of
 # the two. Ship the container's logs to Loki and keep the setting "Log level" at
 # info. The rules read two lines that forge-scout writes every ten minutes, as JSON or
-# as text: condition.state.stands for each thing that is wrong, and status.look.
+# as text: condition.state.stands for each thing that is wrong, and status.look.ended.
 # Thresholds and severity labels are starting points. Change service_name to the
 # label your log collector sets. docs/monitoring.md explains each code and rule.
 groups:
@@ -10,7 +10,7 @@ groups:
     rules:
       - alert: ForgeScoutDown
         expr: |
-          absent_over_time({service_name="forge-scout"} |~ `msg(":"|=)status[.]look` [25m])
+          absent_over_time({service_name="forge-scout"} |~ `msg(":"|=)status[.]look[.]ended` [25m])
         for: 0m
         labels:
           severity: critical

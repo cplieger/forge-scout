@@ -124,3 +124,59 @@ Two conditions have no alert. `connection_allowance_used` ends by itself within 
 | Docker or Unraid only | An uptime prober on `/healthz`, or something that watches Docker health | The same |
 
 **Probing from outside.** Check `GET http://<host>:29241/healthz` and pass on status 200 only. Do not match the body. Use a 5-second timeout, check every 60 seconds and alert after 3 failures. Address forge-scout by its IP address or by a name entered for monitoring, or it refuses the request with a 403. A Kubernetes liveness probe that must ignore readiness uses a `tcpSocket` probe on the port.
+
+## Log lines
+
+The message of a line is a name that never changes, so you can search for it and build an alert on it. What changes stands in fields, and the field `detail` says what to do where the name does not. No line holds a token or a password.
+
+| Line | Level | What it says |
+| --- | --- | --- |
+| `app.server.started` | INFO | The ports are open, with the version. Whether forge-scout is healthy, `/healthz` says |
+| `app.server.start_failed` | ERROR | forge-scout could not start, and why |
+| `app.server.stopped` | ERROR | A part of forge-scout failed, so it ended |
+| `app.restart.wanted` | INFO | forge-scout ends itself with exit code 1, so that a backup can take the place of the data. The container's restart policy starts it again |
+| `app.command.refused` | WARN | A command on the server has an argument that it does not take |
+| `app.admin.unavailable` | ERROR | The commands for the day nobody can sign in do not work, because their socket cannot be made |
+| `app.log_format.unknown` | WARN | `LOG_FORMAT` is neither `json` nor `text`, so the log is JSON |
+| `app.names.unchanged` | ERROR | No certificate could be made for a new name. forge-scout tries again each minute |
+| `app.lines.open` | WARN | Open pages did not let go of their connection in time when forge-scout stopped |
+| `condition.state.began`, `condition.state.changed` | ERROR for a problem, WARN for a warning | A [condition](#conditions) is there, or something about it is new |
+| `condition.state.stands`, `condition.state.ended` | INFO | It is still there, every ten minutes, or it is over. `stood_seconds` says for how long |
+| `status.look.ended` | INFO | How many problems and warnings stand, every ten minutes. It is missing while forge-scout cannot tell |
+| `store.data.missing` | ERROR | The data is gone, and a backup or the key file is still there |
+| `store.file.open_failed` | ERROR | A file of the store does not open |
+| `store.file.unread` | ERROR | A file of the store cannot be read while forge-scout runs |
+| `store.key.wrong` | ERROR | The key file is missing, is not the right one or cannot be used. `code` is the [condition](#conditions) |
+| `store.key.not_made` | ERROR | `admin new-key` could not make a key file, and why |
+| `store.limit.unset` | ERROR | The limit for the size of the store could not be set |
+| `store.restore.failed` | ERROR | A backup could not take the place of the data, and why |
+| `settings.values.unread` | ERROR | The settings cannot be read, so those from before go on |
+| `settings.history.unreadable` | WARN | The length of the history cannot be read, so no day of it is deleted |
+| `backups.change.asked` | INFO | Somebody asked for something about the backups, such as a new one or the way back to one |
+| `backups.settings.unread` | WARN | The number of backups that stay cannot be read, so none is removed |
+| `poll.connection.failed` | WARN | A connection could not be read, and why. With `stopped=true` forge-scout does not try again by itself |
+| `poll.connection.recovered` | INFO | The connection can be read again |
+| `poll.lists.cut` | WARN | Some lists of a site did not come whole |
+| `poll.lists.whole` | INFO | They come whole again |
+| `poll.owners.empty` | WARN | The site shows the account no repository of an owner you named |
+| `poll.round.ended` | DEBUG | One reading of a connection, with what it found |
+| `poll.round.unsaved` | WARN | The store did not keep when a connection was read |
+| `poll.refusal.unsaved` | WARN | The store did not keep that a site refuses a token, or that it takes it again |
+| `poll.connections.unread` | WARN | The connections cannot be read from the store. forge-scout tries again |
+| `poll.usage.unread` | WARN | What was used of each site's allowance before the start is not known |
+| `poll.judge.failed` | WARN | What waits for you could not be worked out after the settings changed |
+| `connection.judge.failed` | WARN | The same after a connection was added, changed or removed |
+| `connection.person.changed` | INFO | A connection belongs to somebody else now, or to everybody |
+| `connection.person.gone` | INFO | Somebody is not here any more, so their connections belong to nobody |
+| `view.count.failed` | WARN | The counts for the statistics could not be kept after a reading |
+| `act.batch.started`, `act.batch.ended` | INFO | Several actions at once, with how many there are, and how many were done, refused or not sent |
+| `act.batch.unchecked` | WARN | Nobody could tell whether the person may still act, so the rest was not sent |
+| `act.batch.unwritten` | ERROR | The store did not keep how they went. What was not sent yet is not sent any more. `act.batch.ended` says what was |
+| `act.action.crashed` | ERROR | An action ended in a fault of forge-scout |
+| `act.log.unwritten` | ERROR, WARN at the start | The store did not keep how an action ended |
+| `act.target.unread` | WARN | After an action, whatever came of it, its pull request, issue or run could not be read again |
+| `act.offers.unread` | WARN | An action was done, and what can follow it is not known |
+| `act.follow.failed` | WARN | How an action went on could not be read from the store or written to it, or the site could not be read after its end. `error` says which. forge-scout tries again |
+| `act.follow.unanswered` | DEBUG | How an action went on could not be read at the site. forge-scout looks again |
+
+Other lines come from the libraries forge-scout is built on, and begin with the name of the library, such as `forgeapi.request.ended`, `access.admin.refused` or `httpserver.ports.opened`.

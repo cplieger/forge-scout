@@ -122,7 +122,7 @@ func (s *Service) do(ctx context.Context, what string, find func(ctx context.Con
 	s.presses.Go(func() {
 		defer func() { // as the API does it for what runs in its handler
 			if v := recover(); v != nil {
-				s.Logger.LogAttrs(ctx, slog.LevelError, "act.crashed", slogx.PanicAttrs(v)...)
+				s.Logger.LogAttrs(ctx, slog.LevelError, "act.action.crashed", slogx.PanicAttrs(v)...)
 				ended <- end{err: errors.New("act: a press crashed")}
 			}
 		}()
@@ -249,7 +249,7 @@ func (s *Service) send(ctx context.Context, j *job) (keep.Action, error) {
 	}
 	// It has been done, so a reading that fails is no failure of it.
 	if err := s.reread(ctx, by, reader, &j.Target); err != nil {
-		s.Logger.Warn("act.unread", "action", j.Number, "error", err)
+		s.Logger.Warn("act.target.unread", "action", j.Number, "error", err)
 	}
 	if failed != nil {
 		return j.Action, failed

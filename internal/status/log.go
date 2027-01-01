@@ -29,7 +29,7 @@ func (w *Watch) Follow(ctx context.Context, logger *slog.Logger) error {
 		if all, _, err := w.Now(ctx); err == nil {
 			said.Record(all)
 			if n%saidEvery == 0 {
-				logger.InfoContext(ctx, "status.look", "problems", count(all, health.LevelProblem), "warnings", count(all, health.LevelWarning))
+				logger.InfoContext(ctx, "status.look.ended", "problems", count(all, health.LevelProblem), "warnings", count(all, health.LevelWarning))
 			}
 			same := slices.EqualFunc(all, before, func(a, b health.Condition) bool { return a.Code == b.Code && a.ID == b.ID })
 			if changed := w.changed.Load(); !same && changed != nil {

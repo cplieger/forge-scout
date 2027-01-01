@@ -58,7 +58,7 @@ func readEnv(lookup func(string) (string, bool)) (*env, error) {
 		path string
 	}{{envDataDir, e.dataDir}, {envKeyPath, src.String(envKeyPath)}, {envSocket, src.String(envSocket)}} {
 		if p.path != "" && !filepath.IsAbs(p.path) {
-			wrong = append(wrong, fmt.Errorf("%s %q is not an absolute path: begin it with /", p.key, shown(p.path)))
+			wrong = append(wrong, fmt.Errorf("%s is no absolute path: begin it with /. It has %d characters, and is not shown because it may be something else", p.key, len([]rune(p.path))))
 		}
 	}
 	if filepath.IsAbs(e.dataDir) {
@@ -80,6 +80,15 @@ func folder(dir string) error {
 		err = cause
 	}
 	return fmt.Errorf("%s %q: %w: mount a folder there that belongs to the user forge-scout runs as", envDataDir, shown(dir), err)
+}
+
+// keyName is the key file as a log line names it: below the data folder by its path there, and
+// elsewhere as a person has entered it.
+func (e *env) keyName() string {
+	if below, err := filepath.Rel(e.dataDir, e.keyPath); err == nil && filepath.IsLocal(below) {
+		return below
+	}
+	return e.keyPath
 }
 
 // together are all of errs in one line, nil where none is an error.

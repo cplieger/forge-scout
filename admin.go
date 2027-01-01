@@ -16,8 +16,8 @@ import (
 // admin serves the commands for the day nobody can sign in, to processes of
 // forge-scout's own user alone. Where the socket cannot be, the app runs without
 // them.
-func (a *app) admin(path string, logger *slog.Logger) {
-	ln, err := ownersock.Listen(ownersock.Config{Path: path, Logger: logger})
+func (a *app) admin(e *env, logger *slog.Logger) {
+	ln, err := ownersock.Listen(ownersock.Config{Path: e.socket, Logger: logger})
 	if err != nil {
 		logger.Error("app.admin.unavailable", "error", err, "detail", "forge-scout admin does not work: "+envSocket.String()+" has to be in a folder that forge-scout can write, and nobody else")
 		return
@@ -30,7 +30,7 @@ func (a *app) admin(path string, logger *slog.Logger) {
 		},
 		NewKey: func(ctx context.Context) (lost int, err error) {
 			if lost, err = a.newKey(ctx); err != nil && !errors.Is(err, accessadmin.ErrKeyThere) {
-				logger.Error("store.key.not_made", "setting", envKeyPath.String(), "path", a.key.Path, "error", err, "detail", "the command made no new key that counts: put right what the error names, then run it again. The folder of the key has to belong to the user forge-scout runs as")
+				logger.Error("store.key.not_made", "setting", envKeyPath.String(), "path", e.keyName(), "error", err, "detail", "the command made no new key that counts: put right what the error names, then run it again. The folder of the key has to belong to the user forge-scout runs as")
 			}
 			return lost, err
 		},

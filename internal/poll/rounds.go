@@ -696,7 +696,7 @@ func (d *reader) settle(told *Told, all bool, why string, wait time.Duration, er
 	d.mu.Unlock()
 	d.r.changed(keep.ChangedConnections)
 	d.say(&before, &after, told, err)
-	d.r.c.Logger.Debug("poll.round", "connection", d.at.Key, "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", told.missed(""), "took", took.Round(time.Millisecond))
+	d.r.c.Logger.Debug("poll.round.ended", "connection", d.at.Key, "wrote", told.Wrote, "left", told.Left, "runs", told.Runs, "findings", told.Findings, "cut", told.missed(""), "took", took.Round(time.Millisecond))
 }
 
 // say writes into the log what is new about how the reading stands.

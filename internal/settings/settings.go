@@ -386,7 +386,7 @@ func (s *Settings) Open(ctx context.Context, db *sqlitestore.DB, logger *slog.Lo
 			return
 		}
 		if err := s.read(ctx); err != nil {
-			s.logger.Error("settings.unread", "error", err)
+			s.logger.Error("settings.values.unread", "error", err)
 		}
 	})
 	return nil

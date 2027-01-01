@@ -40,7 +40,7 @@ func Calls(c *Config) (*backupapi.Calls, error) {
 		Backups: c.Files.Backups, Open: c.Files.Set, Store: c.Files.Config, Dir: c.Files.Dir, Place: store.Place,
 		Section: c.Section, SettingsFile: store.Own, Who: c.Who, Restart: c.Restart, RestartNote: c.Note, Changes: wire.ListBackups,
 		Before: func(ctx context.Context, a backupapi.Act) error { //nolint:gocritic // hugeParam: the library's own form
-			c.Logger.Info("backups.asked", "what", a.Does, "by", c.Who(ctx), "backup", a.Run, "state", a.State, "folder", a.Folder)
+			c.Logger.Info("backups.change.asked", "what", a.Does, "by", c.Who(ctx), "backup", a.Run, "state", a.State, "folder", a.Folder)
 			return c.Write(ctx, "backup_"+string(a.Does), cmp.Or(string(a.Run), string(a.State), string(a.Folder)))
 		},
 		Read: wire.Right(access.RightView), Make: wire.Right(access.RightSettings), Settings: wire.Right(access.RightSettings), Restore: wire.Replacing(access.RightUsers), Setup: accesswire.SetupAccess(), Zone: c.Zone,

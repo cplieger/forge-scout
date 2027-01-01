@@ -69,15 +69,15 @@ func TestWhatIsWrongIsWritten(t *testing.T) {
 		if err := json.Unmarshal([]byte(l), &v); err != nil {
 			t.Fatal(err)
 		}
-		if got[i] = fmt.Sprint(v.Level, " ", v.Msg, " ", v.Problems, v.Warnings); v.Msg != "status.look" {
+		if got[i] = fmt.Sprint(v.Level, " ", v.Msg, " ", v.Problems, v.Warnings); v.Msg != "status.look.ended" {
 			got[i] = fmt.Sprintf("%s %s %s %s %d %ds", v.Level, strings.TrimPrefix(v.Msg, "condition.state."), v.Code, v.ID, v.Standing, v.Stood)
 		}
 	}
 	want := []string{
-		"ERROR began store_unavailable accounts 1 0s", "INFO status.look 1 0",
-		"INFO stands store_unavailable accounts 1 600s", "INFO status.look 1 0",
+		"ERROR began store_unavailable accounts 1 0s", "INFO status.look.ended 1 0",
+		"INFO stands store_unavailable accounts 1 600s", "INFO status.look.ended 1 0",
 		"WARN began connection_partial home 1 0s", "INFO ended store_unavailable accounts 0 780s",
-		"INFO ended connection_partial home 0 240s", "INFO status.look 0 0",
+		"INFO ended connection_partial home 0 240s", "INFO status.look.ended 0 0",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("the log says\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))

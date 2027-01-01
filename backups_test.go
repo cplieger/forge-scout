@@ -98,7 +98,7 @@ func (p *person) restored(t *testing.T, vars map[string]string, run string, agre
 	if _, ok := p.logs.find("app.restart.wanted"); !ok {
 		t.Error("the log does not say why it ended")
 	}
-	if line, ok := p.logs.find("backups.asked"); !ok || line["what"] != "restore" || line["by"] == "" || line["backup"] != run {
+	if line, ok := p.logs.find("backups.change.asked"); !ok || line["what"] != "restore" || line["by"] == "" || line["backup"] != run {
 		t.Errorf("the log says of who asked %v", line)
 	}
 	return start(t, vars)
