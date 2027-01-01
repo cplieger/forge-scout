@@ -408,7 +408,7 @@ func TestAStartThatIsRefused(t *testing.T) {
 			if code := run(t.Context(), p); code != 1 {
 				t.Errorf("run = %d, want 1", code)
 			}
-			line, ok := logs.find("app.server.start_failed")
+			line, ok := logs.find("app.start.failed")
 			text, _ := line["error"].(string)
 			if strings.Contains(fmt.Sprint(line), "made-up-secret") {
 				t.Errorf("the log says %v, want nothing of a value that is no path", line)

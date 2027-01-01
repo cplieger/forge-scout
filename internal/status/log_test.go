@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/poll"
 	"github.com/cplieger/forge-scout/internal/status"
 	"github.com/cplieger/go/apptest/alertrules"
+	"github.com/cplieger/go/core/lifecycle"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/healthtest"
@@ -142,7 +143,7 @@ func TestTheLogRulesReadWhatIsWritten(t *testing.T) {
 		var log bytes.Buffer
 		h, _ := slogx.NewHandler(slogx.Options{Output: &log, Format: form})
 		slog.New(h).Error("app.names.unchanged", "error", "bad")
-		slog.New(h).Info("app.server.started", "version", "4.0.0")
+		lifecycle.Begin(slog.New(h), "forge-scout", "4.0.0")
 		written = append(written, strings.Split(strings.TrimSpace(log.String()), "\n")...)
 		for _, rule := range alertrules.Load(t, "../../alerts/logql.yaml") {
 			if !slices.ContainsFunc(written, func(line string) bool { return alertrules.Matches(t, "../../alerts/logql.yaml", rule.Alert, line) }) {

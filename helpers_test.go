@@ -85,7 +85,7 @@ func start(t *testing.T, vars map[string]string) *daemon {
 	go func() { d.code <- run(ctx, p) }()
 	t.Cleanup(func() { d.stop(t) })
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
-		if line, ok := logs.find("app.server.started"); ok {
+		if line, ok := logs.find("httpserver.ports.opened"); ok {
 			d.https, _ = line["https"].(string)
 			d.plain, _ = line["plain"].(string)
 			d.ops, _ = line["ops"].(string)

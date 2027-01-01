@@ -66,12 +66,10 @@ func serve(ctx context.Context, p *proc) int {
 	lifecycle.Begin(p.logger, program, version)
 	a, err := open(ctx, p)
 	if err != nil {
-		p.logger.Error("app.server.start_failed", "error", err, "detail", storecmd.Explain(store.OnServer, err))
+		p.logger.Error("app.start.failed", "error", err, "detail", storecmd.Explain(store.OnServer, err))
 		return 1
 	}
 	a.status.Set(true)
-	at := a.ports.Addrs()
-	p.logger.Info("app.server.started", "version", version, "https", at.HTTPS, "plain", at.Plain, "ops", at.Ops)
 	accessadmin.LogSetup(ctx, p.logger, a.people, "docker exec "+program+" /"+program, a.address(ctx))
 	err = a.run(ctx)
 	if errors.Is(err, errAgain) {
@@ -79,7 +77,7 @@ func serve(ctx context.Context, p *proc) int {
 		return 1 // so that a policy such as on-failure starts it again too
 	}
 	if err != nil {
-		p.logger.Error("app.server.stopped", "stage", lifecycle.Stage(err), "error", err)
+		p.logger.Error("app.run.failed", "stage", lifecycle.Stage(err), "error", err)
 		return 1
 	}
 	return 0

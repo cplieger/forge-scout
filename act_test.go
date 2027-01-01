@@ -423,7 +423,7 @@ func TestAStopLetsAnActionEnd(t *testing.T) {
 			if code := p.stop(t); code != tc.code || time.Since(from) > 9*time.Second {
 				t.Errorf("the stop took %s and ended with %d, want %d within the time that Docker gives", time.Since(from), code, tc.code)
 			}
-			if line, _ := p.logs.find("app.server.stopped"); (line != nil) != (tc.code != 0) || line != nil && !strings.Contains(fmt.Sprint(line["error"]), "actions") {
+			if line, _ := p.logs.find("app.run.failed"); (line != nil) != (tc.code != 0) || line != nil && !strings.Contains(fmt.Sprint(line["error"]), "actions") {
 				t.Errorf("the last line = %v", line)
 			}
 			if tc.code != 0 {

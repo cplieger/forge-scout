@@ -110,7 +110,7 @@ groups:
             and what to do, and docs/monitoring.md lists every line.
 
       - alert: ForgeScoutRestarting
-        expr: sum(count_over_time({service_name="forge-scout"} |~ `msg(":"|=)app[.]server[.](started|start_failed)` [1h])) > 3
+        expr: sum(count_over_time({service_name="forge-scout"} |~ `msg(":"|=)lifecycle[.]app[.]started` [1h])) > 3
         for: 0m
         labels:
           severity: warning

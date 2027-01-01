@@ -128,10 +128,10 @@ func Open(ctx context.Context, c *Config) (*Files, error) {
 		f.New = true
 		set, err = sqlitestore.Create(ctx, f.Config)
 	}
-	if errors.Is(err, sqlitestore.ErrLost) {
+	if errors.Is(err, sqlitestore.ErrLost) || errors.Is(err, sqlitestore.ErrSilent) {
 		left, failed := sqlitestore.Left(ctx, f.Config)
 		c.Logger.Error("store.data.missing", "found", left, "error", failed,
-			"detail", "the data is gone, and a backup or the key file is still there. Look first whether the right disk is mounted. If it is, stop forge-scout and bring a backup back with store restore, before anybody creates an account")
+			"detail", "there is no data, and a backup or the key file is still there, or a folder for backups does not answer. Look first whether the right disk is mounted. If it is, stop forge-scout and bring a backup back with store restore, before anybody creates an account")
 		set, err = sqlitestore.CreateAnew(ctx, f.Config)
 	}
 	if err != nil {

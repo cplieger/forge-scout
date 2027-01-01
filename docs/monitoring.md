@@ -144,9 +144,8 @@ The message of a line is a name that never changes, so you can search for it and
 
 | Line | Level | What it says |
 | --- | --- | --- |
-| `app.server.started` | INFO | The ports are open, with the version. Whether forge-scout is healthy, `/healthz` says |
-| `app.server.start_failed` | ERROR | forge-scout could not start, and why |
-| `app.server.stopped` | ERROR | A part of forge-scout failed, so it ended |
+| `app.start.failed` | ERROR | forge-scout could not start, and why |
+| `app.run.failed` | ERROR | A part of forge-scout failed, so it ended |
 | `app.restart.wanted` | INFO | forge-scout ends itself with exit code 1, so that a backup can take the place of the data. The container's restart policy starts it again |
 | `app.command.refused` | WARN | A command on the server has an argument that it does not take |
 | `app.admin.unavailable` | ERROR | The commands for the day nobody can sign in do not work, because their socket cannot be made |
@@ -156,7 +155,7 @@ The message of a line is a name that never changes, so you can search for it and
 | `condition.state.began`, `condition.state.changed` | ERROR for a problem, WARN for a warning | A [condition](#conditions) is there, or something about it is new |
 | `condition.state.stands`, `condition.state.ended` | INFO | It is still there, every ten minutes, or it is over. `stood_seconds` says for how long |
 | `status.look.ended` | INFO | How many problems and warnings stand, every ten minutes. It is missing while forge-scout cannot tell |
-| `store.data.missing` | ERROR | The data is gone, and a backup or the key file is still there |
+| `store.data.missing` | ERROR | There is no data, and a backup or the key file in `found` is still there, or a folder for backups does not answer |
 | `store.file.open_failed` | ERROR | A file of the store does not open |
 | `store.file.unread` | ERROR | A file of the store cannot be read while forge-scout runs |
 | `store.key.wrong` | ERROR | The key file is missing, is not the right one or cannot be used. `code` is the [condition](#conditions) |
@@ -193,4 +192,4 @@ The message of a line is a name that never changes, so you can search for it and
 | `act.follow.failed` | WARN | How an action went on could not be read from the store or written to it, or the site could not be read after its end. `error` says which. forge-scout tries again |
 | `act.follow.unanswered` | DEBUG | How an action went on could not be read at the site. forge-scout looks again |
 
-Other lines come from the libraries forge-scout is built on, and begin with the name of the library, such as `forgeapi.request.ended`, `access.admin.refused` or `httpserver.ports.opened`.
+Other lines come from the libraries forge-scout is built on, and begin with the name of the library, such as `forgeapi.request.ended` or `access.admin.refused`. Two of them tell of a start: `lifecycle.app.started` is the first line of each one, with the version, and `httpserver.ports.opened` has the addresses, once forge-scout answers there.
