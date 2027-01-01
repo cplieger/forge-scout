@@ -127,6 +127,8 @@ Titles, texts, names and branches come from whoever could write them at your sit
 
 Every refusal is JSON with a `code`, a `message` and a `remediation`, which says what to do. Go by the code, since the sentences can change. A code with a wait has `retry_after_ms`.
 
+A write can have run although its answer is an error, such as `outcome_unknown`. Only a code that the reference marks with "No effect" says that this request did nothing. After any other, look at `GET /api/actions` or at the thing itself before you send the write again.
+
 ## Hear of changes
 
 `GET /api/lists/live?kind=pulls&kind=needs` is a stream that says which list has changed, so you read it again only then. `GET /api/lists/now` answers the same once. The reference names the lists that each call depends on.
