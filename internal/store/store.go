@@ -60,6 +60,11 @@ func (c *Config) files() sqlitestore.Config {
 // goes: where a file is damaged, they may never say it.
 var everything = backup.Keep{Nightly: math.MaxInt32, ByHand: math.MaxInt32, ByKey: math.MaxInt32}
 
+// OnServer is what a person types before "store" on the server, for the log of a day on which a
+// file does not open: the image has no shell, and a backup comes back only while forge-scout is
+// stopped.
+const OnServer = "docker compose run --rm forge-scout"
+
 // Backups is how the backups are made, also for the command on the server.
 func (c *Config) Backups() backup.Config {
 	return backup.Config{

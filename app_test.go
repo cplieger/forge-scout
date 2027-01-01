@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"maps"
 	"net"
@@ -157,7 +158,7 @@ func TestADamagedFileIsNamed(t *testing.T) {
 				t.Fatal(err)
 			}
 			d := start(t, local(data))
-			if line, ok := d.logs.find("store.file.open_failed"); !ok || line["file"] != file {
+			if line, ok := d.logs.find("store.file.open_failed"); !ok || line["file"] != file || !strings.Contains(fmt.Sprint(line["detail"]), "docker compose run --rm forge-scout store ") {
 				t.Errorf("the log says %v, want the file %s", line, file)
 			}
 			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, file+".db does not open") {

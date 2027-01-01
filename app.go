@@ -67,7 +67,7 @@ func serve(ctx context.Context, p *proc) int {
 	lifecycle.Begin(p.logger, program, version)
 	a, err := open(ctx, p)
 	if err != nil {
-		p.logger.Error("app.server.start_failed", "error", err, "detail", storecmd.Explain(program, err))
+		p.logger.Error("app.server.start_failed", "error", err, "detail", storecmd.Explain(store.OnServer, err))
 		return 1
 	}
 	a.status.Set(true)
@@ -361,7 +361,7 @@ func (a *app) note(ctx context.Context, asks, about string) error { return a.wri
 // missing are the reasons of the store for which forge-scout is not healthy.
 func (a *app) missing(ctx context.Context) (checks []health.Check) {
 	for _, b := range a.files.Broken() {
-		a.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err, "detail", storecmd.Explain(program, b.Err))
+		a.logger.Error("store.file.open_failed", "file", b.File, "error", b.Err, "detail", storecmd.Explain(store.OnServer, b.Err))
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
 	}
 	checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.lost(ctx) }), Reason: "the data is gone, and a backup or the key file is still there: mount the right disk, or bring the backup back"})
