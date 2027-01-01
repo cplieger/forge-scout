@@ -43,7 +43,9 @@ func hub(t *testing.T, login string, id int64) (*githubtest.Fake, string) {
 type person struct {
 	*daemon
 	header http.Header
-	secret []byte // of their authenticator app
+	// secret is that of their authenticator app, and recovery the code for when it is lost.
+	secret   []byte
+	recovery string
 }
 
 func signedIn(t *testing.T, vars map[string]string) *person {
@@ -96,6 +98,8 @@ func (p *person) enrol(t *testing.T, ticket string) *answer {
 	if a.status/100 != 2 {
 		t.Fatalf("the first code = %d %s", a.status, a.body)
 	}
+	_, after, _ := strings.Cut(a.body, `"recovery_code":"`)
+	p.recovery, _, _ = strings.Cut(after, `"`)
 	return a
 }
 

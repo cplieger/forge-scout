@@ -282,7 +282,7 @@ func TestAFaultIsToldOnce(t *testing.T) {
 		{"a", "check", nil, false, 2},
 		{"a", "read", bad, true, 3},
 	} {
-		if got := f.told(logger, step.file, step.look, step.err); got != step.want || strings.Count(log.String(), "\n") != step.lines {
+		if got := f.told(logger, step.file, step.look, step.err); got != step.want || f.at(step.file) != step.want || strings.Count(log.String(), "\n") != step.lines {
 			t.Errorf("step %d = %v with the log %q, want %v and %d lines", i, got, log.String(), step.want, step.lines)
 		}
 	}
@@ -311,9 +311,12 @@ func TestAFileThatCannotBeReadIsNamed(t *testing.T) {
 		if err != nil || len(all) != 1 || all[0].Code != "store_unavailable" || all[0].ID != name || len(things["store_file"]) != 2 {
 			t.Errorf("without %s what is wrong = %+v, %v, %v", name, all, things, err)
 		}
+		if keeps := a.keepAll(); keeps != (name == store.Accounts) {
+			t.Errorf("without %s every backup stays: %v, want that while nobody can sign in", name, keeps)
+		}
 		undo()
-		if all, _, err := a.watch.All(t.Context()); err != nil || len(all) != 0 {
-			t.Errorf("afterwards %+v, %v", all, err)
+		if all, _, err := a.watch.All(t.Context()); err != nil || len(all) != 0 || a.keepAll() {
+			t.Errorf("afterwards %+v, %v, and every backup stays: %v", all, err, a.keepAll())
 		}
 	}
 	stop()
@@ -534,10 +537,23 @@ func TestANewKeyIsMadeOnTheServer(t *testing.T) {
 		t.Errorf("new-key beside a key file = %d %s, want it refused", code, said)
 	}
 	p.stop(t)
-	if err := os.Remove(filepath.Join(data, "keys", "forge-scout.key")); err != nil {
+	recovery, keys := p.recovery, filepath.Join(data, "keys")
+	if err := os.Remove(filepath.Join(keys, "forge-scout.key")); err != nil {
 		t.Fatal(err)
 	}
 	p = &person{daemon: start(t, vars), header: page.Clone()}
+	if err := errors.Join(os.Rename(keys, keys+".away"), os.WriteFile(keys, nil, 0o600)); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, said := admin(t, vars, "new-key"); code != 1 {
+		t.Errorf("new-key without a folder for it = %d %s", code, said)
+	}
+	if line, ok := p.logs.find("store.key.not_made"); !ok || line["path"] != filepath.Join(keys, "forge-scout.key") || line["error"] == nil {
+		t.Errorf("the log says %v, want why no key was made", line)
+	}
+	if err := errors.Join(os.Remove(keys), os.Rename(keys+".away", keys)); err != nil {
+		t.Fatal(err)
+	}
 	if code, out, said := admin(t, vars, "new-key"); code != 0 || !strings.Contains(out+said, "2") {
 		t.Fatalf("new-key = %d %s %s, want two values lost", code, out, said)
 	}
@@ -546,14 +562,19 @@ func TestANewKeyIsMadeOnTheServer(t *testing.T) {
 	if a := p.call(t, http.MethodGet, "http://"+p.ops+"/healthz", "", nil); a.status != http.StatusOK {
 		t.Errorf("/healthz with the new key = %d %s", a.status, a.body)
 	}
+	var next struct{ Pending struct{ Ticket, Next string } }
+	p.do(t, http.MethodPost, "/auth/login/password", m{"username": "kim@example.org", "password": "a long enough passphrase"}, &next)
+	if a := p.do(t, http.MethodPost, "/auth/login/recovery-code", m{"ticket": next.Pending.Ticket, "code": recovery}, &next); next.Pending.Next != "enrol" {
+		t.Fatalf("the recovery code = %d %s", a.status, a.body)
+	}
+	p.enrol(t, next.Pending.Ticket)
 	if code, _, said := admin(t, vars, "reset-second-factor", "kim@example.org"); code != 1 || !strings.Contains(said, "temporary-password") {
 		t.Errorf("reset-second-factor for the only owner = %d %s, want the command named that helps", code, said)
 	}
-	code, once, said := admin(t, vars, "temporary-password", "kim@example.org", "--reset-second-factor")
+	code, once, said := admin(t, vars, "temporary-password", "kim@example.org", "--reset-second-factor", "--keep-keys")
 	if code != 0 {
 		t.Fatalf("temporary-password = %d %s", code, said)
 	}
-	var next struct{ Pending struct{ Ticket, Next string } }
 	p.do(t, http.MethodPost, "/auth/login/password", m{"username": "kim@example.org", "password": once}, &next)
 	const another = "another passphrase, long enough"
 	if a := p.do(t, http.MethodPost, "/auth/login/set-password", m{"ticket": next.Pending.Ticket, "password": another}, &next); next.Pending.Next != "enrol" {

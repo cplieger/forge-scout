@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"strings"
@@ -27,7 +28,12 @@ func (a *app) admin(path string, logger *slog.Logger) {
 		SetAddress: func(ctx context.Context, to string) (account.RulesImpact, error) {
 			return a.signIn.SetAddress(ctx, a.people, to)
 		},
-		NewKey: a.newKey,
+		NewKey: func(ctx context.Context) (lost int, err error) {
+			if lost, err = a.newKey(ctx); err != nil && !errors.Is(err, accessadmin.ErrKeyThere) {
+				logger.Error("store.key.not_made", "setting", envKeyPath.String(), "path", a.key.Path, "error", err, "detail", "the command made no new key that counts: put right what the error names, then run it again. The folder of the key has to belong to the user forge-scout runs as")
+			}
+			return lost, err
+		},
 	}))
 	srv := httpserver.New(httpserver.Chain(mux, httpserver.Recoverer()))
 	srv.ConnContext = ownersock.ConnContext

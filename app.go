@@ -234,8 +234,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		KeyID: func() string {
 			return sealer.KeyIDs().Current
 		},
-		// Whoever could take a wrong number back has to be able to sign in.
-		KeepAll: func() bool { return a.people == nil || a.key.Code != "" },
+		KeepAll: a.keepAll,
 	})
 	if err != nil {
 		return nil, err
@@ -372,10 +371,10 @@ func (a *app) missing(ctx context.Context) (checks []health.Check) {
 
 // keyTroubles are the words for a key file that is not the right one, for /healthz and for the log.
 var keyTroubles = map[status.ConditionCode]struct{ reason, event, detail string }{
-	status.KeyFileMissing:  {"the key file is missing", "store.key.missing", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made."},
-	status.KeyFileForeign:  {"the key file is that of another installation", "store.key.foreign", "the key file is that of another installation, and no stored secret opens with it: put the right one in its place and start forge-scout again."},
+	status.KeyFileMissing:  {"the key file is missing", "store.key.missing", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made by itself: if the file is lost for good, forge-scout admin new-key makes one."},
+	status.KeyFileForeign:  {"the key file is that of another installation", "store.key.foreign", "the key file is that of another installation, and no stored secret opens with it: put the right one in its place and start forge-scout again. If that one is lost for good, move this one away and start forge-scout, and it says what to do next."},
 	status.KeyFileOlder:    {"the key file is one from before", "store.key.older", "the key file is one from before, and what was stored since does not open with it: put the later one in its place and start forge-scout again. If that one is lost for good, forge-scout admin new-key goes on with this one."},
-	status.KeyFileUnusable: {"the key file cannot be used", "store.key.unusable", "the key file is there and cannot be used, for the reason named here: put a good copy in its place, for the user that forge-scout runs as, and start forge-scout again."},
+	status.KeyFileUnusable: {"the key file cannot be used", "store.key.unusable", "the key file is there and cannot be used, for the reason named here: put a good copy in its place, for the user that forge-scout runs as, and start forge-scout again. If there is no good copy, move the file away and start forge-scout, and it says what to do next."},
 }
 
 // openKeys opens the key file, and says what is wrong with it. Where none is, it makes one only
@@ -735,12 +734,29 @@ func (f *faults) told(logger *slog.Logger, file, look string, err error) bool {
 		f.of = map[[2]string]bool{}
 	}
 	f.of[at] = err != nil
+	return f.has(file)
+}
+
+// at reports whether any look found file at fault.
+func (f *faults) at(file string) bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.has(file)
+}
+
+func (f *faults) has(file string) bool {
 	for k, bad := range f.of {
 		if bad && k[0] == file {
 			return true
 		}
 	}
 	return false
+}
+
+// keepAll reports that no backup may be removed: whoever could take a wrong number back has to
+// be able to sign in.
+func (a *app) keepAll() bool {
+	return a.people == nil || a.key.Code != "" || a.faults.at(store.Accounts)
 }
 
 // keepBackups has as many backups stay from now on as a person has chosen, or all of
