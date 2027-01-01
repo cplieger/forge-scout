@@ -591,6 +591,6 @@ tests:
             exp_annotations:
               summary: "forge-scout starts again and again"
               description: >
-                It started more than three times within an hour. What it logged
-                just before it ended says why, such as a disk that fails or a
-                setting of the container that is wrong.
+                It started again more than three times within an hour. What it
+                logged just before it ended says why, such as a disk that fails
+                or a setting of the container that is wrong.

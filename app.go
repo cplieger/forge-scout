@@ -278,7 +278,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if a.rounds != nil {
 		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
 	}
-	checks = append(checks, said.Checks()...)
+	checks = append(append(checks, said.Checks()...), health.Check{Signal: health.SignalFunc(func() bool { return !a.watch.Hangs() }), Reason: "the look at what is wrong does not end"})
 	a.ports, err = a.reach.OpenPorts(ctx, &httpserver.PortsConfig{
 		Name: program, DataDir: e.dataDir, Logger: p.logger, Addrs: httpserver.PortAddrs{HTTPS: e.https.Addr, Plain: e.plain.Addr, Ops: e.ops.Addr},
 		Metrics: metrics.Handler(), Healthz: health.CheckHandler(checks...), Readyz: health.CheckHandler(checks...),
@@ -814,17 +814,14 @@ const (
 
 // check reads the files whole again and again until ctx ends.
 func (a *app) check(ctx context.Context) error {
+	again := false // the last check of the app's own file could not be made
 	for n := 0; ; n++ {
 		for name, db := range a.stores() {
-			if name == store.Own && n%ownCheck != 1 {
+			if name == store.Own && n%ownCheck != 1 && !again {
 				continue
 			}
-			_, err := db.Check(ctx)
-			if errors.Is(err, sqlitestore.ErrDamaged) {
-				err = nil // the store has logged it, and its state says so
-			}
-			if ctx.Err() == nil {
-				a.faults.told(a.logger, name, "check", err)
+			if unread := a.whole(ctx, name, db); name == store.Own {
+				again = unread
 			}
 		}
 		select {
@@ -833,6 +830,20 @@ func (a *app) check(ctx context.Context) error {
 		case <-time.After(checkEvery):
 		}
 	}
+}
+
+// whole reads db whole, and reports whether that could not be done.
+func (a *app) whole(ctx context.Context, name string, db *sqlitestore.DB) (unread bool) {
+	_, err := db.Check(ctx)
+	if ctx.Err() != nil {
+		return false
+	}
+	unread = err != nil && !errors.Is(err, sqlitestore.ErrDamaged)
+	if errors.Is(err, sqlitestore.ErrGone) {
+		err = nil // its state says so, and says when it is back
+	}
+	a.faults.told(a.logger, name, "check", err)
+	return unread
 }
 
 // readings are when each connection was read, and by when it is read again.

@@ -24,12 +24,17 @@ var notAlerted = map[string]string{
 
 // quiet are the lines at ERROR that the alert on all of them leaves out.
 var quiet = map[string]string{
-	"condition.state.began":   "the alert of the condition rings",
-	"condition.state.changed": "the alert of the condition rings",
-	"condition.state.stands":  "the alert of the condition rings",
-	"store.file.open_failed":  "ForgeScoutStoreFault has it as store_unavailable",
-	"store.file.unread":       "ForgeScoutStoreFault has it as store_unavailable",
-	"store.key.wrong":         "ForgeScoutStoreFault has it as the condition of the key file",
+	"condition.state.began":         "the alert of the condition rings",
+	"condition.state.changed":       "the alert of the condition rings",
+	"condition.state.stands":        "the alert of the condition rings",
+	"store.file.open_failed":        "ForgeScoutStoreFault has it as store_unavailable",
+	"store.file.unread":             "ForgeScoutStoreFault has it as store_unavailable",
+	"store.key.wrong":               "ForgeScoutStoreFault has it as the condition of the key file",
+	"sqlitestore.file.not_in_place": "ForgeScoutStoreFault has it as store_gone",
+	"sqlitestore.damage.found":      "ForgeScoutStoreFault has it as store_damaged",
+	"backup.failed":                 "ForgeScoutProblem has it as backup_failed, once the tries after it have failed too",
+	"backup.remove_failed":          "ForgeScoutNeedsYou has it as backup_old_stay",
+	"access.sweep.failures_failed":  "the store takes no save then, and ForgeScoutStoreFault has that",
 }
 
 // TestTheAlertRulesReadWhatIsServed holds each series and code that a rule reads to

@@ -93,6 +93,36 @@ func TestWhatIsWrongIsWritten(t *testing.T) {
 	}
 }
 
+// TestALookThatHangsIsSeen has the facts come for a while, and then not at all.
+func TestALookThatHangsIsSeen(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		var hangs atomic.Bool
+		w := &status.Watch{Read: func(ctx context.Context) (*status.Facts, error) {
+			if hangs.Load() {
+				<-ctx.Done()
+			}
+			return &status.Facts{}, ctx.Err()
+		}}
+		if w.Hangs() {
+			t.Error("it hangs before the first look")
+		}
+		ctx, stop := context.WithCancel(t.Context())
+		done := make(chan struct{})
+		go func() { defer close(done); follow(ctx, t, w, slog.New(slog.DiscardHandler)) }()
+		time.Sleep(10*time.Minute + time.Second)
+		if w.Hangs() {
+			t.Error("it hangs while it looks every minute")
+		}
+		hangs.Store(true)
+		time.Sleep(7 * time.Minute)
+		if !w.Hangs() {
+			t.Error("nobody sees that it hangs")
+		}
+		stop()
+		<-done
+	})
+}
+
 // TestTheLogRulesReadWhatIsWritten holds each rule for Loki to the lines of a watch, in both
 // forms that the log can have.
 func TestTheLogRulesReadWhatIsWritten(t *testing.T) {

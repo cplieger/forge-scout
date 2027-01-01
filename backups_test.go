@@ -634,6 +634,11 @@ func TestTheCommandsBringABackupBack(t *testing.T) {
 		t.Fatalf("connect = %d %s", a.status, a.body)
 	}
 	before := p.connection(t, "home").Name
+	var at struct{ Tag string }
+	p.do(t, http.MethodGet, "/settings/backups", nil, &at)
+	if a := p.do(t, http.MethodPut, "/settings/backups", m{"value": m{"hour": 2, "nightly": 7, "by_hand": 29, "by_key": 3}}, nil, "If-Match", `"`+at.Tag+`"`); a.status != http.StatusOK {
+		t.Fatalf("the setting = %d %s", a.status, a.body)
+	}
 	p.stop(t)
 	storeSays(t, vars, "backup")
 	is := func(when, name string) {
@@ -646,7 +651,9 @@ func TestTheCommandsBringABackupBack(t *testing.T) {
 	is("after the backup", before)
 	renamed(t, p, "later")
 	p.stop(t)
-	storeSays(t, vars, append([]string{"restore"}, askedFor(t, storeSays(t, vars, "backups"))...)...)
+	if said := storeSays(t, vars, append([]string{"restore"}, askedFor(t, storeSays(t, vars, "backups"))...)...); !strings.Contains(said, `"by_hand":29`) {
+		t.Errorf("the restore ends with %s, want the settings that count now", said)
+	}
 	is("after the restore", before)
 	p.stop(t)
 	storeSays(t, vars, "back")

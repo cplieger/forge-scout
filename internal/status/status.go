@@ -60,16 +60,19 @@ func OfConnections() (all []string) {
 // Unread tells of file that a read of it failed. What it says of itself is left to
 // explain that, where it does.
 func (f *Facts) Unread(file string) {
-	if !f.failing(file) {
+	if !f.has(file, sqlitestore.CondGone, sqlitestore.CondDamaged) {
 		f.Closed = append(f.Closed, file)
 	}
 }
 
-// failing reports a file with a problem.
+// failing reports a file that takes no save, or cannot be read.
 func (f *Facts) failing(file string) bool {
-	return slices.Contains(f.Closed, file) || slices.ContainsFunc(f.Files[file].Conditions, func(c health.Condition) bool {
-		return c.Level == health.LevelProblem && c.Code != sqlitestore.CondUnknown
-	})
+	return f.has(file, sqlitestore.CondGone, sqlitestore.CondDamaged, sqlitestore.CondFailing, sqlitestore.CondFull)
+}
+
+// has reports a file that is closed, or has a condition of codes.
+func (f *Facts) has(file string, codes ...string) bool {
+	return slices.Contains(f.Closed, file) || slices.ContainsFunc(f.Files[file].Conditions, func(c health.Condition) bool { return slices.Contains(codes, c.Code) })
 }
 
 // Watch answers what is wrong now, and remembers since when.
@@ -80,7 +83,9 @@ type Watch struct {
 	// known has what nobody can tell now, which is not over for that.
 	known   health.LastKnown
 	changed atomic.Pointer[func()]
-	mu      sync.Mutex
+	// looked is when the last look has ended, in Unix seconds, 0 before the first.
+	looked atomic.Int64
+	mu     sync.Mutex
 }
 
 // OnChange calls changed whenever [Watch.Follow] sees something begin or end to be
@@ -190,6 +195,7 @@ func derive(f *Facts) conditions {
 	}
 	for _, name := range f.Closed {
 		cs.add(storeUnavailable, name, time.Time{})
+		cs[len(cs)-1].Unhealthy = true
 	}
 	if k := f.Key; k.Code != "" {
 		facts := cs.add(k.Code, "", time.Time{})

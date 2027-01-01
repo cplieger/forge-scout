@@ -5,7 +5,7 @@
 # every ten minutes, as JSON or as text: condition.state.stands for each thing
 # that is wrong, and status.look.ended.
 # Thresholds and severity labels are starting points. Change service_name to the
-# label your log collector sets. docs/monitoring.md explains each code and rule.
+# label your log collector sets, with a value of its own for each forge-scout. docs/monitoring.md explains each code and rule.
 groups:
   - name: forge-scout
     rules:
@@ -97,8 +97,8 @@ groups:
       - alert: ForgeScoutErrorLogged
         expr: |
           (
-            sum by (msg) (count_over_time({service_name="forge-scout"} |= `"level":"ERROR"` !~ `"msg":"(condition[.]state[.]|store[.]key[.]wrong|store[.]file[.](open_failed|unread))` | json msg="msg" [15m]))
-            or sum by (msg) (count_over_time({service_name="forge-scout"} |= `level=ERROR` !~ `msg=(condition[.]state[.]|store[.]key[.]wrong|store[.]file[.](open_failed|unread))` | logfmt [15m]))
+            sum by (msg) (count_over_time({service_name="forge-scout"} |= `"level":"ERROR"` !~ `"msg":"(condition[.]state[.]|store[.]key[.]wrong|store[.]file[.](open_failed|unread)|sqlitestore[.](damage[.]found|file[.]not_in_place)|backup[.](remove_)?failed|access[.]sweep[.]failures_failed)` | json msg="msg" [15m]))
+            or sum by (msg) (count_over_time({service_name="forge-scout"} |= `level=ERROR` !~ `msg=(condition[.]state[.]|store[.]key[.]wrong|store[.]file[.](open_failed|unread)|sqlitestore[.](damage[.]found|file[.]not_in_place)|backup[.](remove_)?failed|access[.]sweep[.]failures_failed)` | logfmt [15m]))
           ) > 0
         for: 0m
         labels:
@@ -117,6 +117,6 @@ groups:
         annotations:
           summary: "forge-scout starts again and again"
           description: >
-            It started more than three times within an hour. What it logged just
-            before it ended says why, such as a disk that fails or a setting of
-            the container that is wrong.
+            It started again more than three times within an hour. What it
+            logged just before it ended says why, such as a disk that fails or a
+            setting of the container that is wrong.

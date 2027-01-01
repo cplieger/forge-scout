@@ -44,7 +44,7 @@ type Config struct {
 	Data, Version string
 	// Signs are files that say that there was a store before, such as the one with the key.
 	Signs []string
-	// Settings are in the app's own file.
+	// Settings are in the app's own file. A command that brings a backup back ends with them.
 	Settings *settings.Settings
 	// People are more of the file of the accounts.
 	People []sqlitestore.Part
@@ -72,7 +72,7 @@ const OnServer = "docker compose run --rm forge-scout"
 func (c *Config) Backups() backup.Config {
 	return backup.Config{
 		Store: c.files(), App: "forge-scout", Program: OnServer, Dir: filepath.Join(c.Data, backups), Keep: map[string]backup.Keep{Accounts: everything, Own: everything},
-		KeyID: c.KeyID, Changed: c.Changed, KeepAll: c.KeepAll, Logger: c.Logger,
+		KeyID: c.KeyID, Changed: c.Changed, KeepAll: c.KeepAll, Settings: map[string]*settings.Settings{Own: c.Settings}, Logger: c.Logger,
 	}
 }
 

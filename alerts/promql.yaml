@@ -70,9 +70,9 @@ groups:
 
       - alert: ForgeScoutErrorLogged
         expr: |
-          increase(forge_scout_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"}[15m]) > 0
-          or (forge_scout_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} unless forge_scout_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} offset 15m) > 0 and on (job, instance) forge_scout_errors_logged_total{event="other"} offset 15m
-          or forge_scout_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
+          increase(forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"}[15m]) > 0
+          or (forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} unless forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} offset 15m) > 0 and on (job, instance) forge_scout_errors_logged_total{event="other"} offset 15m
+          or forge_scout_errors_logged_total{event!="access.sweep.failures_failed",event!="backup.failed",event!="backup.remove_failed",event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="sqlitestore.damage.found",event!="sqlitestore.file.not_in_place",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
         for: 0m
         labels:
           severity: warning
@@ -90,6 +90,6 @@ groups:
         annotations:
           summary: "forge-scout starts again and again"
           description: >
-            It started more than three times within an hour. What it logged just
-            before it ended says why, such as a disk that fails or a setting of
-            the container that is wrong.
+            It started again more than three times within an hour. What it
+            logged just before it ended says why, such as a disk that fails or a
+            setting of the container that is wrong.

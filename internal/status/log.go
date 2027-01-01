@@ -24,11 +24,18 @@ func NewLog(logger *slog.Logger) (*health.ConditionLog, error) {
 // Tell tells said what is wrong now, and answers it, or false where nobody can tell.
 func (w *Watch) Tell(ctx context.Context, said *health.ConditionLog) (wrong []health.Condition, ok bool) {
 	wrong, _, err := w.Now(ctx)
+	w.looked.Store(time.Now().Unix())
 	if err != nil {
 		return nil, false
 	}
 	said.Record(wrong)
 	return wrong, true
+}
+
+// Hangs reports that no look has ended for a while. What the last one saw is old then.
+func (w *Watch) Hangs() bool {
+	at := w.looked.Load()
+	return at != 0 && time.Since(time.Unix(at, 0)) > 5*lookEvery
 }
 
 // Follow tells said what is wrong, and writes every ten minutes how much that is, until ctx

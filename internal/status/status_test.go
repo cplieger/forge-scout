@@ -79,7 +79,8 @@ func TestWhatIsWrong(t *testing.T) {
 		"a store that says it is why":        {facts: stands(reads(connections.StateFailing, "store_unavailable"), "forge-scout", sqlitestore.CondFailing), want: "store_saves_failing forge-scout 08:06"},
 		"a store that only warns":            {facts: stands(reads(connections.StateFailing, "store_unavailable"), "forge-scout", sqlitestore.CondNearFull), want: "connection_unread home 08:02, store_limit_near forge-scout 08:06"},
 		"a file whose read failed":           {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondNearFull)), want: "store_limit_near forge-scout 08:06, store_unavailable forge-scout ?"},
-		"a full one whose read failed":       {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondFull)), want: "store_limit_reached forge-scout 08:06"},
+		"a full one whose read failed":       {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondFull)), want: "store_limit_reached forge-scout 08:06, store_unavailable forge-scout ?"},
+		"a damaged one whose read failed":    {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondDamaged)), want: "store_damaged forge-scout 08:06"},
 		"backups that fail":                  {facts: &status.Facts{Backups: []health.Condition{{Code: "backup_failed", Level: health.LevelProblem, Since: *at(6)}}}, want: "backup_failed  08:06"},
 		"a reading that hangs":               {facts: &status.Facts{Readings: []poll.Reading{{Connection: "home", Deadline: *at(1)}, {Connection: "work", Deadline: time.Now()}, {Connection: "off"}}}, want: "connection_stalled home 08:11"},
 		"a certificate that was not renewed": {facts: &status.Facts{Ports: []health.Condition{{Code: "tls_reissue_failed", Level: health.LevelProblem, Since: *at(4)}}}, want: "tls_reissue_failed  08:04"},
@@ -94,6 +95,9 @@ func TestWhatIsWrong(t *testing.T) {
 		for i := range got {
 			if err := status.Codes.Check(got[i]); err != nil {
 				t.Errorf("%s: %v", name, err)
+			}
+			if red := got[i].Code == "store_unavailable"; got[i].Unhealthy != red {
+				t.Errorf("%s: %s turns the container red: %v, want %v", name, got[i].Code, got[i].Unhealthy, red)
 			}
 			since := got[i].Since.Format("15:04")
 			if !got[i].Since.Before(began) {

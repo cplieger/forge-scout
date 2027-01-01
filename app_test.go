@@ -260,6 +260,15 @@ func TestDamagedAccountsAreTold(t *testing.T) {
 	if line, ok := d.logs.find("sqlitestore.damage.found"); !ok || line["file"] != "accounts" {
 		t.Errorf("the log says %v", line)
 	}
+	// So no backup goes meanwhile.
+	for deadline := time.Now().Add(20 * time.Second); ; time.Sleep(50 * time.Millisecond) {
+		if line, ok := d.logs.find("store.file.unread"); ok && line["file"] == "accounts" && line["look"] == "check" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the accounts count as readable")
+		}
+	}
 }
 
 // TestAFaultIsToldOnce looks at two files, again and again.
@@ -285,6 +294,38 @@ func TestAFaultIsToldOnce(t *testing.T) {
 		if got := f.told(logger, step.file, step.look, step.err); got != step.want || f.at(step.file) != step.want || strings.Count(log.String(), "\n") != step.lines {
 			t.Errorf("step %d = %v with the log %q, want %v and %d lines", i, got, log.String(), step.want, step.lines)
 		}
+	}
+}
+
+// TestACheckWhileTheFolderIsAway reads the files whole while their folder is away, and has
+// nothing left of that once it is back.
+func TestACheckWhileTheFolderIsAway(t *testing.T) {
+	t.Parallel()
+	vars := local(t.TempDir())
+	p, _, _ := newProc(vars)
+	ctx, stop := context.WithCancel(t.Context())
+	a, err := open(ctx, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := filepath.Join(vars["DATA_DIR"], "sqlite-live")
+	if err := os.Rename(live, live+".away"); err != nil {
+		t.Fatal(err)
+	}
+	for name, db := range a.stores() {
+		if !a.whole(ctx, name, db) {
+			t.Errorf("%s has been read whole without its folder", name)
+		}
+	}
+	if err := os.Rename(live+".away", live); err != nil {
+		t.Fatal(err)
+	}
+	if all, _, err := a.watch.All(ctx); err != nil || len(all) != 0 {
+		t.Errorf("with the folder back %+v, %v, want nothing wrong", all, err)
+	}
+	stop()
+	if err := a.run(ctx); err != nil {
+		t.Error(err)
 	}
 }
 

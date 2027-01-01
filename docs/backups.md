@@ -40,7 +40,7 @@ docker compose run --rm forge-scout store restore NAME NAME
 docker compose start forge-scout
 ```
 
-`store backups` lists the names, the newest first. A backup has two files, one with the accounts and one with everything else. Name both. `store back` returns to how it was before.
+`store backups` lists the names, the newest first. A backup has two files, one with the accounts and one with everything else. Name both. `store back` returns to how it was before. Both end with the settings that count from the next start on.
 
 ## If the data is gone
 
