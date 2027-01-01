@@ -13,17 +13,17 @@ In the app, a page does this. Without one, a command on the server and three cal
 ```sh
 ask() {
   curl -s --cacert bundle.pem -H "Sec-Fetch-Site: same-origin" -H "Content-Type: application/json" \
-    -d "$2" "https://192.168.1.10:29240/api/auth/$1"
+    -d "$2" "https://192.168.1.10:29240$1"
 }
 TOKEN=$(docker exec forge-scout /forge-scout admin setup-token)
-TICKET=$(ask setup/password '{"username": "kim@example.org", "password": "a long passphrase", "token": "'"$TOKEN"'"}' | jq -r .pending.ticket)
-ask pending/totp/begin '{"ticket": "'"$TICKET"'"}' | jq -r .text
+TICKET=$(ask /api/auth/setup/password '{"username": "kim@example.org", "password": "a long passphrase", "token": "'"$TOKEN"'"}' | jq -r .pending.ticket)
+ask /api/auth/pending/totp/begin '{"ticket": "'"$TICKET"'"}' | jq -r .text
 ```
 
 The username is an email address. The last line prints a secret. Enter it in your authenticator app, and send the code that the app shows:
 
 ```sh
-ask pending/totp/finish '{"ticket": "'"$TICKET"'", "code": "123456"}'
+ask /api/auth/pending/totp/finish '{"ticket": "'"$TICKET"'", "code": "123456"}'
 ```
 
 This account may do everything. The header `Sec-Fetch-Site` belongs to each call below `/api/auth/`, because a browser says by it that a request comes from the app's own page. Without it the answer is `auth_cross_origin`. The calls with an API key need no such header.
@@ -65,16 +65,16 @@ Two calls connect an account: the first asks the site and saves nothing, the sec
 ```sh
 call() {
   curl -s --cacert bundle.pem -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-    -d "$2" "https://192.168.1.10:29240/api/$1"
+    -d "$2" "https://192.168.1.10:29240$1"
 }
 SITE='"key": "github", "token": "ghp_...", "connection": {"kind": "github", "web_url": "https://github.com", "name": "GitHub", "owners": ["my-account"]}'
-TICKET=$(call forges/test "{$SITE}" | jq -r .test_ticket)
-call forges/connect "{$SITE, \"test_ticket\": \"$TICKET\"}"
+TICKET=$(call /api/forges/test "{$SITE}" | jq -r .test_ticket)
+call /api/forges/connect "{$SITE, \"test_ticket\": \"$TICKET\"}"
 ```
 
 `key` is the id that the connection gets, and `owners` are the accounts and organizations whose repositories it reads whole.
 
-If no connection comes of it, send `forges/test` alone: its answer says what the site has against the token or the address.
+If no connection comes of it, send `/api/forges/test` alone: its answer says what the site has against the token or the address.
 
 To sign in with a short code, leave out `token` and give the connection the `client_id` of your App:
 
