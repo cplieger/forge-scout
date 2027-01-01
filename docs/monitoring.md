@@ -97,6 +97,16 @@ Load one of the two files, never both, or each alert comes twice:
 - [`alerts/promql.yaml`](../alerts/promql.yaml) for a metric store, as [Loading metric alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-metric-alert-rules) describes.
 - [`alerts/logql.yaml`](../alerts/logql.yaml) for Loki's ruler, as [Loading an app's alert rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#loading-an-apps-alert-rules) describes. It reads two lines that forge-scout writes every ten minutes, so it needs the log level `info` in the settings. It reads both forms of the log. For a person, the log also has `condition.state.began`, `condition.state.changed` and `condition.state.ended`, with the code, what it means and how long it stood. If you restart forge-scout to put something right, its alert can still come or stay for 25 minutes, because Loki has the lines from before.
 
+The rules for Loki read the label `service_name="forge-scout"`, so the log needs it first. In Grafana Alloy, this rule in the `discovery.relabel` of your Docker containers sets it, and leaves every other container as it is:
+
+```alloy
+rule {
+  source_labels = ["__meta_docker_container_label_org_opencontainers_image_title"]
+  regex         = "(forge-scout)"
+  target_label  = "service_name"
+}
+```
+
 | Alert | Fires when | Severity |
 | --- | --- | --- |
 | `ForgeScoutDown` | The scrape failed or found no target for 5 minutes | critical |
