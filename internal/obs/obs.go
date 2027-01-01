@@ -26,6 +26,8 @@ type Source struct {
 	Readings   func() []poll.Reading
 	// Taken is what the requests to the sites took of what they allow.
 	Taken func() map[half.Taken]int
+	// Failed counts the lines that the app logs at ERROR.
+	Failed *measure.LabeledCounter
 	// More are the figures of the libraries, of the store and of the backups.
 	More []*measure.Collector
 }
@@ -45,7 +47,7 @@ func New(version string, src *Source) *Metrics {
 		duration: measure.NewHistogram("http_request_duration_seconds", "HTTP request latency.", measure.UnitSeconds, measure.WithBuckets(measure.APIBuckets())),
 	}
 	build := measure.NewInfo("build_info", "The running version.", []string{"version"})
-	m.registry.MustRegister(m.requests, m.duration, build, conditions(src), readings(src), requests(src))
+	m.registry.MustRegister(m.requests, m.duration, build, src.Failed, conditions(src), readings(src), requests(src))
 	for _, more := range src.More {
 		m.registry.MustRegister(more)
 	}

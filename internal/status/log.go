@@ -16,18 +16,29 @@ const (
 	saidEvery = 10
 )
 
-// Follow writes into the log what begins to be wrong, what has ended, and every ten
-// minutes what still stands with how much that is, until ctx ends. The rules of
-// alerts/logql.yaml read these lines, as TestTheLogRulesReadWhatIsWritten holds.
-func (w *Watch) Follow(ctx context.Context, logger *slog.Logger) error {
-	said, err := health.NewConditionLog(Codes, health.ConditionLogOptions{Logger: logger, Detail: Meaning, Repeat: saidEvery * lookEvery})
+// NewLog is the log of the conditions, which also says what of them turns /healthz red.
+func NewLog(logger *slog.Logger) (*health.ConditionLog, error) {
+	return health.NewConditionLog(Codes, health.ConditionLogOptions{Logger: logger, Detail: Meaning, Repeat: saidEvery * lookEvery})
+}
+
+// Tell tells said what is wrong now, and answers it, or false where nobody can tell.
+func (w *Watch) Tell(ctx context.Context, said *health.ConditionLog) (wrong []health.Condition, ok bool) {
+	wrong, _, err := w.Now(ctx)
 	if err != nil {
-		return err
+		return nil, false
 	}
+	said.Record(wrong)
+	return wrong, true
+}
+
+// Follow tells said what is wrong, and writes every ten minutes how much that is, until ctx
+// ends. So the log has what begins to be wrong, what has ended, and every ten minutes what
+// still stands. The rules of alerts/logql.yaml read these lines, as
+// TestTheLogRulesReadWhatIsWritten holds.
+func (w *Watch) Follow(ctx context.Context, said *health.ConditionLog, logger *slog.Logger) error {
 	var before []health.Condition
 	for n := 0; ; n++ {
-		if all, _, err := w.Now(ctx); err == nil {
-			said.Record(all)
+		if all, ok := w.Tell(ctx, said); ok {
 			if n%saidEvery == 0 {
 				logger.InfoContext(ctx, "status.look.ended", "problems", count(all, health.LevelProblem), "warnings", count(all, health.LevelWarning))
 			}

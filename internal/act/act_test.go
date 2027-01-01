@@ -345,19 +345,21 @@ func TestAnActionGoesOnWhenItsCallerGoes(t *testing.T) {
 // it ended.
 func TestAPressIsAnsweredWhileItsSiteGoesOn(t *testing.T) {
 	s, _, issue := atWork(t)
-	s.answered = 300 * time.Millisecond
-	slow, went := make(chan struct{}), 0
+	slow, sent, went := make(chan struct{}), make(chan time.Time, 1), 0
 	press := func() (keep.Action, error) {
 		return s.onItem(t.Context(), "issues.close", forge.KindIssue, issue, keep.Action{}, func(context.Context, *sites.Reader, *forge.Item) (sites.Merging, error) {
 			went++
+			sent <- time.Now()
 			<-slow
 			return sites.Merging{}, nil
 		})
 	}
+	s.after = func(time.Duration) <-chan time.Time { return sent } // the site has it, and is slow
 	a, err := press()
 	if err != nil || a.Result != keep.Pending || a.Number == 0 || a.Title != "one" {
 		t.Errorf("the answer = %+v, %v, want it under way", a, err)
 	}
+	s.after, s.answered = time.After, 50*time.Millisecond
 	if _, err := press(); err == nil {
 		t.Error("a second press is taken while the first one is under way")
 	}

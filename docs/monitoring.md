@@ -40,6 +40,7 @@ No label names a repository, a person or a token. The label `connection` and, fo
 | `forge_scout_backup_failures_total` | counter | `file` | Tries to make a backup that failed |
 | `forge_scout_backup_deadline_timestamp_seconds` | gauge | none | By when the next nightly backup has to have ended, 0 while there are none |
 | `forge_scout_backup_enabled` | gauge | none | 1 while nightly backups are on |
+| `forge_scout_errors_logged_total` | counter | `event` | Lines that forge-scout logged at ERROR, by the [name of the line](#log-lines) |
 | `forge_scout_build_info` | gauge | `version` | 1, with the running version |
 
 The page also carries the Go runtime and process families (`go_*`, `process_*`) under the names of Go's official Prometheus client, so stock Go dashboards work.
@@ -98,9 +99,12 @@ Load one of the two files, never both, or each alert comes twice:
 | Alert | Fires when | Severity |
 | --- | --- | --- |
 | `ForgeScoutDown` | The scrape failed or found no target for 5 minutes | critical |
-| `ForgeScoutProblem` | A condition that stops a part of the work has stood for 30 minutes | warning |
-| `ForgeScoutWarning` | A condition that needs you later has stood for an hour | info |
+| `ForgeScoutStoreFault` | A file of the store or the key file has been gone, damaged or refusing saves for 5 minutes | critical |
+| `ForgeScoutProblem` | Another condition that stops a part of the work has stood for 30 minutes | warning |
+| `ForgeScoutNeedsYou` | A condition that only waits for you has stood for an hour | warning |
 | `ForgeScoutReadingStalled` | A reading that was due has not ended 10 minutes after its deadline | warning |
+| `ForgeScoutErrorLogged` | forge-scout logged a line at ERROR that no other alert tells of | warning |
+| `ForgeScoutRestarting` | forge-scout started again more than three times within an hour | warning |
 
 Two conditions have no alert. `connection_allowance_used` ends by itself within the hour, and `connection_without_encryption` is your choice. Thresholds and the `severity` labels are starting points. Keep the scrape job name that `ForgeScoutDown` names.
 
@@ -111,9 +115,16 @@ Two conditions have no alert. `connection_allowance_used` ends by itself within 
 | `/healthz` | `GET`, `HEAD` | 29241 (`OPS_LISTEN_ADDR`) | none. The name has to be an IP address or one entered for monitoring, and loopback is always let in | `200 {"status":"ok"}`, or `503 {"status":"unhealthy","reasons":[...]}` |
 | `/metrics` | `GET` | the same port | none. Keep the port on your network | Prometheus text format |
 
-**What healthy means.** The listeners serve, every file of the store opened, the data is not gone beside a backup of it, the key file is there, no reading hangs, and forge-scout is not starting or stopping. A site that does not answer never makes forge-scout unhealthy: it is the condition `connection_unread`. If nobody can know whether the disk kept a save, forge-scout ends itself with exit code 1. The next start finds the file whole, so give the container a restart policy such as `unless-stopped`. Where the disk keeps failing, forge-scout ends again and again and is up in between, which none of these rules notices. The [container rules](https://github.com/cplieger/docs/blob/main/docs/monitoring.md#container-rules) of the shared guide have one for restart loops.
+**What healthy means.** The listeners serve, every file of the store opened, the data is not gone beside a backup of it, no reading hangs, and forge-scout is not starting or stopping. These conditions make it unhealthy too, and `reasons` has their code with what it means:
 
-**Docker health.** The image checks itself every 30 seconds with `forge-scout health`, which reads `/healthz` on loopback. Docker marks the container unhealthy after 3 failures. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container.
+- forge-scout cannot write where it has to: `store_gone`, `store_saves_failing`, `backup_failed`, `backup_folder_gone`
+- its key file is not the right one: `key_file_missing`, `key_file_foreign`, `key_file_older`, `key_file_unusable`
+
+It goes on all the same, shows what it has and refuses to save, and it is healthy again within a minute after the folder is back. A site that does not answer or refuses the token never makes it unhealthy. That is the condition `connection_unread` or `connection_refused`, with an alert of its own.
+
+**If forge-scout ends by itself.** If nobody can know whether the disk kept a save, forge-scout ends itself with exit code 1. The next start finds the file whole, so give the container a restart policy such as `unless-stopped`. Where the disk keeps failing, forge-scout ends again and again and is up in between, which `ForgeScoutRestarting` notices.
+
+**Docker health.** The image checks itself every 30 seconds with `forge-scout health`, which reads `/healthz` on loopback. Docker marks the container unhealthy after 3 failures. Docker's health status notifies nobody on its own, and Docker does not restart an unhealthy container. Traefik's Docker provider sends nobody to a container that is unhealthy. While forge-scout is, open it by its own port to see what is wrong.
 
 **Who is told.**
 

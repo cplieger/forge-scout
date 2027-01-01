@@ -1,8 +1,9 @@
 # LogQL alert rules for forge-scout, for Loki's ruler. They are the alternative
 # to alerts/promql.yaml: the same conditions under the same names, so load one of
 # the two. Ship the container's logs to Loki and keep the setting "Log level" at
-# info. The rules read two lines that forge-scout writes every ten minutes, as JSON or
-# as text: condition.state.stands for each thing that is wrong, and status.look.ended.
+# info. The rules read each line at ERROR, and two lines that forge-scout writes
+# every ten minutes, as JSON or as text: condition.state.stands for each thing
+# that is wrong, and status.look.ended.
 # Thresholds and severity labels are starting points. Change service_name to the
 # label your log collector sets. docs/monitoring.md explains each code and rule.
 groups:
@@ -21,12 +22,30 @@ groups:
             stopped, its logs do not reach Loki, the log level is above info, or
             the label service_name has another value.
 
+      - alert: ForgeScoutStoreFault
+        expr: |
+          (
+            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` |~ `"code":"(key_file_|store_(damaged|gone|saves_failing|unavailable))`
+              | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
+            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` |~ `code=(key_file_|store_(damaged|gone|saves_failing|unavailable))`
+              | logfmt | unwrap standing [25m]) by (code, id)
+          ) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "forge-scout: {{ $labels.code }} {{ $labels.id }}"
+          description: >
+            What forge-scout keeps is in danger: a file of the store or the key
+            file is gone, damaged or takes no save. docs/monitoring.md says for
+            each code what to do. Read that before you restart it.
+
       - alert: ForgeScoutProblem
         expr: |
           (
-            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` != `"code":"connection_stalled"`
+            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` !~ `"code":"(connection_stalled|key_file_|store_(damaged|gone|saves_failing|unavailable))`
               | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
-            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` != `code=connection_stalled`
+            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` !~ `code=(connection_stalled|key_file_|store_(damaged|gone|saves_failing|unavailable))`
               | logfmt | unwrap standing [25m]) by (code, id)
           ) > 0
         for: 30m
@@ -39,7 +58,7 @@ groups:
             until a site answers again. docs/monitoring.md says what the code
             means and what to do, and GET /api/status has the details.
 
-      - alert: ForgeScoutWarning
+      - alert: ForgeScoutNeedsYou
         expr: |
           (
             last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"warning"` !~ `"code":"(connection_allowance_used|connection_without_encryption)"`
@@ -49,7 +68,7 @@ groups:
           ) > 0
         for: 1h
         labels:
-          severity: info
+          severity: warning
         annotations:
           summary: "forge-scout: {{ $labels.code }} {{ $labels.id }}"
           description: >
@@ -74,3 +93,30 @@ groups:
             The next reading through this connection should have ended by now,
             so what is shown of it is old. forge-scout hangs. A restart begins
             anew, and the log shows what came last.
+
+      - alert: ForgeScoutErrorLogged
+        expr: |
+          (
+            sum by (msg) (count_over_time({service_name="forge-scout"} |= `"level":"ERROR"` !~ `"msg":"(condition[.]state[.]|store[.]key[.]wrong|store[.]file[.](open_failed|unread))` | json msg="msg" [15m]))
+            or sum by (msg) (count_over_time({service_name="forge-scout"} |= `level=ERROR` !~ `msg=(condition[.]state[.]|store[.]key[.]wrong|store[.]file[.](open_failed|unread))` | logfmt [15m]))
+          ) > 0
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "forge-scout logged {{ $labels.msg }} as an error"
+          description: >
+            No other alert tells of this line. The log has it with what it means
+            and what to do, and docs/monitoring.md lists every line.
+
+      - alert: ForgeScoutRestarting
+        expr: sum(count_over_time({service_name="forge-scout"} |~ `msg(":"|=)app[.]server[.](started|start_failed)` [1h])) > 3
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "forge-scout starts again and again"
+          description: >
+            It started more than three times within an hour. What it logged just
+            before it ended says why, such as a disk that fails or a setting of
+            the container that is wrong.

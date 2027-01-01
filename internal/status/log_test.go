@@ -23,6 +23,15 @@ import (
 	"github.com/cplieger/go/health/v2/healthtest"
 )
 
+func follow(ctx context.Context, t *testing.T, w *status.Watch, logger *slog.Logger) {
+	said, err := status.NewLog(logger)
+	if err != nil {
+		t.Error(err)
+		return
+	}
+	_ = w.Follow(ctx, said, logger)
+}
+
 // followed is what a watch writes while each of steps holds for some minutes, one text
 // for each line.
 func followed(t *testing.T, handler func(*bytes.Buffer) slog.Handler, steps ...func(f *status.Facts) error) (lines []string) {
@@ -33,7 +42,7 @@ func followed(t *testing.T, handler func(*bytes.Buffer) slog.Handler, steps ...f
 		w := &status.Watch{Read: func(context.Context) (*status.Facts, error) { f := &status.Facts{}; return f, steps[at.Load()](f) }}
 		ctx, stop := context.WithCancel(t.Context())
 		done := make(chan struct{})
-		go func() { defer close(done); w.Follow(ctx, slog.New(handler(&log))) }()
+		go func() { defer close(done); follow(ctx, t, w, slog.New(handler(&log))) }()
 		time.Sleep(30 * time.Second) // so that each step begins between two looks
 		for i := range steps {
 			at.Store(int32(i))
@@ -95,10 +104,16 @@ func TestTheLogRulesReadWhatIsWritten(t *testing.T) {
 		}, func(f *status.Facts) error {
 			d := connections.Doc{ID: "home", Token: connections.CredentialSet}
 			d.Reading.State = connections.StatePartial
-			f.Closed, f.Connections = []string{"accounts"}, []connections.Doc{d}
+			lost := connections.Doc{ID: "lab", Token: connections.CredentialMissing}
+			f.Closed, f.Connections = []string{"accounts"}, []connections.Doc{d, lost}
 			f.Readings = []poll.Reading{{Connection: "work", Deadline: time.Now().Add(-time.Hour)}}
 			return nil
 		})
+		var log bytes.Buffer
+		h, _ := slogx.NewHandler(slogx.Options{Output: &log, Format: form})
+		slog.New(h).Error("app.names.unchanged", "error", "bad")
+		slog.New(h).Info("app.server.started", "version", "4.0.0")
+		written = append(written, strings.Split(strings.TrimSpace(log.String()), "\n")...)
 		for _, rule := range alertrules.Load(t, "../../alerts/logql.yaml") {
 			if !slices.ContainsFunc(written, func(line string) bool { return alertrules.Matches(t, "../../alerts/logql.yaml", rule.Alert, line) }) {
 				t.Errorf("%s finds no line of a log in form %d", rule.Alert, form)
@@ -108,7 +123,7 @@ func TestTheLogRulesReadWhatIsWritten(t *testing.T) {
 	}
 	alertrules.CheckLogQL(t, "../../alerts", alertrules.LogQL{
 		Lines: lines, Codes: status.Codes, Alternative: true,
-		Released: map[string]string{"ForgeScoutDown": "", "ForgeScoutProblem": "", "ForgeScoutWarning": "", "ForgeScoutReadingStalled": "", "ForgeScoutScanDegraded": "ForgeScoutProblem", "ForgeScoutScanStalled": "ForgeScoutReadingStalled"},
+		Released: map[string]string{"ForgeScoutDown": "", "ForgeScoutStoreFault": "", "ForgeScoutProblem": "", "ForgeScoutNeedsYou": "", "ForgeScoutErrorLogged": "", "ForgeScoutRestarting": "", "ForgeScoutReadingStalled": "", "ForgeScoutScanDegraded": "ForgeScoutProblem", "ForgeScoutScanStalled": "ForgeScoutReadingStalled"},
 	})
 }
 
@@ -123,8 +138,8 @@ func TestBothFilesOfRulesReadTheSameCodes(t *testing.T) {
 			listed[r.Alert] = strings.Split(list, "|")
 		}
 	}
-	if len(listed) != 2 {
-		t.Fatalf("the rules for metrics list %v, want the problems and the warnings", listed)
+	if len(listed) != 3 {
+		t.Fatalf("the rules for metrics list %v, want the faults of the store, the problems and the warnings", listed)
 	}
 	for _, form := range []slogx.Format{slogx.JSON, slogx.Text} {
 		for i := range status.Codes {
@@ -165,7 +180,7 @@ func TestAChangeOfWhatIsWrongIsTold(t *testing.T) {
 		stop := w.OnChange(func() { told.Add(1) })
 		ctx, end := context.WithCancel(t.Context())
 		done := make(chan struct{})
-		go func() { defer close(done); w.Follow(ctx, slog.New(slog.DiscardHandler)) }()
+		go func() { defer close(done); follow(ctx, t, w, slog.New(slog.DiscardHandler)) }()
 		time.Sleep(30 * time.Second)
 		for i, step := range []struct {
 			closed bool

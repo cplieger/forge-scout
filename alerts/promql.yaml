@@ -1,8 +1,8 @@
 # Recommended PromQL alert rules for forge-scout, for Prometheus, Mimir or
 # vmalert. Scrape the ops port (OPS_LISTEN_ADDR) as job "forge-scout";
-# ForgeScoutDown reads that job name. ForgeScoutProblem and ForgeScoutWarning
-# read forge_scout_condition, which is what GET /api/status calls wrong: "code"
-# says what, and "id" with which connection or file.
+# ForgeScoutDown reads that job name. ForgeScoutStoreFault, ForgeScoutProblem and
+# ForgeScoutNeedsYou read forge_scout_condition, which is what GET /api/status
+# calls wrong: "code" says what, and "id" with which connection or file.
 # Thresholds and severity labels are starting points.
 # docs/monitoring.md explains each code and each rule.
 groups:
@@ -20,8 +20,20 @@ groups:
             what waits for you. The container stopped, or the scrape job has
             another name than "forge-scout".
 
+      - alert: ForgeScoutStoreFault
+        expr: forge_scout_condition{code=~"key_file_foreign|key_file_missing|key_file_older|key_file_unusable|store_damaged|store_gone|store_saves_failing|store_unavailable"} == 1
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "forge-scout: {{ $labels.code }} {{ $labels.id }}"
+          description: >
+            What forge-scout keeps is in danger: a file of the store or the key
+            file is gone, damaged or takes no save. docs/monitoring.md says for
+            each code what to do. Read that before you restart it.
+
       - alert: ForgeScoutProblem
-        expr: forge_scout_condition{code=~"backup_failed|backup_folder_gone|backup_late|connection_refused|connection_token_lost|connection_unread|host_list_empty|key_file_foreign|key_file_missing|key_file_older|key_file_unusable|settings_invalid|store_damaged|store_gone|store_limit_reached|store_saves_failing|store_unavailable|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
+        expr: forge_scout_condition{code=~"backup_failed|backup_folder_gone|backup_late|connection_refused|connection_token_lost|connection_unread|host_list_empty|settings_invalid|store_limit_reached|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
         for: 30m
         labels:
           severity: warning
@@ -32,11 +44,11 @@ groups:
             until a site answers again. docs/monitoring.md says what the code
             means and what to do, and GET /api/status has the details.
 
-      - alert: ForgeScoutWarning
+      - alert: ForgeScoutNeedsYou
         expr: forge_scout_condition{code=~"backup_old_stay|connection_partial|connection_without_person|host_list_refused|host_setting_refused|settings_unconfirmed|store_disk_low|store_limit_near|store_log_long|tls_candidate_root_invalid|tls_leaf_file_unwritten|tls_root_expiring"} == 1
         for: 1h
         labels:
-          severity: info
+          severity: warning
         annotations:
           summary: "forge-scout: {{ $labels.code }} {{ $labels.id }}"
           description: >
@@ -55,3 +67,29 @@ groups:
             The next reading through this connection should have ended by now,
             so what is shown of it is old. forge-scout hangs. A restart begins
             anew, and the log shows what came last.
+
+      - alert: ForgeScoutErrorLogged
+        expr: |
+          increase(forge_scout_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"}[15m]) > 0
+          or (forge_scout_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} unless forge_scout_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} offset 15m) > 0 and on (job, instance) forge_scout_errors_logged_total{event="other"} offset 15m
+          or forge_scout_errors_logged_total{event!="condition.state.began",event!="condition.state.changed",event!="condition.state.stands",event!="store.file.open_failed",event!="store.file.unread",event!="store.key.wrong"} > 0 and on (job, instance) process_start_time_seconds > time() - 900
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "forge-scout logged {{ $labels.event }} as an error"
+          description: >
+            No other alert tells of this line. The log has it with what it means
+            and what to do, and docs/monitoring.md lists every line.
+
+      - alert: ForgeScoutRestarting
+        expr: changes(process_start_time_seconds[1h]) > 3 and on (job, instance) forge_scout_build_info
+        for: 0m
+        labels:
+          severity: warning
+        annotations:
+          summary: "forge-scout starts again and again"
+          description: >
+            It started more than three times within an hour. What it logged just
+            before it ended says why, such as a disk that fails or a setting of
+            the container that is wrong.

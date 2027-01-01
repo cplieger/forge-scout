@@ -2,7 +2,6 @@ package obs
 
 import (
 	"context"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -23,6 +22,16 @@ var notAlerted = map[string]string{
 	"connection_stalled":            "ForgeScoutReadingStalled reads its deadline",
 }
 
+// quiet are the lines at ERROR that the alert on all of them leaves out.
+var quiet = map[string]string{
+	"condition.state.began":   "the alert of the condition rings",
+	"condition.state.changed": "the alert of the condition rings",
+	"condition.state.stands":  "the alert of the condition rings",
+	"store.file.open_failed":  "ForgeScoutStoreFault has it as store_unavailable",
+	"store.file.unread":       "ForgeScoutStoreFault has it as store_unavailable",
+	"store.key.wrong":         "ForgeScoutStoreFault has it as the condition of the key file",
+}
+
 // TestTheAlertRulesReadWhatIsServed holds each series and code that a rule reads to
 // the page, and each code to a rule or a reason for none.
 func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
@@ -30,6 +39,7 @@ func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
 		Build: func(t testing.TB, read alertrules.ConditionRead) *measure.Registry {
 			t.Helper()
 			return New("v4.0.0-test", &Source{
+				Failed:     measure.NewErrorsLogged(),
 				Conditions: read,
 				Readings: func() []poll.Reading {
 					return []poll.Reading{{Connection: "home", Last: time.Now(), Deadline: time.Now()}}
@@ -39,27 +49,38 @@ func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
 		Read: func(context.Context) ([]health.Condition, map[string][]string, error) {
 			return []health.Condition{{Code: "store_unavailable", ID: "accounts", Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}}, map[string][]string{"connection": {"home"}, "store_file": {"accounts"}}, nil
 		},
-		Codes: status.Codes, NoRule: notAlerted,
-		Released: map[string]string{"ForgeScoutDown": "", "ForgeScoutProblem": "", "ForgeScoutWarning": "", "ForgeScoutReadingStalled": "", "ForgeScoutScanDegraded": "ForgeScoutProblem", "ForgeScoutScanStalled": "ForgeScoutReadingStalled"},
+		Codes: status.Codes, NoRule: notAlerted, QuietErrors: quiet,
+		Released: map[string]string{"ForgeScoutDown": "", "ForgeScoutStoreFault": "", "ForgeScoutProblem": "", "ForgeScoutNeedsYou": "", "ForgeScoutErrorLogged": "", "ForgeScoutRestarting": "", "ForgeScoutReadingStalled": "", "ForgeScoutScanDegraded": "ForgeScoutProblem", "ForgeScoutScanStalled": "ForgeScoutReadingStalled"},
 	})
 }
 
-// TestTheAlertRulesTellProblemsFromWarnings holds the two lists of codes to the level
-// each code has.
+// TestTheAlertRulesTellProblemsFromWarnings holds the lists of codes to the level each code
+// has, and what is in danger to the rule that does not wait.
 func TestTheAlertRulesTellProblemsFromWarnings(t *testing.T) {
 	rules := alertrules.Load(t, alerts+"/promql.yaml")
-	for alert, level := range map[string]health.Level{"ForgeScoutProblem": health.LevelProblem, "ForgeScoutWarning": health.LevelWarning} {
-		i := slices.IndexFunc(rules, func(r alertrules.Rule) bool { return r.Alert == alert })
-		if i < 0 {
-			t.Fatalf("there is no %s", alert)
-		}
-		_, list, _ := strings.Cut(rules[i].Expr, `code=~"`)
+	in := map[string]string{}
+	for _, r := range rules {
+		_, list, _ := strings.Cut(r.Expr, `code=~"`)
 		list, _, _ = strings.Cut(list, `"`)
-		for _, c := range status.Codes {
-			want := c.Level == level && notAlerted[c.Name] == ""
-			if got := slices.Contains(strings.Split(list, "|"), c.Name); got != want {
-				t.Errorf("%s has %s: %v, want %v", alert, c.Name, got, want)
+		for c := range strings.SplitSeq(list, "|") {
+			if c != "" && in[c] != "" {
+				t.Errorf("%s is in %s and in %s", c, in[c], r.Alert)
 			}
+			in[c] = r.Alert
+		}
+	}
+	for _, c := range status.Codes {
+		want := "ForgeScoutNeedsYou"
+		switch {
+		case notAlerted[c.Name] != "":
+			want = ""
+		case strings.HasPrefix(c.Name, "key_file_"), c.Level == health.LevelProblem && strings.HasPrefix(c.Name, "store_") && c.Name != "store_limit_reached":
+			want = "ForgeScoutStoreFault"
+		case c.Level == health.LevelProblem:
+			want = "ForgeScoutProblem"
+		}
+		if in[c.Name] != want {
+			t.Errorf("%s is in %q, want %q", c.Name, in[c.Name], want)
 		}
 	}
 }

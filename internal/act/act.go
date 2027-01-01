@@ -65,8 +65,9 @@ type Service struct {
 	// unwritten are the actions that ended while the store took nothing. Whoever holds
 	// the turn has them.
 	unwritten []keep.Action
-	// between and answered are as the constants, but in a test.
+	// between and answered are as the constants, and after is time's, but in a test.
 	between, answered time.Duration
+	after             func(time.Duration) <-chan time.Time
 	// presses are those under way, also when nobody waits for them any more.
 	presses sync.WaitGroup
 	mu      sync.Mutex
@@ -76,7 +77,7 @@ type Service struct {
 // the app stopped.
 func New(ctx context.Context, s *Service) *Service {
 	s.turn, s.sent, s.batches, s.between = make(chan struct{}, 1), make(chan struct{}, 1), make(chan func(context.Context), 1), between
-	s.answered = answered
+	s.answered, s.after = answered, time.After
 	if err := errors.Join(s.Store.Interrupted(ctx), s.Store.InterruptBatches(ctx, time.Now())); err != nil {
 		s.Logger.Warn("act.log.unwritten", "error", err)
 	}
@@ -134,7 +135,7 @@ func (s *Service) do(ctx context.Context, what string, find func(ctx context.Con
 		return e.Action, e.err
 	case <-ctx.Done(): // nobody waits any more
 		return keep.Action{}, ctx.Err()
-	case <-time.After(s.answered):
+	case <-s.after(s.answered):
 	}
 	select {
 	case e := <-ended: // what was not sent by now ends unsent

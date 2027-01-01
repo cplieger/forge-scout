@@ -21,6 +21,7 @@ import (
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpclient/v2"
+	"github.com/cplieger/go/measure/v3"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storecmd"
 )
@@ -40,7 +41,9 @@ type proc struct {
 	logger *slog.Logger
 	// level is the logger's, which a setting changes.
 	level *slog.LevelVar
-	args  []string
+	// failed counts the lines at ERROR.
+	failed *measure.LabeledCounter
+	args   []string
 }
 
 // logging has each line that tells of an error say why a call failed in one word, as
@@ -51,13 +54,15 @@ func main() {
 	version = cmp.Or(os.Getenv("BUILD_VERSION"), version)
 	form, known := slogx.ParseFormat(os.Getenv(envFormat.String()), slogx.JSON)
 	logging.Format, logging.Output = form, logTo(os.Args[1:])
+	failed := measure.NewErrorsLogged()
+	logging.Errors = func(event string) { failed.Inc(event) }
 	level := slogx.Setup(logging)
 	memlimit.Set(memlimit.Config{Beside: 2 * sqlitestore.MemoryPerFile}) // for the two files of the store
 	if !known {
 		slog.Warn("app.log_format.unknown", "setting", envFormat.String(), "detail", "it is json or text, so the log is json")
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level})
+	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level, failed: failed})
 	stop()
 	os.Exit(code)
 }
@@ -220,7 +225,7 @@ func storeCommand(ctx context.Context, p *proc, args []string) int {
 	}
 	c := store.Config{
 		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath},
-		Parts: []sqlitestore.Part{chosen.Part()}, People: []sqlitestore.Part{signIn.Part()},
+		Settings: chosen.All(), People: []sqlitestore.Part{signIn.Part()},
 	}
 	return storecmd.Run(ctx, c.Backups(), args, p.stdout, p.stderr)
 }

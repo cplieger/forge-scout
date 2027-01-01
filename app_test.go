@@ -399,10 +399,10 @@ func TestAMissingKeyIsWaitedFor(t *testing.T) {
 	if line, _ := d.logs.find("store.key.wrong"); line["code"] != "key_file_missing" || line["path"] != "keys/forge-scout.key" || line["sealed"] != float64(1) {
 		t.Errorf("the log says %v, want the path and one secret", line)
 	}
-	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "the key file is missing") {
+	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, `"key_file_missing: `) {
 		t.Errorf("/healthz = %d %s", a.status, a.body)
 	}
-	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_condition{code="key_file_missing",id=""} 1`) {
+	if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_condition{code="key_file_missing",id=""} 1`) || !strings.Contains(a.body, `forge_scout_errors_logged_total{event="store.key.wrong"} 1`) {
 		t.Error("/metrics does not tell of the key file")
 	}
 	// Somebody is still signed in, sees what is stored and what is wrong, and loses nothing.
@@ -487,7 +487,7 @@ func withAuthenticator(t *testing.T, data string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Parts: []sqlitestore.Part{chosen.Part()}, People: []sqlitestore.Part{signIn.Part()}})
+	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Settings: chosen.All(), People: []sqlitestore.Part{signIn.Part()}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -640,7 +640,7 @@ func TestAKeyFileThatIsNotTheRightOne(t *testing.T) {
 				t.Errorf("the log says %v, want %s", line, code)
 			}
 			healthy := p.call(t, http.MethodGet, "http://"+p.ops+"/healthz", "", nil)
-			if healthy.status != http.StatusServiceUnavailable || !strings.Contains(healthy.body, "the key file ") {
+			if healthy.status != http.StatusServiceUnavailable || !strings.Contains(healthy.body, `"`+code+`: `) {
 				t.Errorf("/healthz = %d %s", healthy.status, healthy.body)
 			}
 			p = p.back(t)

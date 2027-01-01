@@ -9,12 +9,12 @@ import (
 	"log/slog"
 	"math"
 	"path/filepath"
-	"slices"
 
 	"github.com/cplieger/access/accessdb"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/backup"
+	"github.com/cplieger/go/sqlitestore/settings"
 )
 
 // The names of the files.
@@ -44,8 +44,10 @@ type Config struct {
 	Data, Version string
 	// Signs are files that say that there was a store before, such as the one with the key.
 	Signs []string
-	// Parts are more of the app's own file, and People more of that of the accounts.
-	Parts, People []sqlitestore.Part
+	// Settings are in the app's own file.
+	Settings *settings.Settings
+	// People are more of the file of the accounts.
+	People []sqlitestore.Part
 }
 
 func (c *Config) files() sqlitestore.Config {
@@ -53,7 +55,7 @@ func (c *Config) files() sqlitestore.Config {
 		Dir: filepath.Join(c.Data, folder), Version: c.Version, Logger: c.Logger, Signs: c.Signs,
 		Files: []sqlitestore.File{
 			{Name: Accounts, Parts: append([]sqlitestore.Part{accessdb.Part()}, c.People...)},
-			{Name: Own, Parts: slices.Concat(c.Parts, keep.Parts())},
+			{Name: Own, Parts: append([]sqlitestore.Part{c.Settings.Part()}, keep.Parts()...)},
 		},
 	}
 }

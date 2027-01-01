@@ -272,8 +272,8 @@ func New() (*Settings, error) {
 	return s, nil
 }
 
-// Part is the tables of the settings.
-func (s *Settings) Part() sqlitestore.Part { return s.all.Part() }
+// All are the settings as the store has them.
+func (s *Settings) All() *settings.Settings { return s.all }
 
 // Begin comes after [Settings.Set] and before [Settings.Open] and every job. hasData says
 // that db holds what the settings could delete.

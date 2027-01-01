@@ -17,7 +17,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/measure/v3"
 )
 
 // logBuf collects a daemon's JSON log lines.
@@ -53,8 +55,9 @@ func (l *logBuf) find(msg string) (map[string]any, bool) {
 func newProc(vars map[string]string, args ...string) (*proc, *logBuf, *bytes.Buffer) {
 	logs, stderr := &logBuf{}, &bytes.Buffer{}
 	lookup := func(k string) (string, bool) { v, ok := vars[k]; return v, ok }
-	level := &slog.LevelVar{}
-	return &proc{args: args, lookup: lookup, stdout: &bytes.Buffer{}, stderr: stderr, level: level, logger: slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: level}))}, logs, stderr
+	failed := measure.NewErrorsLogged()
+	h, level := slogx.NewHandler(slogx.Options{Output: logs, Format: slogx.JSON, Errors: func(event string) { failed.Inc(event) }})
+	return &proc{args: args, lookup: lookup, stdout: &bytes.Buffer{}, stderr: stderr, level: level, failed: failed, logger: slog.New(h)}, logs, stderr
 }
 
 // daemon is a forge-scout running in the test.

@@ -230,7 +230,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	sealer := &sealed.Sealer{} // which has no key
 	a.chosen = chosen
 	files, err := store.Open(ctx, &store.Config{
-		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath}, Parts: []sqlitestore.Part{chosen.Part()}, People: []sqlitestore.Part{a.signIn.Part()}, Changed: func() { a.backups.Changed() },
+		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath}, Settings: chosen.All(), People: []sqlitestore.Part{a.signIn.Part()}, Changed: func() { a.backups.Changed() },
 		KeyID: func() string {
 			return sealer.KeyIDs().Current
 		},
@@ -256,7 +256,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	a.watch = &status.Watch{Read: a.facts}
-	metrics := obs.New(version, &obs.Source{Conditions: a.watch.All, Readings: a.readings, Taken: a.gate.Taken, More: []*measure.Collector{sqlitestore.Metrics(files.Set), files.Backups.Metrics()}})
+	metrics := obs.New(version, &obs.Source{Failed: p.failed, Conditions: a.watch.All, Readings: a.readings, Taken: a.gate.Taken, More: []*measure.Collector{sqlitestore.Metrics(files.Set), files.Backups.Metrics()}})
 	policy, err := httpserver.SPAPolicy(nil)
 	if err != nil {
 		return nil, err
@@ -270,10 +270,15 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if failed := a.serve(ctx, sealer, chosen, p.level); failed != nil {
 		return nil, failed
 	}
+	said, err := status.NewLog(p.logger)
+	if err != nil {
+		return nil, err
+	}
 	checks := append([]health.Check{{Signal: a.status, Reason: "forge-scout is starting or shutting down"}}, a.missing(ctx)...)
 	if a.rounds != nil {
 		checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.rounds.Stuck() }), Reason: "a reading does not end"})
 	}
+	checks = append(checks, said.Checks()...)
 	a.ports, err = a.reach.OpenPorts(ctx, &httpserver.PortsConfig{
 		Name: program, DataDir: e.dataDir, Logger: p.logger, Addrs: httpserver.PortAddrs{HTTPS: e.https.Addr, Plain: e.plain.Addr, Ops: e.ops.Addr},
 		Metrics: metrics.Handler(), Healthz: health.CheckHandler(checks...), Readyz: health.CheckHandler(checks...),
@@ -281,11 +286,12 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	if err != nil {
 		return nil, err
 	}
+	a.watch.Tell(ctx, said) // so /healthz is right from the first moment
 	a.keepBackups(ctx)
 	a.admin(e, p.logger)
 	a.runs("backups", a.nights)
 	a.runs("files", a.check)
-	a.runs("status", func(ctx context.Context) error { return a.watch.Follow(ctx, p.logger) })
+	a.runs("status", func(ctx context.Context) error { return a.watch.Follow(ctx, said, p.logger) })
 	a.runs("names", a.follow)
 	return a, nil
 }
@@ -363,18 +369,15 @@ func (a *app) missing(ctx context.Context) (checks []health.Check) {
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
 	}
 	checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.lost(ctx) }), Reason: "the data is gone, and a backup or the key file is still there: mount the right disk, or bring the backup back"})
-	if a.key.Code != "" {
-		checks = append(checks, health.Check{Reason: keyTroubles[a.key.Code].reason})
-	}
 	return checks
 }
 
-// keyTroubles are the words for a key file that is not the right one, for /healthz and for the log.
-var keyTroubles = map[status.ConditionCode]struct{ reason, detail string }{
-	status.KeyFileMissing:  {"the key file is missing", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made by itself: if the file is lost for good, forge-scout admin new-key makes one."},
-	status.KeyFileForeign:  {"the key file is that of another installation", "the key file is that of another installation, and no stored secret opens with it: put the right one in its place and start forge-scout again. If that one is lost for good, move this one away and start forge-scout, and it says what to do next."},
-	status.KeyFileOlder:    {"the key file is one from before", "the key file is one from before, and what was stored since does not open with it: put the later one in its place and start forge-scout again. If that one is lost for good, forge-scout admin new-key goes on with this one."},
-	status.KeyFileUnusable: {"the key file cannot be used", "the key file is there and cannot be used, for the reason named here: put a good copy in its place, for the user that forge-scout runs as, and start forge-scout again. If there is no good copy, move the file away and start forge-scout, and it says what to do next."},
+// keyTroubles are the words of the log for a key file that is not the right one.
+var keyTroubles = map[status.ConditionCode]string{
+	status.KeyFileMissing:  "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made by itself: if the file is lost for good, forge-scout admin new-key makes one.",
+	status.KeyFileForeign:  "the key file is that of another installation, and no stored secret opens with it: put the right one in its place and start forge-scout again. If that one is lost for good, move this one away and start forge-scout, and it says what to do next.",
+	status.KeyFileOlder:    "the key file is one from before, and what was stored since does not open with it: put the later one in its place and start forge-scout again. If that one is lost for good, forge-scout admin new-key goes on with this one.",
+	status.KeyFileUnusable: "the key file is there and cannot be used, for the reason named here: put a good copy in its place, for the user that forge-scout runs as, and start forge-scout again. If there is no good copy, move the file away and start forge-scout, and it says what to do next.",
 }
 
 // openKeys opens the key file, and says what is wrong with it. Where none is, it makes one only
@@ -406,9 +409,8 @@ func openKeys(ctx context.Context, e *env, files *store.Files, logger *slog.Logg
 		}
 		return keys, status.Key{}, nil
 	}
-	say := keyTroubles[wrong.Code]
 	logger.Error("store.key.wrong", "code", wrong.Code, "setting", envKeyPath.String(), "path", e.keyName(), "sealed", kept.Sealed, "reason", wrong.Reason, "error", errors.Join(failed, unread),
-		"detail", say.detail+" Until then no site is read, and nobody can sign in with an authenticator app.")
+		"detail", keyTroubles[wrong.Code]+" Until then no site is read, and nobody can sign in with an authenticator app.")
 	return keys, wrong, nil
 }
 
@@ -667,7 +669,8 @@ func (a *app) read(ctx context.Context, f *status.Facts) map[string]error {
 		if name == store.Own && a.own != nil {
 			look = a.own.State // which knows the limit a person chose
 		}
-		f.Files[name], unread[name] = look(ctx) // beside an error it has what is known all the same
+		is, err := look(ctx)
+		f.Files[name], unread[name] = is, errors.Join(err, is.Why)
 	}
 	if a.own != nil {
 		var err error

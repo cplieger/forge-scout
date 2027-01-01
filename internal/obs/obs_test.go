@@ -14,11 +14,15 @@ import (
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpserver/v3"
+	"github.com/cplieger/go/measure/v3"
 )
 
 func TestThePage(t *testing.T) {
 	at := time.UnixMilli(1_798_000_000_500)
+	failed := measure.NewErrorsLogged()
+	failed.Inc("app.names.unchanged")
 	m := obs.New("4.0.0-test", &obs.Source{
+		Failed: failed,
 		Conditions: func(context.Context) ([]health.Condition, map[string][]string, error) {
 			return []health.Condition{{Code: "store_unavailable", ID: "forge-scout"}}, map[string][]string{"store_file": {"accounts", "forge-scout"}, "connection": {"home"}}, nil
 		},
@@ -36,6 +40,7 @@ func TestThePage(t *testing.T) {
 	m.Handler().ServeHTTP(rec, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/metrics", http.NoBody))
 	for _, line := range []string{
 		`forge_scout_build_info{version="4.0.0-test"} 1`,
+		`forge_scout_errors_logged_total{event="app.names.unchanged"} 1`,
 		`forge_scout_condition{code="store_unavailable",id="accounts"} 0`,
 		`forge_scout_condition{code="store_unavailable",id="forge-scout"} 1`,
 		`forge_scout_condition{code="connection_refused",id="home"} 0`,
