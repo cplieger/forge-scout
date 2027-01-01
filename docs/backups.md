@@ -51,11 +51,11 @@ When forge-scout starts and finds no data, but a backup or its key file is still
 
 ## Bring one back on a new server
 
-1. Mount the folder with the backups and an empty data folder, and do not open the app yet. Once somebody has set it up, the people of the backup stay away.
-2. Run the commands above, with `--from=/backups` where the backups are in that folder. A program can do the same while forge-scout runs, with the calls below `/api/backups/setup/` and the setup token in the header `X-Auth-Setup-Token`.
+1. Mount the folder with the backups and an empty data folder, and do not open the app yet. Once somebody has set it up, the people of the backup stay away. Files you copied with `sudo` belong to root, and forge-scout cannot read them. Give them to the user it runs as with `sudo chown -R 1000:1000 /mnt/usb/forge-scout`, or with the numbers of `PUID` and `PGID` if you have set them.
+2. Run the commands above, with `--from=/backups/nas` where the backups are in a folder of their own. Give both commands the folder that the log line `store.data.missing` names in `found`. A program can do the same while forge-scout runs, with the calls below `/api/backups/setup/` and the setup token in the header `X-Auth-Setup-Token`.
 3. Start forge-scout, open it by its IP address and create the first account with the name you had in the backup. You are that person again. The page asks for a setup token, which `docker exec forge-scout /forge-scout admin setup-token` prints.
 4. Switch the other people on again and give each their permissions and a temporary password.
-5. Connect each site again, since no backup holds a token, and add the names you open forge-scout by under **Sign-in**.
+5. Connect each site again, since no backup holds a token, and add the names you open forge-scout by under **Sign-in**. Under **Backups**, choose the folder for the backups again. Until then they go to the data folder.
 
 ## What you delete
 

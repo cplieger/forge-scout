@@ -24,6 +24,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/forge"
 	"github.com/cplieger/forge-scout/internal/settings"
 	"github.com/cplieger/forge-scout/internal/store"
+	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/sqlitestore"
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
@@ -315,6 +316,12 @@ func TestACheckWhileTheFolderIsAway(t *testing.T) {
 	for name, db := range a.stores() {
 		if !a.whole(ctx, name, db) {
 			t.Errorf("%s has been read whole without its folder", name)
+		}
+	}
+	all, _, err := a.watch.All(ctx)
+	for name := range a.stores() {
+		if !slices.ContainsFunc(all, func(c health.Condition) bool { return c.Code == "store_gone" && c.ID == name }) {
+			t.Errorf("without the folder %+v, %v, want store_gone for %s", all, err, name)
 		}
 	}
 	if err := os.Rename(live+".away", live); err != nil {
