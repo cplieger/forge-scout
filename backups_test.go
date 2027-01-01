@@ -469,7 +469,7 @@ func TestTheStoreCommand(t *testing.T) {
 }
 
 // dayLater has the last save that shortens something be longer ago than a day, and than the
-// one more that the first start after it gives.
+// one more that the first start after it gives, and so the time in which nobody could sign in.
 func dayLater(t *testing.T, vars map[string]string) {
 	t.Helper()
 	p, _, _ := newProc(vars)
@@ -484,6 +484,14 @@ func dayLater(t *testing.T, vars map[string]string) {
 	ctx, stop := context.WithCancel(t.Context())
 	stop()
 	if err := errors.Join(err, a.run(ctx)); err != nil {
+		t.Fatal(err)
+	}
+	// The store writes it once its nights have begun, which a short start does not wait for.
+	note := filepath.Join(vars["DATA_DIR"], "sqlite-live", "keep-all.json")
+	if _, err := os.Stat(note); err != nil {
+		return
+	}
+	if err := os.WriteFile(note, []byte(time.Now().Add(-25*time.Hour).UTC().Format(`{"over":"`+time.RFC3339+`"}`)), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
