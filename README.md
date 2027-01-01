@@ -93,7 +93,8 @@ You set everything else in the app itself. An empty variable counts as unset.
 ## Troubleshooting
 
 - The container stops at once. `docker logs forge-scout` names the variable or the folder that is wrong. The usual cause is a `data` folder that belongs to another user than the container runs as.
-- The page answers `403` with `host_not_allowed`. Open forge-scout by its IP address, which says what is wrong if the accounts do not open, and add the name in the settings under **Sign-in**. If only the name reaches it, run `docker exec forge-scout /forge-scout admin set-address https://scout.example.com:29240` with your own name, and with the port you open it by.
+- The page answers `403` with `host_not_allowed`. Open forge-scout by its IP address, which says what is wrong if the accounts do not open, and add the name in the settings under **Sign-in**. If only the name reaches it, run `docker exec forge-scout /forge-scout admin set-address https://scout.example.com:29240` with your own name, and with the port you open it by. Behind a reverse proxy, add `--proxy` and the address of the proxy.
+- Nobody can open forge-scout any more since a proxy, a certificate or a name for monitoring was changed. `docker exec forge-scout /forge-scout admin reset-reach` forgets all three. Then open it by its IP address at the HTTPS port.
 - The container is unhealthy. `docker exec forge-scout /forge-scout health` says why.
 - The key file is missing. Stop forge-scout, put the file back or mount the disk it is on, and start it again. It makes no new key while stored tokens need the old one.
 - The key file is not the right one or cannot be used. `docker exec forge-scout /forge-scout health` names the condition, such as `key_file_foreign` for that of another installation. [Monitoring](docs/monitoring.md#conditions) has the steps for each.

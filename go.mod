@@ -3,7 +3,7 @@ module github.com/cplieger/forge-scout
 go 1.27.5
 
 require (
-	github.com/cplieger/access v1.0.0-dev.109
+	github.com/cplieger/access v1.0.0-dev.110
 	github.com/cplieger/access/accessdb v1.0.0-dev.4
 	github.com/cplieger/access/accesswire v1.0.0-dev.9
 	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.18

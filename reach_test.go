@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -164,6 +165,32 @@ func TestAProxyIsNoVisitor(t *testing.T) {
 	h.Set("X-Forwarded-Proto", "http")
 	if a := p.call(t, http.MethodPost, "http://"+p.daemon.plain+"/api/auth/login/password", signIn, h); a.status == http.StatusOK {
 		t.Errorf("a sign-in that came to the proxy in the clear = %d", a.status)
+	}
+}
+
+// TestTheWayInFromTheServer has the two commands for somebody whom no page opens: one names
+// forge-scout and the proxy in front of it, and the other forgets the proxy again.
+func TestTheWayInFromTheServer(t *testing.T) {
+	t.Parallel()
+	vars := local(t.TempDir())
+	p := signedIn(t, vars)
+	trusts := func() []string {
+		t.Helper()
+		var at struct {
+			Value struct {
+				Proxies []string `json:"trusted_proxies"`
+			}
+		}
+		if a := p.do(t, http.MethodGet, "/signin/reach", nil, &at); a.status != http.StatusOK {
+			t.Fatalf("the proxies = %d %s", a.status, a.body)
+		}
+		return at.Value.Proxies
+	}
+	if code, _, said := admin(t, vars, "set-address", "https://scout.example.org", "--proxy", "192.0.2.5"); code != 0 || !slices.Equal(trusts(), []string{"192.0.2.5"}) {
+		t.Errorf("set-address = %d %s, and it trusts %v", code, said, trusts())
+	}
+	if code, _, said := admin(t, vars, "reset-reach"); code != 0 || len(trusts()) != 0 {
+		t.Errorf("reset-reach = %d %s, and it trusts %v", code, said, trusts())
 	}
 }
 
