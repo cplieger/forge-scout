@@ -35,8 +35,14 @@ const (
 	allowanceUsed       ConditionCode = "connection_allowance_used"
 	connectionUnowned   ConditionCode = "connection_without_person"
 	storeUnavailable    ConditionCode = "store_unavailable"
-	keyFileMissing      ConditionCode = "key_file_missing"
-	keyFileForeign      ConditionCode = "key_file_foreign"
+)
+
+// What can be wrong with the key file at the start.
+const (
+	KeyFileMissing  ConditionCode = "key_file_missing"
+	KeyFileForeign  ConditionCode = "key_file_foreign"
+	KeyFileOlder    ConditionCode = "key_file_older"
+	KeyFileUnusable ConditionCode = "key_file_unusable"
 )
 
 // What an id names.
@@ -51,6 +57,7 @@ const (
 	factPath   = "path"
 	factRead   = "read_at"
 	factNext   = "next_at"
+	factLater  = "later_key_at"
 )
 
 func code(name ConditionCode, subject string, level health.Level, meaning string, facts ...health.FactSpec) health.Code {
@@ -84,7 +91,7 @@ var Codes = slices.Concat(health.Codes{
 	code(connectionPlain, subjectConnection, health.LevelWarning, "The token of a connection goes over the network without encryption, since an address of it begins with http://."),
 	code(connectionUnowned, subjectConnection, health.LevelWarning, "An account at a site belonged to a person who is not here any more. It goes on reading for everybody and acts for nobody, until somebody takes it, gives it to everybody or removes it."),
 	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open or cannot be read, so what is in it is not served. The log says why. Of the accounts only the metric has this, since nobody can sign in then.")),
-	urgent(health.KeyFileMissing()), urgent(health.KeyFileForeign()),
+	urgent(health.KeyFileMissing()), urgent(health.KeyFileForeign()), urgent(health.KeyFileOlder()), urgent(health.KeyFileUnusable()),
 }, files(), backup.ConditionCodes(), settings.Codes(), httpserver.ConditionCodes())
 
 // files are what can be wrong with a file of the store. With one that lost track of a save

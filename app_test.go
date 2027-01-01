@@ -569,6 +569,84 @@ func TestANewKeyIsMadeOnTheServer(t *testing.T) {
 	}
 }
 
+// TestAKeyFileThatIsNotTheRightOne puts another file in the place of the key: forge-scout says
+// which one it needs, seals nothing and touches no file, and with the right one all is well again.
+func TestAKeyFileThatIsNotTheRightOne(t *testing.T) {
+	t.Parallel()
+	for code, tc := range map[string]struct {
+		put  func(t *testing.T, vars map[string]string, was []byte) []byte
+		says string // the fact beside the path
+	}{
+		"key_file_unusable": {func(*testing.T, map[string]string, []byte) []byte { return nil }, `"damaged"`},
+		"key_file_foreign": {func(t *testing.T, _ map[string]string, _ []byte) []byte {
+			other := local(t.TempDir())
+			start(t, other).stop(t)
+			return keyOf(t, other)
+		}, `"path"`},
+		"key_file_older": {func(t *testing.T, vars map[string]string, was []byte) []byte {
+			if err := os.Remove(filepath.Join(vars["DATA_DIR"], "keys", "forge-scout.key")); err != nil {
+				t.Fatal(err)
+			}
+			d := start(t, vars)
+			if code, _, said := admin(t, vars, "new-key"); code != 0 {
+				t.Fatalf("new-key = %d %s", code, said)
+			}
+			d.stop(t)
+			p := &person{daemon: start(t, vars), header: page.Clone()}
+			p.stop(t)
+			return was
+		}, `"later_key_at"`},
+	} {
+		t.Run(code, func(t *testing.T) {
+			t.Parallel()
+			vars := local(t.TempDir())
+			p := signedIn(t, vars)
+			_, web := hub(t, "me", 1)
+			if a := p.connect(t, "home", web, token); a.status != http.StatusOK {
+				t.Fatalf("connect = %d %s", a.status, a.body)
+			}
+			p.stop(t)
+			wrong := tc.put(t, vars, keyOf(t, vars))
+			right, path := keyOf(t, vars), filepath.Join(vars["DATA_DIR"], "keys", "forge-scout.key")
+			if err := os.WriteFile(path, wrong, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			p.daemon = start(t, vars)
+			healthy := p.call(t, http.MethodGet, "http://"+p.ops+"/healthz", "", nil)
+			if healthy.status != http.StatusServiceUnavailable || !strings.Contains(healthy.body, "the key file ") {
+				t.Errorf("/healthz = %d %s", healthy.status, healthy.body)
+			}
+			p = p.back(t)
+			if a := p.do(t, http.MethodGet, "/status", nil, nil); a.status != http.StatusOK || !strings.Contains(a.body, `"code":"`+code+`"`) || !strings.Contains(a.body, tc.says) || strings.Contains(a.body, "connection_token_lost") {
+				t.Errorf("the status = %d %s, want %s with %s", a.status, a.body, code, tc.says)
+			}
+			if a := p.connect(t, "work", web, token); a.status != http.StatusServiceUnavailable || a.code(t) != "key_file_missing" {
+				t.Errorf("a new token = %d %s, want it refused", a.status, a.body)
+			}
+			p.stop(t)
+			if now := keyOf(t, vars); !bytes.Equal(now, wrong) {
+				t.Error("the file in the place of the key has changed")
+			}
+			if err := os.WriteFile(path, right, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			d := start(t, vars)
+			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusOK {
+				t.Errorf("/healthz with the right one = %d %s", a.status, a.body)
+			}
+		})
+	}
+}
+
+func keyOf(t *testing.T, vars map[string]string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(vars["DATA_DIR"], "keys", "forge-scout.key"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
 func TestOneForgeScoutForOneFolder(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()

@@ -126,11 +126,10 @@ type app struct {
 	people *account.Service
 	// setUp says that somebody has an account.
 	setUp atomic.Bool
-	// keyless is the path of the key file where it is missing or, foreign, that of another
-	// installation: nothing opens, and nothing new is sealed.
-	keyless string
-	foreign bool
-	keys    *sealed.KeyFile
+	// key is what is wrong with the key file, with no code where it is right. keys is nil for one
+	// that cannot be used.
+	key  status.Key
+	keys *sealed.KeyFile
 	// known are those who have an account, and write has an entry in their security log.
 	known func(ctx context.Context) (map[int64]string, error)
 	write func(ctx context.Context, asks, about string) error
@@ -236,24 +235,22 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 			return sealer.KeyIDs().Current
 		},
 		// Whoever could take a wrong number back has to be able to sign in.
-		KeepAll: func() bool { return a.people == nil || a.keyless != "" },
+		KeepAll: func() bool { return a.people == nil || a.key.Code != "" },
 	})
 	if err != nil {
 		return nil, err
 	}
 	a.files = files
 	a.later(files.Close)
-	keys, foreign, err := openKeys(ctx, e.keyPath, files, p.logger)
+	a.keys, a.key, err = openKeys(ctx, e.keyPath, files, p.logger)
 	if err != nil {
 		return nil, err
 	}
-	a.keys = keys
-	a.later(func(context.Context) error { return keys.Close() })
-	if !foreign {
-		sealer = keys.Sealer()
+	if a.keys != nil {
+		a.later(func(context.Context) error { return a.keys.Close() })
 	}
-	if sealer.KeyIDs().Current == "" {
-		a.keyless, a.foreign = e.keyPath, foreign
+	if a.key.Code == "" {
+		sealer = a.keys.Sealer()
 	}
 	a.backups, err = backups.Calls(&backups.Config{Files: files, Section: chosen.Backups(), Who: name, Restart: a.restart, Note: a.cuts, Write: a.note, Zone: chosen.Place, Logger: p.logger})
 	if err != nil {
@@ -367,58 +364,71 @@ func (a *app) missing(ctx context.Context) (checks []health.Check) {
 		checks = append(checks, health.Check{Reason: b.File + ".db does not open"})
 	}
 	checks = append(checks, health.Check{Signal: health.SignalFunc(func() bool { return !a.lost(ctx) }), Reason: "the data is gone, and a backup or the key file is still there: mount the right disk, or bring the backup back"})
-	switch {
-	case a.foreign:
-		checks = append(checks, health.Check{Reason: "the key file is that of another installation"})
-	case a.keyless != "":
-		checks = append(checks, health.Check{Reason: "the key file is missing"})
+	if a.key.Code != "" {
+		checks = append(checks, health.Check{Reason: keyTroubles[a.key.Code].reason})
 	}
 	return checks
 }
 
-// openKeys opens the key file, and says whether it is that of another installation. Where none
-// is, it makes one only while nothing is sealed: a new key would cost every token and every
-// authenticator app, and the disk with the old one may only be late. The key file it answers
-// then holds no key.
-func openKeys(ctx context.Context, path string, files *store.Files, logger *slog.Logger) (keys *sealed.KeyFile, foreign bool, err error) {
-	wait, cancel := context.WithTimeout(ctx, keysWait)
-	defer cancel()
-	keys, err = sealed.OpenKeyFile(wait, path, sealed.WithLogger(logger))
-	if err != nil {
-		return nil, false, fmt.Errorf("%s: %w", envKeyPath, err)
-	}
-	kept, err := files.Set().CheckKey(ctx, keys.Sealer()) // which names a file that does not open beside it: it may hold some
-	is := keys.Sealer().KeyIDs().Current != ""
-	switch {
-	case is && !kept.Foreign:
-		return keys, false, nil
-	case is:
-		logger.Error("store.key.foreign", "setting", envKeyPath.String(), "path", path, "sealed", kept.Sealed,
-			"detail", "the key file is that of another installation, and no stored secret opens with it: put the right one in its place and start forge-scout again. Until then no site is read, and nobody can sign in with an authenticator app")
-		return keys, true, nil
-	case err != nil || kept.Sealed > 0:
-		logger.Error("store.key.missing", "setting", envKeyPath.String(), "path", path, "sealed", kept.Sealed, "error", err,
-			"detail", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made. Until then no site is read, and nobody can sign in with an authenticator app")
-		return keys, false, nil
-	}
-	if err = keys.Create(wait); err == nil {
-		err = files.Set().NewKey(ctx, keys.Sealer()) // the store notes its name
-	}
-	if err != nil {
-		return nil, false, errors.Join(fmt.Errorf("%s: %w", envKeyPath, err), keys.Close())
-	}
-	return keys, false, nil
+// keyTroubles are the words for a key file that is not the right one, for /healthz and for the log.
+var keyTroubles = map[status.ConditionCode]struct{ reason, event, detail string }{
+	status.KeyFileMissing:  {"the key file is missing", "store.key.missing", "the key file is missing and stored secrets need it: put it back and start forge-scout again. No new key is made."},
+	status.KeyFileForeign:  {"the key file is that of another installation", "store.key.foreign", "the key file is that of another installation, and no stored secret opens with it: put the right one in its place and start forge-scout again."},
+	status.KeyFileOlder:    {"the key file is one from before", "store.key.older", "the key file is one from before, and what was stored since does not open with it: put the later one in its place and start forge-scout again. If that one is lost for good, forge-scout admin new-key goes on with this one."},
+	status.KeyFileUnusable: {"the key file cannot be used", "store.key.unusable", "the key file is there and cannot be used, for the reason named here: put a good copy in its place, for the user that forge-scout runs as, and start forge-scout again."},
 }
 
-// newKey makes a key file in the place of one that is lost for good, and answers how many stored
-// secrets no longer open. forge-scout goes by it from its next start. Where the store could not
-// note the new key, a second call does.
+// openKeys opens the key file, and says what is wrong with it. Where none is, it makes one only
+// while nothing is sealed: a new key would cost every token and every authenticator app, and the
+// disk with the old one may only be late.
+func openKeys(ctx context.Context, path string, files *store.Files, logger *slog.Logger) (keys *sealed.KeyFile, wrong status.Key, err error) {
+	wait, cancel := context.WithTimeout(ctx, keysWait)
+	defer cancel()
+	wrong.Path = path
+	keys, failed := sealed.OpenKeyFile(wait, path, sealed.WithLogger(logger))
+	kept, unread := files.Set().CheckKey(ctx, keys.Sealer()) // which names a file that does not open beside it: it may hold some
+	switch is := keys.Sealer().KeyIDs().Current != ""; {
+	case failed != nil:
+		wrong.Code, wrong.Reason = status.KeyFileUnusable, sealed.UnusableReason(failed)
+	case kept.Foreign:
+		wrong.Code = status.KeyFileForeign
+	case !kept.Newer.IsZero():
+		wrong.Code, wrong.Later = status.KeyFileOlder, kept.Newer
+	case is:
+		return keys, status.Key{}, nil
+	case unread != nil || kept.Sealed > 0:
+		wrong.Code = status.KeyFileMissing
+	default:
+		if err = keys.Create(wait); err == nil {
+			err = files.Set().NewKey(ctx, keys.Sealer()) // the store notes its name
+		}
+		if err != nil {
+			return nil, status.Key{}, errors.Join(fmt.Errorf("%s: %w", envKeyPath, err), keys.Close())
+		}
+		return keys, status.Key{}, nil
+	}
+	say := keyTroubles[wrong.Code]
+	logger.Error(say.event, "setting", envKeyPath.String(), "path", path, "sealed", kept.Sealed, "reason", wrong.Reason, "error", errors.Join(failed, unread),
+		"detail", say.detail+" Until then no site is read, and nobody can sign in with an authenticator app.")
+	return keys, wrong, nil
+}
+
+// newKey makes a key file in the place of one that is lost for good, or goes on with one from
+// before, and answers how many stored secrets no longer open. forge-scout goes by it from its
+// next start. Where the store could not note the new key, a second call does.
 func (a *app) newKey(ctx context.Context) (lost int, err error) {
+	if a.keys == nil {
+		return 0, accessadmin.ErrKeyThere
+	}
 	kept, err := a.files.Set().CheckKey(ctx, a.keys.Sealer())
 	if err != nil {
 		return 0, err
 	}
-	if ours := a.keyless != "" && !a.foreign && a.keys.Sealer().KeyIDs().Current != ""; !ours {
+	switch {
+	case a.key.Code == status.KeyFileOlder:
+		kept.Sealed = 0 // nobody knows how many of them were sealed since
+	case a.key.Code == status.KeyFileMissing && a.keys.Sealer().KeyIDs().Current != "": // made by a call before
+	default:
 		if err := a.keys.Create(ctx); errors.Is(err, sealed.ErrKeyExists) {
 			return 0, accessadmin.ErrKeyThere
 		} else if err != nil {
@@ -453,10 +463,10 @@ func (a *app) serve(ctx context.Context, keys *sealed.Sealer, chosen *settings.S
 // what it takes for a credential.
 func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (http.Handler, error) {
 	passing := keys // what is sealed for the page alone
-	if a.keyless != "" {
+	if a.key.Code != "" {
 		passing = sealed.NewEphemeral()
 	}
-	accts, err := accounts.New(ctx, &accounts.Config{DB: a.files.Accounts, Keys: passing, Keyless: a.keyless != "", SignIn: a.signIn, Client: a.client, Logger: a.logger})
+	accts, err := accounts.New(ctx, &accounts.Config{DB: a.files.Accounts, Keys: passing, Keyless: a.key.Code != "", SignIn: a.signIn, Client: a.client, Logger: a.logger})
 	if err != nil { // the outage page and the commands of the store help then
 		a.files.Unreadable(err)
 		return refuse(a.site.Errors, httpwire.CodeAccountsUnavailable, unopened), nil
@@ -619,7 +629,7 @@ func (a *app) runs(name string, run func(ctx context.Context) error) {
 
 // facts are what a condition can come from. A file that cannot be read is one of them.
 func (a *app) facts(ctx context.Context) (*status.Facts, error) {
-	f := &status.Facts{Keyless: a.keyless, Foreign: a.foreign, Files: map[string]sqlitestore.State{}, Ports: a.ports.Conditions(), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
+	f := &status.Facts{Key: a.key, Files: map[string]sqlitestore.State{}, Ports: a.ports.Conditions(), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
 	for _, b := range a.files.Broken() {
 		f.Closed = append(f.Closed, b.File)
 	}

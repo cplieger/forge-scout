@@ -23,10 +23,8 @@ type Facts struct {
 	// not open.
 	Files  map[string]sqlitestore.State
 	Closed []string
-	// Keyless is the path of the key file where it is missing, or Foreign, that of another
-	// installation.
-	Keyless string
-	Foreign bool
+	// Key is what is wrong with the key file, with no code where it is right.
+	Key Key
 	// Connections are nil where they cannot be read.
 	Connections []connections.Doc
 	// Readings are when each has to have been read again.
@@ -37,6 +35,16 @@ type Facts struct {
 	Settings []health.Condition
 	// Unasked are the codes of which nobody can tell now, beside those that a file names itself.
 	Unasked []string
+}
+
+// Key is a key file that is not the right one: nothing opens, and nothing new is sealed.
+type Key struct {
+	// Later is when the store has had a later key, for one from before.
+	Later time.Time
+	Code  ConditionCode
+	Path  string
+	// Reason is why one that is there cannot be used, in the words of sealed.UnusableReason.
+	Reason string
 }
 
 // OfConnections are the codes that come from the connections, for [Facts.Unasked].
@@ -172,7 +180,7 @@ func derive(f *Facts) conditions {
 		if d.Reading.Reason == poll.StoreFailed && f.failing(store.Own) {
 			d.Reading = connections.Progress{} // the site is not why, and the file has its own
 		}
-		cs.connection(d, f.Keyless != "")
+		cs.connection(d, f.Key.Code != "")
 	}
 	for i := range f.Readings {
 		r := &f.Readings[i]
@@ -183,12 +191,15 @@ func derive(f *Facts) conditions {
 	for _, name := range f.Closed {
 		cs.add(storeUnavailable, name, time.Time{})
 	}
-	if f.Keyless != "" {
-		code := keyFileMissing
-		if f.Foreign {
-			code = keyFileForeign
+	if k := f.Key; k.Code != "" {
+		facts := cs.add(k.Code, "", time.Time{})
+		facts.SetText(factPath, health.Text(k.Path))
+		if k.Reason != "" {
+			facts.SetText(factReason, health.Text(k.Reason))
 		}
-		cs.add(code, "", time.Time{}).SetText(factPath, health.Text(f.Keyless))
+		if !k.Later.IsZero() {
+			facts.SetInstant(factLater, k.Later)
+		}
 	}
 	for name := range f.Files {
 		cs = append(cs, f.Files[name].Conditions...)
