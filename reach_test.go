@@ -166,6 +166,24 @@ func TestAProxyIsNoVisitor(t *testing.T) {
 	if a := p.call(t, http.MethodPost, "http://"+p.daemon.plain+"/api/auth/login/password", signIn, h); a.status == http.StatusOK {
 		t.Errorf("a sign-in that came to the proxy in the clear = %d", a.status)
 	}
+	if log := p.logs.String(); !strings.Contains(log, `"client_ip":"198.51.100.7"`) {
+		t.Error("the log does not say where the stranger comes from")
+	}
+}
+
+// TestWhatTheLogShowsOfAnAddress asks for a pull request by its id, and for a sign-in under
+// way by its secret handle.
+func TestWhatTheLogShowsOfAnAddress(t *testing.T) {
+	t.Parallel()
+	p := signedIn(t, local(t.TempDir()))
+	p.do(t, http.MethodGet, "/pulls/1.123.45", nil, nil)
+	p.do(t, http.MethodPost, "/forges/devices/secret0handle/cancel", m{}, nil)
+	log := p.logs.String()
+	for path, want := range map[string]bool{"/api/pulls/1.123.45": true, "/api/forges/devices/{handle}/cancel": true, "secret0handle": false} {
+		if strings.Contains(log, path) != want {
+			t.Errorf("the log has %s: %v, want %v", path, !want, want)
+		}
+	}
 }
 
 // TestTheWayInFromTheServer has the two commands for somebody whom no page opens: one names

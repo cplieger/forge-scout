@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -261,7 +262,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	a.site = &httpserver.Site{
 		Errors: httpwire.ListenerResponder(wirespec.Catalog), Drain: a.drain, PagePolicy: policy,
 		CredentialNames: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
-		Log:             []httpserver.LogOption{httpserver.WithRecordRouteMetric(metrics.RecordHTTP)},
+		Log:             []httpserver.LogOption{httpserver.WithRecordRouteMetric(metrics.RecordHTTP), httpserver.WithPathValue("id", numbered)},
 		Inner:           []httpserver.Middleware{httpserver.NoStore(), httpserver.Gzip()},
 	}
 	if failed := a.serve(ctx, sealer, chosen, p.logAs); failed != nil {
@@ -291,6 +292,10 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	a.runs("names", a.follow)
 	return a, nil
 }
+
+// numbered reports the id of a pull request, an issue, a run or a workflow, which the log may
+// show: it is made of numbers, and no key is.
+func numbered(id string) bool { return strings.Trim(id, "0123456789.") == "" }
 
 // client is where a request comes from: the sign-in counts its wrong passwords by it.
 func (a *app) client(r *http.Request) access.ClientAddr { return access.ClientAddr(a.ports.Visitor(r)) }
