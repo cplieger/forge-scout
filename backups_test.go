@@ -804,6 +804,16 @@ func setUpFromABackup(t *testing.T, before bool) {
 	if a := d.call(t, http.MethodPost, "https://"+d.https+"/api/auth/setup/password", signIn, page); a.status/100 == 2 {
 		t.Fatalf("anybody sets it up: %d %s", a.status, a.body)
 	}
+	// The nightly backups go on, also when nobody opens the page for weeks.
+	for deadline := time.Now().Add(20 * time.Second); !before; time.Sleep(20 * time.Millisecond) {
+		if line, ok := d.logs.find("backup.made"); ok && line["why"] == "nightly" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Error("no nightly backup is made before somebody has signed in after the restore")
+			break
+		}
+	}
 	code, secret, said := admin(t, vars, "setup-token")
 	if code != 0 || secret == "" {
 		t.Fatalf("the code of the setup = %d, %s", code, said)
