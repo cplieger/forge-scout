@@ -262,18 +262,63 @@ func TestANewServerTakesABackup(t *testing.T) {
 	}
 }
 
-// TestADamagedFileComesBackFromItsBackup damages the app's own file. People still sign in, and
-// whoever may bring a backup back finds it and does.
+// TestADamagedFileComesBackFromItsBackup damages the app's own file, whole and in one of its
+// tables. People still sign in, and whoever may bring a backup back finds it and does.
 func TestADamagedFileComesBackFromItsBackup(t *testing.T) {
 	t.Parallel()
+	for name, damage := range map[string]func(t *testing.T, vars map[string]string, path string) error{
+		"whole": func(_ *testing.T, _ map[string]string, path string) error {
+			return os.WriteFile(path, []byte("not a database"), 0o600)
+		},
+		"settings":    junkIn("settings_sections"),
+		"connections": junkIn("connections"),
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			damagedAndBack(t, damage)
+		})
+	}
+}
+
+// junkIn overwrites the first page of a table, which a start that only opens the file does not
+// meet.
+func junkIn(table string) func(t *testing.T, vars map[string]string, path string) error {
+	return func(t *testing.T, vars map[string]string, path string) error {
+		t.Helper()
+		pr, _, _ := newProc(vars)
+		a, err := open(t.Context(), pr)
+		if err != nil {
+			return err
+		}
+		var at, size int64
+		err = a.files.Own.Read(t.Context(), func(ctx context.Context, tx *sqlitestore.Tx) error {
+			return tx.QueryRowContext(ctx, `select rootpage, page_size from sqlite_schema, pragma_page_size where name = ?`, table).Scan(&at, &size)
+		})
+		if err = errors.Join(err, a.close(t.Context())); err != nil {
+			return err
+		}
+		f, err := os.OpenFile(path, os.O_WRONLY, 0)
+		if err != nil {
+			return err
+		}
+		_, err = f.WriteAt(bytes.Repeat([]byte("junk"), int(size/4)), (at-1)*size)
+		return errors.Join(err, f.Close())
+	}
+}
+
+func damagedAndBack(t *testing.T, damage func(t *testing.T, vars map[string]string, path string) error) {
+	t.Helper()
 	vars := local(t.TempDir())
 	p := signedIn(t, vars)
 	made := p.backUp(t)
 	p.stop(t)
-	if err := os.WriteFile(filepath.Join(vars["DATA_DIR"], "sqlite-live", "forge-scout.db"), []byte("not a database"), 0o600); err != nil {
+	if err := damage(t, vars, filepath.Join(vars["DATA_DIR"], "sqlite-live", "forge-scout.db")); err != nil {
 		t.Fatal(err)
 	}
 	p = start(t, vars).back(t)
+	if a := p.call(t, http.MethodGet, "http://"+p.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "forge-scout.db") {
+		t.Errorf("/healthz = %d %s, want the file named", a.status, a.body)
+	}
 	if a := p.do(t, http.MethodGet, "/pulls", nil, nil); a.status != http.StatusServiceUnavailable || a.code(t) != "store_unavailable" {
 		t.Errorf("the pull requests = %d %s", a.status, a.body)
 	}

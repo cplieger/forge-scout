@@ -473,11 +473,14 @@ func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Set
 		passing = sealed.NewEphemeral()
 	}
 	accts, err := accounts.New(ctx, &accounts.Config{DB: a.files.Accounts, Keys: passing, Keyless: a.key.Code != "", SignIn: a.signIn, Client: a.client, Logger: a.logger})
+	if err == nil {
+		a.later(accts.Close)
+		_, err = accts.People(ctx)
+	}
 	if err != nil { // the outage page and the commands of the store help then
-		a.files.Unreadable(err)
+		a.files.Unreadable(store.Accounts, err)
 		return refuse(a.site.Errors, httpwire.CodeAccountsUnavailable, unopened), nil
 	}
-	a.later(accts.Close)
 	a.people, a.known, a.write = accts.Account(), accts.People, accts.Note
 	guard, err := accesswire.New(accesswire.Config{Accounts: accts.Account(), Logger: a.logger})
 	if err != nil {
@@ -496,11 +499,17 @@ func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Set
 	if a.files.Own != nil {
 		a.own = keep.New(a.files.Own)
 		var set settingsapi.Set
-		if calls, set, err = a.reading(ctx, keys, chosen, logAs, guard); err != nil {
+		switch calls, set, err = a.reading(ctx, keys, chosen, logAs, guard); {
+		case errors.Is(err, errUnread):
+			a.files.Unreadable(store.Own, err)
+			a.own, a.sites, a.rounds, calls = nil, nil, nil, nil
+		case err != nil:
 			return nil, err
+		default:
+			own = append(own, set)
 		}
-		own = append(own, set)
-	} else {
+	}
+	if a.files.Own == nil {
 		calls = append(calls, (&view.View{Caller: caller, Version: version, Wrong: a.watch.Now, Zone: chosen.Place}).Outage())
 	}
 	places, err := a.signIn.Adapter(a.people, own...)
@@ -532,11 +541,14 @@ func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Set
 	return mux, nil
 }
 
+// errUnread is of the app's own file, which opened.
+var errUnread = errors.New("the file cannot be read")
+
 // reading connects the sites and begins to read them. It answers its calls, and its settings.
 func (a *app) reading(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, logAs func(*settings.Values), guard *accesswire.Guard) (calls []*httpwire.Adapter, set settingsapi.Set, err error) {
 	own := a.own
 	if failed := a.settle(ctx); failed != nil {
-		return nil, set, failed
+		return nil, set, fmt.Errorf("%w: %w", errUnread, failed)
 	}
 	conns, err := connections.New(&connections.Config{
 		Store: own, Keys: keys, Logger: a.logger, People: a.known, KeyGone: a.keyGone,
@@ -584,7 +596,7 @@ func (a *app) reading(ctx context.Context, keys *sealed.Sealer, chosen *settings
 		return a.backups.Apply(ctx)
 	}, conns.Table())
 	if err := a.begin(ctx, own, chosen, logAs, func() { waits.Changed() }); err != nil {
-		return nil, set, err
+		return nil, set, fmt.Errorf("%w: %w", errUnread, err)
 	}
 	a.runs("reading", a.rounds.Run)
 	acts := act.New(ctx, &act.Service{
