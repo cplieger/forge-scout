@@ -468,6 +468,30 @@ func TestTheStoreCommand(t *testing.T) {
 	}
 }
 
+// TestTheStoreCommandBesideARunningForgeScout asks for the data of before while forge-scout runs, with
+// its key file in place and then without it.
+func TestTheStoreCommandBesideARunningForgeScout(t *testing.T) {
+	t.Parallel()
+	vars := local(t.TempDir())
+	signedIn(t, vars)
+	says := func() string {
+		c, _, stderr := newProc(vars, "store", "back")
+		if code := run(t.Context(), c); code == 0 {
+			t.Error("the data is changed beside a running forge-scout")
+		}
+		return fmt.Sprint(c.stdout, stderr)
+	}
+	if said := says(); !strings.Contains(said, "Stop it first") {
+		t.Errorf("with its key file the command says %q", said)
+	}
+	if err := os.Remove(filepath.Join(vars["DATA_DIR"], "keys", "forge-scout.key")); err != nil {
+		t.Fatal(err)
+	}
+	if said := says(); !strings.Contains(said, "Do not stop it") {
+		t.Errorf("without its key file the command says %q", said)
+	}
+}
+
 // dayLater has the last save that shortens something be longer ago than a day, and than the
 // one more that the first start after it gives, and so the time in which nobody could sign in.
 func dayLater(t *testing.T, vars map[string]string) {

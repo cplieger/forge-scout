@@ -42,7 +42,9 @@ type Config struct {
 	// Changed hears that the backups stand differently.
 	Changed func()
 	// KeepAll says that no backup goes now, whatever number the settings have.
-	KeepAll       func() bool
+	KeepAll func() bool
+	// KeyGone says that the key file is not in its place while forge-scout may still have the key.
+	KeyGone       func() bool
 	Data, Version string
 	// Signs are files that say that there was a store before, such as the one with the key.
 	// The backups are signs without being named here.
@@ -75,7 +77,7 @@ const OnServer = "docker compose run --rm forge-scout"
 func (c *Config) Backups() backup.Config {
 	return backup.Config{
 		Store: c.files(), App: app, Program: OnServer, Dir: filepath.Join(c.Data, backups), Keep: map[string]backup.Keep{Accounts: everything, Own: everything},
-		KeyID: c.KeyID, Changed: c.Changed, KeepAll: c.KeepAll, Settings: map[string]*settings.Settings{Own: c.Settings, Accounts: c.SignIn}, Logger: c.Logger,
+		KeyID: c.KeyID, Changed: c.Changed, KeepAll: c.KeepAll, KeyGone: c.KeyGone, Settings: map[string]*settings.Settings{Own: c.Settings, Accounts: c.SignIn}, Logger: c.Logger,
 	}
 }
 

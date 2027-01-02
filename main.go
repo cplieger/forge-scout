@@ -18,6 +18,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/settings"
 	"github.com/cplieger/forge-scout/internal/store"
 	"github.com/cplieger/go/core/memlimit"
+	"github.com/cplieger/go/core/sealed"
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2/probe"
 	"github.com/cplieger/go/httpclient/v2"
@@ -229,6 +230,10 @@ func storeCommand(ctx context.Context, p *proc, args []string) int {
 	c := store.Config{
 		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath},
 		Settings: chosen.All(), SignIn: signIn.Settings(),
+		KeyGone: func() bool {
+			_, err := sealed.OpenKeyFileReadOnly(ctx, e.keyPath, sealed.WithLogger(slog.New(slog.DiscardHandler)))
+			return err != nil
+		},
 	}
 	return storecmd.Run(ctx, c.Backups(), args, p.stdout, p.stderr)
 }
