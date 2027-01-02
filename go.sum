@@ -20,8 +20,8 @@ github.com/cplieger/go/masked v1.1.0-dev.5 h1:v5DBF9lEOf1UNCc40Avx9rNsSqIIn3dGPB
 github.com/cplieger/go/masked v1.1.0-dev.5/go.mod h1:N0eIef0pWyTxOuLGCA1z0aWB1XDMk7SFRePPF39R/eQ=
 github.com/cplieger/go/proxyrule v1.0.0-dev.6 h1:WYjFVRRnuV/HUCqwrf921XESCdUYw0zPFryAEjjekDA=
 github.com/cplieger/go/proxyrule v1.0.0-dev.6/go.mod h1:rcgJsKk+gAduuXZwUAuzQwXDorhfkVJ0XWn1zuNrIT8=
-github.com/cplieger/go/scheduler/v3 v3.0.0-dev.39 h1:0TmDN84Ku1JpktUdsOw3oUg13WbH0haoNSS9ipa1LrY=
-github.com/cplieger/go/scheduler/v3 v3.0.0-dev.39/go.mod h1:BhtakWVZPp4cJuPnPvbrUQSyURY9EoeqJ185uafZOc4=
+github.com/cplieger/go/scheduler/v3 v3.0.0-dev.40 h1:SFFsyh3wEKltcGVV8OCrcCYRQw9LtwqIB5V8lAqNSCg=
+github.com/cplieger/go/scheduler/v3 v3.0.0-dev.40/go.mod h1:9bS4okoFa3EUDZ8fCGxfjRmfPEoJLFq8F+o5GcIpY8M=
 github.com/cplieger/go/slogx v1.2.0-dev.8 h1:yD0oye2EVMZpjTUQDBfQLZD1TWN8TjQhm4o0uOy5CYE=
 github.com/cplieger/go/slogx v1.2.0-dev.8/go.mod h1:r0VpGqAAjjlX2zGtTlXxeA5LAku/UX0sKonsSUmTlYs=
 github.com/cplieger/go/ssrf v1.1.2 h1:LzFp4Nh9Gf1DD1W5ChvVwRfxZTI52MXuTPjlkF0MuWc=
