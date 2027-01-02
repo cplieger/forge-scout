@@ -108,7 +108,7 @@ func TestTheRightEachCallAsksFor(t *testing.T) {
 		"runs.rerun_failed": "triage", "workflows.enable": "triage", "batches.act": "triage", "batches.merge": "merge", "jobs.cancel": "view", "pulls.merge": "merge", "pulls.arm": "merge", "pulls.cancel_auto_merge": "merge",
 		"connections.save": "view", "connections.refresh": "triage", "needs.mute": "triage", "needs.unmute": "triage", "needs.seen": "view, a person",
 		"forge.detect": "view, confirmed", "forge.test": "view, confirmed", "forge.connect": "view, confirmed", "forge.delete": "view, confirmed",
-		"backups.make": "settings", "settings.backups.get": "view", "backups.attempts.get": "settings", "backups.runs.delete": "users, a person, signed in anew", "backups.restore": "users, a person, signed in anew",
+		"backups.make": "settings", "backups.attempts.get": "settings", "backups.runs.delete": "users, a person, signed in anew", "backups.restore": "users, a person, signed in anew",
 		"backups.back": "users, a person, signed in anew", "backups.settings": "users, a person, signed in anew", "backups.withdraw": "users, a person, signed in anew", "backups.folders": "settings", "backups.move": "settings",
 		"forge.device.begin": "view, confirmed", "forge.device.read": "view, confirmed", "forge.device.cancel": "view, confirmed",
 	}

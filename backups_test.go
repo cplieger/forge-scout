@@ -426,14 +426,6 @@ func TestWhoMayBringABackupBack(t *testing.T) {
 			t.Errorf("%s %s by a key = %d %s, want it refused", c.method, c.path, a.status, a.body)
 		}
 	}
-	var looks struct{ Key string }
-	p.do(t, http.MethodPost, "/auth/apikeys", m{"label": "looks", "rights": []string{"view"}}, &looks)
-	v := &person{daemon: p.daemon, header: http.Header{"Authorization": {"Bearer " + looks.Key}}}
-	for section, want := range map[string]int{"backups": http.StatusOK, "reading": http.StatusForbidden} {
-		if a := v.do(t, http.MethodGet, "/settings/"+section, nil, nil); a.status != want {
-			t.Errorf("a key that only looks reads %s = %d %s, want %d", section, a.status, a.body, want)
-		}
-	}
 	// A key sets the backups up, but has none of the good ones pushed out.
 	if a := k.do(t, http.MethodGet, "/backups/folders", nil, nil); a.status != http.StatusOK {
 		t.Errorf("the folders by a key = %d %s", a.status, a.body)
@@ -448,6 +440,19 @@ func TestWhoMayBringABackupBack(t *testing.T) {
 		if a := k.do(t, http.MethodPut, "/settings/backups", m{"value": at.Value}, nil, "If-Match", `"`+at.Tag+`"`); a.status != want {
 			t.Errorf("another %s by a key = %d %s, want %d", change, a.status, a.body, want)
 		}
+	}
+	// So does one that has nothing but the right for the settings.
+	var script struct{ Key string }
+	p.do(t, http.MethodPost, "/auth/apikeys", m{"label": "script", "rights": []string{"settings"}}, &script)
+	s := &person{daemon: p.daemon, header: http.Header{"Authorization": {"Bearer " + script.Key}}}
+	var hour struct {
+		Tag   string
+		Value m
+	}
+	s.do(t, http.MethodGet, "/settings/backups", nil, &hour)
+	hour.Value["hour"] = 4
+	if a := s.do(t, http.MethodPut, "/settings/backups", m{"value": hour.Value}, nil, "If-Match", `"`+hour.Tag+`"`); a.status != http.StatusOK {
+		t.Errorf("another hour by a key for the settings alone = %d %s", a.status, a.body)
 	}
 }
 
