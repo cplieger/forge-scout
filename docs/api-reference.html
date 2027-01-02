@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="56da71fefd7544ac">
+<meta name="document-digest" content="9c545e264d381d86">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -1968,7 +1968,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Checks the draft again and saves it with the app&#39;s own data where the key still holds the credential forge.test saw, answering the saved connection&#39;s version. The test_ticket is the precondition: a credential changed since the test answers connection_changed with nothing sent or written, and a save whose answer was lost answers the same version when sent again.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>view</code>, after a recent step-up</dd>
+<dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 <dt>Person only</dt>
@@ -2035,7 +2035,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Removes the connection where it is still at the version the person confirmed, then asks the forge, once and where it can end a token at all, to end one that a sign-in brought. A token that a person made stays, since other programs may use it, unless end_token is true. revoked says whether the token is ended: the forge ended it, or said that it was no longer valid. A version the key no longer holds answers connection_changed with nothing removed, and a removal already done answers success.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>view</code>, after a recent step-up</dd>
+<dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 <dt>Adapter</dt>
@@ -2098,7 +2098,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Reads, anonymously, which forge the connection&#39;s web base names, and answers its family, product, version and bases. A connection carrying a header, client certificate or proxy login is refused connection_invalid with nothing sent: test it instead.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>view</code>, after a recent step-up</dd>
+<dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 <dt>Adapter</dt>
@@ -2157,7 +2157,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Starts an OAuth device sign-in for the draft&#39;s key and destination and answers its handle, the user code and the page the person approves it on. The server polls the forge; forge.device.read reads how far it got, and forge.test and forge.connect take the handle as the draft&#39;s device.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>view</code>, after a recent step-up</dd>
+<dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 <dt>Person only</dt>
@@ -2220,7 +2220,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Ends the caller&#39;s device sign-in whatever its state and frees its place at once, sending nothing to the forge; a grant the person approves after it is handed to nobody. A handle another caller started, one already cancelled, or one that ended and was swept answers not_found.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>view</code>, after a recent step-up</dd>
+<dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 <dt>Adapter</dt>
@@ -2266,7 +2266,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Answers how far the caller&#39;s device sign-in got, sending nothing to the forge. A handle another caller started, or one that ended and was swept, answers not_found.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>view</code>, after a recent step-up</dd>
+<dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 <dt>Adapter</dt>
@@ -2308,7 +2308,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <p>Reads what the draft&#39;s credential can do at its destination: the account and its owners, every grant key&#39;s verdict, the probe&#39;s reach and permissions and the consumer&#39;s own checks, with the test_ticket forge.connect takes back. A draft that keeps a saved secret at another destination is the action secret_retarget, of whom the app lets do that.</p>
 <dl>
 <dt>Access</dt>
-<dd>an API key with scope <code>view</code>, after a recent step-up</dd>
+<dd>an API key with scope <code>view</code></dd>
 <dt>Credentials</dt>
 <dd><code>session</code> (cookie <code>__Host-forge_scout_session</code>) with scope <code>view</code> or <code>key</code> (HTTP bearer) with scope <code>view</code></dd>
 <dt>Person only</dt>

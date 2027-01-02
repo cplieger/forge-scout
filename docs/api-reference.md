@@ -1723,7 +1723,7 @@ Save a tested connection
 
 Checks the draft again and saves it with the app's own data where the key still holds the credential forge.test saw, answering the saved connection's version. The test\_ticket is the precondition\: a credential changed since the test answers connection\_changed with nothing sent or written, and a save whose answer was lost answers the same version when sent again.
 
-Access\: an API key with scope `view`, after a recent step-up
+Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
@@ -1782,7 +1782,7 @@ Remove a connection
 
 Removes the connection where it is still at the version the person confirmed, then asks the forge, once and where it can end a token at all, to end one that a sign-in brought. A token that a person made stays, since other programs may use it, unless end\_token is true. revoked says whether the token is ended\: the forge ended it, or said that it was no longer valid. A version the key no longer holds answers connection\_changed with nothing removed, and a removal already done answers success.
 
-Access\: an API key with scope `view`, after a recent step-up
+Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
@@ -1834,7 +1834,7 @@ Detect a forge
 
 Reads, anonymously, which forge the connection's web base names, and answers its family, product, version and bases. A connection carrying a header, client certificate or proxy login is refused connection\_invalid with nothing sent\: test it instead.
 
-Access\: an API key with scope `view`, after a recent step-up
+Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
@@ -1885,7 +1885,7 @@ Start a device sign-in
 
 Starts an OAuth device sign-in for the draft's key and destination and answers its handle, the user code and the page the person approves it on. The server polls the forge; forge.device.read reads how far it got, and forge.test and forge.connect take the handle as the draft's device.
 
-Access\: an API key with scope `view`, after a recent step-up
+Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
@@ -1940,7 +1940,7 @@ Cancel a device sign-in
 
 Ends the caller's device sign-in whatever its state and frees its place at once, sending nothing to the forge; a grant the person approves after it is handed to nobody. A handle another caller started, one already cancelled, or one that ended and was swept answers not\_found.
 
-Access\: an API key with scope `view`, after a recent step-up
+Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
@@ -1978,7 +1978,7 @@ Read a device sign-in
 
 Answers how far the caller's device sign-in got, sending nothing to the forge. A handle another caller started, or one that ended and was swept, answers not\_found.
 
-Access\: an API key with scope `view`, after a recent step-up
+Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 
@@ -2012,7 +2012,7 @@ Test a connection
 
 Reads what the draft's credential can do at its destination\: the account and its owners, every grant key's verdict, the probe's reach and permissions and the consumer's own checks, with the test\_ticket forge.connect takes back. A draft that keeps a saved secret at another destination is the action secret\_retarget, of whom the app lets do that.
 
-Access\: an API key with scope `view`, after a recent step-up
+Access\: an API key with scope `view`
 
 Credentials\: `session` (cookie `__Host-forge_scout_session`) with scope `view` or `key` (HTTP bearer) with scope `view`
 

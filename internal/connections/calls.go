@@ -26,9 +26,9 @@ type none = httpwire.None
 // anew what waits at a site.
 func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), judge func(ctx context.Context, site int64) error) ([]*httpwire.Adapter, error) {
 	s.standing, s.judge = standing, judge
-	fresh := wire.Fresh(access.RightView)
+	looks := wire.Right(access.RightView)
 	forge, err := forgewire.Adapter(s.connector, forgewire.Rows[Request]{
-		Access: fresh, Change: fresh, Caller: caller, Draft: s.draft, Grant: s.grant, Save: s.save, Remove: s.remove,
+		Access: looks, Change: looks, Caller: caller, Draft: s.draft, Grant: s.grant, Save: s.save, Remove: s.remove,
 		// A draft or a key can show that it takes more than the right to look.
 		DraftCodes: []errcode.Code{access.CodeRightRequired, codeNotYours, codeKeyless, codeKeyGone}, RemoveCodes: []errcode.Code{access.CodeRightRequired},
 	})

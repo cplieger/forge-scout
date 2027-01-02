@@ -18078,7 +18078,6 @@
         ],
         "x-access": {
           "class": "scoped",
-          "recent_auth": "step_up",
           "scope": "view"
         },
         "x-adapter": "forgewire",
@@ -18529,7 +18528,6 @@
         ],
         "x-access": {
           "class": "scoped",
-          "recent_auth": "step_up",
           "scope": "view"
         },
         "x-adapter": "forgewire",
@@ -18970,7 +18968,6 @@
         ],
         "x-access": {
           "class": "scoped",
-          "recent_auth": "step_up",
           "scope": "view"
         },
         "x-adapter": "forgewire",
@@ -19272,7 +19269,6 @@
         ],
         "x-access": {
           "class": "scoped",
-          "recent_auth": "step_up",
           "scope": "view"
         },
         "x-adapter": "forgewire",
@@ -19516,7 +19512,6 @@
         ],
         "x-access": {
           "class": "scoped",
-          "recent_auth": "step_up",
           "scope": "view"
         },
         "x-adapter": "forgewire"
@@ -19982,7 +19977,6 @@
         ],
         "x-access": {
           "class": "scoped",
-          "recent_auth": "step_up",
           "scope": "view"
         },
         "x-adapter": "forgewire",
@@ -20403,7 +20397,6 @@
         ],
         "x-access": {
           "class": "scoped",
-          "recent_auth": "step_up",
           "scope": "view"
         },
         "x-adapter": "forgewire",
