@@ -527,7 +527,7 @@ func TestTheStoreCommandBesideARunningForgeScout(t *testing.T) {
 	if err := os.Remove(filepath.Join(vars["DATA_DIR"], "keys", "forge-scout.key")); err != nil {
 		t.Fatal(err)
 	}
-	if said := says(); !strings.Contains(said, "Do not stop it") {
+	if said := says(); !strings.Contains(said, "a stop would lose it") {
 		t.Errorf("without its key file the command says %q", said)
 	}
 }
