@@ -536,7 +536,7 @@ func withAuthenticator(t *testing.T, data string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Settings: chosen.All(), People: []sqlitestore.Part{signIn.Part()}})
+	files, err := store.Open(t.Context(), &store.Config{Data: data, Version: version, Logger: slog.New(slog.DiscardHandler), Settings: chosen.All(), SignIn: signIn.Settings()})
 	if err != nil {
 		t.Fatal(err)
 	}

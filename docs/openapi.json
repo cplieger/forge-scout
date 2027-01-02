@@ -42360,7 +42360,8 @@
           "operation": "signin.address.save.check",
           "warns": [
             "address_passkeys_stop",
-            "address_people_locked_out"
+            "address_people_locked_out",
+            "mail_needs_address"
           ]
         },
         "x-max-body-bytes": 65536,

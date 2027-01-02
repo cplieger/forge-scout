@@ -3,9 +3,9 @@ module github.com/cplieger/forge-scout
 go 1.27.5
 
 require (
-	github.com/cplieger/access v1.0.0-dev.110
-	github.com/cplieger/access/accessdb v1.0.0-dev.5
-	github.com/cplieger/access/accesswire v1.0.0-dev.11
+	github.com/cplieger/access v1.0.0-dev.111
+	github.com/cplieger/access/accessdb v1.0.0-dev.6
+	github.com/cplieger/access/accesswire v1.0.0-dev.12
 	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.19
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.140
 	github.com/cplieger/go/apptest v1.0.0-dev.37
@@ -30,7 +30,7 @@ require (
 	github.com/cplieger/go/httpcache/v2 v2.0.0-dev.3 // indirect
 	github.com/cplieger/go/keyenc v1.4.0-dev.4 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.6 // indirect
-	github.com/cplieger/go/sse/v3 v3.0.0-dev.57 // indirect
+	github.com/cplieger/go/sse/v3 v3.0.0-dev.58 // indirect
 	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.32 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect

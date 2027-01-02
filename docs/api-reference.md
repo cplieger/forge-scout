@@ -4556,7 +4556,7 @@ Adapter\: `settingsapi`
 
 After a lost answer\: [`x-resend`](#sending-a-write-again) a client sends it again by itself, with the same tag
 
-Check\: [`signin.address.save.check`](#post-apisigninaddresscheck-signinaddresssavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `address_passkeys_stop`, `address_people_locked_out`
+Check\: [`signin.address.save.check`](#post-apisigninaddresscheck-signinaddresssavecheck) takes the same request, changes nothing and says what this call would refuse; it warns with `address_passkeys_stop`, `address_people_locked_out`, `mail_needs_address`
 
 Request body\: JSON [`Save_Address_NoSecrets`](#shape-save_address_nosecrets)
 

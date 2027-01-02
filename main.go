@@ -228,7 +228,7 @@ func storeCommand(ctx context.Context, p *proc, args []string) int {
 	}
 	c := store.Config{
 		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath},
-		Settings: chosen.All(), People: []sqlitestore.Part{signIn.Part()},
+		Settings: chosen.All(), SignIn: signIn.Settings(),
 	}
 	return storecmd.Run(ctx, c.Backups(), args, p.stdout, p.stderr)
 }

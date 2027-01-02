@@ -47,10 +47,9 @@ type Config struct {
 	// Signs are files that say that there was a store before, such as the one with the key.
 	// The backups are signs without being named here.
 	Signs []string
-	// Settings are in the app's own file. A command that brings a backup back ends with them.
-	Settings *settings.Settings
-	// People are more of the file of the accounts.
-	People []sqlitestore.Part
+	// Settings are in the app's own file, and SignIn, those of the sign-in, in that of the
+	// accounts. A command that brings a backup back ends with both.
+	Settings, SignIn *settings.Settings
 }
 
 func (c *Config) files() sqlitestore.Config {
@@ -58,7 +57,7 @@ func (c *Config) files() sqlitestore.Config {
 		Dir: filepath.Join(c.Data, folder), Version: c.Version, Logger: c.Logger,
 		Signs: append([]string{filepath.Join(Place, app+"-*.db"), filepath.Join(Place, "*", app+"-*.db")}, c.Signs...),
 		Files: []sqlitestore.File{
-			{Name: Accounts, Parts: append([]sqlitestore.Part{accessdb.Part()}, c.People...)},
+			{Name: Accounts, Parts: []sqlitestore.Part{accessdb.Part(), c.SignIn.Part()}},
 			{Name: Own, Parts: append([]sqlitestore.Part{c.Settings.Part()}, keep.Parts()...)},
 		},
 	}
@@ -76,7 +75,7 @@ const OnServer = "docker compose run --rm forge-scout"
 func (c *Config) Backups() backup.Config {
 	return backup.Config{
 		Store: c.files(), App: app, Program: OnServer, Dir: filepath.Join(c.Data, backups), Keep: map[string]backup.Keep{Accounts: everything, Own: everything},
-		KeyID: c.KeyID, Changed: c.Changed, KeepAll: c.KeepAll, Settings: map[string]*settings.Settings{Own: c.Settings}, Logger: c.Logger,
+		KeyID: c.KeyID, Changed: c.Changed, KeepAll: c.KeepAll, Settings: map[string]*settings.Settings{Own: c.Settings, Accounts: c.SignIn}, Logger: c.Logger,
 	}
 }
 

@@ -227,7 +227,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	sealer := &sealed.Sealer{} // which has no key
 	a.chosen = chosen
 	files, err := store.Open(ctx, &store.Config{
-		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath}, Settings: chosen.All(), People: []sqlitestore.Part{a.signIn.Part()}, Changed: func() { a.backups.Changed() },
+		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath}, Settings: chosen.All(), SignIn: a.signIn.Settings(), Changed: func() { a.backups.Changed() },
 		KeyID: func() string {
 			return sealer.KeyIDs().Current
 		},

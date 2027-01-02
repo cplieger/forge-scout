@@ -663,7 +663,7 @@ func TestTheCommandsBringABackupBack(t *testing.T) {
 	is("after the backup", before)
 	renamed(t, p, "later")
 	p.stop(t)
-	if said := storeSays(t, vars, append([]string{"restore"}, askedFor(t, storeSays(t, vars, "backups"))...)...); !strings.Contains(said, `"by_hand":29`) {
+	if said := storeSays(t, vars, append([]string{"restore"}, askedFor(t, storeSays(t, vars, "backups"))...)...); !strings.Contains(said, `"by_hand":29`) || !strings.Contains(said, "second_factor") {
 		t.Errorf("the restore ends with %s, want the settings that count now", said)
 	}
 	is("after the restore", before)
