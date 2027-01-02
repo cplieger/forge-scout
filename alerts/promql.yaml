@@ -21,7 +21,7 @@ groups:
             another name than "forge-scout".
 
       - alert: ForgeScoutStoreFault
-        expr: forge_scout_condition{code=~"key_file_foreign|key_file_missing|key_file_older|key_file_unusable|store_damaged|store_gone|store_lost|store_saves_failing|store_unreadable"} == 1
+        expr: forge_scout_condition{code=~"key_file_foreign|key_file_gone|key_file_missing|key_file_older|key_file_unusable|store_damaged|store_gone|store_lost|store_saves_failing|store_unreadable"} == 1
         for: 5m
         labels:
           severity: critical

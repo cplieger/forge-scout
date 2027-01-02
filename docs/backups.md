@@ -27,17 +27,17 @@ Then choose the folder in the app, or with `POST /api/backups/move`. The older b
 
 ## Bring one back on the same server
 
-In the app, choose the backup from the list. That works too while the file with your settings and connections does not open, as long as the accounts do. forge-scout ends and starts again with it, so your compose file needs `restart: unless-stopped` or another policy that starts it. The accounts stay as they are today, and so does the token of each connection that is as it was then. Where somebody has changed its address or whose it is since the backup, or taken an owner off, sign in at that site again. If the file with the connections does not open any more, no token can be taken from it, so sign in at every site again. What was there before is set aside, and you can go back to it from the same page.
+In the app, choose the backup from the list. That works too while the file with your settings and connections does not open, as long as the accounts do. forge-scout ends and starts again with it, so your compose file needs `restart: unless-stopped` or another policy that starts it. The accounts stay as they are today, and so does the token of each connection that is as it was then. Where somebody has changed its address or whose it is since the backup, or taken an owner off, sign in at that site again. If the file with the connections does not open any more, no token can be taken from it, so sign in at every site again. What was there before is set aside, and you can go back to it from the same page. A site that you had connected after the backup needs its token again then.
 
 The settings come back too, and they can keep less than those you had. So forge-scout asks you once whether they are right, also when you go back to how it was before. Until you have said so, it deletes no history and no older backup.
 
-If the app does not start, use the commands on the server. Stop forge-scout first:
+If the app does not start, use the commands on the server. Stop forge-scout first. If it still runs and says `key_file_gone`, put the key file back before you stop it, or the key is lost:
 
 ```sh
 docker compose stop forge-scout
 docker compose run --rm forge-scout store backups
 docker compose run --rm forge-scout store restore NAME NAME
-docker compose start forge-scout
+docker compose up -d forge-scout
 ```
 
 `store backups` lists the names, the newest first. A backup has two files, one with the accounts and one with everything else. Name both. `store back` returns to how it was before. Both end with the settings that count from the next start on.

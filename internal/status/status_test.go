@@ -71,6 +71,7 @@ func TestWhatIsWrong(t *testing.T) {
 		"a list that was cut":                {facts: reads(connections.StatePartial, ""), want: "connection_partial home ?"},
 		"a token that does not open":         {facts: conn(func(d *connections.Doc) { d.Token = connections.CredentialMissing }), want: "connection_token_lost home ?"},
 		"a site without encryption":          {facts: conn(func(d *connections.Doc) { d.WebURL = "http://git.lan" }), want: "connection_without_encryption home 08:00"},
+		"a key file that went away":          {facts: &status.Facts{Key: status.Key{Code: status.KeyFileGone, Path: "/data/keys/forge-scout.key"}}, want: "key_file_gone  ?"},
 		"no key file":                        {facts: &status.Facts{Key: status.Key{Code: status.KeyFileMissing, Path: "/data/keys/forge-scout.key"}}, want: "key_file_missing  ?"},
 		"a file that does not open":          {facts: &status.Facts{Closed: map[string]error{"accounts": sqlitestore.ErrDamaged}}, want: "store_unreadable accounts ?"},
 		"a full file":                        {facts: stands(&status.Facts{}, "accounts", sqlitestore.CondFull), want: "store_limit_reached accounts 08:06"},

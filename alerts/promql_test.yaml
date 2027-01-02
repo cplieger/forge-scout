@@ -59,6 +59,8 @@ tests:
         values: 1x40
       - series: 'forge_scout_condition{code="connection_unread", id="home", job="forge-scout"}'
         values: 1x40
+      - series: 'forge_scout_condition{code="key_file_gone", job="forge-scout"}'
+        values: 1x40
       - series: 'forge_scout_condition{code="key_file_missing", job="forge-scout"}'
         values: 1x40
       - series: 'forge_scout_condition{code="key_file_foreign", job="forge-scout"}'
@@ -102,6 +104,16 @@ tests:
       - eval_time: 6m
         alertname: ForgeScoutStoreFault
         exp_alerts:
+          - exp_labels:
+              severity: critical
+              job: forge-scout
+              code: key_file_gone
+            exp_annotations:
+              summary: "forge-scout: key_file_gone "
+              description: >
+                What forge-scout keeps is in danger: a file of the store or the key
+                file is gone, damaged or takes no save. docs/monitoring.md says for
+                each code what to do. Read that before you restart it.
           - exp_labels:
               severity: critical
               job: forge-scout

@@ -178,6 +178,7 @@ func TestWhatTheLogShowsOfAnAddress(t *testing.T) {
 	p := signedIn(t, local(t.TempDir()))
 	p.do(t, http.MethodGet, "/pulls/1.123.45", nil, nil)
 	p.do(t, http.MethodPost, "/forges/devices/secret0handle/cancel", m{}, nil)
+	p.do(t, http.MethodGet, "/forges/devices/secret0handle/cancel", nil, nil) // which no call answers
 	log := p.logs.String()
 	for path, want := range map[string]bool{"/api/pulls/1.123.45": true, "/api/forges/devices/{handle}/cancel": true, "secret0handle": false} {
 		if strings.Contains(log, path) != want {

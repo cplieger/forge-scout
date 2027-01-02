@@ -190,7 +190,7 @@ func derive(f *Facts) conditions {
 		if d.Reading.Reason == poll.StoreFailed && f.failing(store.Own) {
 			d.Reading = connections.Progress{} // the site is not why, and the file has its own
 		}
-		cs.connection(d, f.Key.Code != "")
+		cs.connection(d, f.Key.Code != "" && f.Key.Code != KeyFileGone)
 	}
 	for i := range f.Readings {
 		r := &f.Readings[i]

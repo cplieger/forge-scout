@@ -51,6 +51,7 @@ import (
 	"github.com/cplieger/go/storewire/backupapi"
 	"github.com/cplieger/go/storewire/reachapi"
 	"github.com/cplieger/go/storewire/settingsapi"
+	"golang.org/x/sync/singleflight"
 )
 
 // The bounds of what waits for something outside. closeWait is for a start that failed: a stop
@@ -58,6 +59,8 @@ import (
 const (
 	keysWait  = 5 * time.Second
 	closeWait = 5 * time.Second
+	// keyWait is how long a look at the key file may take.
+	keyWait = 5 * time.Second
 )
 
 // serve runs forge-scout until ctx is done: 0 after a clean stop, 1 when the
@@ -128,6 +131,9 @@ type app struct {
 	// that cannot be used.
 	key  status.Key
 	keys *sealed.KeyFile
+	// keyPath is where the key file has to be, and looks are those that ask whether it still is.
+	keyPath string
+	looks   singleflight.Group
 	// known are those who have an account, and write has an entry in their security log.
 	known func(ctx context.Context) (map[int64]string, error)
 	write func(ctx context.Context, asks, about string) error
@@ -226,13 +232,13 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		return nil, err
 	}
 	sealer := &sealed.Sealer{} // which has no key
-	a.chosen = chosen
+	a.chosen, a.keyPath = chosen, e.keyPath
 	files, err := store.Open(ctx, &store.Config{
 		Data: e.dataDir, Version: version, Logger: p.logger, Signs: []string{e.keyPath}, Settings: chosen.All(), SignIn: a.signIn.Settings(), Changed: func() { a.backups.Changed() },
 		KeyID: func() string {
 			return sealer.KeyIDs().Current
 		},
-		KeepAll: a.keepAll, KeyGone: func() bool { return a.keyGone(context.WithoutCancel(ctx), e.keyPath) },
+		KeepAll: a.keepAll, KeyGone: a.keyGone,
 	})
 	if err != nil {
 		return nil, err
@@ -262,7 +268,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	a.site = &httpserver.Site{
 		Errors: httpwire.ListenerResponder(wirespec.Catalog), Drain: a.drain, PagePolicy: policy,
 		CredentialNames: func() httpserver.CredentialNames { return httpserver.CredentialNames{Cookies: accounts.CookieNames()} },
-		Log:             []httpserver.LogOption{httpserver.WithRecordRouteMetric(metrics.RecordHTTP), httpserver.WithPathValue("id", numbered)},
+		Log:             []httpserver.LogOption{httpserver.WithRecordRouteMetric(metrics.RecordHTTP), httpserver.WithPathValue("id", numbered), httpserver.WithTemplatePathsUnder(wirespec.Prefix + "/forges/devices/")},
 		Inner:           []httpserver.Middleware{httpserver.NoStore(), httpserver.Gzip()},
 	}
 	if failed := a.serve(ctx, sealer, chosen, p.logAs); failed != nil {
@@ -406,6 +412,9 @@ func openKeys(ctx context.Context, e *env, files *store.Files, logger *slog.Logg
 func (a *app) newKey(ctx context.Context) (lost int, err error) {
 	if a.keys == nil {
 		return 0, accessadmin.ErrKeyThere
+	}
+	if a.keyGone() {
+		return 0, errKeyGone
 	}
 	kept, err := a.files.Set().CheckKey(ctx, a.keys.Sealer())
 	if err != nil {
@@ -616,7 +625,11 @@ func (a *app) runs(name string, run func(ctx context.Context) error) {
 
 // facts are what a condition can come from. A file that cannot be read is one of them.
 func (a *app) facts(ctx context.Context) (*status.Facts, error) {
-	f := &status.Facts{Key: a.key, Files: map[string]sqlitestore.State{}, Ports: a.ports.Conditions(), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
+	key := a.key
+	if a.keyGone() {
+		key = status.Key{Code: status.KeyFileGone, Path: a.keyPath}
+	}
+	f := &status.Facts{Key: key, Files: map[string]sqlitestore.State{}, Ports: a.ports.Conditions(), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
 	for _, b := range a.files.Broken() {
 		f.Unread(b.File, b.Err)
 	}
@@ -744,14 +757,30 @@ func (a *app) keepAll() bool {
 }
 
 // keyGone reports that the key file is not in its place any more, or is another one. Only the
-// running forge-scout has the key then, and bringing a backup back would lose it by a new start.
-func (a *app) keyGone(ctx context.Context, path string) bool {
+// running forge-scout has the key then, and a new start would lose it with everything it has
+// sealed. A folder that does not answer counts as gone, and whoever asks meanwhile joins the
+// look that still waits for it.
+func (a *app) keyGone() bool {
 	if a.keys == nil || a.key.Code != "" {
 		return false // it had none when it started
 	}
-	in, err := sealed.OpenKeyFileReadOnly(ctx, path, sealed.WithLogger(slog.New(slog.DiscardHandler)))
-	return err != nil || in.KeyIDs().Current != a.keys.Sealer().KeyIDs().Current
+	looked := a.looks.DoChan("key", func() (any, error) {
+		in, err := sealed.OpenKeyFileReadOnly(context.Background(), a.keyPath, sealed.WithLogger(slog.New(slog.DiscardHandler)))
+		if err == nil && in.KeyIDs().Current != a.keys.Sealer().KeyIDs().Current {
+			err = errKeyGone
+		}
+		return nil, err
+	})
+	select {
+	case is := <-looked:
+		return is.Err != nil
+	case <-time.After(keyWait):
+		return true
+	}
 }
+
+// errKeyGone refuses a new key while the one that forge-scout holds is not lost.
+var errKeyGone = errors.New("the right key file is not in its place, and forge-scout still has its key: put the file back, and do not stop forge-scout before that")
 
 // keepBackups has as many backups stay from now on as a person has chosen, or all of
 // them while the settings do not open.

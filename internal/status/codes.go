@@ -42,6 +42,8 @@ const (
 	KeyFileForeign  ConditionCode = "key_file_foreign"
 	KeyFileOlder    ConditionCode = "key_file_older"
 	KeyFileUnusable ConditionCode = "key_file_unusable"
+	// KeyFileGone is one that went away while forge-scout runs, which still has the key.
+	KeyFileGone ConditionCode = "key_file_gone"
 )
 
 // What an id names.
@@ -86,11 +88,11 @@ var Codes = slices.Concat(health.Codes{
 	urgent(code(connectionTokenLost, health.LevelProblem, "The stored token of a connection does not open, since the key file is another one. Put the old key file back, or connect the site again.")),
 	code(connectionUnread, health.LevelProblem, "Nothing can be read at a site, so what is shown of it is old. It is tried again by itself.", reason, readAt, nextAt),
 	urgent(code(connectionStalled, health.LevelProblem, "A reading through a connection has not ended although its time is over, so what is shown of it is old. forge-scout hangs, and a restart begins anew.")),
-	code(allowanceUsed, health.LevelWarning, "forge-scout has used half of what a site allows the account in an hour, and reads on when that hour is over. What a person presses still goes through.", nextAt),
+	code(allowanceUsed, health.LevelWarning, "forge-scout has used half of what a site allows the account in an hour, and reads on when that hour is over. What a person does there, such as a merge, still goes through.", nextAt),
 	code(connectionPartial, health.LevelWarning, "A site did not give some lists whole, so something can be missing. capabilities.list says what it does not offer."),
 	code(connectionPlain, health.LevelWarning, "The token of a connection goes over the network without encryption, since an address of it begins with http://."),
 	code(connectionUnowned, health.LevelWarning, "An account at a site belonged to a person who is not here any more. It goes on reading for everybody and acts for nobody, until somebody takes it, gives it to everybody or removes it."),
-	urgent(health.KeyFileMissing()), urgent(health.KeyFileForeign()), urgent(health.KeyFileOlder()), urgent(health.KeyFileUnusable()),
+	urgent(health.KeyFileMissing()), urgent(health.KeyFileForeign()), urgent(health.KeyFileOlder()), urgent(health.KeyFileUnusable()), urgent(health.KeyFileGone()),
 }, files(), backup.ConditionCodes(), settings.Codes(), httpserver.ConditionCodes())
 
 // files are what can be wrong with a file of the store. With one that lost track of a save

@@ -30,6 +30,9 @@ const (
 	Longest = 30 * time.Minute
 	// storeWait is how long after a failed read of the store it is tried again.
 	storeWait = time.Minute
+	// usageEvery is how often what was used of the sites' limits is saved. A round takes
+	// minutes, and a forge-scout that is killed again and again would begin with nothing each time.
+	usageEvery = 10 * time.Second
 )
 
 // Config is what Rounds stands on. Every field but the last is required.
@@ -58,7 +61,9 @@ type Rounds struct {
 	// reading stands is in no table. nil while there is no API.
 	moved atomic.Pointer[func(list string, persons ...string)]
 	c     Config
-	mu    sync.Mutex
+	// used is what was saved last of the sites' limits. Run alone has it.
+	used []forge.Usage
+	mu   sync.Mutex
 }
 
 // NewRounds makes the rounds of c, which Run runs.
@@ -69,10 +74,10 @@ func NewRounds(c *Config) *Rounds {
 // Run reads until ctx ends. It follows the stored connections: a new one is read
 // at once, a changed one from the start, and one that is gone no more.
 func (r *Rounds) Run(ctx context.Context) error {
-	if used, err := r.c.Store.Usage(ctx); err != nil {
+	if kept, err := r.c.Store.Usage(ctx); err != nil {
 		r.c.Logger.Warn("poll.usage.unread", "error", err)
 	} else {
-		r.c.Gate.Restore(used)
+		r.c.Gate.Restore(kept)
 	}
 	changed := make(chan struct{}, 1)
 	stop := r.c.Store.DB().OnSaved(func(all []sqlitestore.Change) {
@@ -80,8 +85,12 @@ func (r *Rounds) Run(ctx context.Context) error {
 			signal(changed)
 		}
 	})
+	// The readers end first: what they still use is saved too.
+	defer r.saveUsage(context.WithoutCancel(ctx))
 	defer r.follow(ctx, nil)
 	defer stop()
+	used := time.NewTicker(usageEvery)
+	defer used.Stop()
 	for {
 		var again <-chan time.Time
 		if all, err := r.c.Store.Connections(ctx); err != nil {
@@ -95,8 +104,23 @@ func (r *Rounds) Run(ctx context.Context) error {
 			return nil
 		case <-changed:
 		case <-again:
+		case <-used.C:
+			r.saveUsage(ctx)
 		}
 	}
+}
+
+// saveUsage keeps what was used of the sites' limits for a start after this one.
+func (r *Rounds) saveUsage(ctx context.Context) {
+	now := r.c.Gate.Usage()
+	if slices.Equal(now, r.used) {
+		return
+	}
+	if err := r.c.Store.SaveUsage(ctx, now); err != nil {
+		r.c.Logger.Warn("poll.usage.unsaved", "error", err)
+		return
+	}
+	r.used = now
 }
 
 // signal wakes whoever waits for c, once for all signals until then.
@@ -569,7 +593,6 @@ func (d *reader) read(ctx context.Context, now time.Time, all bool, told *Told) 
 		{func() error { return c.ReadWorkflows(ctx, now, daily, told) }, StepWorkflows, all},
 		{func() error { return c.daysAreRead(ctx, now, told.missed(keep.RunsOf("")) == 0) }, StepWorkflows, daily},
 		{func() error { return d.judge(ctx) }, StepWorkflows, true},
-		{func() error { return c.Store.SaveUsage(ctx, d.r.c.Gate.Usage()) }, StepWorkflows, true},
 	} {
 		if !step.on {
 			continue

@@ -476,6 +476,16 @@ func TestNoRestoreWithoutTheKeyFile(t *testing.T) {
 		if a := p.do(t, http.MethodPost, "/backups/restore", m{"run": made.Run}, nil); a.status != http.StatusConflict || a.code(t) != "backup_key_file_gone" {
 			t.Errorf("a restore %s = %d %s", when, a.status, a.body)
 		}
+		if code, _, said := admin(t, vars, "new-key"); code != 1 || strings.Contains(said, "stop the app") {
+			t.Errorf("new-key %s = %d %s", when, code, said)
+		}
+		if a := p.do(t, http.MethodGet, "/status", nil, nil); !strings.Contains(a.body, `"key_file_gone"`) {
+			t.Errorf("the status %s = %s", when, a.body)
+		}
+		// Whatever restarts an unhealthy container would lose the key.
+		if a := p.call(t, http.MethodGet, "http://"+p.ops+"/healthz", "", nil); a.status != http.StatusOK {
+			t.Errorf("/healthz %s = %d %s", when, a.status, a.body)
+		}
 	}
 	refused("without the key file")
 	if err := os.WriteFile(key(vars), foreign, 0o600); err != nil {
@@ -484,6 +494,9 @@ func TestNoRestoreWithoutTheKeyFile(t *testing.T) {
 	refused("with the key file of another installation")
 	if err := os.WriteFile(key(vars), right, 0o600); err != nil {
 		t.Fatal(err)
+	}
+	if a := p.do(t, http.MethodGet, "/status", nil, nil); strings.Contains(a.body, "key_file") {
+		t.Errorf("the status with the right file back = %s", a.body)
 	}
 	p.restored(t, vars, made.Run).back(t)
 }

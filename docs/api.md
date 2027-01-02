@@ -12,8 +12,8 @@ In the app, a page does this. Without one, a command and three calls do it, all 
 
 ```sh
 ask() {
-  curl -s --cacert bundle.pem -H "Sec-Fetch-Site: same-origin" -H "Content-Type: application/json" \
-    -d "$2" "https://127.0.0.1:29240$1"
+  printf %s "$2" | curl -s --cacert bundle.pem -H "Sec-Fetch-Site: same-origin" \
+    -H "Content-Type: application/json" -d @- "https://127.0.0.1:29240$1"
 }
 TOKEN=$(docker exec forge-scout /forge-scout admin setup-token)
 TICKET=$(ask /api/auth/setup/password '{"username": "kim@example.org", "password": "a long passphrase", "token": "'"$TOKEN"'"}' | jq -r .pending.ticket)
@@ -57,23 +57,29 @@ From another machine, call forge-scout by a name that leads to your server. Ente
 docker exec forge-scout /forge-scout admin set-address https://scout.example.com:29240
 ```
 
+Put the key into a file that only you can read. So it stands neither in the history of your shell nor in the list of processes. Paste it after the first line and press Enter:
+
+```sh
+read -rs KEY
+(umask 077; echo "Authorization: Bearer $KEY" > key.txt)
+```
+
 Then ask what waits:
 
 ```sh
-export KEY=forge_scout_...
-curl --cacert bundle.pem -H "Authorization: Bearer $KEY" https://scout.example.com:29240/api/needs
+curl --cacert bundle.pem -H @key.txt https://scout.example.com:29240/api/needs
 ```
 
 The answer is a page of a list. `total` says how many there are, `next_cursor` is there while more follow, and `limit` takes up to 200.
 
 ## Connect a site
 
-Two calls connect an account: the first asks the site and saves nothing, the second saves what the first has seen. The key needs the permission `connections`. [Connecting your accounts](connecting.md) says what the token has to be allowed.
+Two calls connect an account: the first asks the site and saves nothing, the second saves what the first has seen. The key needs the permissions `view` and `connections`. [Connecting your accounts](connecting.md) says what the token has to be allowed.
 
 ```sh
 call() {
-  curl -s --cacert bundle.pem -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
-    -d "$2" "https://scout.example.com:29240$1"
+  printf %s "$2" | curl -s --cacert bundle.pem -H @key.txt -H "Content-Type: application/json" \
+    -d @- "https://scout.example.com:29240$1"
 }
 SITE='"key": "github", "token": "ghp_...", "connection": {"kind": "github", "web_url": "https://github.com", "name": "GitHub", "owners": ["my-account"]}'
 TICKET=$(call /api/forges/test "{$SITE}" | jq -r .test_ticket)
@@ -88,7 +94,7 @@ To sign in with a short code, leave out `token` and give the connection the `cli
 
 1. `POST /api/forges/devices/begin` with `key` and `connection` answers a `user_code`, a `verification_uri` and a `handle`.
 2. Open the page and enter the code. At GitHub it works for 15 minutes.
-3. Ask `GET /api/forges/devices/{handle}/read` until `state` is `granted`.
+3. Ask `GET /api/forges/devices/{handle}/read` until `state` is `granted`, and wait between two questions as long as `interval_ms` says. `ended` means that somebody refused, or that the time is over.
 4. Send the two calls above, with the handle as `device` in place of `token`.
 
 ## Which call does what
@@ -116,7 +122,7 @@ A list takes filters by name, and `q` for words, such as `/api/pulls?checks=fail
 3. Read how it ended. An answer comes within 45 seconds. `result` is `done`, `refused`, `pending` or `unknown`. With `pending` the site has not finished, and `GET /api/actions` says how it ends. With `unknown` the answer of the site was lost: look at your site before you try again.
 
 ```sh
-curl --cacert bundle.pem -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+curl --cacert bundle.pem -H @key.txt -H "Content-Type: application/json" \
   -d '{"head": "a1b2c3d", "target": "main", "method": "squash"}' \
   https://scout.example.com:29240/api/pulls/1.4711.42/merge
 ```
