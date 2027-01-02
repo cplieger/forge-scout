@@ -58,7 +58,7 @@ groups:
 
       - alert: ForgeScoutReadingStalled
         expr: time() > forge_scout_reading_deadline_timestamp_seconds and forge_scout_reading_deadline_timestamp_seconds > 0
-        for: 1h
+        for: 10m
         labels:
           severity: warning
         annotations:

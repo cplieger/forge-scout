@@ -542,14 +542,14 @@ tests:
     interval: 1m
     input_series:
       - series: 'forge_scout_reading_deadline_timestamp_seconds{connection="home", job="forge-scout"}'
-        values: 600x90
+        values: 600x40
       - series: 'forge_scout_reading_deadline_timestamp_seconds{connection="work", job="forge-scout"}'
-        values: 0x90
+        values: 0x40
     alert_rule_test:
-      - eval_time: 70m
+      - eval_time: 20m
         alertname: ForgeScoutReadingStalled
         exp_alerts: []
-      - eval_time: 72m
+      - eval_time: 22m
         alertname: ForgeScoutReadingStalled
         exp_alerts:
           - exp_labels:
