@@ -6,8 +6,8 @@ require (
 	github.com/cplieger/access v1.0.0-dev.111
 	github.com/cplieger/access/accessdb v1.0.0-dev.6
 	github.com/cplieger/access/accesswire v1.0.0-dev.12
-	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.19
-	github.com/cplieger/forgeapi/v3 v3.0.0-dev.140
+	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.20
+	github.com/cplieger/forgeapi/v3 v3.0.0-dev.141
 	github.com/cplieger/go/apptest v1.0.0-dev.38
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.23
 	github.com/cplieger/go/core v1.0.0-dev.28
@@ -17,7 +17,7 @@ require (
 	github.com/cplieger/go/httpwire v1.0.0-dev.149
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.9
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.77
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.78
 	github.com/cplieger/go/storewire v1.0.0-dev.43
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.116
@@ -32,7 +32,7 @@ require (
 	github.com/cplieger/go/keyenc v1.4.0-dev.4 // indirect
 	github.com/cplieger/go/proxyrule v1.0.0-dev.6 // indirect
 	github.com/cplieger/go/sse/v3 v3.0.0-dev.58 // indirect
-	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.32 // indirect
+	github.com/cplieger/go/ssrf/v2 v2.0.0-dev.33 // indirect
 	github.com/dustin/go-humanize v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
