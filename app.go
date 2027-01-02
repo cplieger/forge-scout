@@ -232,7 +232,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		KeyID: func() string {
 			return sealer.KeyIDs().Current
 		},
-		KeepAll: a.keepAll,
+		KeepAll: a.keepAll, KeyGone: func() bool { return a.keyGone(context.WithoutCancel(ctx), e.keyPath) },
 	})
 	if err != nil {
 		return nil, err
@@ -741,6 +741,16 @@ func (f *faults) at(file string) error {
 // be able to sign in.
 func (a *app) keepAll() bool {
 	return a.people == nil || a.key.Code != "" || a.faults.at(store.Accounts) != nil
+}
+
+// keyGone reports that the key file is not in its place any more, or is another one. Only the
+// running forge-scout has the key then, and bringing a backup back would lose it by a new start.
+func (a *app) keyGone(ctx context.Context, path string) bool {
+	if a.keys == nil || a.key.Code != "" {
+		return false // it had none when it started
+	}
+	in, err := sealed.OpenKeyFileReadOnly(ctx, path, sealed.WithLogger(slog.New(slog.DiscardHandler)))
+	return err != nil || in.KeyIDs().Current != a.keys.Sealer().KeyIDs().Current
 }
 
 // keepBackups has as many backups stay from now on as a person has chosen, or all of

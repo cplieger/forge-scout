@@ -471,7 +471,11 @@ func (s *Settings) Now() *Values { return s.now.Load() }
 // them. who names the person behind a request, may says whether they have a right, and
 // landed runs once a save or a file is stored.
 func (s *Settings) Set(who func(ctx context.Context) string, may func(ctx context.Context, right string) bool, backups *backupapi.Calls, landed func(ctx context.Context) error, tables ...settingsapi.Table) settingsapi.Set {
-	right := wire.Right(access.RightSettings)
+	right, kept := wire.Right(access.RightSettings), backups.Row()
+	// Whoever may look at forge-scout sees when its backups are made, and how many stay.
+	if row, is := kept.(*settingsapi.Section[backupapi.Settings, settingsapi.NoSecrets]); is {
+		row.ReadRight = access.RightView
+	}
 	s.set = settingsapi.Set{
 		Name: "settings", Settings: s.all, File: func() (*sqlitestore.DB, error) { return s.db, nil }, Read: right, Save: right, Who: who, May: may,
 		Landed: func(ctx context.Context) error { return errors.Join(s.read(ctx), landed(ctx)) }, // a yes to the settings changes none of them
@@ -485,7 +489,7 @@ func (s *Settings) Set(who func(ctx context.Context) string, may func(ctx contex
 				Section: s.history, Title: "History", Removes: shorter, RemoveRight: access.RightSettings, RemoveAction: "shorten_history", RemoveByKey: true, Losses: losses,
 				Effects: []settingsapi.SectionEffect{{Effect: settingsapi.Deletes, Fields: []string{runsDays, actionsDays}}},
 			},
-			backups.Row(),
+			kept,
 			&settingsapi.Section[Log, settingsapi.NoSecrets]{Section: s.log, Title: "Log"},
 		},
 	}

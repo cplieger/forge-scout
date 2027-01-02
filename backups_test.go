@@ -426,6 +426,14 @@ func TestWhoMayBringABackupBack(t *testing.T) {
 			t.Errorf("%s %s by a key = %d %s, want it refused", c.method, c.path, a.status, a.body)
 		}
 	}
+	var looks struct{ Key string }
+	p.do(t, http.MethodPost, "/auth/apikeys", m{"label": "looks", "rights": []string{"view"}}, &looks)
+	v := &person{daemon: p.daemon, header: http.Header{"Authorization": {"Bearer " + looks.Key}}}
+	for section, want := range map[string]int{"backups": http.StatusOK, "reading": http.StatusForbidden} {
+		if a := v.do(t, http.MethodGet, "/settings/"+section, nil, nil); a.status != want {
+			t.Errorf("a key that only looks reads %s = %d %s, want %d", section, a.status, a.body, want)
+		}
+	}
 	// A key sets the backups up, but has none of the good ones pushed out.
 	if a := k.do(t, http.MethodGet, "/backups/folders", nil, nil); a.status != http.StatusOK {
 		t.Errorf("the folders by a key = %d %s", a.status, a.body)
@@ -441,6 +449,38 @@ func TestWhoMayBringABackupBack(t *testing.T) {
 			t.Errorf("another %s by a key = %d %s, want %d", change, a.status, a.body, want)
 		}
 	}
+}
+
+// TestNoRestoreWithoutTheKeyFile deletes the key file while forge-scout runs, puts that of
+// another installation in its place, and then the right one. A restore starts forge-scout anew,
+// and with either of the first two that would be the end of every stored token.
+func TestNoRestoreWithoutTheKeyFile(t *testing.T) {
+	t.Parallel()
+	vars, other := local(t.TempDir()), local(t.TempDir())
+	p := signedIn(t, vars)
+	start(t, other).stop(t)
+	made := p.backUp(t)
+	key := func(vars map[string]string) string { return filepath.Join(vars["DATA_DIR"], "keys", "forge-scout.key") }
+	right, err := os.ReadFile(key(vars))
+	foreign, err2 := os.ReadFile(key(other))
+	if err := errors.Join(err, err2, os.Remove(key(vars))); err != nil {
+		t.Fatal(err)
+	}
+	refused := func(when string) {
+		t.Helper()
+		if a := p.do(t, http.MethodPost, "/backups/restore", m{"run": made.Run}, nil); a.status != http.StatusConflict || a.code(t) != "backup_key_file_gone" {
+			t.Errorf("a restore %s = %d %s", when, a.status, a.body)
+		}
+	}
+	refused("without the key file")
+	if err := os.WriteFile(key(vars), foreign, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused("with the key file of another installation")
+	if err := os.WriteFile(key(vars), right, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	p.restored(t, vars, made.Run).back(t)
 }
 
 // TestTheStoreCommand lists and checks while forge-scout is stopped.
