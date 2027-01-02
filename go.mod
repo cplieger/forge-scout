@@ -8,16 +8,16 @@ require (
 	github.com/cplieger/access/accesswire v1.0.0-dev.12
 	github.com/cplieger/forgeapi/forgewire v1.0.0-dev.19
 	github.com/cplieger/forgeapi/v3 v3.0.0-dev.140
-	github.com/cplieger/go/apptest v1.0.0-dev.37
+	github.com/cplieger/go/apptest v1.0.0-dev.38
 	github.com/cplieger/go/chartdata/v2 v2.0.0-dev.23
 	github.com/cplieger/go/core v1.0.0-dev.28
 	github.com/cplieger/go/health/v2 v2.1.0-dev.32
 	github.com/cplieger/go/httpclient/v2 v2.0.0-dev.59
-	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.103
+	github.com/cplieger/go/httpserver/v3 v3.0.0-dev.104
 	github.com/cplieger/go/httpwire v1.0.0-dev.149
 	github.com/cplieger/go/measure/v3 v3.0.0-dev.9
 	github.com/cplieger/go/ownersock v1.1.0-dev.25
-	github.com/cplieger/go/sqlitestore v1.0.0-dev.73
+	github.com/cplieger/go/sqlitestore v1.0.0-dev.74
 	github.com/cplieger/go/storewire v1.0.0-dev.40
 	github.com/cplieger/go/textfold v1.0.0-dev.2
 	github.com/cplieger/go/wiregen/v3 v3.0.0-dev.115

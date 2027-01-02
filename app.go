@@ -292,22 +292,8 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 	return a, nil
 }
 
-// client is where a request comes from, by the proxies that an owner trusts: the sign-in counts
-// its wrong passwords by it.
-func (a *app) client(r *http.Request) access.ClientAddr {
-	by := httpserver.ResolveClient(r, a.ports.TrustedProxies().Live()...)
-	c := access.ClientAddr{Peer: by.Peer, Secure: r.TLS != nil}
-	switch {
-	case by.Forwarded:
-		c.Forwarded, c.Secure = by.IP, by.ForwardedHTTPS
-	case by.PeerTrusted && by.ForwardingSeen:
-		c.Secure = by.ForwardedHTTPS
-	case by.PeerTrusted: // a neighbour of the proxy, which calls for itself
-	case !by.UntrustedForwarding && !by.ForwardingSeen:
-		c.Direct = true
-	}
-	return c
-}
+// client is where a request comes from: the sign-in counts its wrong passwords by it.
+func (a *app) client(r *http.Request) access.ClientAddr { return access.ClientAddr(a.ports.Visitor(r)) }
 
 // rename has the ports go by other names soon. It can run inside a save, so it waits for nothing.
 func (a *app) rename() {
