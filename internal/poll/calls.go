@@ -63,7 +63,7 @@ func (r *Rounds) refresh(ctx context.Context, c httpwire.Call[httpwire.None, htt
 	if wait := r.allow(id, again); wait > 0 {
 		return httpwire.None{}, &httpwire.Error{Code: codeTooSoon, Message: "a refresh has just begun", RetryAfter: wait}
 	}
-	r.Refresh(id)
+	r.Ask(id)
 	return httpwire.None{}, nil
 }
 

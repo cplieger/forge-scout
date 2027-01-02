@@ -201,22 +201,28 @@ func derive(f *Facts) conditions {
 	for name, why := range f.Closed {
 		cs = append(cs, sqlitestore.Unreadable(name, time.Time{}, why))
 	}
-	if k := f.Key; k.Code != "" {
-		facts := cs.add(k.Code, "", time.Time{})
-		facts.SetText(factPath, health.Text(k.Path))
-		if k.Reason != "" {
-			facts.SetText(factReason, health.Text(k.Reason))
-		}
-		if !k.Later.IsZero() {
-			facts.SetInstant(factLater, k.Later)
-		}
-	}
+	cs.key(&f.Key)
 	for name := range f.Files {
 		cs = append(cs, f.Files[name].Conditions...)
 	}
 	cs = slices.Concat(cs, f.Backups, f.Ports, f.Settings)
 	cs = slices.DeleteFunc(cs, func(c health.Condition) bool { return c.Code == sqlitestore.CondUnknown })
 	return cs
+}
+
+// key adds what is wrong with the key file.
+func (cs *conditions) key(k *Key) {
+	if k.Code == "" {
+		return
+	}
+	facts := cs.add(k.Code, "", time.Time{})
+	facts.SetText(factPath, health.Text(k.Path))
+	if k.Reason != "" {
+		facts.SetText(factReason, health.Text(k.Reason))
+	}
+	if !k.Later.IsZero() {
+		facts.SetInstant(factLater, k.Later)
+	}
 }
 
 // connection adds what is wrong with d. Without the right key file no token opens, which has a

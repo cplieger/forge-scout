@@ -3,6 +3,7 @@ package keep
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 
 	"github.com/cplieger/go/sqlitestore"
@@ -17,7 +18,24 @@ import (
 func restored(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	// The first reading goes on where the backup ends, or its days since would count
 	// as days without a run.
-	return errors.Join(exec(ctx, tx, `update sites set runs_until = (select max(started_at) from counted_runs where site = sites.id)`), signInsOf(ctx, today, tx))
+	return errors.Join(exec(ctx, tx, `update sites set runs_until = (select max(started_at) from counted_runs where site = sites.id)`), signInsOf(ctx, today, tx), noteLost(ctx, today, tx))
+}
+
+// noteLost notes which of today's connections go without their token from now on.
+func noteLost(ctx context.Context, today, tx *sqlitestore.Tx) error {
+	if err := exec(ctx, tx, `delete from restore_lost`); err != nil || today == nil {
+		return err
+	}
+	all, err := texts(ctx, today, `select key from connections where token is not null`)
+	for _, key := range all {
+		err = errors.Join(err, exec(ctx, tx, `insert into restore_lost(key, here) select ?1, exists(select 1 from connections where key = ?1)
+			where not exists(select 1 from connections where key = ?1 and token is not null)`, key))
+	}
+	return err
+}
+
+func texts(ctx context.Context, tx *sqlitestore.Tx, query string) ([]string, error) {
+	return sqlitestore.All(ctx, tx, func(r *sql.Rows) (s string, err error) { err = r.Scan(&s); return s, err }, query)
 }
 
 func signInsOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
@@ -51,14 +69,21 @@ func signInsOf(ctx context.Context, today, tx *sqlitestore.Tx) error {
 }
 
 // wentBack does the same after a way back to an earlier state, whose own tokens are
-// from then: one that was renewed or taken away since does not come back.
+// from then: one that was renewed or taken away since does not come back. One that the
+// restore alone took away does, as long as nobody has connected or removed it since.
 func wentBack(ctx context.Context, today, tx *sqlitestore.Tx) error {
 	// What a site refused then was another token.
 	if err := exec(ctx, tx, `delete from refusals`); err != nil || today == nil {
 		return err
 	}
-	if err := exec(ctx, tx, `update connections set token = null`); err != nil {
+	lost, err := texts(ctx, today, `select l.key from restore_lost l left join connections c on c.key = l.key where c.token is null and l.here = (c.key is not null)`)
+	if err != nil {
 		return err
 	}
-	return signInsOf(ctx, today, tx)
+	keys, err := json.Marshal(append([]string{}, lost...))
+	if err != nil {
+		return err
+	}
+	return errors.Join(exec(ctx, tx, `update connections set token = null where key not in (select value from json_each(?))`, string(keys)),
+		exec(ctx, tx, `delete from restore_lost`), signInsOf(ctx, today, tx))
 }

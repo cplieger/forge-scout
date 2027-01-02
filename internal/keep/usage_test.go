@@ -13,7 +13,7 @@ func TestUsageIsWhatWasSavedLast(t *testing.T) {
 	later, documents := core, core
 	later.Minute++
 	documents.Pool.Name = "graphql"
-	for _, want := range [][]forge.Usage{{core, later, documents}, {documents}} {
+	for _, want := range [][]forge.Usage{{core, documents}, {core, later, documents}, {later}} {
 		if err := s.SaveUsage(t.Context(), want); err != nil {
 			t.Fatal(err)
 		}

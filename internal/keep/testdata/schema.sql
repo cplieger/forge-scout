@@ -274,6 +274,10 @@ CREATE TABLE repository_owners(
   primary key(connection, number),
   foreign key(site, number) references repositories on delete cascade
 ) strict, without rowid;
+CREATE TABLE restore_lost(
+  key  text    primary key not null,
+  here integer not null check(here in (0, 1))
+) strict, without rowid;
 CREATE TABLE run_walks(
   connection integer not null references connections on delete cascade,
   site       integer not null,

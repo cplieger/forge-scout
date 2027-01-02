@@ -61,9 +61,11 @@ type Rounds struct {
 	// reading stands is in no table. nil while there is no API.
 	moved atomic.Pointer[func(list string, persons ...string)]
 	c     Config
-	// used is what was saved last of the sites' limits. Run alone has it.
-	used []forge.Usage
-	mu   sync.Mutex
+	// used is what was saved last of the sites' limits, and unsaved says that the save after it
+	// has failed. Run alone has both.
+	used    []forge.Usage
+	unsaved bool
+	mu      sync.Mutex
 }
 
 // NewRounds makes the rounds of c, which Run runs.
@@ -116,11 +118,13 @@ func (r *Rounds) saveUsage(ctx context.Context) {
 	if slices.Equal(now, r.used) {
 		return
 	}
-	if err := r.c.Store.SaveUsage(ctx, now); err != nil {
+	err := r.c.Store.SaveUsage(ctx, now)
+	if err != nil && !r.unsaved {
 		r.c.Logger.Warn("poll.usage.unsaved", "error", err)
-		return
 	}
-	r.used = now
+	if r.unsaved = err != nil; !r.unsaved {
+		r.used = now
+	}
 }
 
 // signal wakes whoever waits for c, once for all signals until then.
@@ -311,11 +315,20 @@ func (r *Rounds) watch(moved func(list string, persons ...string)) (stop func())
 
 // Refresh begins a whole round of the connection now, or of every one with 0, and
 // answers how many that are. One under way is followed by another.
-func (r *Rounds) Refresh(connection int64) (n int) {
+func (r *Rounds) Refresh(connection int64) (n int) { return r.begin(connection, false) }
+
+// Ask does the same because somebody wants to see it now. That round goes on into the half of
+// a site's limit which forge-scout leaves to everybody otherwise.
+func (r *Rounds) Ask(connection int64) (n int) { return r.begin(connection, true) }
+
+func (r *Rounds) begin(connection int64, asked bool) (n int) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	for id, d := range r.readers {
 		if connection == 0 || connection == id {
+			if asked {
+				d.asked.Store(true)
+			}
 			signal(d.wake)
 			n++
 		}
@@ -369,7 +382,9 @@ type reader struct {
 	// in, and those that read nothing for another reason.
 	refused, failed int
 	// kept says that the store has refused.
-	kept     bool
+	kept bool
+	// asked says that somebody wants the next round.
+	asked    atomic.Bool
 	offers   map[forge.Feature]forge.Offer
 	standing Standing
 	mu       sync.Mutex
@@ -470,6 +485,9 @@ func (d *reader) turn(ctx context.Context, all bool) time.Duration {
 	defer d.mark(time.Time{})
 	round, cancel := context.WithTimeout(sites.Counted(ctx, &d.progress), Longest)
 	defer cancel()
+	if d.asked.Swap(false) {
+		round = forgeapi.PersonAction(round, 0)
+	}
 	go d.tell(round)
 	all = all || now.Sub(d.whole) >= wholeEvery
 	var told Told

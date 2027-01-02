@@ -95,6 +95,9 @@ func (p *person) restored(t *testing.T, vars map[string]string, run string, agre
 	case <-time.After(20 * time.Second):
 		t.Fatal("forge-scout goes on")
 	}
+	if line, failed := p.logs.find("lifecycle.part.ended"); failed {
+		t.Errorf("a restart that somebody wants stands in the log as a failure: %v", line)
+	}
 	if _, ok := p.logs.find("app.restart.wanted"); !ok {
 		t.Error("the log does not say why it ended")
 	}
@@ -744,6 +747,11 @@ func TestTheCommandsBringABackupBack(t *testing.T) {
 	}
 	is("after the backup", before)
 	renamed(t, p, "later")
+	// One that the backup does not know.
+	_, lab := hub(t, "me", 1)
+	if a := p.connect(t, "lab", lab, token, "me"); a.status != http.StatusOK {
+		t.Fatalf("connect the lab = %d %s", a.status, a.body)
+	}
 	p.stop(t)
 	if said := storeSays(t, vars, append([]string{"restore"}, askedFor(t, storeSays(t, vars, "backups"))...)...); !strings.Contains(said, `"by_hand":29`) || !strings.Contains(said, "second_factor") {
 		t.Errorf("the restore ends with %s, want the settings that count now", said)
@@ -752,6 +760,9 @@ func TestTheCommandsBringABackupBack(t *testing.T) {
 	p.stop(t)
 	storeSays(t, vars, "back")
 	is("after the way back", "later")
+	if c := p.connection(t, "lab"); c.Token != "set" {
+		t.Errorf("the connection that the backup did not know = %+v after the way back, want its token", c)
+	}
 }
 
 // TestANewServerIsSetUpFromABackup does what docs/backups.md says: it takes a backup to a

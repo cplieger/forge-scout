@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/cplieger/access"
@@ -132,8 +133,10 @@ type app struct {
 	key  status.Key
 	keys *sealed.KeyFile
 	// keyPath is where the key file has to be, and looks are those that ask whether it still is.
-	keyPath string
-	looks   singleflight.Group
+	// lookedAt is when the one under way began.
+	keyPath  string
+	looks    singleflight.Group
+	lookedAt atomic.Pointer[time.Time]
 	// known are those who have an account, and write has an entry in their security log.
 	known func(ctx context.Context) (map[int64]string, error)
 	write func(ctx context.Context, asks, about string) error
@@ -166,13 +169,16 @@ func (a *app) cuts(context.Context) (string, error) {
 // run serves until ctx ends, a file of the store has stopped or a person wants a
 // restart, and closes everything.
 func (a *app) run(ctx context.Context) error {
+	ctx, end := context.WithCancelCause(ctx)
+	defer end(nil)
 	a.runs("restart", func(ctx context.Context) error {
 		select {
 		case <-a.again:
-			return errAgain
+			end(errAgain) // the error of a part would stand in the log as a failure
+			<-ctx.Done()
 		case <-ctx.Done():
-			return nil
 		}
+		return nil
 	})
 	for _, db := range a.stores() {
 		a.runs("store", func(ctx context.Context) error {
@@ -185,7 +191,11 @@ func (a *app) run(ctx context.Context) error {
 		})
 	}
 	a.runs("ports", func(ctx context.Context) error { return a.ports.Run(ctx, a.site) })
-	return lifecycle.Run(ctx, lifecycle.Config{Logger: a.logger, Drain: a.status.BeginDrain, Parts: a.parts, Close: a.closers})
+	err := lifecycle.Run(ctx, lifecycle.Config{Logger: a.logger, Drain: a.status.BeginDrain, Parts: a.parts, Close: a.closers})
+	if err == nil && errors.Is(context.Cause(ctx), errAgain) {
+		return errAgain
+	}
+	return err
 }
 
 // drain ends what the ports would wait for: the pages that listen.
@@ -758,13 +768,19 @@ func (a *app) keepAll() bool {
 
 // keyGone reports that the key file is not in its place any more, or is another one. Only the
 // running forge-scout has the key then, and a new start would lose it with everything it has
-// sealed. A folder that does not answer counts as gone, and whoever asks meanwhile joins the
-// look that still waits for it.
+// sealed. A folder that does not answer counts as gone, and until it does nobody waits again:
+// each look joins the first, and waits for what is left of its time.
 func (a *app) keyGone() bool {
 	if a.keys == nil || a.key.Code != "" {
 		return false // it had none when it started
 	}
+	wait := keyWait
+	if at := a.lookedAt.Load(); at != nil {
+		wait -= time.Since(*at)
+	}
 	looked := a.looks.DoChan("key", func() (any, error) {
+		a.lookedAt.Store(new(time.Now()))
+		defer a.lookedAt.Store(nil)
 		in, err := sealed.OpenKeyFileReadOnly(context.Background(), a.keyPath, sealed.WithLogger(slog.New(slog.DiscardHandler)))
 		if err == nil && in.KeyIDs().Current != a.keys.Sealer().KeyIDs().Current {
 			err = errKeyGone
@@ -774,7 +790,7 @@ func (a *app) keyGone() bool {
 	select {
 	case is := <-looked:
 		return is.Err != nil
-	case <-time.After(keyWait):
+	case <-time.After(wait):
 		return true
 	}
 }

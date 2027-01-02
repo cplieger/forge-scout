@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/half"
 	"github.com/cplieger/forge-scout/internal/keep"
 	"github.com/cplieger/forge-scout/internal/poll"
+	"github.com/cplieger/forge-scout/internal/sites"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/go/sqlitestore/storetest"
 )
@@ -257,6 +258,46 @@ func TestWhatWasUsedOutlivesAKill(t *testing.T) {
 	if st, _ := r.Standing(1); !st.Read.IsZero() {
 		t.Errorf("the reading ended at %v, so this shows nothing", st.Read)
 	}
+	stop()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+}
+
+// TestWhatSomebodyAsksForIsReadPastTheHalf has forge-scout use its half of the site's limit. Its
+// own next reading is refused then, and the one that somebody asks for is not.
+func TestWhatSomebodyAsksForIsReadPastTheHalf(t *testing.T) {
+	t.Parallel()
+	f, _ := gitHub(t, "app")
+	s, g := keep.New(storetest.DB(t, keep.Parts()...)), &half.Gate{}
+	r := poll.NewRounds(&poll.Config{
+		Store: s, Gate: g, Logger: slog.New(slog.DiscardHandler), Choices: func() poll.Choices { return poll.Choices{Every: time.Hour} },
+		Modules: func(*forgeapi.Client) poll.Modules { return poll.Modules{} },
+		Open: func(context.Context, *keep.Connection) (*forgeapi.Client, error) {
+			return f.Client(t, "ghp_test", forgeapi.WithAttemptHook(g.Hook("home"))), nil
+		},
+	})
+	c := keep.Connection{Key: "home", Kind: "github", Web: "https://github.com", Account: "me", AccountID: 1, Owners: []string{"me"}, Shared: true}
+	if err := s.SaveConnection(t.Context(), &c, 0); err != nil {
+		t.Fatal(err)
+	}
+	ctx, stop := context.WithCancel(t.Context())
+	done := make(chan error, 1)
+	go func() { done <- r.Run(ctx) }()
+	standing := func() poll.Standing { st, _ := r.Standing(c.ID); return st }
+	until(t, "the first reading", func() bool { return !standing().Whole.IsZero() })
+	full := g.Usage()
+	for i := range full {
+		full[i].Calls = 1 << 20
+	}
+	g.Restore(full)
+	first := standing().Whole
+	r.Refresh(c.ID)
+	until(t, "the end at the half", func() bool { return standing().Trouble == sites.HalfUsed })
+	r.Ask(c.ID)
+	until(t, "the reading that somebody asked for", func() bool { return standing().Trouble == "" && standing().Whole.After(first) })
+	r.Refresh(c.ID)
+	until(t, "the end at the half again", func() bool { return standing().Trouble == sites.HalfUsed })
 	stop()
 	if err := <-done; err != nil {
 		t.Error(err)

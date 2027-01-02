@@ -35,7 +35,7 @@ func (r *Rounds) Reread(ctx context.Context, by *keep.Connection, reader *sites.
 		}
 	}
 	if err != nil || len(told.Cut) > 0 {
-		r.Refresh(by.ID)
+		r.Ask(by.ID)
 	}
 	return errors.Join(err, r.Judge(ctx, by.Site))
 }

@@ -27,6 +27,13 @@ create table connections(
 ) strict;
 create index connections_by_site on connections(site);
 
+-- The connections that lost their token when a backup took the place of the data, and whether
+-- the backup has them at all. The way back gives the token again to those that are still so.
+create table restore_lost(
+  key  text    primary key not null,
+  here integer not null check(here in (0, 1))
+) strict, without rowid;
+
 create table refusals(
   connection integer primary key references connections on delete cascade,
   times      integer not null,
