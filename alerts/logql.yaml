@@ -48,7 +48,7 @@ groups:
             or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` !~ `code=(connection_stalled|key_file_|store_(damaged|gone|lost|saves_failing|unreadable))`
               | logfmt | unwrap standing [25m]) by (code, id)
           ) > 0
-        for: 30m
+        for: 1h
         labels:
           severity: warning
         annotations:
@@ -84,7 +84,7 @@ groups:
             or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `code=connection_stalled`
               | logfmt | unwrap standing [25m]) by (id)
           ) > 0
-        for: 0m
+        for: 1h
         labels:
           severity: warning
         annotations:

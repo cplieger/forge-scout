@@ -10,7 +10,7 @@ groups:
     rules:
       - alert: ForgeScoutDown
         expr: up{job="forge-scout"} == 0 or absent(up{job="forge-scout"})
-        for: 5m
+        for: 15m
         labels:
           severity: critical
         annotations:
@@ -34,7 +34,7 @@ groups:
 
       - alert: ForgeScoutProblem
         expr: forge_scout_condition{code=~"backup_failed|backup_folder_gone|backup_late|connection_refused|connection_token_lost|connection_unread|host_list_empty|settings_invalid|store_limit_reached|tls_files_expiring|tls_files_failing|tls_reissue_failed|trusted_proxies_refused|trusted_proxies_unverifiable"} == 1
-        for: 30m
+        for: 1h
         labels:
           severity: warning
         annotations:
@@ -58,7 +58,7 @@ groups:
 
       - alert: ForgeScoutReadingStalled
         expr: time() > forge_scout_reading_deadline_timestamp_seconds and forge_scout_reading_deadline_timestamp_seconds > 0
-        for: 10m
+        for: 1h
         labels:
           severity: warning
         annotations:

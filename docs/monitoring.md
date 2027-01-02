@@ -110,11 +110,11 @@ rule {
 
 | Alert | Fires when | Severity |
 | --- | --- | --- |
-| `ForgeScoutDown` | The scrape failed or found no target for 5 minutes. With Loki: no status line for 25 minutes | critical |
+| `ForgeScoutDown` | The scrape failed or found no target for 15 minutes. With Loki: no status line for 25 minutes | critical |
 | `ForgeScoutStoreFault` | A file of the store or the key file has been gone, damaged, unreadable or refusing saves for 5 minutes | critical |
-| `ForgeScoutProblem` | Another condition that stops a part of the work has stood for 30 minutes | warning |
+| `ForgeScoutProblem` | Another condition that stops a part of the work has stood for an hour | warning |
 | `ForgeScoutNeedsYou` | A condition that only waits for you has stood for an hour | warning |
-| `ForgeScoutReadingStalled` | A reading that was due has not ended 10 minutes after its deadline | warning |
+| `ForgeScoutReadingStalled` | A reading that was due has not ended an hour after its deadline | warning |
 | `ForgeScoutErrorLogged` | forge-scout logged a line at ERROR that no other alert tells of | warning |
 | `ForgeScoutRestarting` | forge-scout started again more than three times within an hour | warning |
 

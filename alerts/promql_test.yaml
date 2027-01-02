@@ -8,12 +8,12 @@ tests:
     interval: 1m
     input_series:
       - series: 'up{job="forge-scout", instance="forge-scout:29241"}'
-        values: 1 1 1 0x10
+        values: 1 1 1 0x20
     alert_rule_test:
-      - eval_time: 7m
+      - eval_time: 17m
         alertname: ForgeScoutDown
         exp_alerts: []
-      - eval_time: 9m
+      - eval_time: 19m
         alertname: ForgeScoutDown
         exp_alerts:
           - exp_labels:
@@ -31,12 +31,12 @@ tests:
     interval: 1m
     input_series:
       - series: 'up{job="other", instance="other:1"}'
-        values: 1x10
+        values: 1x20
     alert_rule_test:
-      - eval_time: 4m
+      - eval_time: 14m
         alertname: ForgeScoutDown
         exp_alerts: []
-      - eval_time: 6m
+      - eval_time: 16m
         alertname: ForgeScoutDown
         exp_alerts:
           - exp_labels:
@@ -48,53 +48,53 @@ tests:
     interval: 1m
     input_series:
       - series: 'forge_scout_condition{code="backup_failed", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="backup_folder_gone", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="backup_late", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="connection_refused", id="home", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="connection_token_lost", id="home", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="connection_unread", id="home", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="key_file_gone", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="key_file_missing", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="key_file_foreign", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="key_file_older", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="key_file_unusable", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="settings_invalid", id="history", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="store_limit_reached", id="accounts", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="store_gone", id="accounts", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="store_damaged", id="accounts", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="store_lost", id="accounts", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="store_saves_failing", id="accounts", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="store_unreadable", id="accounts", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="tls_reissue_failed", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="host_list_empty", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="tls_files_expiring", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="tls_files_failing", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="trusted_proxies_refused", id="1", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="trusted_proxies_unverifiable", job="forge-scout"}'
-        values: 1x40
+        values: 1x70
       - series: 'forge_scout_condition{code="connection_unread", id="work", job="forge-scout"}'
         values: 1x20 0x20
     alert_rule_test:
@@ -209,10 +209,10 @@ tests:
                 What forge-scout keeps is in danger: a file of the store or the key
                 file is gone, damaged or takes no save. docs/monitoring.md says for
                 each code what to do. Read that before you restart it.
-      - eval_time: 29m
+      - eval_time: 59m
         alertname: ForgeScoutProblem
         exp_alerts: []
-      - eval_time: 31m
+      - eval_time: 61m
         alertname: ForgeScoutProblem
         exp_alerts:
           - exp_labels:
@@ -542,14 +542,14 @@ tests:
     interval: 1m
     input_series:
       - series: 'forge_scout_reading_deadline_timestamp_seconds{connection="home", job="forge-scout"}'
-        values: 600x40
+        values: 600x90
       - series: 'forge_scout_reading_deadline_timestamp_seconds{connection="work", job="forge-scout"}'
-        values: 0x40
+        values: 0x90
     alert_rule_test:
-      - eval_time: 20m
+      - eval_time: 70m
         alertname: ForgeScoutReadingStalled
         exp_alerts: []
-      - eval_time: 22m
+      - eval_time: 72m
         alertname: ForgeScoutReadingStalled
         exp_alerts:
           - exp_labels:
