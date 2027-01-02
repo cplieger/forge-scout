@@ -34,7 +34,6 @@ const (
 	connectionPlain     ConditionCode = "connection_without_encryption"
 	allowanceUsed       ConditionCode = "connection_allowance_used"
 	connectionUnowned   ConditionCode = "connection_without_person"
-	storeUnavailable    ConditionCode = "store_unavailable"
 )
 
 // What can be wrong with the key file at the start.
@@ -60,8 +59,9 @@ const (
 	factLater  = "later_key_at"
 )
 
-func code(name ConditionCode, subject string, level health.Level, meaning string, facts ...health.FactSpec) health.Code {
-	return health.Code{Name: string(name), Subject: subject, Level: level, Meaning: meaning, Facts: facts}
+// code is one of a connection.
+func code(name ConditionCode, level health.Level, meaning string, facts ...health.FactSpec) health.Code {
+	return health.Code{Name: string(name), Subject: subjectConnection, Level: level, Meaning: meaning, Facts: facts}
 }
 
 // urgent is c for every screen: nothing works until somebody acts.
@@ -82,15 +82,14 @@ var (
 
 // Codes is the closed list of what can be wrong.
 var Codes = slices.Concat(health.Codes{
-	urgent(code(connectionRefused, subjectConnection, health.LevelProblem, "A site does not take the token of a connection any more, so nothing is read or done there until somebody connects it again.", reason, readAt)),
-	urgent(code(connectionTokenLost, subjectConnection, health.LevelProblem, "The stored token of a connection does not open, since the key file is another one. Put the old key file back, or connect the site again.")),
-	code(connectionUnread, subjectConnection, health.LevelProblem, "Nothing can be read at a site, so what is shown of it is old. It is tried again by itself.", reason, readAt, nextAt),
-	urgent(code(connectionStalled, subjectConnection, health.LevelProblem, "A reading through a connection has not ended although its time is over, so what is shown of it is old. forge-scout hangs, and a restart begins anew.")),
-	code(allowanceUsed, subjectConnection, health.LevelWarning, "forge-scout has used half of what a site allows the account in an hour, and reads on when that hour is over. What a person presses still goes through.", nextAt),
-	code(connectionPartial, subjectConnection, health.LevelWarning, "A site did not give some lists whole, so something can be missing. capabilities.list says what it does not offer."),
-	code(connectionPlain, subjectConnection, health.LevelWarning, "The token of a connection goes over the network without encryption, since an address of it begins with http://."),
-	code(connectionUnowned, subjectConnection, health.LevelWarning, "An account at a site belonged to a person who is not here any more. It goes on reading for everybody and acts for nobody, until somebody takes it, gives it to everybody or removes it."),
-	urgent(code(storeUnavailable, subjectFile, health.LevelProblem, "A file of the store does not open or cannot be read, so what is in it is not served. The log says why. Of the accounts only the metric has this, since nobody can sign in then.")),
+	urgent(code(connectionRefused, health.LevelProblem, "A site does not take the token of a connection any more, so nothing is read or done there until somebody connects it again.", reason, readAt)),
+	urgent(code(connectionTokenLost, health.LevelProblem, "The stored token of a connection does not open, since the key file is another one. Put the old key file back, or connect the site again.")),
+	code(connectionUnread, health.LevelProblem, "Nothing can be read at a site, so what is shown of it is old. It is tried again by itself.", reason, readAt, nextAt),
+	urgent(code(connectionStalled, health.LevelProblem, "A reading through a connection has not ended although its time is over, so what is shown of it is old. forge-scout hangs, and a restart begins anew.")),
+	code(allowanceUsed, health.LevelWarning, "forge-scout has used half of what a site allows the account in an hour, and reads on when that hour is over. What a person presses still goes through.", nextAt),
+	code(connectionPartial, health.LevelWarning, "A site did not give some lists whole, so something can be missing. capabilities.list says what it does not offer."),
+	code(connectionPlain, health.LevelWarning, "The token of a connection goes over the network without encryption, since an address of it begins with http://."),
+	code(connectionUnowned, health.LevelWarning, "An account at a site belonged to a person who is not here any more. It goes on reading for everybody and acts for nobody, until somebody takes it, gives it to everybody or removes it."),
 	urgent(health.KeyFileMissing()), urgent(health.KeyFileForeign()), urgent(health.KeyFileOlder()), urgent(health.KeyFileUnusable()),
 }, files(), backup.ConditionCodes(), settings.Codes(), httpserver.ConditionCodes())
 

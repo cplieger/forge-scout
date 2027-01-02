@@ -20,7 +20,6 @@ var (
 	envDataDir = envx.K("DATA_DIR")
 	envKeyPath = envx.K("KEY_PATH")
 	envSocket  = envx.K("ADMIN_SOCKET")
-	envFormat  = envx.K("LOG_FORMAT")
 )
 
 // Their defaults.

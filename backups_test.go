@@ -275,7 +275,7 @@ func TestADamagedFileComesBackFromItsBackup(t *testing.T) {
 		t.Errorf("the pull requests = %d %s", a.status, a.body)
 	}
 	for _, path := range []string{"/status", "/needs"} {
-		if a := p.do(t, http.MethodGet, path, nil, nil); a.status != http.StatusOK || !strings.Contains(a.body, `"code":"store_unavailable"`) || !strings.Contains(a.body, `"id":"forge-scout"`) {
+		if a := p.do(t, http.MethodGet, path, nil, nil); a.status != http.StatusOK || !strings.Contains(a.body, `"code":"store_unreadable"`) || !strings.Contains(a.body, `"reason":"damaged"`) || !strings.Contains(a.body, `"id":"forge-scout"`) {
 			t.Errorf("%s = %d %s, want the file named", path, a.status, a.body)
 		} else if strings.Contains(a.body, `"connections":`) {
 			t.Errorf("%s = %s, want no number of connections, which nobody can count", path, a.body)

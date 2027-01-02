@@ -201,17 +201,11 @@ func draftOf(r *Request) (*forgewire.Draft, error) {
 	return d, nil
 }
 
-// scopes are what a sign-in by a short code asks for at a site of each kind: to read and
-// do what forge-scout offers. A GitHub App takes no notice of them, since it has its own
-// permissions.
-var scopes = map[string][]string{
-	forgeapi.FamilyGitHub.String(): {"repo", "workflow", "read:org"}, forgeapi.FamilyGitLab.String(): {"api"},
-}
-
 // grant is the App with which a person signs in by a short code: the one of the request,
-// or the site's. One without a number says that the site has none.
+// or the site's. One without a number says that the site has none. A GitHub App takes no
+// notice of the scopes, since it has its own permissions.
 func (s *Service) grant(ctx context.Context, _ string, r *Request) (creds.GrantRequest, error) {
-	g := creds.GrantRequest{ClientID: string(r.ClientID), Scopes: scopes[string(r.Kind)]}
+	g := creds.GrantRequest{ClientID: string(r.ClientID), Scopes: creds.DeviceScopes(sites.FamilyOf(string(r.Kind)))}
 	if g.ClientID != "" {
 		return g, nil
 	}

@@ -44,4 +44,4 @@ A title in a rule is still a regular expression. It no longer tells capital lett
 | The scan's figures in the log | [`/metrics`](monitoring.md#metrics) |
 | Two alert rules for Loki | [Alert rules](monitoring.md) for Prometheus, and the same for Loki |
 | `forge-scout trigger` from a scheduler | The call `connections.refresh` with an API key. forge-scout reads by itself, so most setups need neither |
-| Standard output, as JSON | The same. Set `LOG_FORMAT` to `text` if you would rather read it as text |
+| Standard output, as JSON | The same. If you would rather read it as text, choose that in the settings |

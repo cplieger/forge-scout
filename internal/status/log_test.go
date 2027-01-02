@@ -22,6 +22,7 @@ import (
 	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/health/v2/healthtest"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 func follow(ctx context.Context, t *testing.T, w *status.Watch, logger *slog.Logger) {
@@ -60,7 +61,10 @@ func followed(t *testing.T, handler func(*bytes.Buffer) slog.Handler, steps ...f
 // TestWhatIsWrongIsWritten has a file closed for twelve and a half minutes, for some of
 // which nobody can look, then a list cut for four, then nothing wrong.
 func TestWhatIsWrongIsWritten(t *testing.T) {
-	closed := func(f *status.Facts) error { f.Closed = []string{"accounts"}; return nil }
+	closed := func(f *status.Facts) error {
+		f.Closed = map[string]error{"accounts": sqlitestore.ErrDamaged}
+		return nil
+	}
 	cut := func(f *status.Facts) error {
 		d := connections.Doc{ID: "home", Token: connections.CredentialSet}
 		d.Reading.State = connections.StatePartial
@@ -84,9 +88,9 @@ func TestWhatIsWrongIsWritten(t *testing.T) {
 		}
 	}
 	want := []string{
-		"ERROR began store_unavailable accounts 1 0s", "INFO status.look.ended 1 0",
-		"INFO stands store_unavailable accounts 1 600s", "INFO status.look.ended 1 0",
-		"WARN began connection_partial home 1 0s", "INFO ended store_unavailable accounts 0 780s",
+		"ERROR began store_unreadable accounts 1 0s", "INFO status.look.ended 1 0",
+		"ERROR stands store_unreadable accounts 1 600s", "INFO status.look.ended 1 0",
+		"WARN began connection_partial home 1 0s", "INFO ended store_unreadable accounts 0 780s",
 		"INFO ended connection_partial home 0 240s", "INFO status.look.ended 0 0",
 	}
 	if !slices.Equal(got, want) {
@@ -130,18 +134,18 @@ func TestTheLogRulesReadWhatIsWritten(t *testing.T) {
 	var lines []string
 	for _, form := range []slogx.Format{slogx.JSON, slogx.Text} {
 		written := followed(t, func(b *bytes.Buffer) slog.Handler {
-			h, _ := slogx.NewHandler(slogx.Options{Output: b, Format: form})
+			h, _, _ := slogx.NewHandler(slogx.Options{Output: b, Format: form})
 			return h
 		}, func(f *status.Facts) error {
 			d := connections.Doc{ID: "home", Token: connections.CredentialSet}
 			d.Reading.State = connections.StatePartial
 			lost := connections.Doc{ID: "lab", Token: connections.CredentialMissing}
-			f.Closed, f.Connections = []string{"accounts"}, []connections.Doc{d, lost}
+			f.Closed, f.Connections = map[string]error{"accounts": sqlitestore.ErrDamaged}, []connections.Doc{d, lost}
 			f.Readings = []poll.Reading{{Connection: "work", Deadline: time.Now().Add(-time.Hour)}}
 			return nil
 		})
 		var log bytes.Buffer
-		h, _ := slogx.NewHandler(slogx.Options{Output: &log, Format: form})
+		h, _, _ := slogx.NewHandler(slogx.Options{Output: &log, Format: form})
 		slog.New(h).Error("app.names.unchanged", "error", "bad")
 		lifecycle.Begin(slog.New(h), "forge-scout", "4.0.0")
 		written = append(written, strings.Split(strings.TrimSpace(log.String()), "\n")...)
@@ -176,7 +180,7 @@ func TestBothFilesOfRulesReadTheSameCodes(t *testing.T) {
 		for i := range status.Codes {
 			c := &status.Codes[i]
 			var log bytes.Buffer
-			h, _ := slogx.NewHandler(slogx.Options{Output: &log, Format: form})
+			h, _, _ := slogx.NewHandler(slogx.Options{Output: &log, Format: form})
 			said, err := health.NewConditionLog(status.Codes, health.ConditionLogOptions{Logger: slog.New(h), Detail: status.Meaning})
 			if err != nil {
 				t.Fatal(err)
@@ -203,7 +207,7 @@ func TestAChangeOfWhatIsWrongIsTold(t *testing.T) {
 		var closed atomic.Bool
 		w := &status.Watch{Read: func(context.Context) (*status.Facts, error) {
 			if closed.Load() {
-				return &status.Facts{Closed: []string{"accounts"}}, nil
+				return &status.Facts{Closed: map[string]error{"accounts": sqlitestore.ErrDamaged}}, nil
 			}
 			return &status.Facts{}, nil
 		}}

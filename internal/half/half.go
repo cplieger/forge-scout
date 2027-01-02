@@ -45,13 +45,14 @@ func (g *Gate) Taken() map[Taken]int {
 type count struct {
 	// used is what was taken in each minute since 1970.
 	used map[int64]int
-	// limit is zero until the site told one.
-	limit int
+	// limit is zero until the site told one, for so many minutes.
+	limit   int
+	minutes int64
 	// flying is what the attempts take that have not ended.
 	flying int
 }
 
-// hour is the longest any site counts, in minutes.
+// hour is the longest any site counts, in minutes, and what one counts that does not say so.
 const hour = 60
 
 func now() int64 { return time.Now().Unix() / 60 }
@@ -108,14 +109,10 @@ func (g *Gate) before(_ context.Context, a forgeapi.Attempt) error { //nolint:go
 	if a.Quota.Kind == forgeapi.QuotaPending {
 		return nil
 	}
-	minutes := int64(hour)
-	if a.Family == forgeapi.FamilyGitLab {
-		minutes = 1
-	}
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	c := g.at(poolOf(&a, a.Pool))
-	if !a.Person && c.limit > 0 && c.last(minutes)+c.flying+a.Estimate > c.limit/2 {
+	if !a.Person && c.limit > 0 && c.last(c.minutes)+c.flying+a.Estimate > c.limit/2 {
 		return ErrUsed
 	}
 	c.flying += a.Estimate
@@ -133,7 +130,10 @@ func (g *Gate) after(connection string, a *forgeapi.Attempt, ans *forgeapi.Answe
 	before.flying = max(0, before.flying-a.Estimate)
 	c := g.at(poolOf(a, pool))
 	if ans.Limit.Limit > 0 {
-		c.limit = ans.Limit.Limit
+		c.limit, c.minutes = ans.Limit.Limit, hour
+		if m := int64(ans.Limit.Per / time.Minute); m > 0 {
+			c.minutes = min(m, hour)
+		}
 	}
 	cost := ans.Cost
 	if !ans.CostKnown && ans.Dispatch != forgeapi.DispatchUnsent {

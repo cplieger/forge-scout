@@ -56,9 +56,10 @@ func NewReader(ctx context.Context, c *forgeapi.Client) (*Reader, error) {
 	heads, _ := caps.Field(forgeapi.FieldMyPRsHead)
 	dated, _ := caps.Field(forgeapi.FieldRunCreatedAt)
 	pins, _ := caps.Field(forgeapi.FieldArmPinsHead)
+	chooses, _ := caps.Field(forgeapi.FieldMergeStrategy)
 	return &Reader{
 		c: c, login: me.Login, id: me.ID,
-		heads: heads == forgeapi.SupportYes, dated: dated != forgeapi.SupportNo, pins: pins == forgeapi.SupportYes, chooses: caps.Product != forgeapi.ProductGitLab,
+		heads: heads == forgeapi.SupportYes, dated: dated != forgeapi.SupportNo, pins: pins == forgeapi.SupportYes, chooses: chooses != forgeapi.SupportNo,
 	}, nil
 }
 

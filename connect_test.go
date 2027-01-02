@@ -24,6 +24,7 @@ import (
 	"github.com/cplieger/access/totp"
 	"github.com/cplieger/forgeapi/v3"
 	"github.com/cplieger/forgeapi/v3/github/githubtest"
+	"github.com/cplieger/go/core/slogx"
 )
 
 const token = "ghp_a-token-nobody-may-see"
@@ -630,12 +631,18 @@ func TestASettingHoldsAtOnce(t *testing.T) {
 	if a := save("store", m{"max_mib": 16}); a.status != http.StatusOK {
 		t.Errorf("a store of 16 MiB = %d %s", a.status, a.body)
 	}
-	if a := save("log", m{"level": "warn"}); a.status != http.StatusOK {
+	if a := save("log", m{"level": "warn", "format": "yaml"}); a.status != http.StatusBadRequest {
+		t.Errorf("the log as yaml = %d %s", a.status, a.body)
+	}
+	if p.form.Format() != slogx.JSON {
+		t.Error("the log is not JSON before anybody has chosen")
+	}
+	if a := save("log", m{"level": "warn", "format": "text"}); a.status != http.StatusOK {
 		t.Fatalf("the log = %d %s", a.status, a.body)
 	}
-	for deadline := time.Now().Add(20 * time.Second); p.level.Level() != slog.LevelWarn; time.Sleep(10 * time.Millisecond) {
+	for deadline := time.Now().Add(20 * time.Second); p.level.Level() != slog.LevelWarn || p.form.Format() != slogx.Text; time.Sleep(10 * time.Millisecond) {
 		if time.Now().After(deadline) {
-			t.Fatal("the log goes on at its old level")
+			t.Fatal("the log goes on at its old level or in its old form")
 		}
 	}
 }

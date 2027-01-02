@@ -99,7 +99,7 @@ func TestTheHealthPort(t *testing.T) {
 	t.Parallel()
 	d := start(t, local(t.TempDir()))
 	for path, want := range map[string]string{
-		"/healthz": `"ok"`, "/readyz": `"ok"`, "/metrics": `forge_scout_condition{code="store_unavailable",id="accounts"} 0`,
+		"/healthz": `"ok"`, "/readyz": `"ok"`, "/metrics": `forge_scout_condition{code="store_unreadable",id="accounts"} 0`,
 	} {
 		if a := d.call(t, http.MethodGet, "http://"+d.ops+path, "", nil); a.status != http.StatusOK || !strings.Contains(a.body, want) {
 			t.Errorf("%s = %d %s, want %s in it", path, a.status, a.body, want)
@@ -165,7 +165,7 @@ func TestADamagedFileIsNamed(t *testing.T) {
 			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/healthz", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, file+".db does not open") {
 				t.Errorf("/healthz = %d %s", a.status, a.body)
 			}
-			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_condition{code="store_unavailable",id="`+file+`"} 1`) {
+			if a := d.call(t, http.MethodGet, "http://"+d.ops+"/metrics", "", nil); !strings.Contains(a.body, `forge_scout_condition{code="store_unreadable",id="`+file+`"} 1`) {
 				t.Error("/metrics does not name the file")
 			}
 			if a := d.call(t, http.MethodGet, "https://"+d.https+"/", "", nil); a.status != http.StatusServiceUnavailable || !strings.Contains(a.body, "DATA_DIR") {
@@ -292,7 +292,8 @@ func TestAFaultIsToldOnce(t *testing.T) {
 		{"a", "check", nil, false, 2},
 		{"a", "read", bad, true, 3},
 	} {
-		if got := f.told(logger, step.file, step.look, step.err); got != step.want || f.at(step.file) != step.want || strings.Count(log.String(), "\n") != step.lines {
+		f.tell(logger, step.file, step.look, step.err)
+		if got := f.at(step.file); (got != nil) != step.want || strings.Count(log.String(), "\n") != step.lines {
 			t.Errorf("step %d = %v with the log %q, want %v and %d lines", i, got, log.String(), step.want, step.lines)
 		}
 	}
@@ -356,7 +357,7 @@ func TestAFileThatCannotBeReadIsNamed(t *testing.T) {
 	for name, db := range a.stores() {
 		undo := storetest.FailReads(t, db, errors.New("the disk is gone"))
 		all, things, err := a.watch.All(t.Context())
-		if err != nil || len(all) != 1 || all[0].Code != "store_unavailable" || all[0].ID != name || len(things["store_file"]) != 2 {
+		if err != nil || len(all) != 1 || all[0].Code != "store_unreadable" || all[0].ID != name || len(things["store_file"]) != 2 {
 			t.Errorf("without %s what is wrong = %+v, %v, %v", name, all, things, err)
 		}
 		if keeps := a.keepAll(); keeps != (name == store.Accounts) {

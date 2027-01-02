@@ -264,7 +264,7 @@ func open(ctx context.Context, p *proc) (_ *app, err error) {
 		Log:             []httpserver.LogOption{httpserver.WithRecordRouteMetric(metrics.RecordHTTP)},
 		Inner:           []httpserver.Middleware{httpserver.NoStore(), httpserver.Gzip()},
 	}
-	if failed := a.serve(ctx, sealer, chosen, p.level); failed != nil {
+	if failed := a.serve(ctx, sealer, chosen, p.logAs); failed != nil {
 		return nil, failed
 	}
 	if a.said, err = status.NewLog(p.logger); err != nil {
@@ -436,10 +436,10 @@ func (a *app) newKey(ctx context.Context) (lost int, err error) {
 
 // serve gives the site the API and the pages, or a refusal while something is missing that
 // they need.
-func (a *app) serve(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (err error) {
+func (a *app) serve(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, logAs func(*settings.Values)) (err error) {
 	api := refuse(a.site.Errors, httpwire.CodeAccountsUnavailable, unopened)
 	if a.files.Accounts != nil {
-		if api, err = a.api(ctx, keys, chosen, level); err != nil {
+		if api, err = a.api(ctx, keys, chosen, logAs); err != nil {
 			return err
 		}
 	}
@@ -457,7 +457,7 @@ func (a *app) serve(ctx context.Context, keys *sealed.Sealer, chosen *settings.S
 
 // api builds the accounts and the API over the open files, and tells the ports
 // what it takes for a credential.
-func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar) (http.Handler, error) {
+func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, logAs func(*settings.Values)) (http.Handler, error) {
 	passing := keys // what is sealed for the page alone
 	if a.key.Code != "" {
 		passing = sealed.NewEphemeral()
@@ -486,7 +486,7 @@ func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Set
 	if a.files.Own != nil {
 		a.own = keep.New(a.files.Own)
 		var set settingsapi.Set
-		if calls, set, err = a.reading(ctx, keys, chosen, level, guard); err != nil {
+		if calls, set, err = a.reading(ctx, keys, chosen, logAs, guard); err != nil {
 			return nil, err
 		}
 		own = append(own, set)
@@ -523,7 +523,7 @@ func (a *app) api(ctx context.Context, keys *sealed.Sealer, chosen *settings.Set
 }
 
 // reading connects the sites and begins to read them. It answers its calls, and its settings.
-func (a *app) reading(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, level *slog.LevelVar, guard *accesswire.Guard) (calls []*httpwire.Adapter, set settingsapi.Set, err error) {
+func (a *app) reading(ctx context.Context, keys *sealed.Sealer, chosen *settings.Settings, logAs func(*settings.Values), guard *accesswire.Guard) (calls []*httpwire.Adapter, set settingsapi.Set, err error) {
 	own := a.own
 	if failed := a.settle(ctx); failed != nil {
 		return nil, set, failed
@@ -573,7 +573,7 @@ func (a *app) reading(ctx context.Context, keys *sealed.Sealer, chosen *settings
 		a.rounds.Rejudge(ctx) // a file can have taken an owner off
 		return a.backups.Apply(ctx)
 	}, conns.Table())
-	if err := a.begin(ctx, own, chosen, level, func() { waits.Changed() }); err != nil {
+	if err := a.begin(ctx, own, chosen, logAs, func() { waits.Changed() }); err != nil {
 		return nil, set, err
 	}
 	a.runs("reading", a.rounds.Run)
@@ -590,12 +590,12 @@ func (a *app) reading(ctx context.Context, keys *sealed.Sealer, chosen *settings
 
 // begin puts the settings in force. Over data that was there before, those that delete wait until
 // somebody has said that they are right. moved is called when what waits can be something else.
-func (a *app) begin(ctx context.Context, own *keep.Store, chosen *settings.Settings, level *slog.LevelVar, moved func()) error {
+func (a *app) begin(ctx context.Context, own *keep.Store, chosen *settings.Settings, logAs func(*settings.Values), moved func()) error {
 	if err := chosen.Begin(ctx, own.DB(), !a.files.New); err != nil {
 		return err
 	}
 	err := chosen.Open(ctx, own.DB(), a.logger, func(v *settings.Values, counts bool) {
-		level.Set(v.Slog())
+		logAs(v)
 		if v.Unread {
 			a.logger.Warn("settings.history.unreadable", "detail", "the length of the history is stored in a form that this version does not take, so no day of it is deleted: save it again in the settings")
 		}
@@ -627,7 +627,7 @@ func (a *app) runs(name string, run func(ctx context.Context) error) {
 func (a *app) facts(ctx context.Context) (*status.Facts, error) {
 	f := &status.Facts{Key: a.key, Files: map[string]sqlitestore.State{}, Ports: a.ports.Conditions(), Readings: a.readings(), Backups: a.files.Backups.State(time.Now()).Conditions}
 	for _, b := range a.files.Broken() {
-		f.Closed = append(f.Closed, b.File)
+		f.Unread(b.File, b.Err)
 	}
 	unread := a.read(ctx, f)
 	switch {
@@ -649,8 +649,9 @@ func (a *app) facts(ctx context.Context) (*status.Facts, error) {
 		return nil, err
 	}
 	for name, err := range unread {
-		if a.faults.told(a.logger, name, "read", err) {
-			f.Unread(name)
+		a.faults.tell(a.logger, name, "read", err)
+		if why := a.faults.at(name); why != nil {
+			f.Unread(name, why)
 		}
 	}
 	return f, nil
@@ -715,46 +716,40 @@ func (a *app) stores() map[string]*sqlitestore.DB {
 
 // faults are the files that cannot be read, by what found that out.
 type faults struct {
-	of map[[2]string]bool
+	of map[[2]string]error
 	mu sync.Mutex
 }
 
-// told keeps that a look at file ended with err, which stands in the log once, and
-// reports whether any look finds the file at fault.
-func (f *faults) told(logger *slog.Logger, file, look string, err error) bool {
+// tell keeps that a look at file ended with err, which stands in the log once.
+func (f *faults) tell(logger *slog.Logger, file, look string, err error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	at := [2]string{file, look}
-	if err != nil && !f.of[at] {
+	if err != nil && f.of[at] == nil {
 		logger.Error("store.file.unread", "file", file, "look", look, "error", err)
 	}
 	if f.of == nil {
-		f.of = map[[2]string]bool{}
+		f.of = map[[2]string]error{}
 	}
-	f.of[at] = err != nil
-	return f.has(file)
+	f.of[at] = err
 }
 
-// at reports whether any look found file at fault.
-func (f *faults) at(file string) bool {
+// at is why a look found file at fault, nil where none did.
+func (f *faults) at(file string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return f.has(file)
-}
-
-func (f *faults) has(file string) bool {
-	for k, bad := range f.of {
-		if bad && k[0] == file {
-			return true
+	for k, err := range f.of {
+		if err != nil && k[0] == file {
+			return err
 		}
 	}
-	return false
+	return nil
 }
 
 // keepAll reports that no backup may be removed: whoever could take a wrong number back has to
 // be able to sign in.
 func (a *app) keepAll() bool {
-	return a.people == nil || a.key.Code != "" || a.faults.at(store.Accounts)
+	return a.people == nil || a.key.Code != "" || a.faults.at(store.Accounts) != nil
 }
 
 // keepBackups has as many backups stay from now on as a person has chosen, or all of
@@ -832,7 +827,7 @@ func (a *app) whole(ctx context.Context, name string, db *sqlitestore.DB) (unrea
 	if errors.Is(err, sqlitestore.ErrGone) {
 		err = nil // its state says so, and says when it is back
 	}
-	a.faults.told(a.logger, name, "check", err)
+	a.faults.tell(a.logger, name, "check", err)
 	return unread
 }
 

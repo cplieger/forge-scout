@@ -39,8 +39,9 @@ type proc struct {
 	stdout io.Writer
 	stderr io.Writer
 	logger *slog.Logger
-	// level is the logger's, which a setting changes.
+	// level and form are the logger's, which two settings change.
 	level *slog.LevelVar
+	form  *slogx.FormatVar
 	// failed counts the lines at ERROR.
 	failed *measure.LabeledCounter
 	args   []string
@@ -52,19 +53,21 @@ var logging = slogx.Options{Cause: httpclient.CauseWord}
 
 func main() {
 	version = cmp.Or(os.Getenv("BUILD_VERSION"), version)
-	form, known := slogx.ParseFormat(os.Getenv(envFormat.String()), slogx.JSON)
-	logging.Format, logging.Output = form, logTo(os.Args[1:])
+	logging.Output = logTo(os.Args[1:])
 	failed := measure.NewErrorsLogged()
 	logging.Errors = func(event string) { failed.Inc(event) }
-	level := slogx.Setup(logging)
+	level, form := slogx.Setup(logging)
 	memlimit.Set(memlimit.Config{Beside: 2 * sqlitestore.MemoryPerFile}) // for the two files of the store
-	if !known {
-		slog.Warn("app.log_format.unknown", "setting", envFormat.String(), "detail", "it is json or text, so the log is json")
-	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level, failed: failed})
+	code := run(ctx, &proc{args: os.Args[1:], lookup: os.LookupEnv, stdout: os.Stdout, stderr: os.Stderr, logger: slog.Default(), level: level, form: form, failed: failed})
 	stop()
 	os.Exit(code)
+}
+
+// logAs has the log go on at the level and in the form that the settings have.
+func (p *proc) logAs(v *settings.Values) {
+	p.level.Set(v.Slog())
+	p.form.Set(v.Form())
 }
 
 // logTo is where the log goes: to standard output, as it always has, and for a command to

@@ -11,6 +11,7 @@ import (
 	"github.com/cplieger/go/apptest/alertrules"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/measure/v3"
+	"github.com/cplieger/go/sqlitestore"
 )
 
 const alerts = "../../alerts"
@@ -28,8 +29,8 @@ var quiet = map[string]string{
 	"condition.state.changed":       "the alert of the condition rings",
 	"condition.state.stands":        "the alert of the condition rings",
 	"store.data.missing":            "ForgeScoutStoreFault has it as store_lost",
-	"store.file.open_failed":        "ForgeScoutStoreFault has it as store_unavailable",
-	"store.file.unread":             "ForgeScoutStoreFault has it as store_unavailable",
+	"store.file.open_failed":        "ForgeScoutStoreFault has it as store_unreadable",
+	"store.file.unread":             "ForgeScoutStoreFault has it as store_unreadable",
 	"store.key.wrong":               "ForgeScoutStoreFault has it as the condition of the key file",
 	"sqlitestore.file.not_in_place": "ForgeScoutStoreFault has it as store_gone",
 	"sqlitestore.damage.found":      "ForgeScoutStoreFault has it as store_damaged",
@@ -53,7 +54,7 @@ func TestTheAlertRulesReadWhatIsServed(t *testing.T) {
 			}).registry
 		},
 		Read: func(context.Context) ([]health.Condition, map[string][]string, error) {
-			return []health.Condition{{Code: "store_unavailable", ID: "accounts", Level: health.LevelProblem, Since: time.Now().UTC().Truncate(time.Second)}}, map[string][]string{"connection": {"home"}, "store_file": {"accounts"}}, nil
+			return []health.Condition{sqlitestore.Unreadable("accounts", time.Now(), sqlitestore.ErrDamaged)}, map[string][]string{"connection": {"home"}, "store_file": {"accounts"}}, nil
 		},
 		Codes: status.Codes, NoRule: notAlerted, QuietErrors: quiet,
 		Released: map[string]string{"ForgeScoutDown": "", "ForgeScoutStoreFault": "", "ForgeScoutProblem": "", "ForgeScoutNeedsYou": "", "ForgeScoutErrorLogged": "", "ForgeScoutRestarting": "", "ForgeScoutReadingStalled": "", "ForgeScoutScanDegraded": "ForgeScoutProblem", "ForgeScoutScanStalled": "ForgeScoutReadingStalled"},

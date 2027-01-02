@@ -24,7 +24,7 @@ func TestThePage(t *testing.T) {
 	m := obs.New("4.0.0-test", &obs.Source{
 		Failed: failed,
 		Conditions: func(context.Context) ([]health.Condition, map[string][]string, error) {
-			return []health.Condition{{Code: "store_unavailable", ID: "forge-scout"}}, map[string][]string{"store_file": {"accounts", "forge-scout"}, "connection": {"home"}}, nil
+			return []health.Condition{{Code: "store_unreadable", ID: "forge-scout"}}, map[string][]string{"store_file": {"accounts", "forge-scout"}, "connection": {"home"}}, nil
 		},
 		Readings: func() []poll.Reading {
 			budget := forgeapi.BudgetState{Pools: []forgeapi.PoolState{{Name: "core", Remaining: 4000, Limit: 5000}}, ReadCache: forgeapi.ReadCacheState{Hits: 5, Misses: 6, Saved: 4}}
@@ -41,8 +41,8 @@ func TestThePage(t *testing.T) {
 	for _, line := range []string{
 		`forge_scout_build_info{version="4.0.0-test"} 1`,
 		`forge_scout_errors_logged_total{event="app.names.unchanged"} 1`,
-		`forge_scout_condition{code="store_unavailable",id="accounts"} 0`,
-		`forge_scout_condition{code="store_unavailable",id="forge-scout"} 1`,
+		`forge_scout_condition{code="store_unreadable",id="accounts"} 0`,
+		`forge_scout_condition{code="store_unreadable",id="forge-scout"} 1`,
 		`forge_scout_condition{code="connection_refused",id="home"} 0`,
 		`forge_scout_condition{code="tls_reissue_failed",id=""} 0`,
 		`forge_scout_reading_last_success_timestamp_seconds{connection="home"} 1.7980000005e+09`,

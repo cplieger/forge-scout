@@ -24,6 +24,7 @@ import (
 	"github.com/cplieger/forge-scout/internal/wire"
 	"github.com/cplieger/go/core/errcode"
 	"github.com/cplieger/go/core/sealed"
+	"github.com/cplieger/go/core/slogx"
 	"github.com/cplieger/go/core/textsafe"
 	"github.com/cplieger/go/health/v2"
 	"github.com/cplieger/go/httpwire"
@@ -160,9 +161,16 @@ type Level string
 // Values lists the levels.
 func (Level) Values() []string { return []string{"debug", "info", "warn", "error"} }
 
+// Form is how a line of the log is written.
+type Form string
+
+// Values lists the forms.
+func (Form) Values() []string { return []string{"json", "text"} }
+
 // Log is what forge-scout writes about itself.
 type Log struct {
-	Level Level `json:"level"`
+	Level  Level `json:"level"`
+	Format Form  `json:"format"`
 }
 
 // MiB is a size.
@@ -260,7 +268,7 @@ func New() (*Settings, error) {
 			return Reading{EveryMinutes: 2, IdleDays: 30, PrivateFindings: true, Robots: Texts{}, Branches: Branches{}}
 		}, Check: checkReading},
 		leftOut: &settings.Section[LeftOut]{Name: "left_out", Default: func() LeftOut { return LeftOut{Rules: Rules{}} }, Check: checkLeftOut},
-		log:     &settings.Section[Log]{Name: "log", Default: func() Log { return Log{Level: "info"} }, Local: true},
+		log:     &settings.Section[Log]{Name: "log", Default: func() Log { return Log{Level: "info", Format: "json"} }, Local: true},
 		space:   &settings.Section[Space]{Name: "store", Default: func() Space { return Space{MaxMiB: 512} }},
 		history: &settings.Section[History]{Name: "history", Default: func() History { return History{Runs: 90, Actions: 90} }},
 		backups: backupapi.Section(),
@@ -600,4 +608,10 @@ func (v *Values) Slog() slog.Level {
 		return slog.LevelInfo
 	}
 	return l
+}
+
+// Form is how the log is written, as JSON where nobody has chosen.
+func (v *Values) Form() slogx.Format {
+	form, _ := slogx.ParseFormat(string(v.Log.Format))
+	return form
 }

@@ -2,6 +2,7 @@ package status_test
 
 import (
 	"context"
+	"errors"
 	"reflect"
 	"slices"
 	"strings"
@@ -53,7 +54,7 @@ func TestWhatIsWrong(t *testing.T) {
 		return f
 	}
 	unread := func(f *status.Facts) *status.Facts {
-		f.Unread("forge-scout")
+		f.Unread("forge-scout", errors.New("the disk is gone"))
 		return f
 	}
 	for name, tc := range map[string]struct {
@@ -71,15 +72,15 @@ func TestWhatIsWrong(t *testing.T) {
 		"a token that does not open":         {facts: conn(func(d *connections.Doc) { d.Token = connections.CredentialMissing }), want: "connection_token_lost home ?"},
 		"a site without encryption":          {facts: conn(func(d *connections.Doc) { d.WebURL = "http://git.lan" }), want: "connection_without_encryption home 08:00"},
 		"no key file":                        {facts: &status.Facts{Key: status.Key{Code: status.KeyFileMissing, Path: "/data/keys/forge-scout.key"}}, want: "key_file_missing  ?"},
-		"a file that does not open":          {facts: &status.Facts{Closed: []string{"accounts"}}, want: "store_unavailable accounts ?"},
+		"a file that does not open":          {facts: &status.Facts{Closed: map[string]error{"accounts": sqlitestore.ErrDamaged}}, want: "store_unreadable accounts ?"},
 		"a full file":                        {facts: stands(&status.Facts{}, "accounts", sqlitestore.CondFull), want: "store_limit_reached accounts 08:06"},
 		"a save nobody knows the end of":     {facts: stands(&status.Facts{}, "accounts", sqlitestore.CondUnknown)},
 		"an address for programs without it": {facts: conn(func(d *connections.Doc) { d.APIURL = "http://git.lan:3000" }), want: "connection_without_encryption home 08:00"},
 		"a store that is why, nobody else":   {facts: reads(connections.StateFailing, "store_unavailable"), want: "connection_unread home 08:02"},
 		"a store that says it is why":        {facts: stands(reads(connections.StateFailing, "store_unavailable"), "forge-scout", sqlitestore.CondFailing), want: "store_saves_failing forge-scout 08:06"},
 		"a store that only warns":            {facts: stands(reads(connections.StateFailing, "store_unavailable"), "forge-scout", sqlitestore.CondNearFull), want: "connection_unread home 08:02, store_limit_near forge-scout 08:06"},
-		"a file whose read failed":           {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondNearFull)), want: "store_limit_near forge-scout 08:06, store_unavailable forge-scout ?"},
-		"a full one whose read failed":       {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondFull)), want: "store_limit_reached forge-scout 08:06, store_unavailable forge-scout ?"},
+		"a file whose read failed":           {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondNearFull)), want: "store_limit_near forge-scout 08:06, store_unreadable forge-scout ?"},
+		"a full one whose read failed":       {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondFull)), want: "store_limit_reached forge-scout 08:06, store_unreadable forge-scout ?"},
 		"a damaged one whose read failed":    {facts: unread(stands(&status.Facts{}, "forge-scout", sqlitestore.CondDamaged)), want: "store_damaged forge-scout 08:06"},
 		"backups that fail":                  {facts: &status.Facts{Backups: []health.Condition{{Code: "backup_failed", Level: health.LevelProblem, Since: *at(6)}}}, want: "backup_failed  08:06"},
 		"a reading that hangs":               {facts: &status.Facts{Readings: []poll.Reading{{Connection: "home", Deadline: *at(1)}, {Connection: "work", Deadline: time.Now()}, {Connection: "off"}}}, want: "connection_stalled home 08:11"},
@@ -96,7 +97,7 @@ func TestWhatIsWrong(t *testing.T) {
 			if err := status.Codes.Check(got[i]); err != nil {
 				t.Errorf("%s: %v", name, err)
 			}
-			if red := got[i].Code == "store_unavailable"; got[i].Unhealthy != red {
+			if red := got[i].Code == "store_unreadable"; got[i].Unhealthy != red {
 				t.Errorf("%s: %s turns the container red: %v, want %v", name, got[i].Code, got[i].Unhealthy, red)
 			}
 			since := got[i].Since.Format("15:04")

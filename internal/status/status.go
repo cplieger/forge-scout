@@ -3,6 +3,7 @@ package status
 import (
 	"cmp"
 	"context"
+	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -19,10 +20,10 @@ import (
 
 // Facts are what is looked at.
 type Facts struct {
-	// Files are the open files of the store by their names, and Closed those that do
-	// not open.
+	// Files are the open files of the store by their names, and Closed those that cannot be
+	// read, each with why.
 	Files  map[string]sqlitestore.State
-	Closed []string
+	Closed map[string]error
 	// Key is what is wrong with the key file, with no code where it is right.
 	Key Key
 	// Connections are nil where they cannot be read.
@@ -57,12 +58,16 @@ func OfConnections() (all []string) {
 	return all
 }
 
-// Unread tells of file that a read of it failed. What it says of itself is left to
-// explain that, where it does.
-func (f *Facts) Unread(file string) {
-	if !f.has(file, sqlitestore.CondGone, sqlitestore.CondDamaged) {
-		f.Closed = append(f.Closed, file)
+// Unread tells why file cannot be read. What it says of itself is left to explain that, where
+// it does.
+func (f *Facts) Unread(file string, why error) {
+	if f.has(file, sqlitestore.CondGone, sqlitestore.CondDamaged) {
+		return
 	}
+	if f.Closed == nil {
+		f.Closed = map[string]error{}
+	}
+	f.Closed[file] = why
 }
 
 // failing reports a file that takes no save, or cannot be read.
@@ -72,7 +77,7 @@ func (f *Facts) failing(file string) bool {
 
 // has reports a file that is closed, or has a condition of codes.
 func (f *Facts) has(file string, codes ...string) bool {
-	return slices.Contains(f.Closed, file) || slices.ContainsFunc(f.Files[file].Conditions, func(c health.Condition) bool { return slices.Contains(codes, c.Code) })
+	return f.Closed[file] != nil || slices.ContainsFunc(f.Files[file].Conditions, func(c health.Condition) bool { return slices.Contains(codes, c.Code) })
 }
 
 // Watch answers what is wrong now, and remembers since when.
@@ -151,7 +156,7 @@ func (f *Facts) unasked() []string {
 
 // things are the ids by what a code is about.
 func (f *Facts) things() map[string][]string {
-	files := slices.Clone(f.Closed)
+	files := slices.Collect(maps.Keys(f.Closed))
 	for name := range f.Files {
 		if !slices.Contains(files, name) {
 			files = append(files, name)
@@ -193,9 +198,8 @@ func derive(f *Facts) conditions {
 			cs.add(connectionStalled, r.Connection, over)
 		}
 	}
-	for _, name := range f.Closed {
-		cs.add(storeUnavailable, name, time.Time{})
-		cs[len(cs)-1].Unhealthy = true
+	for name, why := range f.Closed {
+		cs = append(cs, sqlitestore.Unreadable(name, time.Time{}, why))
 	}
 	if k := f.Key; k.Code != "" {
 		facts := cs.add(k.Code, "", time.Time{})

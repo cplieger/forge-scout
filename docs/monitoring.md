@@ -64,7 +64,7 @@ The page also carries the Go runtime and process families (`go_*`, `process_*`) 
 | `key_file_older` | The key file is one from before. What was stored since the day in `later_key_at` does not open with it, so forge-scout uses none of it | Stop forge-scout, put the later file in its place, and start it again. If that one is lost for good, run `docker exec forge-scout /forge-scout admin new-key`, restart the container, and enter again what you have entered since that day |
 | `key_file_unusable` | The key file is there and cannot be used. `reason` says why: `damaged` for an empty file or one without a key, `wrong_owner` for a file of another user, such as a copy made by root, `no_access` for one that forge-scout may not read, or `other` | Stop forge-scout. For `damaged` put a good copy in its place. For `wrong_owner` and `no_access` run `sudo chown -R 1000:1000 data/keys`, `sudo chmod 700 data/keys` and `sudo chmod 600 data/keys/forge-scout.key`, with the numbers of `PUID` and `PGID` and the folder of `KEY_PATH` if you have set them. That folder has to be for forge-scout alone. Then start it again. For `other` the log has more. If you have no good copy, move the file away and start forge-scout, then go on as with `key_file_missing` |
 | `settings_unconfirmed` | Somebody has to say that the settings are right, because a backup, a settings file or a new version has changed them. Until then forge-scout deletes nothing by its age, neither history nor older backups | Look at the numbers under **History** and **Backups** in the settings, then confirm them. A program calls `settings.confirm` |
-| `store_unavailable` | A file of the store does not open or cannot be read. `/api/status` cannot answer then, so only the metric says it | Read the log for the cause. If the file is damaged, restore the newest backup |
+| `store_unreadable` | A file of the store does not open or cannot be read. While that is the file with the accounts, nobody can sign in, so only the metric and the log say it | The `reason` says what helps. `damaged` and `missing`: [take a backup back](backups.md). `no_access`, `full` and `read_only`: the data is as it was, so give the container access to the data folder, make room on the disk or mount it writable, then restart. `newer`: start the newer version that wrote the file. For the others, the log says what to do |
 | `store_gone` | The data folder is not in its place any more, because a disk went away or somebody deleted it. forge-scout refuses every save, so nothing counts as saved that is not | Bring the disk or the folder back. If you cannot, restart forge-scout and bring a backup back |
 | `store_lost` | The data is gone, and a backup or the key file of it is still there. forge-scout has begun with empty files, and makes no backup of them until somebody has chosen | Look first whether the right disk is mounted, and start again with it. If the data is lost, [bring a backup back](backups.md#if-the-data-is-gone), or set forge-scout up anew |
 | `store_damaged` | The data in a file is damaged. forge-scout looks every night | Bring back a backup from before that night |
@@ -129,7 +129,7 @@ Two conditions have no alert. `connection_allowance_used` ends by itself within 
 **What healthy means.** The listeners serve, every file of the store opened, no reading and no look at what is wrong hangs, and forge-scout is not starting or stopping. These conditions make it unhealthy too, and `reasons` has their code with what it means:
 
 - forge-scout cannot write where it has to: `store_gone`, `store_saves_failing`, `backup_failed`, `backup_folder_gone`
-- its data is gone or cannot be read any more: `store_lost`, `store_unavailable`
+- its data is gone or cannot be read any more: `store_lost`, `store_unreadable`
 - its key file is not the right one: `key_file_missing`, `key_file_foreign`, `key_file_older`, `key_file_unusable`
 
 It goes on all the same, shows what it has and refuses to save, and it is healthy again a minute or two after the trouble is over. After a failed backup it is healthy again with the next good one. Make one by hand if you do not want to wait for the night. A site that does not answer or refuses the token never makes it unhealthy. That is the condition `connection_unread` or `connection_refused`, with an alert of its own.
@@ -150,20 +150,21 @@ It goes on all the same, shows what it has and refuses to save, and it is health
 
 ## Log lines
 
-The message of a line is a name that never changes, so you can search for it and build an alert on it. What changes stands in fields, and the field `detail` says what to do where the name does not. No line holds a token or a password.
+The message of a line is a name that never changes, so you can search for it and build an alert on it. What changes stands in fields, and the field `detail` says what to do where the name does not. No line holds a token or a password. Each line about a request names the address it came from.
 
 | Line | Level | What it says |
 | --- | --- | --- |
 | `app.start.failed` | ERROR | forge-scout could not start, and why |
-| `app.run.failed` | ERROR | A part of forge-scout failed, so it ended |
+| `lifecycle.part.ended` | ERROR | A part of forge-scout failed, so it stops now. `stage` names the part |
+| `app.run.failed` | ERROR | The last line after that, once everything has stopped |
 | `app.restart.wanted` | INFO | forge-scout ends itself with exit code 1, so that a backup can take the place of the data. The container's restart policy starts it again |
 | `app.command.refused` | WARN | A command on the server has an argument that it does not take |
 | `app.admin.unavailable` | ERROR | The commands for the day nobody can sign in do not work, because their socket cannot be made |
-| `app.log_format.unknown` | WARN | `LOG_FORMAT` is neither `json` nor `text`, so the log is JSON |
 | `app.names.unchanged` | ERROR | No certificate could be made for a new name. forge-scout tries again each minute |
 | `app.lines.open` | WARN | Open pages did not let go of their connection in time when forge-scout stopped |
 | `condition.state.began`, `condition.state.changed` | ERROR for a problem, WARN for a warning | A [condition](#conditions) is there, or something about it is new |
-| `condition.state.stands`, `condition.state.ended` | INFO | It is still there, every ten minutes, or it is over. `stood_seconds` says for how long |
+| `condition.state.stands` | ERROR for a problem, WARN for a warning | It is still there, every ten minutes. `stood_seconds` says for how long |
+| `condition.state.ended` | INFO | It is over |
 | `status.look.ended` | INFO | How many problems and warnings stand, every ten minutes. It is missing while forge-scout cannot tell |
 | `store.data.missing` | ERROR | There is no data, and a backup or the key file in `found` is still there, or a folder for backups does not answer |
 | `store.file.open_failed` | ERROR | A file of the store does not open |

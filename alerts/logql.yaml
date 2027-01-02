@@ -25,9 +25,9 @@ groups:
       - alert: ForgeScoutStoreFault
         expr: |
           (
-            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` |~ `"code":"(key_file_|store_(damaged|gone|lost|saves_failing|unavailable))`
+            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` |~ `"code":"(key_file_|store_(damaged|gone|lost|saves_failing|unreadable))`
               | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
-            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` |~ `code=(key_file_|store_(damaged|gone|lost|saves_failing|unavailable))`
+            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` |~ `code=(key_file_|store_(damaged|gone|lost|saves_failing|unreadable))`
               | logfmt | unwrap standing [25m]) by (code, id)
           ) > 0
         for: 5m
@@ -43,9 +43,9 @@ groups:
       - alert: ForgeScoutProblem
         expr: |
           (
-            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` !~ `"code":"(connection_stalled|key_file_|store_(damaged|gone|lost|saves_failing|unavailable))`
+            last_over_time({service_name="forge-scout"} |= `"msg":"condition.state.` |= `"condition_level":"problem"` !~ `"code":"(connection_stalled|key_file_|store_(damaged|gone|lost|saves_failing|unreadable))`
               | json code="code", id="id", standing="standing" | unwrap standing [25m]) by (code, id)
-            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` !~ `code=(connection_stalled|key_file_|store_(damaged|gone|lost|saves_failing|unavailable))`
+            or last_over_time({service_name="forge-scout"} |= `msg=condition.state.` |= `condition_level=problem` !~ `code=(connection_stalled|key_file_|store_(damaged|gone|lost|saves_failing|unreadable))`
               | logfmt | unwrap standing [25m]) by (code, id)
           ) > 0
         for: 30m

@@ -79,7 +79,7 @@ tests:
         values: 1x40
       - series: 'forge_scout_condition{code="store_saves_failing", id="accounts", job="forge-scout"}'
         values: 1x40
-      - series: 'forge_scout_condition{code="store_unavailable", id="accounts", job="forge-scout"}'
+      - series: 'forge_scout_condition{code="store_unreadable", id="accounts", job="forge-scout"}'
         values: 1x40
       - series: 'forge_scout_condition{code="tls_reissue_failed", job="forge-scout"}'
         values: 1x40
@@ -189,10 +189,10 @@ tests:
           - exp_labels:
               severity: critical
               job: forge-scout
-              code: store_unavailable
+              code: store_unreadable
               id: accounts
             exp_annotations:
-              summary: "forge-scout: store_unavailable accounts"
+              summary: "forge-scout: store_unreadable accounts"
               description: >
                 What forge-scout keeps is in danger: a file of the store or the key
                 file is gone, damaged or takes no save. docs/monitoring.md says for

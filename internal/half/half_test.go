@@ -95,10 +95,14 @@ func TestReadingsStopAtHalfOfAnyHour(t *testing.T) {
 	})
 }
 
-func TestGitLabCountsByTheMinute(t *testing.T) {
+func TestALimitForAMinuteIsCountedByTheMinute(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		g := &half.Gate{}
-		lab := core(func(a *forgeapi.Attempt) { a.Family = forgeapi.FamilyGitLab })
+		g, lab := &half.Gate{}, core(nil)
+		told := func(cost int) forgeapi.Answer {
+			a := told(cost)
+			a.Limit.Per = time.Minute
+			return a
+		}
 		for i := range 6 {
 			if through := call(t, g, lab, told(1)); through != (i < 5) {
 				t.Errorf("call %d went through: %v", i+1, through)

@@ -56,14 +56,15 @@ func newProc(vars map[string]string, args ...string) (*proc, *logBuf, *bytes.Buf
 	logs, stderr := &logBuf{}, &bytes.Buffer{}
 	lookup := func(k string) (string, bool) { v, ok := vars[k]; return v, ok }
 	failed := measure.NewErrorsLogged()
-	h, level := slogx.NewHandler(slogx.Options{Output: logs, Format: slogx.JSON, Errors: func(event string) { failed.Inc(event) }})
-	return &proc{args: args, lookup: lookup, stdout: &bytes.Buffer{}, stderr: stderr, level: level, failed: failed, logger: slog.New(h)}, logs, stderr
+	h, level, form := slogx.NewHandler(slogx.Options{Output: logs, Errors: func(event string) { failed.Inc(event) }})
+	return &proc{args: args, lookup: lookup, stdout: &bytes.Buffer{}, stderr: stderr, level: level, form: form, failed: failed, logger: slog.New(h)}, logs, stderr
 }
 
 // daemon is a forge-scout running in the test.
 type daemon struct {
 	logs              *logBuf
 	level             *slog.LevelVar
+	form              *slogx.FormatVar
 	cancel            context.CancelFunc
 	code              chan int
 	client            *http.Client
@@ -81,7 +82,7 @@ func start(t *testing.T, vars map[string]string) *daemon {
 	t.Helper()
 	p, logs, _ := newProc(vars)
 	ctx, cancel := context.WithCancel(context.Background())
-	d := &daemon{logs: logs, level: p.level, cancel: cancel, code: make(chan int, 1)}
+	d := &daemon{logs: logs, level: p.level, form: p.form, cancel: cancel, code: make(chan int, 1)}
 	go func() { d.code <- run(ctx, p) }()
 	t.Cleanup(func() { d.stop(t) })
 	for deadline := time.Now().Add(20 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {

@@ -1330,11 +1330,11 @@
           "connection_partial",
           "connection_without_encryption",
           "connection_without_person",
-          "store_unavailable",
           "key_file_missing",
           "key_file_foreign",
           "key_file_older",
           "key_file_unusable",
+          "store_unreadable",
           "store_lost",
           "store_gone",
           "store_damaged",
@@ -4161,24 +4161,39 @@
       "Log": {
         "additionalProperties": true,
         "properties": {
+          "format": {
+            "$ref": "#/components/schemas/LogForm"
+          },
           "level": {
             "$ref": "#/components/schemas/LogLevel"
           }
         },
         "required": [
-          "level"
+          "level",
+          "format"
         ],
         "type": "object"
+      },
+      "LogForm": {
+        "enum": [
+          "json",
+          "text"
+        ],
+        "type": "string"
       },
       "LogInput": {
         "additionalProperties": false,
         "properties": {
+          "format": {
+            "$ref": "#/components/schemas/LogForm"
+          },
           "level": {
             "$ref": "#/components/schemas/LogLevel"
           }
         },
         "required": [
-          "level"
+          "level",
+          "format"
         ],
         "type": "object"
       },
@@ -4561,11 +4576,11 @@
           "connection_partial",
           "connection_without_encryption",
           "connection_without_person",
-          "store_unavailable",
           "key_file_missing",
           "key_file_foreign",
           "key_file_older",
           "key_file_unusable",
+          "store_unreadable",
           "store_lost",
           "store_gone",
           "store_damaged",
@@ -23324,11 +23339,11 @@
                   "connection_partial",
                   "connection_without_encryption",
                   "connection_without_person",
-                  "store_unavailable",
                   "key_file_missing",
                   "key_file_foreign",
                   "key_file_older",
                   "key_file_unusable",
+                  "store_unreadable",
                   "store_lost",
                   "store_gone",
                   "store_damaged",
