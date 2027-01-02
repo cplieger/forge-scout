@@ -30,7 +30,7 @@ func (s *Service) Calls(standing func(connection int64) (poll.Standing, bool), j
 	forge, err := forgewire.Adapter(s.connector, forgewire.Rows[Request]{
 		Access: fresh, Change: fresh, Caller: caller, Draft: s.draft, Grant: s.grant, Save: s.save, Remove: s.remove,
 		// A draft or a key can show that it takes more than the right to look.
-		DraftCodes: []errcode.Code{access.CodeRightRequired, codeNotYours, codeKeyless}, RemoveCodes: []errcode.Code{access.CodeRightRequired},
+		DraftCodes: []errcode.Code{access.CodeRightRequired, codeNotYours, codeKeyless, codeKeyGone}, RemoveCodes: []errcode.Code{access.CodeRightRequired},
 	})
 	if err != nil {
 		return nil, err

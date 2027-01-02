@@ -33,6 +33,8 @@ type Config struct {
 	Options func(connection string) []forgeapi.Option
 	// People are the names of all who have an account here.
 	People func(ctx context.Context) (map[int64]string, error)
+	// KeyGone says that the key file is not in its place, so that Keys may end with this run.
+	KeyGone func() bool
 }
 
 // Service is all connections.
@@ -44,13 +46,14 @@ type Service struct {
 	options   func(connection string) []forgeapi.Option
 	logger    *slog.Logger
 	people    func(ctx context.Context) (map[int64]string, error)
+	keyGone   func() bool
 	standing  func(connection int64) (poll.Standing, bool)
 	judge     func(ctx context.Context, site int64) error
 }
 
 // New builds the service over the stored connections. It asks no site.
 func New(c *Config) (*Service, error) {
-	s := &Service{store: c.Store, keys: c.Keys, people: c.People, logger: c.Logger, options: c.Options}
+	s := &Service{store: c.Store, keys: c.Keys, people: c.People, keyGone: c.KeyGone, logger: c.Logger, options: c.Options}
 	s.custody = creds.NewCustody(keeper{s}, creds.WithLogger(c.Logger))
 	var err error
 	s.connector, err = forgewire.New(forgewire.Config{Custody: s.custody, ClientOptions: []forgeapi.Option{forgeapi.WithLogger(c.Logger)}, Logger: c.Logger})
@@ -179,6 +182,9 @@ func (s *Service) draft(ctx context.Context, key string, r *Request) (*forgewire
 	}
 	if s.keys.KeyIDs().Current == "" {
 		return nil, &httpwire.Error{Code: codeKeyless, Message: "the right key file is missing, so no token can be kept"}
+	}
+	if s.keyGone() {
+		return nil, &httpwire.Error{Code: codeKeyGone, Message: "the key file is not in its place, so a new token could be lost with the next start"}
 	}
 	return draftOf(r)
 }

@@ -739,6 +739,9 @@
             "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[+-][0-9]{2}:[0-9]{2})$",
             "type": "string"
           },
+          "settings": {
+            "$ref": "#/components/schemas/BackupSettings"
+          },
           "time_zone": {
             "type": "string"
           }
@@ -2235,6 +2238,51 @@
         "properties": {
           "code": {
             "const": "reconnect_required",
+            "type": "string"
+          },
+          "detail": {
+            "not": {}
+          },
+          "fields": {
+            "items": {
+              "$ref": "#/components/schemas/EnvelopeField"
+            },
+            "type": "array"
+          },
+          "message": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remediation": {
+            "type": "string"
+          },
+          "request_id": {
+            "type": "string"
+          },
+          "retry_after_ms": {
+            "maximum": 9007199254740991,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "upstream": {
+            "$ref": "#/components/schemas/Upstream"
+          }
+        },
+        "required": [
+          "code",
+          "message",
+          "remediation",
+          "request_id"
+        ],
+        "type": "object"
+      },
+      "Envelope.secret_key_file_gone": {
+        "additionalProperties": true,
+        "properties": {
+          "code": {
+            "const": "secret_key_file_gone",
             "type": "string"
           },
           "detail": {
@@ -14049,7 +14097,7 @@
     },
     "/api/backups/setup/state": {
       "get": {
-        "description": "Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, in which time zone the hour of the nightly one is, and how the last way back went.",
+        "description": "Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, at which hour the nightly one is made, in which time zone and how many of each kind are to stay, and how the last way back went.",
         "operationId": "backups.setup.state",
         "responses": {
           "200": {
@@ -14357,7 +14405,7 @@
     },
     "/api/backups/state": {
       "get": {
-        "description": "Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, in which time zone the hour of the nightly one is, and how the last way back went.",
+        "description": "Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, at which hour the nightly one is made, in which time zone and how many of each kind are to stay, and how the last way back went.",
         "operationId": "backups.state",
         "responses": {
           "200": {
@@ -17752,6 +17800,7 @@
                       "forge_device_pending": "#/components/schemas/Envelope.forge_device_pending",
                       "grant_consumed": "#/components/schemas/Envelope.grant_consumed",
                       "reconnect_required": "#/components/schemas/Envelope.reconnect_required",
+                      "secret_key_file_gone": "#/components/schemas/Envelope.secret_key_file_gone",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     "propertyName": "code"
@@ -17776,6 +17825,9 @@
                       "$ref": "#/components/schemas/Envelope.connection_account_changed"
                     },
                     {
+                      "$ref": "#/components/schemas/Envelope.secret_key_file_gone"
+                    },
+                    {
                       "$ref": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     {
@@ -17793,6 +17845,7 @@
               "grant_consumed",
               "forge_device_denied",
               "connection_account_changed",
+              "secret_key_file_gone",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -18269,6 +18322,7 @@
                   "properties": {
                     "code": {
                       "enum": [
+                        "secret_key_file_gone",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -18282,6 +18336,7 @@
             },
             "description": "Conflict",
             "x-error-codes": [
+              "secret_key_file_gone",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -18700,6 +18755,7 @@
                       "enum": [
                         "connection_changed",
                         "reconnect_required",
+                        "secret_key_file_gone",
                         "wire_mismatch",
                         "account_mismatch"
                       ]
@@ -18715,6 +18771,7 @@
             "x-error-codes": [
               "connection_changed",
               "reconnect_required",
+              "secret_key_file_gone",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -19660,6 +19717,7 @@
                       "forge_device_pending": "#/components/schemas/Envelope.forge_device_pending",
                       "grant_consumed": "#/components/schemas/Envelope.grant_consumed",
                       "reconnect_required": "#/components/schemas/Envelope.reconnect_required",
+                      "secret_key_file_gone": "#/components/schemas/Envelope.secret_key_file_gone",
                       "wire_mismatch": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     "propertyName": "code"
@@ -19684,6 +19742,9 @@
                       "$ref": "#/components/schemas/Envelope.connection_account_changed"
                     },
                     {
+                      "$ref": "#/components/schemas/Envelope.secret_key_file_gone"
+                    },
+                    {
                       "$ref": "#/components/schemas/Envelope.wire_mismatch"
                     },
                     {
@@ -19701,6 +19762,7 @@
               "grant_consumed",
               "forge_device_denied",
               "connection_account_changed",
+              "secret_key_file_gone",
               "wire_mismatch",
               "account_mismatch"
             ]
@@ -52076,6 +52138,12 @@
       "no_effect": true,
       "remediation": "Leave this entry out: its name is that of a secret, and it would stand in every backup as plain text.",
       "status": 422
+    },
+    "secret_key_file_gone": {
+      "adapter": "connections",
+      "no_effect": true,
+      "remediation": "Put the right key file back, or mount the disk it is on. Do not stop forge-scout before that: it alone still has the key, and every token would be lost.",
+      "status": 409
     },
     "secret_without_key": {
       "adapter": "settingsapi",

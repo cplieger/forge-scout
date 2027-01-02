@@ -539,7 +539,7 @@ func (a *app) reading(ctx context.Context, keys *sealed.Sealer, chosen *settings
 		return nil, set, failed
 	}
 	conns, err := connections.New(&connections.Config{
-		Store: own, Keys: keys, Logger: a.logger, People: a.known,
+		Store: own, Keys: keys, Logger: a.logger, People: a.known, KeyGone: a.keyGone,
 		Options: func(connection string) []forgeapi.Option {
 			return []forgeapi.Option{forgeapi.WithMutations(false), forgeapi.WithAttemptHook(a.gate.Hook(connection))}
 		},

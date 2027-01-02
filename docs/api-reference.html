@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="document-digest" content="aac479add937955f">
+<meta name="document-digest" content="56da71fefd7544ac">
 <meta name="generator" content="wiregen">
 <title>forge-scout 1.0</title>
 <!-- [html-validate-disable-next no-style-tag] -->
@@ -355,6 +355,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <li><a href="#shapeEnvelopeForgeRefused">Shape <code>Envelope.forge_refused</code></a></li>
 <li><a href="#shapeEnvelopeGrantConsumed">Shape <code>Envelope.grant_consumed</code></a></li>
 <li><a href="#shapeEnvelopeReconnectRequired">Shape <code>Envelope.reconnect_required</code></a></li>
+<li><a href="#shapeEnvelopeSecretKeyFileGone">Shape <code>Envelope.secret_key_file_gone</code></a></li>
 <li><a href="#shapeEnvelopeSiteRefused">Shape <code>Envelope.site_refused</code></a></li>
 <li><a href="#shapeEnvelopeWireMismatch">Shape <code>Envelope.wire_mismatch</code></a></li>
 <li><a href="#shapeEnvelopeField">Shape <code>EnvelopeField</code></a></li>
@@ -1354,7 +1355,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opBackupsSetupState"><code>GET /api/backups/setup/state</code> backups.setup.state</h3>
 <p>Read how the backups stand during the setup</p>
-<p>Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, in which time zone the hour of the nightly one is, and how the last way back went.</p>
+<p>Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, at which hour the nightly one is made, in which time zone and how many of each kind are to stay, and how the last way back went.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key</dd>
@@ -1390,7 +1391,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 </table>
 <h3 id="opBackupsState"><code>GET /api/backups/state</code> backups.state</h3>
 <p>Read how the backups stand</p>
-<p>Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, in which time zone the hour of the nightly one is, and how the last way back went.</p>
+<p>Answers when the last good one was made, whether one is being made, what is wrong, how many of each thing there are now, at which hour the nightly one is made, in which time zone and how many of each kind are to stay, and how the last way back went.</p>
 <dl>
 <dt>Access</dt>
 <dd>an API key with scope <code>view</code></dd>
@@ -2019,7 +2020,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>forge_unknown_product</code></a>, <a href="#errors"><code>forge_token_invalid</code></a>, <a href="#errors"><code>forge_app_key_invalid</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>connection_forbidden</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>connection_belongs_to_somebody</code></a>, <a href="#errors"><code>person_required</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>connection_changed</code></a>, <a href="#errors"><code>reconnect_required</code></a>, <a href="#errors"><code>forge_device_pending</code></a>, <a href="#errors"><code>grant_consumed</code></a>, <a href="#errors"><code>forge_device_denied</code></a>, <a href="#errors"><code>connection_account_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>connection_changed</code></a>, <a href="#errors"><code>reconnect_required</code></a>, <a href="#errors"><code>forge_device_pending</code></a>, <a href="#errors"><code>grant_consumed</code></a>, <a href="#errors"><code>forge_device_denied</code></a>, <a href="#errors"><code>connection_account_changed</code></a>, <a href="#errors"><code>secret_key_file_gone</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>410 Gone</td><td><a href="#errors"><code>forge_device_expired</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -2142,7 +2143,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>forge_unknown_product</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>connection_belongs_to_somebody</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>secret_key_file_gone</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>forge_refused</code></a>, <a href="#errors"><code>connection_invalid</code></a>, <a href="#errors"><code>connection_refused</code></a></td></tr>
@@ -2205,7 +2206,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>forge_unknown_product</code></a>, <a href="#errors"><code>forge_device_unsupported</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>connection_forbidden</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>connection_belongs_to_somebody</code></a>, <a href="#errors"><code>person_required</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>connection_changed</code></a>, <a href="#errors"><code>reconnect_required</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>connection_changed</code></a>, <a href="#errors"><code>reconnect_required</code></a>, <a href="#errors"><code>secret_key_file_gone</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
 <tr><td>422 Unprocessable Entity</td><td><a href="#errors"><code>forge_refused</code></a>, <a href="#errors"><code>connection_invalid</code></a>, <a href="#errors"><code>connection_refused</code></a></td></tr>
@@ -2359,7 +2360,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tbody>
 <tr><td>400 Bad Request</td><td><a href="#errors"><code>forge_unknown_product</code></a>, <a href="#errors"><code>forge_token_invalid</code></a>, <a href="#errors"><code>forge_app_key_invalid</code></a>, <a href="#errors"><code>bad_body</code></a>, <a href="#errors"><code>invalid_body</code></a></td></tr>
 <tr><td>403 Forbidden</td><td><a href="#errors"><code>connection_forbidden</code></a>, <a href="#errors"><code>auth_right_required</code></a>, <a href="#errors"><code>connection_belongs_to_somebody</code></a>, <a href="#errors"><code>person_required</code></a></td></tr>
-<tr><td>409 Conflict</td><td><a href="#errors"><code>connection_changed</code></a>, <a href="#errors"><code>reconnect_required</code></a>, <a href="#errors"><code>forge_device_pending</code></a>, <a href="#errors"><code>grant_consumed</code></a>, <a href="#errors"><code>forge_device_denied</code></a>, <a href="#errors"><code>connection_account_changed</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
+<tr><td>409 Conflict</td><td><a href="#errors"><code>connection_changed</code></a>, <a href="#errors"><code>reconnect_required</code></a>, <a href="#errors"><code>forge_device_pending</code></a>, <a href="#errors"><code>grant_consumed</code></a>, <a href="#errors"><code>forge_device_denied</code></a>, <a href="#errors"><code>connection_account_changed</code></a>, <a href="#errors"><code>secret_key_file_gone</code></a>, <a href="#errors"><code>wire_mismatch</code></a>, <a href="#errors"><code>account_mismatch</code></a></td></tr>
 <tr><td>410 Gone</td><td><a href="#errors"><code>forge_device_expired</code></a></td></tr>
 <tr><td>413 Request Entity Too Large</td><td><a href="#errors"><code>body_too_large</code></a></td></tr>
 <tr><td>415 Unsupported Media Type</td><td><a href="#errors"><code>unsupported_media_type</code></a></td></tr>
@@ -6561,6 +6562,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>right_missing</code></td><td>403</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Use a key that has the right which the message names, or make the call as somebody who has it. An owner can give it.</td></tr>
 <tr><td><code>sealing_key_unavailable</code></td><td>503</td><td>yes</td><td>yes</td><td></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Wait for the server&#39;s sealing key to load, then retry.</td></tr>
 <tr><td><code>secret_in_the_open</code></td><td>422</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Leave this entry out: its name is that of a secret, and it would stand in every backup as plain text.</td></tr>
+<tr><td><code>secret_key_file_gone</code></td><td>409</td><td>yes</td><td>no</td><td><code>connections</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Put the right key file back, or mount the disk it is on. Do not stop forge-scout before that: it alone still has the key, and every token would be lost.</td></tr>
 <tr><td><code>secret_without_key</code></td><td>503</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>The app runs without a key it can use, so it keeps no password. Put its key file right and start it again, or begin with a new key when the file is lost for good. A change that brings no new password can be saved now.</td></tr>
 <tr><td><code>settings_file_breaks_rule</code></td><td>422</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Change what breaks the rule in the app that has written the file, and take a new file from there.</td></tr>
 <tr><td><code>settings_file_foreign</code></td><td>422</td><td>yes</td><td>no</td><td><code>settingsapi</code></td><td><a href="#conceptEnvelope">the error envelope</a></td><td>Choose a file of settings that this app has written.</td></tr>
@@ -6858,6 +6860,7 @@ footer { margin-top: 3rem; color: var(--muted); }
 <tr><td><code>last_good</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
 <tr><td><code>restart_note</code></td><td>string</td><td>no</td><td></td></tr>
 <tr><td><code>running</code></td><td>string</td><td>no</td><td>at most <code>35</code> characters; pattern <code>&#34;^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\\.[0-9]{1,9})?(?:Z|[&#43;-][0-9]{2}:[0-9]{2})$&#34;</code>; format <code>&#34;date-time&#34;</code></td></tr>
+<tr><td><code>settings</code></td><td><a href="#shapeBackupSettings"><code>BackupSettings</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>time_zone</code></td><td>string</td><td>no</td><td></td></tr>
 </tbody>
 </table>
@@ -7452,6 +7455,25 @@ footer { margin-top: 3rem; color: var(--muted); }
 </thead>
 <tbody>
 <tr><td><code>code</code></td><td><code>&#34;reconnect_required&#34;</code></td><td>yes</td><td></td></tr>
+<tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
+<tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
+<tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>reason</code></td><td>string</td><td>no</td><td></td></tr>
+<tr><td><code>remediation</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>request_id</code></td><td>string</td><td>yes</td><td></td></tr>
+<tr><td><code>retry_after_ms</code></td><td>integer</td><td>no</td><td><code>0</code> to <code>9007199254740991</code></td></tr>
+<tr><td><code>upstream</code></td><td><a href="#shapeUpstream"><code>Upstream</code></a></td><td>no</td><td></td></tr>
+</tbody>
+</table>
+<h3 id="shapeEnvelopeSecretKeyFileGone">Shape <code>Envelope.secret_key_file_gone</code></h3>
+<p>An answer may carry members not listed here; a client ignores them.</p>
+<table>
+<caption>Members of Envelope.secret_key_file_gone</caption>
+<thead>
+<tr><th scope="col">Member</th><th scope="col">Type</th><th scope="col">Required</th><th scope="col">Constraints</th></tr>
+</thead>
+<tbody>
+<tr><td><code>code</code></td><td><code>&#34;secret_key_file_gone&#34;</code></td><td>yes</td><td></td></tr>
 <tr><td><code>detail</code></td><td>never sent</td><td>no</td><td></td></tr>
 <tr><td><code>fields</code></td><td>array of <a href="#shapeEnvelopeField"><code>EnvelopeField</code></a></td><td>no</td><td></td></tr>
 <tr><td><code>message</code></td><td>string</td><td>yes</td><td></td></tr>

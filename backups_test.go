@@ -467,6 +467,7 @@ func TestNoRestoreWithoutTheKeyFile(t *testing.T) {
 	vars, other := local(t.TempDir()), local(t.TempDir())
 	p := signedIn(t, vars)
 	start(t, other).stop(t)
+	_, web := hub(t, "me", 1)
 	made := p.backUp(t)
 	key := func(vars map[string]string) string { return filepath.Join(vars["DATA_DIR"], "keys", "forge-scout.key") }
 	right, err := os.ReadFile(key(vars))
@@ -478,6 +479,9 @@ func TestNoRestoreWithoutTheKeyFile(t *testing.T) {
 		t.Helper()
 		if a := p.do(t, http.MethodPost, "/backups/restore", m{"run": made.Run}, nil); a.status != http.StatusConflict || a.code(t) != "backup_key_file_gone" {
 			t.Errorf("a restore %s = %d %s", when, a.status, a.body)
+		}
+		if a := p.connect(t, "work", web, token, "me"); a.status != http.StatusConflict || a.code(t) != "secret_key_file_gone" {
+			t.Errorf("a new token %s = %d %s, want it refused", when, a.status, a.body)
 		}
 		if code, _, said := admin(t, vars, "new-key"); code != 1 || strings.Contains(said, "stop the app") {
 			t.Errorf("new-key %s = %d %s", when, code, said)
